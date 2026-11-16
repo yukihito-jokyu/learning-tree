@@ -1,0 +1,8 @@
+flowchart TD
+  n0["runningの作成の依頼があり、依頼の声の参照がvoxcpm2…"]
+  n1["開始時の条件: runningの作成の依頼があり、依頼の声の参照がvoxcpm2:learnerで、local-ttsにその声がある。"]
+  n2["行う操作・発生する事象: 作成のAIがvoice_listを呼び、続けてvoice_speakをtext=「こんにちは、声の道具の確認です。」、out=voice/check.wavで呼ぶ。"]
+  n3["観測する結果: voice_listのcurrentがvoxcpm2とlearnerで、voice_speakは出力先のフォルダのvoice/check.wavに1秒以上のWAVを作り、その長…"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

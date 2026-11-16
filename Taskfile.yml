@@ -1,0 +1,178 @@
+# 学習ツリーの基盤の検証。使い方は `task --list`。
+version: "3"
+
+vars:
+  # Homebrew の golangci-lint は古い Go で作られていて Go 1.27 の部品を読めないため、手元の Go で作ったものを使う。
+  GOLANGCI: '{{.GOLANGCI | default (printf "%s/go/bin/golangci-lint" .HOME)}}'
+  RELAY_PORT: 8787
+  ADB: '{{.ADB | default (printf "%s/Library/Android/sdk/platform-tools/adb" .HOME)}}'
+
+env:
+  # Go 1.27 の実行時の部品は macOS 13 向けのため、cgo の対象の版を 13.0 にそろえる（リンクの警告を出さない）。
+  CGO_CFLAGS: -mmacosx-version-min=13.0
+  CGO_LDFLAGS: -mmacosx-version-min=13.0
+  MACOSX_DEPLOYMENT_TARGET: "13.0"
+
+tasks:
+  setup:
+    desc: 部品を取り込み、色の変数とつなぎの型を作る
+    cmds:
+      - pnpm install
+      - pnpm --filter @lt/ui gen
+      - task: bindings
+
+  bindings:
+    desc: Go の中核と画面をつなぐ型（TypeScript）を作る
+    dir: pc
+    cmds:
+      - wails3 generate bindings -clean=true -ts -i
+
+  bundle:sync:
+    desc: スキルの motion-deck と local-tts を、実行ファイルに同梱する場所へ写す（写しはリポジトリに入れない）
+    vars:
+      # スキルの本体のフォルダ。この Mac の置き場が既定で、SKILLS_DIR で変えられる。
+      SKILLS_DIR: '{{.SKILLS_DIR | default "../../projects/motion-deck-local/.agents/skills"}}'
+    cmds:
+      - rsync -a --delete {{.SKILLS_DIR}}/motion-deck/ pc/internal/bundle/motion-deck/
+      - rsync -a --delete --exclude .venv --exclude tests --exclude __pycache__ --exclude .pytest_cache {{.SKILLS_DIR}}/local-tts/ pc/internal/bundle/local-tts/
+
+  build:web:
+    desc: 公開ページを取り次ぎ役の静的ファイルにビルドする
+    cmds:
+      - pnpm --filter @lt/public build
+
+  bindings:mobile:
+    desc: スマホアプリの Go と画面をつなぐ型（TypeScript）を作る
+    dir: mobile
+    env: { GOOS: android, CGO_ENABLED: "0" }
+    cmds:
+      - wails3 generate bindings -f '-tags android' -clean=true -ts -i 2>&1 | grep -v WARNING || true
+
+  build:android:
+    desc: スマホアプリの Android の APK（mobile/bin/learning-tree.apk）を作る
+    dir: mobile
+    env:
+      ANDROID_HOME: '{{.ANDROID_HOME | default (print .HOME "/Library/Android/sdk")}}'
+    cmds:
+      # 上の macOS 向けの cgo の設定は Android の NDK の clang では誤りになるため外す。
+      - env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
+
+  install:android:
+    desc: USB でつないだ Android に APK を入れて起動する
+    deps: [build:android]
+    cmds:
+      - "{{.ADB}} install -r mobile/bin/learning-tree.apk"
+      - "{{.ADB}} shell monkey -p tokyo.yukihi.learningtree -c android.intent.category.LAUNCHER 1 >/dev/null"
+
+  build:pc:
+    desc: PC アプリの実行ファイル（pc/bin/pc）を作る
+    deps: [bindings]
+    cmds:
+      - pnpm --filter @lt/pc-ui build
+      - cd pc && go build -o bin/pc .
+
+  fmt:
+    desc: 整形する
+    cmds:
+      - pnpm fmt
+      - cd pc && gofmt -w .
+      - cd mobile && gofmt -w *.go
+
+  lint:
+    desc: 検査する（oxlint・Prettier・golangci-lint）
+    cmds:
+      - pnpm lint
+      - pnpm fmt:check
+      - cd pc && {{.GOLANGCI}} run ./...
+      - cd mobile && {{.GOLANGCI}} run .
+
+  devvars:
+    desc: relay/.dev.vars が無ければ見本（.dev.vars.example）を写す（取り次ぎ役の型は .dev.vars の名前から作られる）
+    status:
+      - test -f relay/.dev.vars
+    cmds:
+      - cp relay/.dev.vars.example relay/.dev.vars
+
+  typecheck:
+    desc: 型を検査する
+    deps: [bindings, bindings:mobile, devvars]
+    cmds:
+      - pnpm --filter @lt/mobile-ui build
+      - pnpm typecheck
+      - cd pc && go vet ./...
+      - cd mobile && go vet .
+
+  test:
+    desc: 試験を回す（取り次ぎ役への接続の試験は飛ばす）
+    cmds:
+      - cd pc && go test ./internal/...
+      - cd mobile && go test .
+      - pnpm test
+
+  test:relay:
+    desc: 手元の取り次ぎ役（wrangler dev）を起動し、PC からの接続を試験する
+    deps: [build:web]
+    cmds:
+      - |
+        cd relay
+        pnpm exec wrangler dev --port {{.RELAY_PORT}} > .wrangler-dev.log 2>&1 &
+        pid=$!
+        trap 'kill $pid 2>/dev/null' EXIT
+        for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:{{.RELAY_PORT}}/ && break; sleep 1; done
+        cd ../pc && LT_RELAY_URL=http://localhost:{{.RELAY_PORT}} go test -count=1 -v -run . ./internal/relayclient/ 2>&1 | grep -v "^ld: warning"
+
+  check:ci:
+    desc: GitHub の自動の検査で回す。PC アプリの Go は、同梱するスキルの写しがリポジトリに無く組み立てられないため外す
+    cmds:
+      # スマホアプリの Go は画面の組み立て結果（mobile/frontend/dist）を埋め込むため、先に組み立てる。
+      - pnpm --filter @lt/mobile-ui build
+      - pnpm lint
+      - pnpm fmt:check
+      - cd mobile && {{.GOLANGCI}} run .
+      - task: devvars
+      - pnpm typecheck
+      - cd mobile && go vet .
+      - cd mobile && go test .
+      - pnpm test
+
+  check:
+    desc: 検査・型・試験をまとめて回す
+    cmds:
+      - task: lint
+      - task: typecheck
+      - task: test
+
+  dev:relay:
+    desc: 取り次ぎ役を手元で動かす（http://localhost:8787。公開ページ・PC・スマホアプリの窓口を同じ住所で受ける）
+    deps: [build:web]
+    dir: relay
+    cmds:
+      - pnpm exec wrangler dev --port {{.RELAY_PORT}}
+
+  dev:pc:
+    desc: PC アプリを開発の形で動かす（画面の変更をすぐ反映する）
+    dir: pc
+    cmds:
+      - task dev
+
+  test:tts:
+    desc: 同梱の local-tts を実際に動かして確かめる（doctor・plan・偽の VOICEVOX での読み上げ。モデルは使わない）
+    dir: pc
+    env:
+      LT_TTS_LIVE: "1"
+    cmds:
+      - go test -count=1 -run Live ./internal/tts/
+
+  smoke:voice:
+    desc: 作成の AI に声の道具（voice_list・voice_speak）を呼ばせ、画面の自己試験（録音の長さ・試しの読み上げ）を通す
+    deps: [build:pc]
+    cmds:
+      - pc/bin/pc agent-smoke claude_code voice
+      - pc/bin/pc agent-smoke codex voice
+
+  smoke:agents:
+    desc: 作成の AI（Claude Code と Codex）にアプリの道具を呼ばせて、つながりを通しで確かめる
+    deps: [build:pc]
+    cmds:
+      - pc/bin/pc agent-smoke claude_code
+      - pc/bin/pc agent-smoke codex

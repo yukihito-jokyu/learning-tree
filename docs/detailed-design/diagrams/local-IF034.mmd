@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as スマホアプリ
+  participant B as 取り次ぎ役
+  A->>B: FCMのトークンと、作成が終わったとき・失敗したときの知らせの有効・無効を送る。スマホアプリの中のGoが、つないだときとトークンが変わったときに送る。
+  alt saved 保存した。
+    B-->>A: saved
+  else unauthorized 鍵が無効である。
+    B-->>A: unauthorized
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  end

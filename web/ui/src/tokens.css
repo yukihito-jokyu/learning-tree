@@ -1,0 +1,136 @@
+/* 晴天 — tokens.json から scripts/gen-tokens.mjs で作った。手で直さない。 */
+:root {
+  color-scheme: light;
+  --ground: #F1F7FF;
+  --surface: #FFFFFF;
+  --tint: #E1EDFF;
+  --hairline: #D6E4F5;
+  --ink: #0B1215;
+  --muted: #56626F;
+  --brand: #0E96FF;
+  --brand-edge: #0A72CC;
+  --on-brand: #FFFFFF;
+  --link: #0A6ADE;
+  --scrim: rgba(11,18,21,0.45);
+  --danger: #C21E5A;
+  --danger-soft: #FCE9F0;
+  --on-danger: #FFFFFF;
+  --success: #00786A;
+  --success-soft: #DFF5F1;
+  --warning: #8F5B00;
+  --warning-soft: #FFF3D6;
+  --toast-mark: #35D6BE;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --bp-tablet: 600px;
+  --bp-desktop: 1024px;
+  --content-max: 1200px;
+  --window-min-w: 960px;
+  --window-min-h: 600px;
+  --touch-min: 44px;
+  --row-min: 56px;
+  --icon-md: 22px;
+  --icon-sm: 20px;
+  --focus-ring: 2px;
+  --dur-press: 120ms;
+  --dur-base: 200ms;
+  --dur-enter: 320ms;
+  --dur-stagger: 50ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-dropdown: 20;
+  --z-scrim: 30;
+  --z-dialog: 40;
+  --z-toast: 50;
+  --shadow-card: 0 6px 16px -8px rgba(14,150,255,0.28);
+  --shadow-press: 0 3px 0 #0a72cc;
+  --font-sans: "PlemolJP", "Hiragino Sans", "Yu Gothic", monospace;
+  --text-title-size: 28px;
+  --text-title-line: 1.3;
+  --text-title-weight: 700;
+  --text-heading-size: 22px;
+  --text-heading-line: 1.3;
+  --text-heading-weight: 700;
+  --text-subheading-size: 17px;
+  --text-subheading-line: 1.4;
+  --text-subheading-weight: 700;
+  --text-button-size: 19px;
+  --text-button-line: 1;
+  --text-button-weight: 700;
+  --text-body-size: 16px;
+  --text-body-line: 1.5;
+  --text-body-weight: 500;
+  --text-label-size: 14px;
+  --text-label-line: 1.4;
+  --text-label-weight: 500;
+  --text-caption-size: 13px;
+  --text-caption-line: 1.4;
+  --text-caption-weight: 500;
+  --text-micro-size: 11px;
+  --text-micro-line: 1.3;
+  --text-micro-weight: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #08121A;
+    --surface: #101C27;
+    --tint: #0F2A3D;
+    --hairline: #22364A;
+    --ink: #EAF2FA;
+    --muted: #9AADBD;
+    --brand: #35B4FF;
+    --brand-edge: #0F7FC4;
+    --on-brand: #07110F;
+    --link: #6CC8FF;
+    --scrim: rgba(0,0,0,0.6);
+    --danger: #FF7EA6;
+    --danger-soft: #3A1424;
+    --on-danger: #07110F;
+    --success: #35D6BE;
+    --success-soft: #0B2D29;
+    --warning: #FFC94D;
+    --warning-soft: #33270A;
+    --toast-mark: #00786A;
+    --shadow-card: none;
+    --shadow-press: 0 3px 0 #0f7fc4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #08121A;
+  --surface: #101C27;
+  --tint: #0F2A3D;
+  --hairline: #22364A;
+  --ink: #EAF2FA;
+  --muted: #9AADBD;
+  --brand: #35B4FF;
+  --brand-edge: #0F7FC4;
+  --on-brand: #07110F;
+  --link: #6CC8FF;
+  --scrim: rgba(0,0,0,0.6);
+  --danger: #FF7EA6;
+  --danger-soft: #3A1424;
+  --on-danger: #07110F;
+  --success: #35D6BE;
+  --success-soft: #0B2D29;
+  --warning: #FFC94D;
+  --warning-soft: #33270A;
+  --toast-mark: #00786A;
+  --shadow-card: none;
+  --shadow-press: 0 3px 0 #0f7fc4;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-press: 0ms; --dur-base: 0ms; --dur-enter: 0ms; --dur-stagger: 0ms; }
+}

@@ -1,0 +1,8 @@
+flowchart TD
+  n0["Claude Codeとはつながり、Codexとはつながっていな…"]
+  n1["開始時の条件: Claude Codeとはつながり、Codexとはつながっていない。待ちにagent=codexの依頼Aと、その下にagent=claude_codeの依頼Bがある。"]
+  n2["行う操作・発生する事象: 処理役が起き、続けてスマホからagent=codexで作成を頼む。"]
+  n3["観測する結果: AはwaitingのままBがrunningになる。スマホの依頼はAGENT_OFFLINEで断られ、行は増えない。Codexとつながると、Bが終わった後にAが取り出される。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

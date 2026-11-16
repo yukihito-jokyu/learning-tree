@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの中核：取り次ぎ役とのつなぎ
+  participant B as 取り次ぎ役（PCのDurable Object）
+  A->>B: 接続のときにAuthorizationでPCの鍵（配備の命令が作り、OSの資格情報の保管に入れたもの。判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）を送り、最初の…
+  alt hello_ok 受け入れた。
+    B-->>A: hello_ok
+  else rejected 鍵かpc_idか版が違う。
+    B-->>A: rejected
+  else closed つながっていた接続が切れた。
+    B-->>A: closed
+  end

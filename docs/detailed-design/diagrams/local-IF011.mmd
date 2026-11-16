@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：管理
+  A->>B: op=createは空の下書きを作る。op=save_draftは下書きの本文を検査なしで保存する。op=saveは検査して保存済みにする。op=duplicateは写しの下書きを作る。
+  alt success 保存した。
+    B-->>A: success
+  else placeholder_error 差し込む項目に誤りがあり保存しなかった。
+    B-->>A: placeholder_error
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

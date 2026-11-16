@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：管理
+  A->>B: op=createかupdateで、名前・説明・既定のテンプレートを受ける。
+  alt success 保存した。
+    B-->>A: success
+  else folder_failed フォルダを作れず、行も作らなかった。
+    B-->>A: folder_failed
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

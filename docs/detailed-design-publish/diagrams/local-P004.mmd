@@ -1,0 +1,14 @@
+flowchart TD
+  n0["publicationsの状態とrun_id、published…"]
+  n1["保護するデータ: publicationsの状態とrun_id、published_videos。"]
+  n2["排他の範囲: 状態の一致を条件にした更新を使う。公開の処理の各段階は、run_idが今のrun_idと等しいときだけ進める。"]
+  n3["取得順序: publications、requests、published_videosの順に更新する。"]
+  n4["確保する時点: 「公開する・反映する」・「公開をやめる」のトランザクションで確保する。"]
+  n5["競合の勝敗: 公開の処理が進んでいる間の「公開する・反映する」はSTATE_CONFLICTになる。公開をやめるはrun_idを替えるため、古いrun_idの依頼が後で完了しても次の段階へ進ま…"]
+  n6["解放する時点: 遷移「preparing → published（公開の情報を置けた）」・遷移「updating → published（公開の情報を置けた）」・遷移「stopping → u…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6

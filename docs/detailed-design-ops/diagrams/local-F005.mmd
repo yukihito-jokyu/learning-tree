@@ -1,0 +1,16 @@
+flowchart TD
+  n0["開始: MacにAndroidのSDKとNDK（26.3）とJDKがある。 / スマホのUSBデバッグを有効にし、このMacを許可してある。 / google-services.jsonがある…"]
+  n1["task build:androidでAPKを作る。画面を作り、Goの部品をNDKでAndroid向けに作り、GradleでFirebaseの部品と一緒にまとめる。ルートの作業の設定のmacO…"]
+  n2["task install:androidで、adbで上書きして入れ、起動する。"]
+  n3["アプリは起動すると知らせのチャンネルを作り、Android 13以上では知らせの許可を求め、FCMのトークンをアプリの中のGoに渡す。Goはつないであれば取り次ぎ役に置く。"]
+  n4["APKは開発の署名（debugの鍵）で署名する。同じMacで作ったAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）…"]
+  n5["iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成…"]
+  n6["スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（-ldflags &quot;-X main.relayBase=https://公開の住所&quot;）。住所を変えたら作り直して入れる…"]
+  n7["結果: スマホアプリが起動し、PCのコードでつなぐと、知らせを受ける状態になる。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6
+  n6 --> n7

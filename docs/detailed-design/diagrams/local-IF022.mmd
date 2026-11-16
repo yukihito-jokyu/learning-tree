@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as PCの中核：作成キューと処理役
+  participant B as 作成のAI（Claude CodeかCodex）のAgent Client Protocolの接続の部品
+  A->>B: 取り消す依頼のセッションのIDを送る。送ったら、待っている全ての許可の要求にoutcome=cancelledで答える（ACPのv1の仕様）。
+  alt stopped session/promptがcancelledで返った。
+    B-->>A: stopped
+  else killed 待ち時間を過ぎたため部品のプロセスを止めた。
+    B-->>A: killed
+  end

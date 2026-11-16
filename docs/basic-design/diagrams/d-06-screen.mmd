@@ -1,0 +1,33 @@
+flowchart LR
+  subgraph phone["スマホアプリ"]
+    tabs["下のタブ"]
+    pq["キュー"]
+    pset["設定"]
+    ask["頼む"]
+    plist["プロジェクト"]
+    vlist["動画の一覧"]
+    root["元の動画を頼む"]
+    deriv["派生を頼む"]
+    sent["送りました"]
+    tabs --> pq
+    tabs --> pset
+    tabs --> ask
+    tabs --> plist
+    ask --> root
+    ask --> deriv
+    play["動画の再生（YouTubeを埋め込む）"]
+    plist --> vlist
+    vlist -->|"動画を選ぶ"| play
+    play -->|"ここから頼む"| deriv
+    play --> pfix["手直し"]
+    root --> sent
+    deriv --> sent
+  end
+  subgraph web["公開ページ"]
+    whome["公開中のプロジェクトの一覧"]
+    pass["合言葉の入力"]
+    wview["動画（YouTubeを埋め込む）とマップ"]
+    whome --> wview
+    whome -->|"合言葉に限るとき"| pass
+    pass -->|"合っている"| wview
+  end

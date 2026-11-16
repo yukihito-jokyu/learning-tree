@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-hooks", "import", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "pc/frontend/bindings/**",
+    "mobile/frontend/bindings/**",
+    "relay/assets/**",
+    "relay/.wrangler/**",
+    "agents/**",
+    "relay/worker-configuration.d.ts",
+    "pc/internal/bundle/motion-deck/**",
+    "pc/internal/bundle/local-tts/**",
+    "pc/bin/**",
+    "pc/build/**",
+    "docs/**"
+  ],
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css", "fake-indexeddb/auto"]
+      }
+    ]
+  }
+}

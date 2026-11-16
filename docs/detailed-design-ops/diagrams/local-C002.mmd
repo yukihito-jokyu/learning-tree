@@ -1,0 +1,8 @@
+flowchart TD
+  n0["ゾーンがCloudflareで有効で、公開の住所にDNSの記録が…"]
+  n1["開始時の条件: ゾーンがCloudflareで有効で、公開の住所にDNSの記録が無い。"]
+  n2["行う操作・発生する事象: pc deploy --public-host 公開の住所を実行する。"]
+  n3["観測する結果: 公開の住所がcustom domainになり、/は200、鍵の無い/api/opは401、ドメインそのものの既存のサイトは変わらない。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

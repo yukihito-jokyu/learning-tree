@@ -1,0 +1,11 @@
+packages:
+  - pc/frontend
+  - mobile/frontend
+  - web/*
+  - relay
+# 公開から7日未満の版を取り込まない（出たばかりの乗っ取られた版を避ける）
+minimumReleaseAge: 10080
+# 導入のスクリプトを許すのは、Worker を手元で動かすのに要るこの 2 つだけ
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

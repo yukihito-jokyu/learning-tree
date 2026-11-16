@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as PCの中核：声の部品
+  participant B as VOICEVOX ENGINE（学習者が起動）
+  A->>B: 場所はapp_settingsのvoicevox_url（既定 http://127.0.0.1:50021）。
+  alt ok 答えた。
+    B-->>A: ok
+  else not_running つながらないか200以外。
+    B-->>A: not_running
+  end

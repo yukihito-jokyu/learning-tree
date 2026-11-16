@@ -1,0 +1,12 @@
+flowchart TD
+  n0["開始: 今の版で手元の検査（task check）が通っている。"]
+  n1["月に1度、Goの部品（pcとmobileでgo get -u ./...とgo mod tidy）、npmの部品（pnpm update -r）、Wails（wails3の版）、Firebas…"]
+  n2["task checkを通し、APKを上書きで入れて、試しの知らせがスマホに届くか確かめる。"]
+  n3["Firebaseの部品で送り先の形が変わるときは、未決「FCMの送り先のtokenが非推奨になり…」を進める。"]
+  n4["通らない部品だけを前の版に戻し、戻した理由を記録する。"]
+  n5["結果: 部品の版が1か月より古くならず、上げた後も検査と知らせが通る。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5

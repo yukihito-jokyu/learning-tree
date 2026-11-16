@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant Worker as 作成の処理役
+  participant Conn as Claude Codeとの接続
+  participant CC as Claude Code
+  participant MD as motion-deckスキル
+  Worker->>Conn: 指示文とプロジェクトのフォルダ
+  Conn->>CC: 新しいセッションをフォルダで開く
+  Conn->>CC: 指示文を送る
+  CC->>MD: 動画を作る
+  loop 作っている間
+    CC-->>Conn: 進み具合
+    Conn->>Conn: ログに残す
+  end
+  opt 許可を求められたとき
+    CC-->>Conn: 書き込みやコマンドの許可を求める
+    Conn-->>CC: 決まった範囲だけ許し、ほかは失敗にする
+  end
+  CC-->>Conn: 終わった
+  Conn-->>Worker: 完了か失敗とログ
+  Worker->>Worker: 動画のフォルダと長さを読んで記録する

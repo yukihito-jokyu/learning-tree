@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 開発者（学習者のPCの端末）
+  participant B as Firebase CLI（firebase-tools 15.36.0）とGoogle Cloud CLI
+  A->>B: プロジェクトのID、パッケージ名、サービスアカウントの名前を受ける。
+  alt ready 知らせを送れる状態になった。
+    B-->>A: ready
+  else failed 途中で止まった。止まった段から続ける。
+    B-->>A: failed
+  end

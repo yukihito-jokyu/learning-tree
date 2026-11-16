@@ -1,0 +1,13 @@
+flowchart TD
+  a[起動] --> b{OS}
+  b -->|macOS| c{Apple Silicon}
+  c -->|いいえ| vv[voicevox]
+  c -->|はい| d{メモリ 24GiB以上}
+  d -->|はい| x[voxcpm2]
+  d -->|いいえ| e{16GiB以上}
+  e -->|はい| o[omnivoice]
+  e -->|いいえ| vv
+  b -->|Windows| g{NVIDIAのGPUのメモリ}
+  g -->|10GiB以上| x
+  g -->|6GiB以上| o
+  g -->|それ未満か無し| vv

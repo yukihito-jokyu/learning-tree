@@ -1,0 +1,14 @@
+flowchart TD
+  n0["queue_controlの実行枠と、requestsのrunn…"]
+  n1["保護するデータ: queue_controlの実行枠と、requestsのrunning・cancelingの行。"]
+  n2["排他の範囲: SQLiteの書込みトランザクション（BEGIN IMMEDIATE）の中で、running_request_idが空の行だけを更新する条件付き更新を使う。Goの排他だけに頼らな…"]
+  n3["取得順序: queue_control、requestsの順に更新する。"]
+  n4["確保する時点: 遷移「waiting → running（処理役が取り出す）」の取り出しのトランザクションで確保する。"]
+  n5["競合の勝敗: 同時に起きた取り出しは1つだけが更新1件となり、ほかは0件で取り出しをやめる。"]
+  n6["解放する時点: 遷移「running → done（実行が終わる）」・遷移「running → failed（作成できなかった、接続が切れた、許可しない操作を…）」・遷移「canceling …"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6

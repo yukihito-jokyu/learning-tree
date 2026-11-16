@@ -1,0 +1,12 @@
+flowchart TD
+  n0["開始: 書き出す動画がreadyである。"]
+  n1["「書き出しを頼む」で形式（mp4・pptxの1つ以上）を受け、1つも無ければINVALID_INPUTを返す。"]
+  n2["requestsにkind=export・params.formatsの待ちの依頼を追加する。"]
+  n3["処理役は形式ごとに「motion-deck・local-ttsの命令を実行する」でrenderかpptxを動画のフォルダに対して実行し、出力の場所をrequests.result_jsonに記…"]
+  n4["全形式が終わればdoneにし、PCの画面に書き出しの完了を知らせる。"]
+  n5["結果: 書き出したファイルの場所を返し、作成キューとPCの画面の知らせに示す。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5

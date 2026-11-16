@@ -1,0 +1,8 @@
+flowchart TD
+  n0["プロジェクトの声の参照がvoicevox:3の動画があり、VOI…"]
+  n1["開始時の条件: プロジェクトの声の参照がvoicevox:3（表記はVOICEVOX:話者A）の動画があり、VOICEVOX ENGINEが起動している。"]
+  n2["行う操作・発生する事象: voice_speakで読ませ、deck_voiceで2つのシーンの見本のデッキのナレーションを作り、その動画をYouTubeに上げる。"]
+  n3["観測する結果: local-ttsは話者3で/synthesisを呼び、WAVができる。deck_voiceはシーンごとのWAVと各文の始めと終わりの時刻の印と時間軸を作る。YouTubeの説…"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

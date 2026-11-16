@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：管理
+  A->>B: 設定の名前と値を1つずつ受ける。
+  alt success 保存した。
+    B-->>A: success
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

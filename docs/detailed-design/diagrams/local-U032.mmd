@@ -1,0 +1,12 @@
+flowchart TD
+  n0["WindowsのPCで、Wails v3の画面、go-keyri…"]
+  n1["未決の内容: 【試作】WindowsのPCで、Wails v3の画面（WebView2）、go-keyringの資格情報の保管（資格情報マネージャー）、motion-deckの書き出し、loc…"]
+  n2["検証内容・状態: WindowsのPCで小さな試作を作り、見本のデッキで作成から書き出しまでを通す。 学習者はWindowsの実機の確認をしないと決めた（2026-11-16）。Windows…"]
+  n3["採用できる結果: Windowsで動く条件（GPUの要否を含む）と、OSごとに分ける処理が決まる。 確かめないあいだは、Windowsで動くかは未確認と記録に残る。"]
+  n4["影響する設計: 判断「PCアプリはWailsのv3で画面と中核に分け、macOSとWi…」 PCアプリはWailsのv3（安定版v3.1.0）で画面と中核に分け、macOSとWindowsの両…"]
+  n5["独立して進める範囲: macOSでの全ての機能の設計と実装は進められる。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5

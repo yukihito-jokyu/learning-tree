@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 学習者（ターミナル）
+  participant B as PCアプリの実行ファイルとwrangler
+  A->>B: 公開の住所と、鍵を作り直すかと、上げずに確かめるだけかを受ける。
+  alt deployed 配備した。
+    B-->>A: deployed
+  else failed 止まった。理由と終了値を表示する。
+    B-->>A: failed
+  end

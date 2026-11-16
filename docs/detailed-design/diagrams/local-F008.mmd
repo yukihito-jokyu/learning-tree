@@ -1,0 +1,14 @@
+flowchart TD
+  n0["開始: PCアプリが起動した。"]
+  n1["起動時と設定の「接続し直す」で、Claude CodeとCodexのそれぞれのAgent Client Protocolの接続の部品を子のプロセスとして起動し、初めのやり取りをして遷移「dis…"]
+  n2["初めのやり取りと認証が成功したら遷移「connecting → connected（初めのやり取りが成功した）」でconnectedにし、失敗したら遷移「connecting → discon…"]
+  n3["子のプロセスが終わったか、やり取りが途切れたら遷移「connected → disconnected（接続が切れた）」でdisconnectedにする。作成中の依頼があれば失敗にする。"]
+  n4["状態が変わるたびに「中核から画面への知らせ」でconnection_changedを画面へ知らせ、左のメニューの下と設定に、AIごとに示す。つながっていないAIには、そのAIで待っている本数も…"]
+  n5["初めのやり取りの後、Claude Codeは_auth/status_updateの知らせのkindがnone（Not logged in）なら、Codexは確かめのsession/newが-…"]
+  n6["結果: 画面の左のメニューの下に、つながっている・つないでいる・つながっていないを文字で示す。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6

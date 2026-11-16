@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの画面、または「スマホの操作を取り次ぐ」を通したスマホ
+  participant B as PCの中核：管理
+  A->>B: opごとに読み取る内容を変える。記録を変えない。
+  alt success 読み取った。
+    B-->>A: success
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  end

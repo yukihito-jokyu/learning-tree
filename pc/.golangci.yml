@@ -1,0 +1,29 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - unconvert
+  settings:
+    gosec:
+      excludes:
+        - G204 # 子のプロセスの起動は決まった実行ファイルだけ（部品・npm）で、引数は中核が作る
+        - G304 # 読むファイルはデータのフォルダと出力先の中だけ
+  exclusions:
+    paths:
+      - build # Wails の雛形が作った各 OS の手順
+      - frontend
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck]
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    paths:
+      - build
+      - frontend

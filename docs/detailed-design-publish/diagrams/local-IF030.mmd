@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant A as PCの中核：取り次ぎ役とのつなぎ
+  participant B as 取り次ぎ役
+  A->>B: 公開の情報の全体を置き換えるか、消す。画像は公開の情報を置く前に1枚ずつ置く。
+  alt stored 置いた。
+    B-->>A: stored
+  else image_stored 画像を置いた。既に同じ画像があっても成功とする。
+    B-->>A: image_stored
+  else deleted 消した。無くても成功とする。
+    B-->>A: deleted
+  else stale より新しいrevisionがあり無視した。
+    B-->>A: stale
+  else failed 置けなかった。
+    B-->>A: failed
+  else unknown 答えが届かなかった。
+    B-->>A: unknown
+  end

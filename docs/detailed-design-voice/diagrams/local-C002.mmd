@@ -1,0 +1,8 @@
+flowchart TD
+  n0["runningの作成の依頼があり、出力先のフォルダの中に、外のフ…"]
+  n1["開始時の条件: runningの作成の依頼があり、出力先のフォルダの中に、外のフォルダを指すシンボリックリンクlinkがある。"]
+  n2["行う操作・発生する事象: voice_speakをoutに ../x.wav、/tmp/x.wav、link/x.wav、link/new/x.wav の4通りで呼ぶ。"]
+  n3["観測する結果: 4通りともOUTSIDE_FOLDERを返し、外のフォルダにファイルもフォルダもできない。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

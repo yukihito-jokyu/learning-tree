@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as PCの画面（設定）
+  participant B as PCの中核：取り次ぎ役とのつなぎ
+  A->>B: スマホのIDを受け、op=unpairで外し、op=renameで名前を変える。
+  alt renamed 名前を変えた。
+    B-->>A: renamed
+  else revoked PCで外した。
+    B-->>A: revoked
+  else already 既に外してある。
+    B-->>A: already
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

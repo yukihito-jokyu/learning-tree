@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの画面（設定）
+  participant B as GoogleのOAuth 2.0（PCのブラウザーとPCの中のループバックの受け口）
+  A->>B: 学習者は先に自分のGoogle Cloudのプロジェクトで、YouTube Data APIを有効にし（gcloudで行える）、同意の画面とデスクトップアプリの種類のOAuthクライアントを管…
+  alt connected 許可を得て、更新用の鍵をOSの資格情報の保管に置いた。
+    B-->>A: connected
+  else canceled 学習者がやめた。
+    B-->>A: canceled
+  else failed 許可を得られなかったか、クライアントのJSONが無い。
+    B-->>A: failed
+  end

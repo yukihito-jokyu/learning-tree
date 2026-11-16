@@ -1,0 +1,2162 @@
+{
+  "schema_version": 1,
+  "title": "学習ツリー 声の詳細設計書",
+  "language": "ja",
+  "scope": "声の機能（作成のAIに渡す声の道具、PCアプリの「設定 › 声」の画面、録音から声を登録する、PCの性能によるエンジンの勧め、VOICEVOXの話者）を対象とする。本体の詳細設計（docs/detailed-design）から、確認条件の文書の行数の上限のため分けた。",
+  "overview": "学習者が自分のPCの性能に合った声でナレーションを作れるように、作成のAIには声をアプリの道具だけで渡し、学習者には録音から声を登録する画面を渡すための詳細設計である。本書は声の用語と状態を定めてから、機能ごとの処理、境界の契約、表、画面、競合と回復、確認条件を示す。本体の項目は、IDではなく名前で参照する。",
+  "scope_exclusions": [
+    "スマホアプリと公開ページからの声の登録（録音はPCの外へ出さない）。",
+    "s2のエンジン（研究と非商用の利用だけ無償のため）。",
+    "VOICEVOX ENGINEとlocal-ttsのエンジンの導入（学習者が入れる）。",
+    "local-ttsとVOICEVOXそのものの作り。"
+  ],
+  "time_policy": "保存する日時はUTCのミリ秒の整数とし、中核の時計で取る。画面の時計は判定に使わない。録音の長さは中核がWAVのdataの大きさから求めた秒で、5秒以上30秒以下を受ける（等号を含む）。声の道具の1回の待ちは40秒で、40秒ちょうどで終わっていなければ「作成中」を返す。voice addは10分、FFmpegは60秒、VOICEVOX ENGINEと性能の読み取りは5秒で打ち切り、打ち切りを保存の不成立とみなさず、登録の行は遷移「registering → failed（voice addが失敗した、10分で打ち切った…）」で失敗にする。",
+  "diagram_notes": "各項目の直下に、その項目を表す図とPNGを置く。処理は流れ図とシーケンス図、状態は状態図、表はER図で示す。横断する図として、声を登録する順序と、性能から勧めるエンジンを加えた。図のラベルは短くしてあり、厳密な条件は同じ項目の表と引用を読む。画面の見た目はキャンバスの「設定 › 声」を正とし、本書では図にしない。",
+  "sources": [
+    {
+      "id": "S001",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 931,
+      "end_line": 931,
+      "quote": "- ナレーションの声は、local-ttsに登録した声で作る案がある（キャンバスのツリーの「声を作る」）。採用は未決。（根拠: [学習ツリーのキャンバス ツリー 新しい動画を作る（キャンバス · ツリー › 動画を作る）](#src-29)）",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "requirement"
+    },
+    {
+      "id": "S002",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 558,
+      "end_line": 558,
+      "quote": "- ナレーションの文を直したときは、声と時間の情報を作り直す必要があるため、手直しの反映の依頼を作成キューに入れ、motion-deckとlocal-ttsの命令で作り直す。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S003",
+      "path": "docs/detailed-design/research.md",
+      "line": 167,
+      "end_line": 167,
+      "quote": "- 利用者の決定（2026-11-15の会話、選択式の回答）：声。作成のAIにはlocal-ttsのスキルを読ませず、声の合成をアプリの道具（learning-treeのMCP）に入れる。声の登録（録音から声を作るボイスクローン）のページを作り、デザインはClaude Designのキャンバス「学習ツリー 動画管理アプリ」に足す。ページはPCアプリだけに置き、マイクで録音するか音声のファイルを選び、話した内容を入れて登録し、試しに読ませて確かめる。録音はPCの中だけで扱い、取り次ぎ役に流さない。声を作れない性能のPCではVOICEVOXを使う。アプリがPCの性能を調べ、声を作れればlocal-ttsのエンジンを、作れなければVOICEVOXを勧め、学習者が設定で変えられる。声の機能の詳細設計は、確認条件の文書の行数の上限のため、本体の詳細設計と分けてdocs/detailed-design-voiceに置く。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S004",
+      "path": "docs/detailed-design/research.md",
+      "line": 168,
+      "end_line": 168,
+      "quote": "- 調査（2026-11-15、同梱するlocal-ttsの資料と命令）：local-ttsのエンジンはvoxcpm2（既定、動かす間のメモリは約14GB、CUDAは約8GB）・omnivoice（約4GB）・s2（研究と非商用の利用だけ無償）・voicevox（学習者が起動したVOICEVOX ENGINEにつなぐ。録音から声を作れない。ライセンスはキャラクターごと）である。対応するのはApple SiliconのMacと、NVIDIAのGPUのあるWindowsである。doctorはhome（データのフォルダと声の名前の一覧）とengines（installed・model・listening）をJSONで返し、モデルを使わない。声は<home>/voices/<名前>.wav（録音）と<名前>.json（transcript・seconds・created）でできている。voice add <名前> <録音> --text-fileは、録音を5〜30秒、自分の声か本人の許可を得た声に限り、名前は英数字・-・_で、確認の文を--engineのエンジンで作業のフォルダのoutputs/voice-<名前>.wavに作り（--no-previewで再生しない）、s2が入っていればS2の声の情報もCPUで作る。VOICEVOXの話者は設定のspeakerからだけ読み、命令の引数では渡せないので、--configで渡す設定の先頭にengine・speakerと[engines.voicevox]のurlを書く。motion-deckのsynthはlocal-tts speakに--voiceと--engineだけを渡し、--configを渡さない。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    },
+    {
+      "id": "S005",
+      "path": "docs/detailed-design/research.md",
+      "line": 169,
+      "end_line": 169,
+      "quote": "- 試作（2026-11-15、基盤の検証のコード）：同梱して展開したlocal-ttsをuv run --project <展開先>/toolsで呼び、doctorとplanが1秒以内に返った。偽のVOICEVOX ENGINE（/version・/speakers・/audio_query・/synthesis）を立て、話者2を書いた一時の設定を--configで渡したspeakが、話者2で/synthesisを呼んでWAVを作った。道具voice_list・voice_plan・voice_speakをlearning-treeのMCPに足し、Claude CodeとCodexがvoice_listとvoice_speakを呼んで、VoxCPM2と学習者の声の2.88秒のWAVを出力先の中に作った（Claude Codeは全体で48秒、Codexは22秒）。本人の録音をOpusのwebmにしてFFmpegで24kHzのモノラルのWAVにし（10.08秒）、voice add --engine voxcpm2で声を登録して確認の文（3.20秒）を受け取り、消した（52秒。S2の声の情報をCPUで作る分を含む）。Wails v3.1.0の画面（WKWebView）にMediaRecorderとgetUserMediaがあり、MediaRecorderはaudio/mp4（AAC）で録り、6秒の録音を中核で6.01秒と測り、2秒の録音を断り、試しの読み上げのWAV（368684バイト）をbase64で画面に返した。窓のPermissionsでマイクを許すとWebKitの許可の問いは出ない。実際のマイクでのmacOSの許可（Info.plistのNSMicrophoneUsageDescriptionと.appの束）は人が試していない。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    },
+    {
+      "id": "S006",
+      "path": "docs/detailed-design/research.md",
+      "line": 160,
+      "end_line": 160,
+      "quote": "- 利用者の決定（2026-11-15の会話、選択式の回答）：基盤。このPCに要る道具（Node.js 22・FFmpeg・Chrome・local-ttsのエンジンとモデルと登録した声・Claude CodeとCodexのログイン）は学習者が入れ、アプリは起動時に有無と版を確かめ、足りなければ入れ方を示して作成を止める。取り次ぎ役は、用意する配備のスクリプトを学習者が手元で実行して配備し、スクリプトがPCの鍵を作ってCloudflareの秘密の値とPCの資格情報の保管の両方に入れ、取り次ぎ役はその鍵のPC1台だけを受け付ける。アプリは学習者のPCだけで使い、署名・公証・自動の更新は作らない。3つの画面はTypeScriptとReact（Viteでまとめる）で作る。Codexのログインは、アプリ用のCODEX_HOMEに~/.codex/auth.jsonへのリンクを置く方法とする。追加の提案（ACPの部品は版を固定したロックファイルで初回に取り込む、アプリのデータのフォルダの場所と中身、依頼ごとのログ、書き出しと声の前の空きの確認、取り次ぎ役の試験は手元のwrangler devで本番は1つ、画面の配り方はPagesかWorkersの静的ファイルかを公式の推奨で決める）は異論なく進める。 続けて（同じ会話、選択式）：インフラ層の設計は今の詳細設計に入れる。スマホアプリはサブドメインのapp.<独自のドメイン>に、公開ページは<独自のドメイン>に置き、どちらも同じWorkerが配る。独自のドメインはCloudflare Registrarで取る。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S007",
+      "path": "docs/detailed-design/research.md",
+      "line": 170,
+      "end_line": 170,
+      "quote": "- 利用者の決定（2026-11-15の会話）：ナレーション。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具（MCP）はアプリのものとして新しく作る（利用者の言葉は「スキルのmotion-deckはあくまで参考」「MPCにするので今そうであってもだから何って感じ」）。スキルの今の作り（motion-deckのsynthがlocal-ttsのspeakに--voiceと--engineだけを渡し、VOICEVOXの話者を渡せないこと）は、アプリの設計の制約にしない。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S008",
+      "path": "docs/detailed-design/research.md",
+      "line": 171,
+      "end_line": 171,
+      "quote": "- 人の確認（2026-11-15、.appにまとめた基盤のPCアプリ。Info.plistにマイクを使う理由の文を入れ、ad-hocの署名をした）：利用者が.appを開いて「声」の画面の録音を試し、「確認できました」と報告した。WindowsのPCでは試していない。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    },
+    {
+      "id": "S009",
+      "path": "docs/detailed-design/research.md",
+      "line": 193,
+      "end_line": 193,
+      "quote": "- 試作（2026-11-16、基盤のコードの試験）：PCの中核は、生存確認の答え（pong）が10秒来なければ接続を閉じてつなぎ直した。道具の呼出しが64KiBを超えるか形が違うときは、本文のない400ではなくINVALID_ARGUMENTのisErrorの結果を返し、MCPのサーバーは中核の答えがJSONでなければSTEP_FAILEDの結果に変えた。版1の記録（tts.engine・tts.voice・tts.speaker・tts.voicevox_url）は、版2の移行でdefault_voice（例 voicevox:8）とvoicevox_urlになり、実行枠の表はslot_id・run_state・updated_atの形になった。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    }
+  ],
+  "terms": [
+    {
+      "name": "声",
+      "meaning": "ナレーションを読む声である。録音から作った声（クローンの声）と、VOICEVOXの話者の2種類がある。"
+    },
+    {
+      "name": "エンジン",
+      "meaning": "文から音声を作る部品である。録音から声を作れるvoxcpm2とomnivoiceと、用意された話者だけを使うvoicevoxを扱う。s2は研究と非商用の利用だけ無償のため、この文書では選べるエンジンにしない。"
+    },
+    {
+      "name": "声の登録",
+      "meaning": "録音と、録音で話した内容（文字起こし）から、local-ttsに声を作らせることである。ボイスクローンともいう。表のvoice_registrationsの1行に当たる。"
+    },
+    {
+      "name": "声の参照",
+      "meaning": "どのエンジンでどの声を使うかを1つの文字列で表した値である。「voxcpm2:名前」「omnivoice:名前」「voicevox:話者のID」の3つの形がある。プロジェクトの声と既定の声はこの形で持つ。"
+    },
+    {
+      "name": "話者",
+      "meaning": "VOICEVOX ENGINEが用意した声のスタイルである。IDは/speakersのstylesのidで、読み上げ（talk）のスタイルだけを使う。"
+    },
+    {
+      "name": "表記",
+      "meaning": "VOICEVOXの話者で作った動画の説明に入れる「VOICEVOX:キャラクター名」の文である。表記は、中核が持つ表記の表（キャラクター名と表記の文の対応）から作る。表に無いキャラクターは「VOICEVOX:キャラクター名」とする。表には、2026-11-16に読んだVOICEVOXの公式ページで名前と違う表記を求める4件（もち子さんは「VOICEVOX:もち子(cv 明日葉よもぎ)」、Voidollは「VOICEVOX:Voidoll(CV:丹下桜)」、ユーレイちゃんは「VOICEVOX:ユーレイちゃん(CV:神崎零)」、里石ユカは「VOICEVOX:里石ユカ（つぼみ）」）を置く。"
+    },
+    {
+      "name": "声の道具",
+      "meaning": "作成のAIに渡すアプリの道具のうち、声を扱うvoice_list・voice_plan・voice_speakの3つである。"
+    },
+    {
+      "name": "PC",
+      "meaning": "パソコン。本書では学習者のMacかWindowsのパソコンを指す。"
+    },
+    {
+      "name": "AI",
+      "meaning": "人工知能。本書では作成のAI（Claude CodeとCodex）を指す。"
+    },
+    {
+      "name": "ID",
+      "meaning": "識別子。記録を1件ずつ見分ける値。"
+    },
+    {
+      "name": "JSON",
+      "meaning": "データを文字で書く形式（JavaScript Object Notation）。"
+    },
+    {
+      "name": "UUID",
+      "meaning": "128ビットの乱数などで作る識別子の形式。"
+    },
+    {
+      "name": "UTC",
+      "meaning": "協定世界時。日時の基準。"
+    },
+    {
+      "name": "WAV",
+      "meaning": "音声のファイルの形式。"
+    },
+    {
+      "name": "MP3",
+      "meaning": "音声のファイルの形式。"
+    },
+    {
+      "name": "M4A",
+      "meaning": "音声のファイルの形式。"
+    },
+    {
+      "name": "MP4",
+      "meaning": "動画のファイルの形式。"
+    },
+    {
+      "name": "PNG",
+      "meaning": "画像のファイルの形式。"
+    },
+    {
+      "name": "HTTP",
+      "meaning": "Webの通信の取り決め。"
+    },
+    {
+      "name": "URL",
+      "meaning": "Webの住所。"
+    },
+    {
+      "name": "XML",
+      "meaning": "データを書く形式。"
+    },
+    {
+      "name": "OS",
+      "meaning": "基本ソフト（macOS・Windows・Android・iOS）。"
+    },
+    {
+      "name": "CPU",
+      "meaning": "中央処理装置。"
+    },
+    {
+      "name": "GPU",
+      "meaning": "画像処理装置。声の合成の速さに効く。"
+    },
+    {
+      "name": "CUDA",
+      "meaning": "NVIDIAのGPUで計算する仕組み。"
+    },
+    {
+      "name": "MCP",
+      "meaning": "Model Context Protocol。AIに道具を渡す取り決め。"
+    },
+    {
+      "name": "ACP",
+      "meaning": "Agent Client Protocol。アプリが作成のAIを動かす取り決め。"
+    },
+    {
+      "name": "SSML",
+      "meaning": "読み上げの文に、読み方や間を書き込む形式。"
+    },
+    {
+      "name": "ER",
+      "meaning": "表と表の関係を表す図（実体関連図）。"
+    }
+  ],
+  "modules": [
+    {
+      "id": "M001",
+      "name": "PCの画面：設定 › 声",
+      "responsibility": "声の画面である。性能と勧めるエンジン、使うエンジン、登録した声、VOICEVOXの話者を示し、録音か音声のファイルを受けて中核に渡す。録音はMediaRecorderで取り、中核の結び付けた関数にbase64で渡す。local-ttsとVOICEVOXと直接やり取りしない。",
+      "depends_on": [
+        "M002"
+      ]
+    },
+    {
+      "id": "M002",
+      "name": "PCの中核：声の部品",
+      "responsibility": "PCの性能を調べてエンジンを勧め、声の設定を保存し、録音をFFmpegでWAVにして長さを確かめ、local-ttsの命令とVOICEVOX ENGINEを呼ぶ。声の登録の記録（voice_registrations）を持つ。",
+      "depends_on": [
+        "M004",
+        "M005"
+      ]
+    },
+    {
+      "id": "M003",
+      "name": "PCの中核：声の道具",
+      "responsibility": "作成のAIからの声の道具の呼出しを受け、依頼の出力先と声の参照を引いて、声の部品に頼む。40秒で終わらない合成は中核で続け、同じ引数の呼び直しで同じ作業を待たせる。",
+      "depends_on": [
+        "M002"
+      ]
+    },
+    {
+      "id": "M004",
+      "name": "local-tts（同梱）",
+      "responsibility": "アプリの実行ファイルに同梱し、起動のときにアプリのデータのフォルダへ版ごとに展開したlocal-ttsの命令である。uv run --project 展開先/tools local-ttsで呼ぶ。声とモデルは学習者のlocal-ttsのデータのフォルダにある。",
+      "depends_on": []
+    },
+    {
+      "id": "M005",
+      "name": "VOICEVOX ENGINE（学習者が起動）",
+      "responsibility": "学習者がこのPCで起動するVOICEVOXの音声合成のエンジンである。アプリは入れず、起動もしない。",
+      "depends_on": []
+    }
+  ],
+  "state_sets": [
+    {
+      "id": "ST001",
+      "entity": "声の登録の状態（voice_registrations.state）。アプリの記録に保存する。",
+      "values": [
+        {
+          "name": "registering",
+          "meaning": "登録中。同意を記録し、local-ttsに声を作らせている"
+        },
+        {
+          "name": "registered",
+          "meaning": "登録済み。local-ttsの声のフォルダに録音と文字起こしがある"
+        },
+        {
+          "name": "failed",
+          "meaning": "失敗。理由を残し、声は作られていない"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D001",
+      "kind": "proposed",
+      "statement": "作成のAIにはlocal-ttsのスキル（SKILL.mdと資料）を読ませず、声をアプリの道具（learning-treeのMCP）の声の道具だけで扱う（学習者が決めた）。声の道具はvoice_list（この依頼の声の参照と、使えるエンジン・登録した声・VOICEVOXの話者を返す）、voice_plan（声を作らずにSSMLの区切り・間・印を返す）、voice_speak（300文字までの文をこの依頼の声でWAVにして出力先のフォルダに置く）の3つである。デッキのナレーションは本体のdeck_voiceで作り、voice_speakは読みを試すためだけに使う。声の登録と削除は道具にしない。録音した本人の同意は人が画面で示すものだからである。声の道具の名前はlearning-treeの道具の名前なので、本体の許可の決まり（アプリに組み込んだ道具の呼出しだけを自動で許す）がそのまま当てはまる。",
+      "source_ids": [
+        "S003",
+        "S005"
+      ],
+      "adoption": "accepted",
+      "adoption_evidence": [
+        "S003"
+      ],
+      "verification": "passed",
+      "verification_evidence": [
+        "S005"
+      ],
+      "external_dependency": false,
+      "issue_ids": []
+    },
+    {
+      "id": "D002",
+      "kind": "proposed",
+      "statement": "声の登録はPCアプリの「設定 › 声」の画面だけで行い、スマホアプリと公開ページには置かない。録音はPCの中だけで扱い、取り次ぎ役に流さない（学習者が決めた）。画面はマイクで録音するか音声のファイルを選ばせ、中核が録音をFFmpegで24kHzのモノラルの16ビットのWAVにし、長さが5秒以上30秒以下のものだけを受ける（local-ttsの録音の目安）。学習者が「この録音は自分の声か、本人から使う許可を得た声です」を確かめたときだけ、同意をvoice_registrationsに記録してから、local-ttsのvoice addに録音と文字起こしのファイルと--no-previewと--engineを渡す。確認の文のWAVを画面に返して試聴させる。録音の大きさは20MiBまで、文字起こしは1〜500文字、声の名前は英数字・-・_の1〜40文字とする（追加の提案）。",
+      "source_ids": [
+        "S003",
+        "S004",
+        "S005"
+      ],
+      "adoption": "accepted",
+      "adoption_evidence": [
+        "S003"
+      ],
+      "verification": "passed",
+      "verification_evidence": [
+        "S005",
+        "S008"
+      ],
+      "external_dependency": true,
+      "issue_ids": [
+        "U002",
+        "U003"
+      ]
+    },
+    {
+      "id": "D003",
+      "kind": "proposed",
+      "statement": "PCアプリは起動のときにPCの性能を調べ、エンジンを勧める（学習者が決めた）。macOSはsysctlのhw.memsizeとmachdep.cpu.brand_string、Windowsはnvidia-smiの1枚目のGPUの名前とメモリで調べる。Apple Siliconでメモリが24GiB以上ならvoxcpm2、16GiB以上ならomnivoice、WindowsでNVIDIAのGPUのメモリが10GiB以上ならvoxcpm2、6GiB以上ならomnivoice、それ以外（IntelのMac、NVIDIAのGPUの無いWindowsを含む）はvoicevoxを勧め、録音から声を作れないPCとする（閾値は追加の提案）。等号は上の段に入れる。学習者は画面で使うエンジンを変えられるが、声を作れないPCではvoxcpm2とomnivoiceを選べない。性能はPCアプリが動いている間は変わらないものとして、起動のときに1回だけ調べる。",
+      "source_ids": [
+        "S003",
+        "S004"
+      ],
+      "adoption": "accepted",
+      "adoption_evidence": [
+        "S003"
+      ],
+      "verification": "unverified",
+      "verification_evidence": [],
+      "external_dependency": false,
+      "issue_ids": [
+        "U005"
+      ]
+    },
+    {
+      "id": "D004",
+      "kind": "proposed",
+      "statement": "VOICEVOXは、学習者がこのPCで起動したVOICEVOX ENGINEを使う。アプリは入れず、起動もしない。場所は既定でhttp://127.0.0.1:50021とし、127.0.0.1かlocalhostのhttpだけを受ける。話者の一覧は/versionと/speakersで読み、stylesのtypeがtalkか無いものだけを使う。local-ttsはVOICEVOXの話者を設定のspeakerからだけ読むため、中核は合成のたびに一時のフォルダに設定（engine=voicevox、speaker、[engines.voicevox]のurl）を書き、local-ttsの--configで渡す。VOICEVOXの話者で作った動画は、YouTubeに上げるときに説明の最後へ「VOICEVOX:キャラクター名」の表記を自動で足す（追加の提案）。",
+      "source_ids": [
+        "S003",
+        "S004",
+        "S005"
+      ],
+      "adoption": "proposed",
+      "adoption_evidence": [],
+      "verification": "passed",
+      "verification_evidence": [
+        "S005"
+      ],
+      "external_dependency": true,
+      "issue_ids": [
+        "U004"
+      ]
+    },
+    {
+      "id": "D005",
+      "kind": "proposed",
+      "statement": "声の参照は「voxcpm2:名前」「omnivoice:名前」「voicevox:話者のID」の1つの文字列にする。voxcpm2とomnivoiceの名前が空（「voxcpm2:」）ならモデルの声とする。プロジェクトの声（本体のprojectsのvoice）と既定の声（本体のapp_settingsのdefault_voice）はこの形で持ち、まだ保存していないときの既定の声は、勧めたエンジンがvoicevoxなら「voicevox:3」、そうでなければ勧めたエンジンのモデルの声（例「voxcpm2:」）にする（追加の提案）。性能をまだ読めていないときはvoicevoxとして扱う。エンジンと声を1つの値にするのは、録音から作った声はエンジンごとに声の情報を作り直すため、声とエンジンの組で同じ声が決まるからである。VOICEVOX ENGINEの場所は本体のapp_settingsのvoicevox_urlに置く。基盤のコードは、版1で別の4つの項目（tts.engineなど）に置いていた値を、版2の移行でこの形に直した（根拠「detailed-design/research.md の193行目」）。",
+      "source_ids": [
+        "S001",
+        "S003"
+      ],
+      "adoption": "proposed",
+      "adoption_evidence": [],
+      "verification": "unverified",
+      "verification_evidence": [],
+      "external_dependency": false,
+      "issue_ids": []
+    },
+    {
+      "id": "D006",
+      "kind": "observed",
+      "statement": "local-ttsは、アプリの実行ファイルに同梱する（tools/.venv・tests・__pycache__を除く。約1MB）。起動のときに、motion-deckと同じく版ごとのフォルダ（本体の表app_data_folderのruntime/local-tts/<版>/）へ展開し、uv run --project 展開先/tools local-ttsで呼ぶ。初めの呼出しでuvがPython 3.11と依存を入れる。状態はdoctorのJSON（home・engines）で読み、声の一覧は学習者のlocal-ttsのデータのフォルダのvoicesの名前.jsonと名前.wavの組から読む。命令はアプリのデータのフォルダのtmp/ttsの中の一時のフォルダで実行し、終わったら消す。local-ttsの通信は自分のPCの中だけなので、プロキシを通さない。試作で、doctorとplanが1秒以内に返り、偽のVOICEVOX ENGINEで--configの話者が使われることを確かめた。",
+      "source_ids": [
+        "S004",
+        "S005",
+        "S006"
+      ],
+      "adoption": "proposed",
+      "adoption_evidence": [],
+      "verification": "passed",
+      "verification_evidence": [
+        "S005"
+      ],
+      "external_dependency": true,
+      "issue_ids": []
+    },
+    {
+      "id": "D007",
+      "kind": "proposed",
+      "statement": "デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのsynthは使わない（学習者が決めた。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具はアプリのものとして新しく作る）。中核はシーンごとにSSMLを作り、依頼の声の参照から作ったlocal-ttsの指定（voxcpm2とomnivoiceは--voiceと--engine、voicevoxは判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」の一時の設定の--config）でspeakを呼ぶ。できたWAVと時刻の印（各文の始めと終わり）をシーンごとに置き、続けて時間軸を作る。どのエンジンでも同じ道を通すため、VOICEVOXの話者だけの別の道を作らない。",
+      "source_ids": [
+        "S007",
+        "S004"
+      ],
+      "adoption": "accepted",
+      "adoption_evidence": [
+        "S007"
+      ],
+      "verification": "unverified",
+      "verification_evidence": [],
+      "external_dependency": true,
+      "issue_ids": [
+        "U006"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R001",
+      "text": "作成のAIは、声をアプリの道具で扱い、local-ttsのスキルを読まない。",
+      "source_ids": [
+        "S003"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F001"
+      ],
+      "check_ids": [
+        "C001",
+        "C002",
+        "C003"
+      ],
+      "issue_ids": [
+        "U003"
+      ],
+      "reason": "声の道具の3つと、登録を道具にしない理由を決める。"
+    },
+    {
+      "id": "R002",
+      "text": "PCアプリの画面で、録音か音声のファイルと話した内容から声を登録し、試しに読ませて確かめられる。登録できるのは自分の声か、本人の許可を得た声だけである。",
+      "source_ids": [
+        "S003",
+        "S001"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F003",
+        "F002"
+      ],
+      "check_ids": [
+        "C004",
+        "C005",
+        "C006",
+        "C007",
+        "C008",
+        "C009",
+        "C010",
+        "C014"
+      ],
+      "issue_ids": [
+        "U002",
+        "U003"
+      ],
+      "reason": "録音の確かめ方、同意の記録、local-ttsの呼び方を決める。"
+    },
+    {
+      "id": "R003",
+      "text": "PCの性能を調べてエンジンを勧め、録音から声を作れないPCではVOICEVOXを使い、学習者が設定で変えられる。",
+      "source_ids": [
+        "S003"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F004",
+        "F002",
+        "F005"
+      ],
+      "check_ids": [
+        "C004",
+        "C005",
+        "C011",
+        "C012",
+        "C013",
+        "C014"
+      ],
+      "issue_ids": [
+        "U003",
+        "U004",
+        "U005",
+        "U006"
+      ],
+      "reason": "性能の調べ方と閾値、VOICEVOXのつなぎ方を決める。"
+    },
+    {
+      "id": "R004",
+      "text": "録音はPCの中だけで扱い、取り次ぎ役とスマホに流さない。",
+      "source_ids": [
+        "S003"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F003"
+      ],
+      "check_ids": [
+        "C006",
+        "C007",
+        "C008",
+        "C009",
+        "C010"
+      ],
+      "issue_ids": [
+        "U002",
+        "U003"
+      ],
+      "reason": "録音を受ける口をPCの画面の結び付けた関数だけにする。"
+    }
+  ],
+  "features": [
+    {
+      "id": "F001",
+      "name": "作成のAIに声の道具を渡す",
+      "purpose": "作成のAIが、local-ttsのスキルを読まずに、この依頼の声を確かめ、読みを試せるようにする。",
+      "source_ids": [
+        "S003",
+        "S005"
+      ],
+      "module_ids": [
+        "M003",
+        "M002",
+        "M004"
+      ],
+      "preconditions": [
+        "作成の依頼がrunningで、中核が依頼の出力先と声の参照を持っている。",
+        "作成のAIがlearning-treeの道具のサーバーにつながっている。"
+      ],
+      "input_interface_ids": [
+        "IF001",
+        "IF002",
+        "IF003"
+      ],
+      "steps": [
+        "道具の一覧に、本体の道具（guideとdeck_で始まる道具）に加えて、voice_list・voice_plan・voice_speakを返す。どれもアプリの道具なので、許可の要求は自動で許される。",
+        "voice_listは、依頼の声の参照、勧めるエンジンと理由、エンジンごとの準備（voxcpm2とomnivoiceはinstalledとmodel、voicevoxはVOICEVOX ENGINEが答えるか）、登録した声（名前・長さ・文字起こしの先頭40文字）、VOICEVOXの話者と表記を返す（「声の道具：この依頼の声と使える声を返す（voice_list）」）。",
+        "voice_planは、SSMLを一時のファイルに書いてlocal-ttsのplanを呼び、区切り・間・印のJSONを返す。声を作らないので数秒で終わる（「声の道具：SSMLの区切りを確かめる（voice_plan）」）。",
+        "voice_speakは、出力先のフォルダの中の.wavの場所を確かめ、文を1つのSSMLにして、依頼の声の参照でlocal-ttsのspeakを呼ぶ。40秒で終わらなければ「作成中」を返して中核で続け、同じ依頼・同じ場所・同じ文の呼び直しでは同じ作業を待つ（「声の道具：短い文をこの依頼の声でWAVにする（voice_speak）」、並行制御「中核が続けているvoice_speakの作業の一覧」）。"
+      ],
+      "result": "作成のAIは、声の参照と使える声を知り、読みの不安な文を試しにWAVにできる。WAVは出力先のフォルダの中にだけできる。",
+      "failure": "依頼がrunningでなければNOT_RUNNING、local-ttsを使えなければTTS_NOT_READY、命令が失敗すればSTEP_FAILEDを返す。作成のAIはTTS_NOT_READYで作成をやめ、理由を答えに書く。",
+      "state_set_ids": [],
+      "table_ids": [],
+      "screen_ids": [],
+      "recovery_ids": [
+        "RC002"
+      ],
+      "check_ids": [
+        "C001",
+        "C002",
+        "C003"
+      ],
+      "issue_ids": [
+        "U003"
+      ]
+    },
+    {
+      "id": "F002",
+      "name": "声の画面で、使うエンジンと声を選び、試しに聞く",
+      "purpose": "学習者が、このPCで使えるエンジンと声を知り、既定の声を選べるようにする。",
+      "source_ids": [
+        "S003",
+        "S005"
+      ],
+      "module_ids": [
+        "M001",
+        "M002",
+        "M004",
+        "M005"
+      ],
+      "preconditions": [
+        "PCアプリが起動し、中核が性能と勧めるエンジンを持っている（「PCの性能を調べてエンジンを勧める」）。"
+      ],
+      "input_interface_ids": [
+        "IF004",
+        "IF005",
+        "IF006"
+      ],
+      "steps": [
+        "設定の画面（本体の「設定（表示・作業フォルダ・作成のAI・既定の値・スマホから頼む・YouTube・取り次ぎ役）」）の「既定の値」の区画の「声を作る・選ぶ」から「設定 › 声」の画面を開く。画面の上の「設定に戻る」で設定の画面へ戻る。画面は「声の画面の値を読む（VoiceService.Page）」で性能・勧めるエンジン・既定の声の参照・エンジンの状態・登録した声・VOICEVOXの話者を読む。local-ttsを使えないときも画面を開き、理由を示す。",
+        "使うエンジンを選ぶと、既定の声の参照のエンジンを変えて「使うエンジンと既定の声を保存する（VoiceService.Save）」で保存する。voxcpm2とomnivoiceの間では声の名前を保ち、voicevoxに変えると話者のIDにする。声を作れないPCではvoxcpm2とomnivoiceを選べない。",
+        "VOICEVOXを選んでいて、VOICEVOX ENGINEが答えないときは「VOICEVOXが起動していません」と「確かめ直す」を示す。答えるときは話者を選ばせ、その話者の表記を示す。",
+        "登録した声の「聞く」と、VOICEVOXの「試しに聞く」は、200文字までの試しの文を「試しに読む（VoiceService.Try）」で読ませ、返ったWAVを画面で再生する。「既定にする」はその声の参照を「使うエンジンと既定の声を保存する（VoiceService.Save）」で保存する。"
+      ],
+      "result": "既定の声の参照がapp_settingsのdefault_voiceに保存され、次に作るプロジェクトの声になる。",
+      "failure": "保存の検査に通らなければ理由を示し、値を変えない。試しの読み上げが失敗すれば、local-ttsの出力の末尾を示す。",
+      "state_set_ids": [],
+      "table_ids": [],
+      "screen_ids": [
+        "UI001"
+      ],
+      "recovery_ids": [],
+      "check_ids": [
+        "C004",
+        "C005",
+        "C014"
+      ],
+      "issue_ids": [
+        "U003"
+      ]
+    },
+    {
+      "id": "F003",
+      "name": "録音から声を登録する",
+      "purpose": "学習者が、自分の声か許可を得た声を、PCの中だけで登録できるようにする。",
+      "source_ids": [
+        "S003",
+        "S004",
+        "S005",
+        "S001"
+      ],
+      "module_ids": [
+        "M001",
+        "M002",
+        "M004"
+      ],
+      "preconditions": [
+        "このPCが録音から声を作れる（勧めるエンジンがvoxcpm2かomnivoice）。",
+        "ほかの声の登録がregisteringでない（並行制御「voice_registrationsの名前と、register…」）。"
+      ],
+      "input_interface_ids": [
+        "IF007",
+        "IF008"
+      ],
+      "steps": [
+        "画面は「録音する」でgetUserMediaとMediaRecorderで録音し、30秒で自動で止める。「ファイルを選ぶ」ではWAV・MP3・M4Aなどの音声のファイルを受ける。どちらも、受けたら「録音を確かめる（VoiceService.CheckRecording）」で中核に渡し、WAVにした長さを示す。5秒未満と30秒を超えるものは理由を示して断る。",
+        "読み上げる文の例を示し、「この文を『話した内容』に入れる」で話した内容の欄に入れられる。話した内容・声の名前・同意の確認がそろい、長さを確かめた録音があるときだけ「声を作る」を押せる。",
+        "「声を作る」で、画面は録音・拡張子・話した内容・名前・同意を「声を登録する（VoiceService.Add）」で送る。中核は検査の後、録音をWAVにし直して長さを確かめ、voice_registrationsにregisteringの行を同意の日時と同意の文とともに書いてから、local-ttsのvoice addを呼ぶ（「local-ttsの命令を呼ぶ」）。",
+        "voice addが終わると、確認の文のWAVを読んで行をregisteredにし（遷移「registering → registered（voice addが終わり、確認の文のWAVを読…）」）、確認の文を画面に返す。画面は「確認の文を聞く」「既定の声にする」「別の声を作る」を示す。失敗すると行をfailedにして理由を残す（遷移「registering → failed（voice addが失敗した、10分で打ち切った…）」）。"
+      ],
+      "result": "local-ttsのデータのフォルダに声（名前.wavと名前.json）ができ、登録の記録がregisteredになる。録音と一時のファイルは消える。",
+      "failure": "同意が無い・名前が正しくないか既にある・録音の形式か長さが違う・声を作れないPCのときは、行を作らずに理由を返す。voice addが失敗したときは行をfailedにし、local-ttsの出力の末尾を示す。",
+      "state_set_ids": [
+        "ST001"
+      ],
+      "table_ids": [
+        "T001"
+      ],
+      "screen_ids": [
+        "UI001"
+      ],
+      "recovery_ids": [
+        "RC001"
+      ],
+      "check_ids": [
+        "C006",
+        "C007",
+        "C008",
+        "C009",
+        "C010"
+      ],
+      "issue_ids": [
+        "U002",
+        "U003"
+      ]
+    },
+    {
+      "id": "F004",
+      "name": "PCの性能を調べてエンジンを勧める",
+      "purpose": "録音から声を作れるPCかを学習者が調べなくてよいようにする。",
+      "source_ids": [
+        "S003",
+        "S004"
+      ],
+      "module_ids": [
+        "M002"
+      ],
+      "preconditions": [
+        "PCアプリの起動で、アプリの記録の移行が終わった。"
+      ],
+      "input_interface_ids": [
+        "IF004"
+      ],
+      "steps": [
+        "起動のときに、OSと中央処理装置の種類を読み、macOSではsysctlでメモリと中央処理装置の名前を、Windowsではnvidia-smiでNVIDIAのGPUの名前とメモリを読む。5秒で答えなければ読めなかったものとする。",
+        "判断「PCアプリは起動のときにPCの性能を調べ、エンジンを勧める」の閾値で勧めるエンジンと、録音から声を作れるかと、理由の文を決め、中核の状態に持つ。",
+        "既定の声がまだ保存されていなければ、判断「声の参照は「voxcpm2:名前」「omnivoice:名前」「…」の初めの値を保存する。"
+      ],
+      "result": "画面と声の道具が、勧めるエンジンと理由を示せる。",
+      "failure": "性能を読めないときは、声を作れないPCとして扱い、理由に「性能を読めなかった」を書く。学習者は画面で、選べるエンジン（voicevox）を使う。",
+      "state_set_ids": [],
+      "table_ids": [],
+      "screen_ids": [
+        "UI001"
+      ],
+      "recovery_ids": [],
+      "check_ids": [
+        "C011"
+      ],
+      "issue_ids": [
+        "U005"
+      ]
+    },
+    {
+      "id": "F005",
+      "name": "VOICEVOXの話者でナレーションを作り、表記を入れる",
+      "purpose": "録音から声を作れないPCでも、動画のナレーションを作れるようにする。",
+      "source_ids": [
+        "S003",
+        "S004",
+        "S002",
+        "S007"
+      ],
+      "module_ids": [
+        "M002",
+        "M004",
+        "M005"
+      ],
+      "preconditions": [
+        "プロジェクトの声の参照がvoicevox:話者のIDである。",
+        "学習者がVOICEVOX ENGINEを起動している。"
+      ],
+      "input_interface_ids": [
+        "IF009",
+        "IF010"
+      ],
+      "steps": [
+        "声の道具と試しの読み上げは、中核が話者を書いた一時の設定をlocal-ttsの--configで渡して作る（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。",
+        "デッキのナレーションも、中核がシーンごとに同じ設定でlocal-ttsを呼んで作る（判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」）。",
+        "VOICEVOXの話者で声を作った動画をYouTubeに上げるときは、説明の最後に、使った話者の表記を1行ずつ重ねずに足す。表記は、中核が持つ表記の表（キャラクター名と表記の文の対応）から作る。表に無いキャラクターは「VOICEVOX:キャラクター名」とする。表には、2026-11-16に読んだVOICEVOXの公式ページで名前と違う表記を求める4件（もち子さんは「VOICEVOX:もち子(cv 明日葉よもぎ)」、Voidollは「VOICEVOX:Voidoll(CV:丹下桜)」、ユーレイちゃんは「VOICEVOX:ユーレイちゃん(CV:神崎零)」、里石ユカは「VOICEVOX:里石ユカ（つぼみ）」）を置く。限定公開で収益を得ない使い方なので、非営利だけで使えるキャラクターも止めず、話者を選ぶ画面で「営利の目的では使えません」と示す。",
+        "VOICEVOX ENGINEが答えなければ、作成を始めずに失敗にし、「VOICEVOXを起動してから、もう一度試してください」と示す。"
+      ],
+      "result": "VOICEVOXの話者でできたWAVと、表記の入った動画の説明ができる。",
+      "failure": "VOICEVOX ENGINEが途中で止まったときは、その命令を失敗にし、作りかけのWAVを残さない。",
+      "state_set_ids": [],
+      "table_ids": [],
+      "screen_ids": [
+        "UI001"
+      ],
+      "recovery_ids": [
+        "RC003"
+      ],
+      "check_ids": [
+        "C012",
+        "C013"
+      ],
+      "issue_ids": [
+        "U004",
+        "U006"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "IF001",
+      "name": "声の道具：この依頼の声と使える声を返す（voice_list）",
+      "caller": "作成のAI（接続の部品が起動したアプリの道具のサーバー）",
+      "callee": "PCの中核：声の道具",
+      "transport": "MCPのstdioのtools/call。道具のサーバーは、実行中の中核にこのPCの中だけの接続で、依頼の一度だけの鍵をAuthorizationで、依頼のIDを本文で送る（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "input": "引数は無い。依頼のIDから声の参照を引き、local-ttsのdoctor、声のフォルダ、VOICEVOX ENGINEの/speakersを読む。",
+      "response": "textの内容に、current（声の参照）・recommended（エンジン・録音から作れるか・理由）・engines（名前・準備・録音から作れるか）・voices（名前・長さ・登録の日時・文字起こしの先頭40文字）・voicevoxSpeakers（ID・キャラクター名・スタイル・表記）をJSONで返す。VOICEVOX ENGINEが答えなければ、話者を省いてnotesにその旨を書く。",
+      "errors": "鍵が合わないとUNAUTHORIZED、依頼がrunningでないとNOT_RUNNING、local-ttsのdoctorが失敗するとTTS_NOT_READY、呼出しが64KiBを超えるか形が違うとINVALID_ARGUMENTを返す（本体の「作成のAIにアプリの道具を提供する」の一覧と同じ）。",
+      "max_size": "返す文字は64KiBまでとする。",
+      "validation_order": "鍵、依頼がrunningか、道具の名前、の順とする。",
+      "repeat": "何度呼んでも、その時点の状態を返す。",
+      "disconnect": "接続の部品が終わると道具のサーバーも終わる。道具のサーバーとの接続が切れても、中核で続けている合成は終わるまで続け、結果は捨てる。依頼の取り消し（本体の「作成のAIに取り消しを送る」）のときは止める（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M003",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "tool",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voice_list・voice_plan・voice_speakのどれか。"
+        }
+      ],
+      "request_policy": "引数の未知のキーは無視する。必須の引数の欠落・型違いはINVALID_ARGUMENTで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "一覧を返した。",
+          "fields": [
+            {
+              "path": "content",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "textの内容1つ。JSONの文字列。"
+            }
+          ]
+        },
+        {
+          "name": "tool_error",
+          "description": "検査に通らなかったか命令が失敗した。isError=trueの内容で返す。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_RUNNING・TTS_NOT_READY・INVALID_ARGUMENTのどれか。"
+            },
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "理由と、命令の出力の末尾。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "runningの依頼だけが呼べる。状態を変えない。"
+    },
+    {
+      "id": "IF002",
+      "name": "声の道具：SSMLの区切りを確かめる（voice_plan）",
+      "caller": "作成のAI（接続の部品が起動したアプリの道具のサーバー）",
+      "callee": "PCの中核：声の道具",
+      "transport": "MCPのstdioのtools/call。道具のサーバーは、実行中の中核にこのPCの中だけの接続で、依頼の一度だけの鍵をAuthorizationで、依頼のIDを本文で送る（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "input": "arguments.ssmlのSSMLを一時のファイルに書き、local-ttsのplanを呼ぶ。声を作らない。",
+      "response": "textの内容に、planのJSON（発話の区間・間・印）をそのまま返す。",
+      "errors": "鍵が合わないとUNAUTHORIZED、ssmlが無いか空ならINVALID_ARGUMENT、64KiBを超えるとINVALID_ARGUMENT、planが失敗するとSTEP_FAILEDを返す。",
+      "max_size": "ssmlは64KiBまで、返す文字は64KiBまでとする。",
+      "validation_order": "鍵、依頼がrunningか、道具の名前、ssmlの形と大きさ、の順とする。",
+      "repeat": "同じssmlなら同じ結果を返す。",
+      "disconnect": "接続の部品が終わると道具のサーバーも終わる。道具のサーバーとの接続が切れても、中核で続けている合成は終わるまで続け、結果は捨てる。依頼の取り消し（本体の「作成のAIに取り消しを送る」）のときは止める（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M003",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "tool",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voice_list・voice_plan・voice_speakのどれか。"
+        },
+        {
+          "path": "arguments.ssml",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "1文字以上、64KiBまで。"
+        }
+      ],
+      "request_policy": "引数の未知のキーは無視する。必須の引数の欠落・型違いはINVALID_ARGUMENTで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "区切りを返した。",
+          "fields": [
+            {
+              "path": "content",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "textの内容1つ。planのJSON。"
+            }
+          ]
+        },
+        {
+          "name": "tool_error",
+          "description": "検査に通らなかったか命令が失敗した。isError=trueの内容で返す。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_RUNNING・INVALID_ARGUMENT・STEP_FAILEDのどれか。"
+            },
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "理由と、命令の出力の末尾。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "runningの依頼だけが呼べる。状態を変えない。"
+    },
+    {
+      "id": "IF003",
+      "name": "声の道具：短い文をこの依頼の声でWAVにする（voice_speak）",
+      "caller": "作成のAI（接続の部品が起動したアプリの道具のサーバー）",
+      "callee": "PCの中核：声の道具",
+      "transport": "MCPのstdioのtools/call。道具のサーバーは、実行中の中核にこのPCの中だけの接続で、依頼の一度だけの鍵をAuthorizationで、依頼のIDを本文で送る（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "input": "arguments.textの文を1つのSSML（XMLの記号は文字参照にする）にし、arguments.outの場所に、依頼の声の参照でlocal-ttsのspeakを呼んで作る。outは出力先のフォルダからの相対パスで、.wavで終える。",
+      "response": "40秒までに終われば、textの内容に、出力先のフォルダからの相対パス・長さ（秒）・エンジン・声の名前か話者のIDをJSONで返す。40秒で終わらなければ「作成中」の文を返し、中核で作業を続ける。",
+      "errors": "鍵が合わないとUNAUTHORIZED、textが無いか空か300文字を超えるとINVALID_ARGUMENT、outが.wavで終わらないとINVALID_ARGUMENT、outが出力先のフォルダの外（..・絶対パス・外へのシンボリックリンク）を指すとOUTSIDE_FOLDER、その動画の声をdeck_voiceで作成中ならBUSY、local-ttsを使えないとTTS_NOT_READY、speakが失敗するとSTEP_FAILEDを返す。40秒で終わらなければ、エラーではなくspeak_running（経過の秒数と、同じ引数で呼び直すことを書いた文）を返す（本体の「作成のAIにアプリの道具を提供する」のvoice_runningと同じ）。",
+      "max_size": "textは300文字まで、返す文字は64KiBまでとする（追加の提案）。",
+      "validation_order": "鍵、依頼がrunningか、道具の名前、text、outの形、outが出力先の中か（今ある一番深い祖先の実体で確かめてから、足りないフォルダを作る）、の順とする。",
+      "repeat": "同じ依頼・同じ場所・同じ文の呼出しは、作業が続いていれば同じ作業を待ち、終わった結果を1回返す。返した後に呼ぶと作り直す。",
+      "disconnect": "接続の部品が終わると道具のサーバーも終わる。道具のサーバーとの接続が切れても、中核で続けている合成は終わるまで続け、結果は捨てる。依頼の取り消し（本体の「作成のAIに取り消しを送る」）のときは止める（本体の「作成のAIにアプリの道具を提供する」と同じ）。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M003",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "tool",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voice_list・voice_plan・voice_speakのどれか。"
+        },
+        {
+          "path": "arguments.text",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "1〜300文字。"
+        },
+        {
+          "path": "arguments.out",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "出力先のフォルダからの相対パス。.wavで終える。"
+        }
+      ],
+      "request_policy": "引数の未知のキーは無視する。必須の引数の欠落・型違いはINVALID_ARGUMENTで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "WAVを作った。",
+          "fields": [
+            {
+              "path": "content",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "textの内容1つ。out・seconds・engine・voice・speakerのJSON。"
+            }
+          ]
+        },
+        {
+          "name": "speak_running",
+          "description": "40秒で終わらず、中核で続いている。",
+          "fields": [
+            {
+              "path": "content",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "「作成中」と、同じ引数で呼び直すことを書いたtextの内容1つ。"
+            }
+          ]
+        },
+        {
+          "name": "tool_error",
+          "description": "検査に通らなかったか命令が失敗した。isError=trueの内容で返す。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_RUNNING・INVALID_ARGUMENT・OUTSIDE_FOLDER・STEP_FAILEDのどれか。"
+            },
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "理由と、命令の出力の末尾。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "runningの依頼だけが呼べる。出力先のフォルダの中に1つのWAVを作るほかは状態を変えない。"
+    },
+    {
+      "id": "IF004",
+      "name": "声の画面の値を読む（VoiceService.Page）",
+      "caller": "PCの画面：設定 › 声",
+      "callee": "PCの中核：声の部品",
+      "transport": "Wailsの結び付けた関数（VoiceServiceの関数）。引数と戻り値はJSONで、バイト列はbase64の文字列になる。",
+      "input": "入力は無い。",
+      "response": "性能（OS・中央処理装置・メモリ・GPUとそのメモリ）、勧めるエンジン、既定の声の参照、doctorのエンジンの一覧、登録した声、VOICEVOX ENGINEの版と話者を返す。local-ttsを使えなければerrorに理由を入れ、ほかの値は返す。",
+      "errors": "アプリの記録を読めないときだけエラーにする。",
+      "max_size": "返す値は1MiBまでとする。",
+      "validation_order": "検査する入力は無い。",
+      "repeat": "何度呼んでも、その時点の値を返す。",
+      "disconnect": "画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [],
+      "request_policy": "未知のキーは無視する。必須の欠落・null・型違いはエラーで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "値を返した。",
+          "fields": [
+            {
+              "path": "spec",
+              "type": "object",
+              "required": true,
+              "nullable": false,
+              "constraint": "os・arch・cpu・memoryGiB・gpu・vramGiB。"
+            },
+            {
+              "path": "recommended",
+              "type": "object",
+              "required": true,
+              "nullable": false,
+              "constraint": "engine・clone・reason。"
+            },
+            {
+              "path": "selection",
+              "type": "object",
+              "required": true,
+              "nullable": false,
+              "constraint": "既定の声の参照を分けたもの（engine・voice・speaker・voicevoxUrl）。"
+            },
+            {
+              "path": "engines",
+              "type": "array",
+              "required": true,
+              "nullable": true,
+              "constraint": "doctorのengines。local-ttsを使えなければnull。"
+            },
+            {
+              "path": "voices",
+              "type": "array",
+              "required": true,
+              "nullable": true,
+              "constraint": "登録した声。"
+            },
+            {
+              "path": "voicevoxSpeakers",
+              "type": "array",
+              "required": true,
+              "nullable": true,
+              "constraint": "VOICEVOX ENGINEが答えなければnull。"
+            },
+            {
+              "path": "error",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "local-ttsを使えない理由。使えれば空文字。"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "description": "検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "何が起きたかと、どうすればよいかの文。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。"
+    },
+    {
+      "id": "IF005",
+      "name": "使うエンジンと既定の声を保存する（VoiceService.Save）",
+      "caller": "PCの画面：設定 › 声",
+      "callee": "PCの中核：声の部品",
+      "transport": "Wailsの結び付けた関数（VoiceServiceの関数）。引数と戻り値はJSONで、バイト列はbase64の文字列になる。",
+      "input": "selectionを受け、声の参照の文字列にしてapp_settingsのdefault_voiceに、voicevoxUrlをvoicevox_urlに、1つのトランザクションで保存する。",
+      "response": "戻り値は無い。",
+      "errors": "エンジンが選べないもの、声を作れないPCでvoxcpm2かomnivoice、声の名前の形が違う、話者のIDが負、VOICEVOXの場所が自分のPCの外のときはエラーにし、保存しない。",
+      "max_size": "入力は1KiBまでとする。",
+      "validation_order": "エンジン、声を作れるPCか（性能をまだ読めていないときは断らない）、声の名前の形、話者のID、VOICEVOXの場所（URLを解いて、httpで、ホストが127.0.0.1かlocalhostで、ポートがあり、利用者の名前と経路が無いか）、の順とする。本体の「設定を保存する」のdefault_voiceの検査と同じ関数で行う。VOICEVOX ENGINEが答えないときは、話者の有無を確かめずに形だけで保存する。",
+      "repeat": "同じ値なら何度保存しても同じ結果になる。",
+      "disconnect": "画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "selection.engine",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voxcpm2・omnivoice・voicevoxのどれか。"
+        },
+        {
+          "path": "selection.voice",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voxcpm2とomnivoiceでは登録した声の名前か空文字（モデルの声）。voicevoxでは空文字。"
+        },
+        {
+          "path": "selection.speaker",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "constraint": "voicevoxの話者のID。0以上。ほかのエンジンでは使わない。"
+        },
+        {
+          "path": "selection.voicevoxUrl",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "http://127.0.0.1:ポート か http://localhost:ポート。文字の前方一致ではなくURLを解いて確かめる（http://127.0.0.1:1@外の住所/ を通さない）。"
+        }
+      ],
+      "request_policy": "未知のキーは無視する。必須の欠落・null・型違いはエラーで返す。",
+      "response_variants": [
+        {
+          "name": "saved",
+          "description": "保存した。",
+          "fields": []
+        },
+        {
+          "name": "error",
+          "description": "検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "何が起きたかと、どうすればよいかの文。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。保存は1つのトランザクションで、途中で止まっても前の値か新しい値のどちらかになる。"
+    },
+    {
+      "id": "IF006",
+      "name": "試しに読む（VoiceService.Try）",
+      "caller": "PCの画面：設定 › 声",
+      "callee": "PCの中核：声の部品",
+      "transport": "Wailsの結び付けた関数（VoiceServiceの関数）。引数と戻り値はJSONで、バイト列はbase64の文字列になる。",
+      "input": "textを1つのSSMLにし、selectionでlocal-ttsのspeakを呼び、一時のファイルのWAVを読んで返す。返した後に一時のファイルを消す。",
+      "response": "WAVのバイト列（base64）を返す。",
+      "errors": "textが空か200文字を超えるとエラー、speakが失敗するとlocal-ttsの出力の末尾を入れたエラーにする。",
+      "max_size": "textは200文字まで、返すWAVは20MiBまでとする。",
+      "validation_order": "text、selection、の順とする。",
+      "repeat": "呼ぶたびに作り直す。",
+      "disconnect": "画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "text",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "1〜200文字。"
+        },
+        {
+          "path": "selection.engine",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voxcpm2・omnivoice・voicevoxのどれか。"
+        },
+        {
+          "path": "selection.voice",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "voxcpm2とomnivoiceでは登録した声の名前か空文字（モデルの声）。voicevoxでは空文字。"
+        },
+        {
+          "path": "selection.speaker",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "constraint": "voicevoxの話者のID。0以上。ほかのエンジンでは使わない。"
+        },
+        {
+          "path": "selection.voicevoxUrl",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "http://127.0.0.1:ポート か http://localhost:ポート。"
+        }
+      ],
+      "request_policy": "未知のキーは無視する。必須の欠落・null・型違いはエラーで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "WAVを返した。",
+          "fields": [
+            {
+              "path": "wav",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "WAVのバイト列のbase64。"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "description": "検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "何が起きたかと、どうすればよいかの文。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。"
+    },
+    {
+      "id": "IF007",
+      "name": "録音を確かめる（VoiceService.CheckRecording）",
+      "caller": "PCの画面：設定 › 声",
+      "callee": "PCの中核：声の部品",
+      "transport": "Wailsの結び付けた関数（VoiceServiceの関数）。引数と戻り値はJSONで、バイト列はbase64の文字列になる。",
+      "input": "recordingをアプリのデータのフォルダのtmp/ttsの一時のフォルダに書き、FFmpegで24kHz・モノラル・16ビットのWAVにして、dataの大きさから長さを求める。一時のフォルダは返す前に消す。",
+      "response": "長さ（秒）を返す。",
+      "errors": "拡張子が受けるもの（webm・mp4・m4a・wav・mp3・ogg・aac）でない、録音が空か20MiBを超える、FFmpegが変換できない、長さが5秒未満か30秒を超えるときはエラーにする。長さの誤りの文には測った長さを入れる。",
+      "max_size": "録音は20MiBまで、FFmpegは60秒で打ち切る。",
+      "validation_order": "拡張子、大きさ、変換、長さ、の順とする。",
+      "repeat": "同じ録音なら同じ長さを返す。",
+      "disconnect": "画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "recording",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "録音のバイト列のbase64。20MiBまで。"
+        },
+        {
+          "path": "ext",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "webm・mp4・m4a・wav・mp3・ogg・aacのどれか（先頭の.は除く）。"
+        }
+      ],
+      "request_policy": "未知のキーは無視する。必須の欠落・null・型違いはエラーで返す。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "長さを返した。",
+          "fields": [
+            {
+              "path": "seconds",
+              "type": "number",
+              "required": true,
+              "nullable": false,
+              "constraint": "5以上30以下。"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "description": "検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "何が起きたかと、どうすればよいかの文。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。"
+    },
+    {
+      "id": "IF008",
+      "name": "声を登録する（VoiceService.Add）",
+      "caller": "PCの画面：設定 › 声",
+      "callee": "PCの中核：声の部品",
+      "transport": "Wailsの結び付けた関数（VoiceServiceの関数）。引数と戻り値はJSONで、バイト列はbase64の文字列になる。",
+      "input": "名前・話した内容・録音・拡張子・同意を受け、検査の後に録音をWAVにし、voice_registrationsにregisteringの行を書いてから、local-ttsのvoice addを呼ぶ。終わったら行をregisteredにし、確認の文のWAVを返す。",
+      "response": "名前・録音の長さ・使ったエンジン・確認の文のWAV（base64）を返す。",
+      "errors": "同意がfalse、名前の形が違うか既にある（local-ttsの声かregisteringの行）、話した内容が空か500文字を超える、録音の形式か大きさか長さが違う、声を作れないPC、ほかの登録がregisteringのときは行を作らずにエラーにする。voice addが失敗すると行をfailedにし、local-ttsの出力の末尾を入れたエラーにする。",
+      "max_size": "録音は20MiBまで、話した内容は500文字まで、voice addは10分で打ち切る（追加の提案）。",
+      "validation_order": "同意、名前の形、話した内容、録音の形式と大きさ、声を作れるPCか、録音の変換と長さ、名前の重複とほかの登録（1つの書込みのトランザクションで確かめて行を書く）、の順とする。",
+      "repeat": "同じ名前で2回呼ぶと、2回目は名前が既にあるエラーになる。失敗した後は同じ名前で登録し直せる（failedの行を消して新しい行を作る）。",
+      "disconnect": "画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。",
+      "state_set_ids": [
+        "ST001"
+      ],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "英数字・-・_の1〜40文字。"
+        },
+        {
+          "path": "transcript",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "1〜500文字。録音で話した内容をそのまま書く。"
+        },
+        {
+          "path": "recording",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "録音のバイト列のbase64。20MiBまで。"
+        },
+        {
+          "path": "ext",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "「録音を確かめる（VoiceService.CheckRecording）」と同じ。"
+        },
+        {
+          "path": "consent",
+          "type": "boolean",
+          "required": true,
+          "nullable": false,
+          "constraint": "trueのときだけ受ける。自分の声か、本人の許可を得た声であることを学習者が確かめた。"
+        }
+      ],
+      "request_policy": "未知のキーは無視する。必須の欠落・null・型違いはエラーで返す。",
+      "response_variants": [
+        {
+          "name": "registered",
+          "description": "声を登録した。",
+          "fields": [
+            {
+              "path": "name",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "登録した名前。"
+            },
+            {
+              "path": "seconds",
+              "type": "number",
+              "required": true,
+              "nullable": false,
+              "constraint": "録音の長さ。"
+            },
+            {
+              "path": "engine",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "確認の文を作ったエンジン（voxcpm2かomnivoice）。"
+            },
+            {
+              "path": "sample",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "確認の文のWAVのbase64。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "voice addが失敗した。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "local-ttsの出力の末尾。"
+            }
+          ]
+        },
+        {
+          "name": "error",
+          "description": "検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "何が起きたかと、どうすればよいかの文。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST001",
+          "from": "registering",
+          "outcome": "registered",
+          "to": "registered",
+          "transition_id": "TR001",
+          "reason": "確認の文を受け取った。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "registering",
+          "outcome": "failed",
+          "to": "failed",
+          "transition_id": "TR002",
+          "reason": "理由を残す。"
+        }
+      ],
+      "state_policy": "行を作る前の検査で断るときは状態を変えない。行はregisteringで作り、これは遷移ではない。voice addの結果で遷移する。"
+    },
+    {
+      "id": "IF009",
+      "name": "local-ttsの命令を呼ぶ",
+      "caller": "PCの中核：声の部品",
+      "callee": "local-tts（同梱）",
+      "transport": "子のプロセスの起動。uv run --quiet --project 展開先/tools local-tts [--config 一時の設定] 命令 引数 で呼ぶ（判断「local-ttsは、アプリの実行ファイルに同梱する（tools…」）。作業のフォルダは一時のフォルダで、環境変数NO_PROXYに127.0.0.1とlocalhostを足す。",
+      "input": "命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevoxでは渡さない）を、voice addは名前・録音・--text-file・--no-preview・--engineを渡す。voicevoxのときは--configで話者の設定を渡す（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。",
+      "response": "終了値と標準出力を返す。doctorとplanは標準出力がJSONである。speakは--outputのWAVと、同じ名前の.jsonにaudio_seconds（長さ）と印を書く。voice addは作業のフォルダのoutputs/voice-名前.wavに確認の文を書く。",
+      "errors": "終了値0を成功、0以外を失敗とし、標準エラーと標準出力の末尾1500文字を理由にする。起動できないときも失敗とする。",
+      "max_size": "読む標準出力は1MiBまでとする。",
+      "validation_order": "呼ぶ側が引数を確かめてから呼ぶ。",
+      "repeat": "自動で送り直さない。",
+      "disconnect": "非該当。子のプロセスは呼ぶ側の打ち切りで止める。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M002",
+        "M004"
+      ],
+      "request_fields": [
+        {
+          "path": "command",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "doctor・plan・speak・voice addのどれか。"
+        },
+        {
+          "path": "args",
+          "type": "array",
+          "required": true,
+          "nullable": false,
+          "constraint": "命令ごとの引数。"
+        },
+        {
+          "path": "config",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "constraint": "voicevoxのときだけ。一時の設定の場所。"
+        }
+      ],
+      "request_policy": "中核が組み立てる。",
+      "response_variants": [
+        {
+          "name": "succeeded",
+          "description": "終了値0で終わった。",
+          "fields": [
+            {
+              "path": "stdout",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "標準出力。"
+            }
+          ]
+        },
+        {
+          "name": "exited_nonzero",
+          "description": "0以外で終わったか起動できなかった。",
+          "fields": [
+            {
+              "path": "exit_code",
+              "type": "integer",
+              "required": true,
+              "nullable": true,
+              "constraint": "終了値。起動できないときはnull。"
+            },
+            {
+              "path": "tail",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "出力の末尾。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を持たない。呼ぶ側が結果で状態を変える。"
+    },
+    {
+      "id": "IF010",
+      "name": "VOICEVOX ENGINEの版と話者を読む",
+      "caller": "PCの中核：声の部品",
+      "callee": "VOICEVOX ENGINE（学習者が起動）",
+      "transport": "HTTPのGET /version と GET /speakers。プロキシを通さず、5秒で打ち切る。",
+      "input": "場所はapp_settingsのvoicevox_url（既定 http://127.0.0.1:50021）。",
+      "response": "版の文字列と、話者（キャラクター名・スタイルの名前・ID）の一覧を返す。stylesのtypeがtalkか無いものだけを残し、表記の表から作った表記を付ける。非営利だけで使えるキャラクター（No.7とユーレイちゃん）には、そのことを示す印を付ける。",
+      "errors": "つながらないときはTTS_NOT_READY、200以外は失敗とする。",
+      "max_size": "応答は4MiBまで読む。",
+      "validation_order": "/version、/speakers、の順とする。",
+      "repeat": "画面を開くたびと「確かめ直す」で読む。",
+      "disconnect": "打ち切りで失敗とする。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M002",
+        "M005"
+      ],
+      "request_fields": [
+        {
+          "path": "baseUrl",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "http://127.0.0.1:ポート か http://localhost:ポート。"
+        }
+      ],
+      "request_policy": "中核が組み立てる。",
+      "response_variants": [
+        {
+          "name": "ok",
+          "description": "答えた。",
+          "fields": [
+            {
+              "path": "version",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "VOICEVOX ENGINEの版。"
+            },
+            {
+              "path": "speakers",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "id・character・style・credit。"
+            }
+          ]
+        },
+        {
+          "name": "not_running",
+          "description": "つながらないか200以外。",
+          "fields": [
+            {
+              "path": "message",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "理由。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を持たない。"
+    }
+  ],
+  "tables": [
+    {
+      "id": "T001",
+      "name": "voice_registrations",
+      "purpose": "声の登録と、その同意の記録を持つ。録音と声の本体はlocal-ttsのデータのフォルダにあり、ここには置かない。",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "中核が作る",
+          "constraint": "UUID版4の36文字の文字列。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "英数字・-・_の1〜40文字。local-ttsの声の名前。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "engine",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "voxcpm2かomnivoice。確認の文を作ったエンジン。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "recording_seconds",
+          "type": "REAL",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "5以上30以下。WAVにした録音の長さ。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "transcript",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "1〜500文字。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "consent_text",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "学習者が確かめた同意の文そのもの。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "consented_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒の整数。中核の時計で取る。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "'registering'",
+          "constraint": "registering・registered・failedのどれか。",
+          "reference": "参照先なし。",
+          "state_set_id": "ST001"
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "''",
+          "constraint": "failedのときの理由。2000文字まで。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒の整数。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒の整数。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "unique_keys": [
+        [
+          "name"
+        ]
+      ],
+      "key_policy": "idで1件を識別する。nameはlocal-ttsの声の名前と1対1にするため重複を許さない。",
+      "constraints": [
+        "stateのCHECK（registering・registered・failed）。",
+        "registeringの行は表の中で1件までとし、行を作る書込みのトランザクションの中で数えて確かめる。"
+      ],
+      "indexes": [],
+      "index_policy": "件数が少ないため索引は要らない。",
+      "update_unit": "1行ずつ更新する。行の作成は検査とともに1つの書込みのトランザクション（BEGIN IMMEDIATE）で行う。",
+      "deletion": "同じ名前で登録し直すときだけ、その名前のfailedの行か、声がlocal-ttsに無くなったregisteredの行を、新しい行を作るのと同じトランザクションで消す。ほかは削除しない（local-ttsの声がある間は同意の記録として残す）。",
+      "migration": "本体のアプリの記録の版の並びに入れ、本体と同じ規則（1つのトランザクションで順に）で作る。版の番号は本体の並びで続け、声の側で別の番号を持たない。"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR001",
+      "state_set_id": "ST001",
+      "from": "registering",
+      "event": "voice addが終わり、確認の文のWAVを読めた",
+      "guard": "行がregisteringのまま。",
+      "to": "registered",
+      "write": "state・updated_atを条件付きで更新する。",
+      "notify": "画面に確認の文を返す。",
+      "check_ids": [
+        "C006"
+      ]
+    },
+    {
+      "id": "TR002",
+      "state_set_id": "ST001",
+      "from": "registering",
+      "event": "voice addが失敗した、10分で打ち切った、または確認の文が無い",
+      "guard": "行がregisteringのまま。",
+      "to": "failed",
+      "write": "state・error・updated_atを更新する。local-ttsが声を作り終えていれば、その声を消さずに残し、errorに書く。",
+      "notify": "画面に理由を返す。",
+      "check_ids": [
+        "C009"
+      ]
+    },
+    {
+      "id": "TR003",
+      "state_set_id": "ST001",
+      "from": "registering",
+      "event": "起動の回復で、local-ttsの声のフォルダにその名前の名前.wavと名前.jsonがある",
+      "guard": "処理役と画面の受付を始める前。",
+      "to": "registered",
+      "write": "state・updated_atを更新し、errorに「確認の文は作られていない」と書く。",
+      "notify": "画面を開いたときに、その声に「試しに聞いて確かめてください」を示す。",
+      "check_ids": [
+        "C010"
+      ]
+    },
+    {
+      "id": "TR004",
+      "state_set_id": "ST001",
+      "from": "registering",
+      "event": "起動の回復で、local-ttsの声のフォルダにその名前の声が無い",
+      "guard": "処理役と画面の受付を始める前。",
+      "to": "failed",
+      "write": "state・updated_atを更新し、errorに「PCアプリが止まったため中断した」と書く。",
+      "notify": "画面を開いたときに理由を示す。",
+      "check_ids": [
+        "C010"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "id": "P001",
+      "protected_data": "voice_registrationsの名前と、registeringの件数。",
+      "exclusion": "行の作成を1つの書込みのトランザクション（BEGIN IMMEDIATE）で行い、その中でregisteringの件数を数え、名前の一意キーに頼る。Goの排他だけに頼らない。",
+      "order": "voice_registrationsだけを更新する。local-ttsの声の名前の重複は、トランザクションの前にdoctorの声の一覧で確かめる。",
+      "acquire": "行をregisteringで作ったときに確保する。",
+      "release": "遷移「registering → registered（voice addが終わり、確認の文のWAVを読…）」〜遷移「registering → failed（起動の回復で、local-ttsの声のフォルダに…）」でregisteringでなくなったときに解放する。",
+      "limit_update": "同時の登録は1件だけで、上限を変える操作は無い。",
+      "time_boundary": "時刻は勝敗に使わない。",
+      "winner": "同時の2つの登録は、先に書込みのトランザクションを取った1つだけが行を作り、ほかはregisteringの件数が1なので「ほかの声を登録しています」を返す。",
+      "check_ids": [
+        "C008"
+      ]
+    },
+    {
+      "id": "P002",
+      "protected_data": "中核が続けているvoice_speakの作業の一覧（依頼のID・出力の場所・文のハッシュで1つ）。",
+      "exclusion": "中核のメモリの排他で一覧を守る。",
+      "order": "一覧だけを更新する。",
+      "acquire": "最初の呼出しで作業を一覧に入れる。",
+      "release": "結果を1回返したときに一覧から外す。依頼が終わったときも外す。",
+      "limit_update": "1つの依頼で同時に続ける作業の数は決めない（作成のAIは1つずつ呼ぶ）。",
+      "time_boundary": "1回の呼出しで40秒まで待つ。40秒ちょうどで終わっていなければ「作成中」を返す。",
+      "winner": "同じ引数の2つ目の呼出しは新しい作業を始めず、1つ目の作業を待つ。",
+      "check_ids": [
+        "C003"
+      ]
+    },
+    {
+      "id": "P003",
+      "protected_data": "local-ttsのエンジンのサーバー（このPCで1つずつ動く）。",
+      "exclusion": "アプリは排他しない。local-ttsとエンジンのサーバーに任せる。",
+      "order": "非該当。",
+      "acquire": "非該当。",
+      "release": "非該当。",
+      "limit_update": "非該当。",
+      "time_boundary": "voice addは10分、試しの読み上げはWailsの呼出しが続く間で打ち切る。",
+      "winner": "同じエンジンへの頼みは、エンジンのサーバーが前の作業を終えてから作り、断らない（2026-11-16にこのMacで、voxcpm2の長い原稿の途中に頼んだ1文が失敗せず、待って作られた）。違うエンジンは並んで動く。画面の試しの読み上げは待っている間「ほかの声を作っています。終わるまで待ちます」と示す。声の登録が重なったときは未決「作成キューの声の作成と、画面の試しの読み上げや声の登録、voic…」で確かめる。",
+      "check_ids": [
+        "C014"
+      ]
+    }
+  ],
+  "recovery": [
+    {
+      "id": "RC001",
+      "cut": "声の登録（registering）の途中で、PCアプリかOSが止まった。",
+      "committed": "voice_registrationsの行がregisteringのまま保存されている。",
+      "remaining": "local-ttsが声を作り終えていれば、声のフォルダに名前.wavと名前.jsonがある。一時のフォルダの録音は、起動のときにtmpを空にして消える。",
+      "restart": "起動の回復で、処理役と画面の受付を始める前に、registeringの行ごとにlocal-ttsの声のフォルダを見て、声があれば遷移「registering → registered（起動の回復で、local-ttsの声のフォルダに…）」でregistered、無ければ遷移「registering → failed（起動の回復で、local-ttsの声のフォルダに…）」でfailedにする。",
+      "retry": "自動で登録し直さない。failedなら学習者が同じ名前で登録し直せる。",
+      "visible_result": "声の画面に、確かめていない声には「試しに聞いて確かめてください」を、失敗には理由を示す。",
+      "check_ids": [
+        "C010"
+      ]
+    },
+    {
+      "id": "RC002",
+      "cut": "voice_speakの作業を中核で続けている間に、PCアプリが止まった。",
+      "committed": "何も保存していない。",
+      "remaining": "出力先のフォルダに作りかけのWAVは残らない（一時のフォルダに作り、終わってから移す）。",
+      "restart": "作業の一覧は消える。依頼はアプリが止まったことで本体の回復により失敗になる。",
+      "retry": "依頼をもう一度試すと、作成のAIがvoice_speakを呼び直し、作り直す。",
+      "visible_result": "本体の作成キューに失敗と理由を示す。",
+      "check_ids": [
+        "C003"
+      ]
+    },
+    {
+      "id": "RC003",
+      "cut": "VOICEVOXの話者で合成している途中で、VOICEVOX ENGINEが止まった。",
+      "committed": "何も保存していない。",
+      "remaining": "一時のフォルダの作りかけのファイルは、命令の後に消す。",
+      "restart": "非該当（アプリは止まっていない）。",
+      "retry": "自動で送り直さない。学習者がVOICEVOXを起動してから、もう一度試す。",
+      "visible_result": "「VOICEVOXが起動していません」と理由を示す。",
+      "check_ids": [
+        "C012"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "UI001",
+      "name": "設定 › 声（PCアプリ）",
+      "fields": "性能の知らせ（録音から作れるか・中央処理装置とメモリ・勧めるエンジン）、使うエンジン（VoxCPM2・OmniVoice・VOICEVOXの3つの選択肢と準備の状態）、VOICEVOXの話者と表記と「試しに聞く」・「確かめ直す」、録音から作った声の一覧（名前・既定・長さと登録の日・文字起こしの先頭・「聞く」・「既定にする」）、録音から声を作る（読み上げる文の例・「録音する」・「ファイルを選ぶ」・録音中の時間と「止める」・話した内容・声の名前・同意の確認・「声を作る」）。",
+      "validation": "声の名前は英数字・-・_の1〜40文字で、既にある名前は受けない。録音は「録音を確かめる（VoiceService.CheckRecording）」で5〜30秒を確かめる。話した内容は1〜500文字。同意の確認が無いと「声を作る」を押せない。押せないときは「あと 録音・話した内容・声の名前・許可の確認 が要ります」のように足りないものを示す。",
+      "display": "声を作れないPCでは知らせを注意の色と記号と文で示し、VoxCPM2とOmniVoiceを「このPCでは使えません」として選べなくし、「録音から声を作る」の区画を出さない。状態は色だけでなく記号と文で示す（晴天の決まり）。",
+      "actions": "画面を開くと「声の画面の値を読む（VoiceService.Page）」、エンジンと既定は「使うエンジンと既定の声を保存する（VoiceService.Save）」、聞くは「試しに読む（VoiceService.Try）」、録音とファイルは「録音を確かめる（VoiceService.CheckRecording）」、声を作るは「声を登録する（VoiceService.Add）」を呼ぶ。「設定に戻る」で本体の設定の画面（本体の「設定（表示・作業フォルダ・作成のAI・既定の値・スマホから頼む・YouTube・取り次ぎ役）」）へ戻る。",
+      "save_result": "登録中は「声「名前」を作っています。約1分かかります。作っている間も、ほかの画面を使えます」を示す。登録が終わると「確認の文を聞く」「既定の声にする」「別の声を作る」を示す。失敗はlocal-ttsの理由を示し、入力を残す。",
+      "focus": "録音を止めたら「聞く」へ、登録が終わったら「確認の文を聞く」へ移る。すべての操作をキーボードだけでできる。",
+      "updates": "画面を開くたびと「確かめ直す」で「声の画面の値を読む（VoiceService.Page）」を読み直す。登録が終わったら声の一覧を読み直す。",
+      "state_set_ids": [
+        "ST001"
+      ],
+      "interface_ids": [
+        "IF004",
+        "IF005",
+        "IF006",
+        "IF007",
+        "IF008"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "C001",
+      "kind": "normal",
+      "given": "runningの作成の依頼があり、依頼の声の参照がvoxcpm2:learnerで、local-ttsにその声がある。",
+      "when": "作成のAIがvoice_listを呼び、続けてvoice_speakをtext=「こんにちは、声の道具の確認です。」、out=voice/check.wavで呼ぶ。",
+      "then": "voice_listのcurrentがvoxcpm2とlearnerで、voice_speakは出力先のフォルダのvoice/check.wavに1秒以上のWAVを作り、その長さを返す。作成のAIの文脈にlocal-ttsのSKILL.mdは入らない。",
+      "feature_ids": [
+        "F001"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C002",
+      "kind": "error",
+      "given": "runningの作成の依頼があり、出力先のフォルダの中に、外のフォルダを指すシンボリックリンクlinkがある。",
+      "when": "voice_speakをoutに ../x.wav、/tmp/x.wav、link/x.wav、link/new/x.wav の4通りで呼ぶ。",
+      "then": "4通りともOUTSIDE_FOLDERを返し、外のフォルダにファイルもフォルダもできない。",
+      "feature_ids": [
+        "F001"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C003",
+      "kind": "boundary",
+      "given": "runningの作成の依頼があり、エンジンのサーバーが止まっていて、初めの合成に40秒より長くかかる。",
+      "when": "voice_speakを呼び、「作成中」が返ったら同じ引数ですぐ呼び直す。その後、同じ引数でもう一度呼ぶ。",
+      "then": "1回目は「作成中」を返す。2回目は新しい作業を始めず1回目の作業の結果を返す。3回目は作り直す。依頼を取り消すかPCアプリを止めると、出力先のフォルダに作りかけのWAVは残らない。",
+      "feature_ids": [
+        "F001"
+      ],
+      "issue_ids": [
+        "U003"
+      ]
+    },
+    {
+      "id": "C004",
+      "kind": "normal",
+      "given": "声を作れるPCで、声の画面を開いている。",
+      "when": "エンジンをOmniVoiceに変え、声の一覧のmy-voiceの「既定にする」を押し、PCアプリを開き直す。",
+      "then": "app_settingsのdefault_voiceがomnivoice:my-voiceになり、開き直しても画面はOmniVoiceとmy-voiceの既定を示す。",
+      "feature_ids": [
+        "F002"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C005",
+      "kind": "error",
+      "given": "VOICEVOXを選んでいて、VOICEVOX ENGINEが起動していない。",
+      "when": "声の画面を開き、VOICEVOX ENGINEを起動してから「確かめ直す」を押し、話者を選んで「試しに聞く」を押す。",
+      "then": "初めは「VOICEVOXが起動していません」と「確かめ直す」が出る。確かめ直すと話者の一覧と表記が出て、試しの文のWAVが再生される。",
+      "feature_ids": [
+        "F002"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C006",
+      "kind": "normal",
+      "given": "声を作れるPCで、本人の10秒の録音のファイルと、その話した内容がある。",
+      "when": "ファイルを選び、話した内容と名前my-voice-2を入れ、同意を確かめて「声を作る」を押す。",
+      "then": "画面は録音の長さを示し、登録中を示した後に確認の文を返して再生できる。local-ttsの声のフォルダにmy-voice-2.wavとmy-voice-2.jsonができ、voice_registrationsの行はregisteredで、同意の文と日時がある。一時のフォルダは消える。",
+      "feature_ids": [
+        "F003"
+      ],
+      "issue_ids": [
+        "U002"
+      ]
+    },
+    {
+      "id": "C007",
+      "kind": "boundary",
+      "given": "声を作れるPCで、声の画面を開いている。",
+      "when": "長さが4.9秒、5.0秒、30.0秒、30.1秒の録音を順に選ぶ。同意を確かめずに「声を作る」を押そうとする。",
+      "then": "4.9秒と30.1秒は測った長さを入れた理由で断られ、5.0秒と30.0秒は受ける。同意が無い間は「声を作る」を押せず、「声を登録する（VoiceService.Add）」を直接呼んでも行を作らずに断る。",
+      "feature_ids": [
+        "F003"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C008",
+      "kind": "race",
+      "given": "声を作れるPCで、2つの画面の操作からほぼ同時に声を登録する（1つ目は名前a、2つ目は名前b）。",
+      "when": "2つの「声を登録する（VoiceService.Add）」を同時に呼ぶ。続けて、registeredの声と同じ名前で登録する。",
+      "then": "1つだけがregisteringの行を作ってlocal-ttsを呼び、もう1つは「ほかの声を登録しています」で断られる。同じ名前の登録は、名前が既にある理由で断られる。",
+      "feature_ids": [
+        "F003"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C009",
+      "kind": "error",
+      "given": "声を作れるPCで、local-ttsのエンジンが入っていない。",
+      "when": "声を登録する。",
+      "then": "行はfailedになり、local-ttsの出力の末尾が画面に出る。入力は残り、同じ名前で登録し直せる。",
+      "feature_ids": [
+        "F003"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C010",
+      "kind": "restart",
+      "given": "声の登録がregisteringの間にPCアプリを止める試しを2回行う。1回目は名前aの登録でlocal-ttsが声を作り終えた後に、2回目は名前bの登録でlocal-ttsが声を作る前に止める。",
+      "when": "それぞれの後にPCアプリを起動し、声の画面を開く。",
+      "then": "1回目のaはregisteredになり「試しに聞いて確かめてください」が出る。2回目のbはfailedになり「PCアプリが止まったため中断した」が出て、同じ名前bで登録し直せる。どちらも処理役が始まる前に変わる。",
+      "feature_ids": [
+        "F003"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C011",
+      "kind": "boundary",
+      "given": "メモリが8GiB・16GiB・24GiBのApple SiliconのMacと、IntelのMacと、GPUのメモリが4GiB・6GiB・10GiBのNVIDIAのGPUのあるWindowsと、NVIDIAのGPUの無いWindowsがある（性能の値を差し替えて試す）。",
+      "when": "PCアプリを起動し、声の画面を開く。",
+      "then": "勧めるエンジンは順にvoicevox・omnivoice・voxcpm2・voicevox・voicevox・omnivoice・voxcpm2・voicevoxになり、voicevoxのPCではVoxCPM2とOmniVoiceを選べず、「録音から声を作る」が出ない。",
+      "feature_ids": [
+        "F004"
+      ],
+      "issue_ids": [
+        "U005"
+      ]
+    },
+    {
+      "id": "C012",
+      "kind": "error",
+      "given": "プロジェクトの声の参照がvoicevox:3で、VOICEVOX ENGINEが起動していないか、合成の途中で止まる。",
+      "when": "声の道具で読ませ、画面で「試しに聞く」を押す。",
+      "then": "どちらも失敗し、「VOICEVOXが起動していません」と理由を示す。出力先のフォルダと一時のフォルダに作りかけのWAVは残らない。",
+      "feature_ids": [
+        "F005"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C014",
+      "kind": "race",
+      "given": "作成キューの依頼が、voxcpm2で長い原稿の声を作っている。",
+      "when": "声の画面で登録した声の「聞く」を押し、続けて声を登録する。",
+      "then": "試しの読み上げは断られず、同じエンジンの前の作業が終わるまで待ってから作られ、画面は待っている間「ほかの声を作っています。終わるまで待ちます」と示す。作成キューの依頼は失敗しない。",
+      "feature_ids": [
+        "F002"
+      ],
+      "issue_ids": [
+        "U003"
+      ]
+    },
+    {
+      "id": "C013",
+      "kind": "normal",
+      "given": "プロジェクトの声の参照がvoicevox:3（表記はVOICEVOX:話者A）の動画があり、VOICEVOX ENGINEが起動している。",
+      "when": "voice_speakで読ませ、deck_voiceで2つのシーンの見本のデッキのナレーションを作り、その動画をYouTubeに上げる。",
+      "then": "local-ttsは話者3で/synthesisを呼び、WAVができる。deck_voiceはシーンごとのWAVと各文の始めと終わりの時刻の印と時間軸を作る。YouTubeの説明の最後に「VOICEVOX:話者A」が1回だけ入る。",
+      "feature_ids": [
+        "F005"
+      ],
+      "issue_ids": [
+        "U004",
+        "U006"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "U002",
+      "question": "【技術調査】WindowsのWebView2で、窓のPermissionsでマイクを使えるか。macOSは、.appにまとめたPCアプリで学習者が録音を試して確かめた（根拠「detailed-design/research.md の171行目」）。",
+      "verification": "WindowsのPCでPCアプリを動かし、人が「録音する」を押して許可の問いと録音の長さを確かめる。拒んだときに「ファイルを選ぶ」へ案内されるかも、macOSとWindowsで確かめる。 学習者はWindowsの実機の確認をしないと決めた（2026-11-16）。macOSで拒んだときの案内だけを確かめる。",
+      "acceptance": "許可の問いが出て、許すと5〜30秒の録音が登録に使え、拒むと理由と代わりの操作が示される。",
+      "independent_work": "ファイルを選ぶ登録は、この調査を待たずに作れる。",
+      "owner": "開発者（試作。人の操作が要る）",
+      "affected_ids": [
+        "F003",
+        "D002",
+        "UI001"
+      ]
+    },
+    {
+      "id": "U003",
+      "question": "【技術調査】作成キューの声の作成と、画面の試しの読み上げや声の登録、voice_speakが重なったとき、local-ttsのエンジンのサーバーはどう振る舞うか（待つ・断る・メモリが足りない）。別のエンジンが同時に動くとメモリはいくつ要るか。",
+      "verification": "voxcpm2で長い原稿のspeakを動かしながら、同じエンジンとomnivoiceで試しの読み上げと声の登録を行い、時間・エラー・メモリを測る。 2026-11-16にこのMac（メモリ32GiB）で試した結果: voxcpm2で12文の長い原稿を作っている途中の25秒目に、voxcpm2の1文とomnivoiceの1文を同時に頼んだ。どちらも失敗せず、omnivoiceは51秒（エンジンの起動を含む）、voxcpm2は63秒で終わった。同じエンジンへの頼みは断られず、前の作業を待って作られたと見られる。空きメモリの割合は最も低いときで23%だった。この間、別のプロジェクトも同じvoxcpm2のサーバーで声を作っていたため、時間は参考の値である。声の登録（voice add）の重なりは試していない。",
+      "acceptance": "声の作成と試しの読み上げが重なったときは待たせると決めた（並行制御「local-ttsのエンジンのサーバー」）。残りは、声の登録（voice add）が声の作成と重なったときも待つだけで失敗しないかと、そのときのメモリが確かめられること。",
+      "independent_work": "重ならない使い方の設計と実装は進められる。",
+      "owner": "開発者（試作）",
+      "affected_ids": [
+        "F001",
+        "F003",
+        "D002",
+        "P003"
+      ]
+    },
+    {
+      "id": "U004",
+      "question": "【技術調査】VOICEVOXのキャラクターごとの利用規約で、表記「VOICEVOX:キャラクター名」をYouTubeの説明に入れることで足りるか。キャラクターごとに追加の条件（商用・クレジットの位置）があるか。",
+      "verification": "VOICEVOXの公式の利用規約と、各キャラクターの規約を読み、限定公開のYouTubeの動画と公開ページでの使い方に当てはめる。 2026-11-16に公式の規約を読んだ結果: ソフトの規約（https://voicevox.hiroshiba.jp/term/）はVOICEVOXを使ったと分かる表記を求める。キャラクターの多くは「VOICEVOX:キャラクター名」で営利・非営利とも使える。表記が名前と違うキャラクターがある（「VOICEVOX:もち子(cv 明日葉よもぎ)」「VOICEVOX:Voidoll(CV:丹下桜)」「VOICEVOX:ユーレイちゃん(CV:神崎零)」「VOICEVOX:里石ユカ（つぼみ）」）。No.7とユーレイちゃんは非営利だけで使える。ずんだもん・四国めたんなどの規約（https://zunko.jp/con_ongen_kiyaku.html）は、動画では説明欄か動画の中の分かる場所に書けばよいとする。Webページへの表記の決まりは読んだ規約に無い。政治・宗教の活動や、嘘を広める使い方は禁止である。",
+      "acceptance": "表記の文と置き場と、画面に示す注意が決まる。 表記は話者の名前から作らず、キャラクターごとの表記の表から作る。",
+      "independent_work": "VOICEVOX ENGINEとのつなぎと話者の選び方は進められる。",
+      "owner": "開発者（調査）",
+      "affected_ids": [
+        "D004",
+        "F005"
+      ]
+    },
+    {
+      "id": "U005",
+      "question": "【技術調査】勧めるエンジンの閾値（Macのメモリ24GiBと16GiB、WindowsのGPUのメモリ10GiBと6GiB）は、書き出し（ChromeとFFmpeg）と同時に動かしても足りるか。",
+      "verification": "メモリの違うMacとGPUの違うWindowsで、声の作成と書き出しを同時に行い、メモリの不足と時間を測る。 学習者はWindowsの実機の確認をしないと決めた（2026-11-16）。Macのメモリの閾値だけを測る。",
+      "acceptance": "閾値が測った値で決まる。",
+      "independent_work": "性能の調べ方と画面は、この閾値のまま作れる。",
+      "owner": "開発者（試作）",
+      "affected_ids": [
+        "D003",
+        "F004",
+        "C011"
+      ]
+    },
+    {
+      "id": "U006",
+      "question": "【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の両方で、各文の始めと終わりの印がそろうか。",
+      "verification": "基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。",
+      "acceptance": "両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。",
+      "independent_work": "声の道具・声の画面・声の登録・性能の勧めは、この調査を待たずに作れる。",
+      "owner": "開発者（試作）",
+      "affected_ids": [
+        "D007",
+        "F005",
+        "C013"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "id": "CH001",
+      "target": "声の扱い（要件定義の「ナレーションの声は、local-ttsに登録した声で作る案がある」と、本体の詳細設計の声の扱い）",
+      "before": "ナレーションの声はlocal-ttsに学習者が登録した声で作る。声の登録とエンジンの選び方は、アプリの外で学習者がlocal-ttsで行う。",
+      "after": "作成のAIは声をアプリの声の道具で扱い、学習者はPCアプリの「設定 › 声」で録音から声を登録し、エンジンと既定の声を選ぶ。声を作れない性能のPCではVOICEVOXの話者を使う。",
+      "reason": "学習者が、local-ttsのスキルではなくアプリの道具にすること、ボイスクローンのページを作ること、性能の足りないPCではVOICEVOXを使うことを求めた（2026-11-15の会話）。",
+      "impact": "本体の詳細設計の、作成のAIにアプリの道具を提供する境界（道具の一覧）、表projectsの声とapp_settingsの項目、設定の画面、アプリの道具の説明の節。",
+      "source_ids": [
+        "S003",
+        "S001"
+      ],
+      "adoption": "accepted"
+    },
+    {
+      "id": "CH002",
+      "target": "デッキのナレーションの作り方（判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」、「VOICEVOXの話者でナレーションを作り、表記を入れる」、確認条件「プロジェクトの声の参照がvoicevox:3の動画があり、VOI…」）と、未決だった話者の渡し方",
+      "before": "デッキのナレーションはmotion-deckのsynthで作る。synthはlocal-ttsに話者を渡せないため、話者を渡す口を利用者のスキルに足すかを利用者に聞く未決とし、それまでVOICEVOXの話者のナレーションを失敗にする。",
+      "after": "デッキのナレーションは、アプリの道具deck_voiceの中で中核がシーンごとにlocal-ttsで作る。VOICEVOXの話者も一時の設定で渡すため、未決は無くなった。",
+      "reason": "利用者が、motion-deckとlocal-ttsのスキルは参考であり、アプリの道具は新しく作ると決めた（2026-11-15の会話）。",
+      "impact": "判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」と「VOICEVOXの話者でナレーションを作り、表記を入れる」の未決、確認条件確認条件「プロジェクトの声の参照がvoicevox:3の動画があり、VOI…」、本体の詳細設計の声の作り直し（本体の判断「手直しは、場面の文字とナレーションの文を画面で直接直すことと、指…」・本体の「motion-deck・local-ttsの命令を実行する」・本体の「作成のAIにアプリの道具を提供する」）。",
+      "source_ids": [
+        "S007"
+      ],
+      "adoption": "accepted"
+    }
+  ],
+  "diagrams": [
+    {
+      "id": "G001",
+      "type": "sequence",
+      "name": "声を登録する順序",
+      "mermaid": "sequenceDiagram\n  participant UI as 声の画面\n  participant Core as 中核\n  participant FF as FFmpeg\n  participant DB as アプリの記録\n  participant TTS as local-tts\n  UI->>Core: CheckRecording 録音\n  Core->>FF: WAVにする\n  FF-->>Core: 長さ\n  Core-->>UI: 長さ 5〜30秒\n  UI->>Core: Add 名前 内容 録音 同意\n  Core->>DB: registeringの行と同意\n  Core->>TTS: voice add\n  TTS-->>Core: 確認の文のWAV\n  Core->>DB: registered\n  Core-->>UI: 確認の文",
+      "explains": "録音の確かめから登録までの順序を示す。検査の順と失敗の扱いは「録音を確かめる（VoiceService.CheckRecording）」と「声を登録する（VoiceService.Add）」、回復は回復「声の登録の途中で、PCアプリかOSが止まった」にある。",
+      "condition_ids": [
+        "F003"
+      ]
+    },
+    {
+      "id": "G002",
+      "type": "flowchart",
+      "name": "性能から勧めるエンジン",
+      "mermaid": "flowchart TD\n  a[起動] --> b{OS}\n  b -->|macOS| c{Apple Silicon}\n  c -->|いいえ| vv[voicevox]\n  c -->|はい| d{メモリ 24GiB以上}\n  d -->|はい| x[voxcpm2]\n  d -->|いいえ| e{16GiB以上}\n  e -->|はい| o[omnivoice]\n  e -->|いいえ| vv\n  b -->|Windows| g{NVIDIAのGPUのメモリ}\n  g -->|10GiB以上| x\n  g -->|6GiB以上| o\n  g -->|それ未満か無し| vv",
+      "explains": "勧めるエンジンの分かれ道を示す。等号は上の段に入る。閾値は判断「PCアプリは起動のときにPCの性能を調べ、エンジンを勧める」にあり、未決「勧めるエンジンの閾値は、書き出しと同時に動かしても足りるか」で測って決める。",
+      "condition_ids": [
+        "F004"
+      ]
+    }
+  ],
+  "applicability": {
+    "state_sets": "",
+    "interfaces": "",
+    "tables": "",
+    "transitions": "",
+    "concurrency": "",
+    "recovery": "",
+    "screens": "",
+    "issues": "",
+    "changes": "",
+    "diagrams": ""
+  }
+}

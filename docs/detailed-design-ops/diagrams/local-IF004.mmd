@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as 取り次ぎ役（Durable Object）
+  participant B as Google（oauth2.googleapis.comとfcm.googleapis.com）
+  A->>B: FCMのトークン、知らせの種類、題、依頼のIDを受ける。
+  alt sent FCMが受け付けた（2xx）。
+    B-->>A: sent
+  else unregistered トークンが無効。取り次ぎ役は届け先を消す。
+    B-->>A: unregistered
+  else failed OAuthか送信が失敗した。
+    B-->>A: failed
+  end

@@ -1,0 +1,21 @@
+flowchart TB
+  proj["プロジェクト"]
+  tmpl["テンプレート"]
+  pubset["公開の設定"]
+  video["動画"]
+  req["作成の依頼"]
+  played["再生した範囲"]
+  phone["つないだスマホ"]
+  code["接続コード"]
+  yt["YouTubeの動画（限定公開）"]
+  proj -->|"種類ごとに既定を指す"| tmpl
+  proj -->|"1つ持つ"| pubset
+  proj -->|"複数の動画を持つ"| video
+  pubset -->|"最後に反映した動画"| video
+  video -->|"派生が切り出し元・時刻・用語を指す"| video
+  tmpl -->|"指示文の元"| req
+  video -->|"作った依頼"| req
+  video -->|"動画ごとに1つ"| played
+  req -->|"頼んだスマホ"| phone
+  code -->|"つなぐと記録"| phone
+  video -->|"公開で上げた先"| yt

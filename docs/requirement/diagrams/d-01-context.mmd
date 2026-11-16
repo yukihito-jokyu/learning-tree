@@ -1,0 +1,20 @@
+flowchart LR
+  learner["学習者"]
+  subgraph boundary["今回のシステム"]
+    phone["スマホアプリ"]
+    pc["PCアプリ"]
+    web["公開ページ"]
+  end
+  cc["Claude Code（このPC）"]
+  md["motion-deckスキル"]
+  viewer["公開ページを見る人"]
+  yt["YouTube（限定公開）"]
+  learner <-->|"頼む・知らせを受ける"| phone
+  learner <-->|"見る・頼む・管理する"| pc
+  phone <-.->|"依頼と結果（取り次ぎ役を通す）"| pc
+  pc <-->|"Agent Client Protocolで指示と結果"| cc
+  cc -->|"動画を作る・書き出す"| md
+  pc -->|"公開・反映"| web
+  web -->|"見るだけ"| viewer
+  pc -->|"公開・反映で上げる"| yt
+  web -.->|"埋め込んで再生"| yt

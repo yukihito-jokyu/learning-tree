@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as 作成のAI（接続の部品が起動したアプリの道具のサーバー）
+  participant B as PCの中核：声の道具
+  A->>B: arguments.textの文を1つのSSML（XMLの記号は文字参照にする）にし、arguments.outの場所に、依頼の声の参照でlocal-ttsのspeakを呼んで作る。outは出…
+  alt ok WAVを作った。
+    B-->>A: ok
+  else speak_running 40秒で終わらず、中核で続いている。
+    B-->>A: speak_running
+  else tool_error 検査に通らなかったか命令が失敗した。isError=trueの内容で返す。
+    B-->>A: tool_error
+  end

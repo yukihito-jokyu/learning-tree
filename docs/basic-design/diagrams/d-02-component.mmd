@@ -1,0 +1,30 @@
+flowchart LR
+  ui["画面"]
+  relay["取り次ぎ役"]
+  subgraph core["中核"]
+    lib["プロジェクトと動画の管理"]
+    tmpl["テンプレートの管理"]
+    pub["公開"]
+    intake["スマホの依頼の受付"]
+    queue["作成キュー"]
+    worker["作成の処理役"]
+    conn["Claude Codeとの接続"]
+    exp["書き出し"]
+  end
+  store[("アプリの記録")]
+  files[("プロジェクトのフォルダ")]
+  cc["Claude Code"]
+  ui --> lib
+  ui --> tmpl
+  ui -->|"依頼"| queue
+  ui --> pub
+  relay -->|"依頼"| intake
+  intake -->|"検査して入れる"| queue
+  queue -->|"1件ずつ"| worker
+  worker -->|"元の動画・派生"| conn
+  worker -->|"書き出し"| exp
+  conn --> cc
+  lib --> store
+  lib --> files
+  exp --> files
+  cc -->|"動画を置く"| files

@@ -1,0 +1,8 @@
+{
+  "name": "learning-tree-agents",
+  "private": true,
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.107.0",
+    "@agentclientprotocol/codex-acp": "2.6.0"
+  }
+}

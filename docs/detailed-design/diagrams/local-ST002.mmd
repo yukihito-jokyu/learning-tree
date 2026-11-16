@@ -1,0 +1,10 @@
+stateDiagram-v2
+  direction LR
+  state "active" as s0
+  state "stopping" as s1
+  state "stopped" as s2
+  s0 --> s1: キューを止める
+  s0 --> s2: キューを止める
+  s1 --> s2: 作成中の1本が終わる
+  s1 --> s0: 再開する
+  s2 --> s0: 再開する

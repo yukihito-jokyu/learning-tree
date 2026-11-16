@@ -1,0 +1,15 @@
+stateDiagram-v2
+  state "待ち" as Waiting
+  state "作成中" as Making
+  state "完了" as Done
+  state "失敗" as Failed
+  state "取り消し済み" as Cancelled
+  [*] --> Waiting: 依頼を受ける
+  Waiting --> Making: 作成中の1本が終わり順番が来る
+  Making --> Done: できた
+  Making --> Failed: できなかった
+  Failed --> Waiting: もう一度試す
+  Waiting --> Cancelled: 取り消す
+  Making --> Cancelled: 確認して取り消す
+  Done --> [*]
+  Cancelled --> [*]

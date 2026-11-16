@@ -1,0 +1,8 @@
+flowchart TD
+  n0["リポジトリに表github_settingsの設定がある"]
+  n1["開始時の条件: リポジトリに表github_settingsの設定がある。"]
+  n2["行う操作・発生する事象: developへpushし、別にdevelopへのプルリクエストを作る。"]
+  n3["観測する結果: 検査の仕事だけが動き、配備の仕事は動かない。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

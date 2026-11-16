@@ -1,0 +1,6 @@
+flowchart TD
+  n0["PCの中核：外の命令とのつなぎ"]
+  n1["責務: 作成のAI（Claude CodeとCodex）とのAgent Client Protocolの接続と、作成のAIへのアプリの道具の提供、motion-deck・local-ttsの命…"]
+  n2["依存先: 「アプリの記録」 SQLiteのファイルとプロジェクトのフォルダへの読み書きを担当する。書込みは1つのトランザクションで確定させる。"]
+  n0 --> n1
+  n0 --> n2

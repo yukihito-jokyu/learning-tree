@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as 公開ページ
+  participant B as 取り次ぎ役
+  A->>B: 合言葉の要るプロジェクトは合言葉を送る。
+  alt success マップの情報を返した。
+    B-->>A: success
+  else passphrase_required 合言葉が要る。
+    B-->>A: passphrase_required
+  else wrong_passphrase 合言葉が違う。
+    B-->>A: wrong_passphrase
+  else rate_limited 試行が多すぎる。
+    B-->>A: rate_limited
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  end

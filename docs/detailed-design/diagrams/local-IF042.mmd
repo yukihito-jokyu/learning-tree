@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as 学習者（ターミナル）
+  participant B as PCアプリの実行ファイル
+  A->>B: 公開の住所と、PCの鍵を作り直すかと、上げずに確かめるだけかを受ける。wranglerのログイン（wrangler login）は学習者が先に済ませる。
+  alt deployed 配備した。資格情報の保管には新しい値がrelay_nextとして残り、PCアプリが次につないだときにrelayへ移す。
+    B-->>A: deployed
+  else wrangler_login wranglerにログインしていない。何も変えていない。
+    B-->>A: wrangler_login
+  else domain_not_found ドメインがアカウントに無い。何も変えていない。
+    B-->>A: domain_not_found
+  else deploy_failed 配備が失敗した。Cloudflareの版は前のままで、資格情報の保管にはrelay_nextだけが残る。
+    B-->>A: deploy_failed
+  else keyring_failed 配備の前に資格情報の保管を読めないか、relay_nextを書けなかった。Cloudflareは変えていない。
+    B-->>A: keyring_failed
+  end

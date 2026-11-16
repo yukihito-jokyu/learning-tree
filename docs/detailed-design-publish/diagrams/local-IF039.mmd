@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 公開ページとスマホアプリ
+  participant B as 取り次ぎ役
+  A->>B: 「マップの情報を取る」か本体の「スマホの操作を取り次ぐ」で受けたマップの画像のハッシュを住所に入れる。
+  alt success 画像を返した。
+    B-->>A: success
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  end

@@ -1,0 +1,21 @@
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--text-body-weight) var(--text-body-size) / var(--text-body-line) var(--font-sans);
+}
+.screen {
+  padding: env(safe-area-inset-top) var(--space-xl) env(safe-area-inset-bottom);
+}
+.title {
+  font-size: var(--text-title-size);
+  font-weight: var(--text-title-weight);
+}
+.banner {
+  background: var(--tint);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+}
+button {
+  min-height: var(--touch-min);
+}

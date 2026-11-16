@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant W as 処理役
+  participant DB as アプリの記録
+  participant CC as 作成のAI（Claude CodeかCodex）
+  participant MD as motion-deck
+  W->>DB: 実行枠が空なら依頼で埋める
+  DB-->>W: 1件更新
+  W->>CC: session/new
+  W->>CC: session/set_mode（Claude Codeはdefault、Codexはworkspace-write）
+  W->>CC: session/prompt
+  CC-->>W: 進み具合と許可の要求
+  CC-->>W: stopReason
+  W->>MD: 出力の確認と長さ
+  MD-->>W: 長さ
+  W->>DB: 結果と完了と実行枠の解放

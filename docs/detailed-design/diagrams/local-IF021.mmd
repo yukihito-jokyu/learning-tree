@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 作成のAI（Claude CodeかCodex）のAgent Client Protocolの接続の部品
+  participant B as PCの中核：外の命令とのつなぎ
+  A->>B: 要求された操作の種類・対象のパス・命令の文を読み、許す範囲（判断「作成のAIの許可の要求には、出力先のフォルダの中の読み取り・検索…」）に入るかを判定する。
+  alt allowed 一度だけ許した。
+    B-->>A: allowed
+  else rejected 断り、依頼を失敗にした。
+    B-->>A: rejected
+  end

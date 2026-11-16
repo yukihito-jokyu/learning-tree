@@ -1,0 +1,14 @@
+flowchart TD
+  n0["開始: リポジトリの秘密の値CLOUDFLARE_API_TOKENとCLOUDFLARE_ACCOUNT_ID、変数LT_PUBLIC_HOSTがある（表github_settings）。 …"]
+  n1["developとmainへのpushと、その2つへのプルリクエストで、検査の仕事（macOS）を動かす：道具を入れ、task setup、画面を作り、task check（lint・型・試験）…"]
+  n2["mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、prod-configで公開の住所の設定を作り、wrangler…"]
+  n3["同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。"]
+  n4["取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためであ…"]
+  n5["配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmain…"]
+  n6["結果: mainのコードがCloudflareの新しい版になり、秘密の値は前のまま使われる。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6

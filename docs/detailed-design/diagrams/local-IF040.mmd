@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as 作成のAI（接続の部品が起動したアプリの道具のサーバー）
+  participant B as PCの中核：外の命令とのつなぎ
+  A->>B: tools/listで道具の一覧を返し、tools/callで道具の名前と引数を受ける。道具はguide（作り方の説明の節を返す。節はworkflow・style・authoring・narr…
+  alt ok 道具が終わった。
+    B-->>A: ok
+  else tool_error 検査に通らなかったか命令が失敗した。
+    B-->>A: tool_error
+  else voice_running deck_voiceかvoice_speakの作業が40秒で終わらず、中核で続いている。
+    B-->>A: voice_running
+  end

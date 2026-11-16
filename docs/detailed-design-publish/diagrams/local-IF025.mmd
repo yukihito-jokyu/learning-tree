@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの中核：作成キューと処理役
+  participant B as YouTube Data APIのvideos.update
+  A->>B: YouTubeの動画のIDと、公開の設定か題を送る。
+  alt privacy_changed 公開の設定を変えた。
+    B-->>A: privacy_changed
+  else title_changed 題だけを変えた。
+    B-->>A: title_changed
+  else failed 変えられなかった。
+    B-->>A: failed
+  end

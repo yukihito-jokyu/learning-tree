@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの中核：取り次ぎ役とのつなぎ
+  participant B as 取り次ぎ役
+  A->>B: 頼んだスマホのIDと、知らせの種類と、依頼の題を送る。
+  alt sent FCMで送った。
+    B-->>A: sent
+  else skipped 外してある、知らせが無効、届け先が無いのどれかで送らなかった。
+    B-->>A: skipped
+  else failed FCMへの送信かOAuthが失敗した。トークンが無効なら届け先を消した。
+    B-->>A: failed
+  end

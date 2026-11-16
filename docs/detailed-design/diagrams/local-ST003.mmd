@@ -1,0 +1,8 @@
+stateDiagram-v2
+  direction LR
+  state "making" as s0
+  state "ready" as s1
+  state "deleted" as s2
+  s0 --> s1: 作成の依頼が完了する
+  s1 --> s2: 削除する
+  s2 --> s1: 元に戻す

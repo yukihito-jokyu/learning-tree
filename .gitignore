@@ -1,0 +1,23 @@
+node_modules/
+.wrangler/
+relay/.dev.vars
+relay/.wrangler-dev.log
+relay/wrangler.prod.jsonc
+relay/assets/
+pc/bin/
+pc/frontend/dist/
+mobile/bin/
+mobile/frontend/dist/
+mobile/build/android/.gradle/
+mobile/build/android/app/build/
+mobile/build/android/build/
+mobile/build/android/app/src/main/jniLibs/
+mobile/build/android/gen/
+mobile/build/android/overlay.json
+.task/
+docs/*/qa/
+# Firebase の設定（プロジェクトの ID を含む）。手元にだけ置く。
+mobile/build/android/app/google-services.json
+# 同梱するスキルの写し。task bundle:sync で手元のスキルのフォルダから作る。
+pc/internal/bundle/motion-deck/
+pc/internal/bundle/local-tts/

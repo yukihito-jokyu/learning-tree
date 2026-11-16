@@ -1,0 +1,56 @@
+flowchart LR
+  subgraph pc["PCアプリ"]
+    list["プロジェクト一覧"]
+    pcreate["プロジェクトを作る"]
+    tree["ツリー（帯のマップ）"]
+    cut["ここから切り出す"]
+    create["動画を作る"]
+    menu["動画のメニュー"]
+    rename["名前を変える"]
+    move["付け替え"]
+    export["書き出す"]
+    del["削除の確認"]
+    fix["手直し"]
+    tmpl["テンプレート"]
+    tcreate["テンプレートを作る"]
+    queue["作成キュー"]
+    pub["Web公開の管理"]
+    set["設定"]
+  end
+  subgraph phone["スマホアプリ"]
+    tabs
+    pp["プロジェクト"]
+    pr["頼む"]
+    pq["キュー"]
+    ps["設定"]
+    pfix["手直し"]
+  end
+  subgraph web["公開ページ"]
+    home["トップ"]
+    view["動画とマップ"]
+  end
+  list --> pcreate --> tree
+  list --> tree
+  tree --> cut
+  tree --> create
+  tree --> menu
+  menu --> rename
+  menu --> move
+  menu --> export
+  menu --> del
+  menu --> fix
+  cut --> queue
+  create --> queue
+  tmpl --> tcreate
+  tree -.->|"左のメニュー"| tmpl
+  tree -.->|"左のメニュー"| queue
+  tree -.->|"左のメニュー"| pub
+  tree -.->|"左のメニュー"| set
+  tabs["下のタブ（どの画面にも戻る操作）"]
+  tabs --> pp
+  tabs --> pr
+  tabs --> pq
+  tabs --> ps
+  pp -->|"動画を選ぶ"| pfix
+  pr -->|"送ったあと"| pq
+  home --> view

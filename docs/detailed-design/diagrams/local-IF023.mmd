@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの中核：作成キューと処理役
+  participant B as motion-deck・local-ttsの命令（子のプロセス）
+  A->>B: 命令の種類と動画のフォルダを渡す。
+  alt succeeded 終了値0で終わった。
+    B-->>A: succeeded
+  else exited_nonzero 0以外で終わったか起動できなかった。
+    B-->>A: exited_nonzero
+  else killed 取り消しで止めた。
+    B-->>A: killed
+  end

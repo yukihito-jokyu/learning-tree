@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=学習ツリー（検証）
+Comment=A pc application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/pc %u
+Terminal=false
+Type=Application
+Icon=pc
+Categories=Utility;
+StartupWMClass=pc
+
+ 

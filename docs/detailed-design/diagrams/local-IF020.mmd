@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant A as PCの中核：作成キューと処理役
+  participant B as 作成のAI（Claude CodeかCodex）のAgent Client Protocolの接続の部品（子のプロセス）
+  A->>B: 依頼ごとにsession/newで作業の場所と、Claude Codeでは_meta.claudeCode.options.settingSources=[]と、mcpServersにアプリの…
+  alt completed stopReasonがend_turnで、出力先のフォルダにmotion-deckの動画がそろった。
+    B-->>A: completed
+  else failed 失敗した。
+    B-->>A: failed
+  else cancelled 取り消しによって止まった。
+    B-->>A: cancelled
+  else usage_limited 作成のAIが利用の上限に当たった（答えの形は未決「作成のAIが利用の上限に当たったとき、ACPの答えで上限と戻る時…」で確かめる）。依頼は遷移「running → …
+    B-->>A: usage_limited
+  end

@@ -1,0 +1,16 @@
+{
+  "name": "@lt/relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "typecheck": "wrangler types >/dev/null && tsc -p .",
+    "test": "vitest run",
+    "typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.0.0",
+    "vitest": "^5.0.0",
+    "wrangler": "^4.0.0"
+  }
+}

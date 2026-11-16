@@ -1,0 +1,9 @@
+stateDiagram-v2
+  direction LR
+  state "disconnected" as s0
+  state "connecting" as s1
+  state "connected" as s2
+  s0 --> s1: つなぎ始める
+  s1 --> s2: 初めのやり取りが成功した
+  s1 --> s0: 初めのやり取りが失敗した
+  s2 --> s0: 接続が切れた

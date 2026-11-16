@@ -1,0 +1,15 @@
+erDiagram
+  projects ||--o{ videos : has
+  videos ||--o{ videos : derives
+  projects ||--o{ requests : has
+  videos ||--o{ requests : targets
+  templates ||--o{ requests : copied_from
+  devices ||--o{ requests : sent
+  requests ||--o{ request_logs : logs
+  queue_control |o--o| requests : running
+  projects ||--o| publications : has
+  publications ||--o{ publication_roots : selects
+  publications ||--o{ published_videos : reflected
+  videos ||--o{ youtube_uploads : uploaded
+  videos ||--o{ watched_ranges : watched
+  projects ||--o{ collapsed_branches : folds

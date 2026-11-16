@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの画面：設定 › 声
+  participant B as PCの中核：声の部品
+  A->>B: 名前・話した内容・録音・拡張子・同意を受け、検査の後に録音をWAVにし、voice_registrationsにregisteringの行を書いてから、local-ttsのvoice addを…
+  alt registered 声を登録した。
+    B-->>A: registered
+  else failed voice addが失敗した。
+    B-->>A: failed
+  else error 検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。
+    B-->>A: error
+  end

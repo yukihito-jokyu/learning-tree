@@ -1,0 +1,47 @@
+flowchart LR
+  learner["学習者"]
+  viewer["公開ページを見る人"]
+  subgraph pcapp["PCアプリ"]
+    u1(["プロジェクトを管理する"])
+    u2(["元の動画を作る"])
+    u3(["動画を再生する"])
+    u4(["用語と時刻から派生を切り出す"])
+    u5(["帯のマップで関係を見る"])
+    u6(["枝を折りたたむ・開く"])
+    u7(["切り出し元を付け替える"])
+    u8(["名前を変える・削除する"])
+    u9(["テンプレートを作る・直す"])
+    u10(["作成キューを操作する"])
+    u11(["MP4とPowerPointに書き出す"])
+    u12(["公開ページに公開する"])
+    u13(["明暗を切り替える"])
+    u14(["動画の中身を手直しする"])
+  end
+  subgraph phoneapp["スマホアプリ"]
+    p1(["PCとつなぐ"])
+    p2(["元の動画と派生の作成を頼む"])
+    p3(["依頼の状況を見る・取り消す"])
+    p4(["動画の中身を手直しする"])
+  end
+  subgraph webpage["公開ページ"]
+    w1(["動画とマップを見る"])
+  end
+  learner --- u1
+  learner --- u2
+  learner --- u3
+  learner --- u4
+  learner --- u5
+  learner --- u6
+  learner --- u7
+  learner --- u8
+  learner --- u9
+  learner --- u10
+  learner --- u11
+  learner --- u12
+  learner --- u13
+  learner --- u14
+  learner --- p1
+  learner --- p2
+  learner --- p3
+  learner --- p4
+  viewer --- w1

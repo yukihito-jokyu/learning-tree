@@ -1,0 +1,14 @@
+flowchart TD
+  n0["開始: 学習者がfirebase loginとgcloud auth loginを済ませている（ブラウザーでの許可は人が行う）。"]
+  n1["firebase projects:createでプロジェクトを作る。"]
+  n2["firebase apps:create ANDROIDで、パッケージ名のAndroidのアプリを登録し、apps:sdkconfigでgoogle-services.jsonをスマホアプリの…"]
+  n3["gcloudでサービスアカウントfcm-senderを作り、役割roles/firebasecloudmessaging.adminだけを付ける。"]
+  n4["gcloud iam service-accounts keys create -の出力を、wrangler secret put FCM_SERVICE_ACCOUNTへ直接渡す。鍵をファイ…"]
+  n5["取り次ぎ役は、鍵でRS256のJWTを作り、GoogleのOAuth 2.0でアクセストークンに換え、期限の5分前まで使い回してFCMへ送る（「GoogleのOAuthとFCMへの送信（取り次…"]
+  n6["結果: 取り次ぎ役が知らせを送ると、FCMが受け付ける（形だけのトークンには400を返し、OAuthが通ったことが分かる）。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6

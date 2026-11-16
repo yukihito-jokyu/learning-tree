@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as PCの画面：設定 › 声
+  participant B as PCの中核：声の部品
+  A->>B: recordingをアプリのデータのフォルダのtmp/ttsの一時のフォルダに書き、FFmpegで24kHz・モノラル・16ビットのWAVにして、dataの大きさから長さを求める。一時のフォル…
+  alt ok 長さを返した。
+    B-->>A: ok
+  else error 検査に通らなかったか処理が失敗した。結び付けた関数のエラーとして返し、画面は文をそのまま示す。
+    B-->>A: error
+  end

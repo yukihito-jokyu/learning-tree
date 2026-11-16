@@ -1,0 +1,12 @@
+# 公開ページの静的ファイルの見出し（IF041）。Cloudflare が Worker を通さずに配るときに付ける。
+# 窓口（/api/・/pc/・/pub/）の答えの見出しは relay/src/headers.ts が付ける。
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+# Cache-Control は付けない。Cloudflare の既定（public, max-age=0, must-revalidate と ETag）に任せる。
+# run_worker_first を経路の配列にすると、無いファイルにも index.html が返る。/assets/ に長く覚える指定を付けると、
+# 古い名前の要求に返った index.html まで長く覚えられてしまうため。

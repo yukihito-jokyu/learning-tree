@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "source_sha256": "957a3252983b56609c70f1cf066571a87c19d8a010ddd6d7b4d28a96fd38c947",
+  "diagrams": [
+    {
+      "id": "D-01",
+      "kind": "context",
+      "mermaid": "diagrams/d-01-context.mmd",
+      "png": "diagrams/d-01-context.png",
+      "mermaid_sha256": "c6202d54ab3a1df66eb5856c9eedf925a4ffcfdc3dfd3fc9252114447eb364b2",
+      "png_sha256": "a7ddda676a88e7c1df2485a6b531e3142038577f04925e63ad0a7427504912ab",
+      "width": 3676,
+      "height": 684,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-02",
+      "kind": "usecase",
+      "mermaid": "diagrams/d-02-usecase.mmd",
+      "png": "diagrams/d-02-usecase.png",
+      "mermaid_sha256": "fe139d88a76af45fe92e9d04f377c4f5483cf80066f4e2e09740bd2157453001",
+      "png_sha256": "c9fef914edf870b9083c83e1a31dda89d6f455360a7027122120fb2be0a53038",
+      "width": 1142,
+      "height": 3614,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-03",
+      "kind": "workflow",
+      "mermaid": "diagrams/d-03-workflow.mmd",
+      "png": "diagrams/d-03-workflow.png",
+      "mermaid_sha256": "26b6cd5b49ef3b3607c453937f0cd67a37c845cf5f510fc840724563af520691",
+      "png_sha256": "c8245fd67decce3320b71fbf27f8ad40939b7f2b83568371f9990b344523298c",
+      "width": 2208,
+      "height": 3100,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-04",
+      "kind": "state",
+      "mermaid": "diagrams/d-04-state.mmd",
+      "png": "diagrams/d-04-state.png",
+      "mermaid_sha256": "52222a9a2f933f9a839e1a7bb169afaa6cf3d20ae85b99c9a20c048afecd8876",
+      "png_sha256": "a51f3ad8371d8af67bd2d82ebba6934acaec41abb998e1412b57ada470535f3e",
+      "width": 1160,
+      "height": 884,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-05",
+      "kind": "screen",
+      "mermaid": "diagrams/d-05-screen.mmd",
+      "png": "diagrams/d-05-screen.png",
+      "mermaid_sha256": "abb86158fc1cafb8e02dff80a66602a1a0ac1723f6761201ba86cfa1147386e1",
+      "png_sha256": "154f67e0edf88d0f676a7c9a81373b9887a1a94d773233dbf740f017a7181407",
+      "width": 3844,
+      "height": 2892,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-06",
+      "kind": "domain",
+      "mermaid": "diagrams/d-06-domain.mmd",
+      "png": "diagrams/d-06-domain.png",
+      "mermaid_sha256": "484e1b59ecd9cb03b9a92b4b4e57e932e507a881033425cbcee7c8e803f03ba2",
+      "png_sha256": "272732a902cb71f10e9c4ce7b2470aa0f62a057aeac77b1eff87241c6169d611",
+      "width": 2932,
+      "height": 646,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    },
+    {
+      "id": "D-07",
+      "kind": "sequence",
+      "mermaid": "diagrams/d-07-sequence.mmd",
+      "png": "diagrams/d-07-sequence.png",
+      "mermaid_sha256": "02bebd9d697c0f295435a7865da63ca79b260df77e17ebd8433f2262fe6510f6",
+      "png_sha256": "1407fcdbf68b003c81a9bd58517c7a5ddd4c62c0558a1ad990fb9c92699a9859",
+      "width": 3654,
+      "height": 1530,
+      "renderer": "11.16.0",
+      "recipe_sha256": "d145b145f6862e2264639c2cdc010003a4006c488823f12aefff9785b1bb5461"
+    }
+  ],
+  "html_sha256": "7559d3f3d43de5ec450c516c872c653de795c0e012793c9c0f50a8e99142759b"
+}

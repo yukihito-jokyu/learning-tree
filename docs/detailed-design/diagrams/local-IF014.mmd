@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：管理
+  A->>B: confirm=falseで本数を返し、trueで削除する。
+  alt preview 数えた。
+    B-->>A: preview
+  else success 記録を消し、フォルダの削除を始めた。
+    B-->>A: success
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else relay_failed 公開の情報を消せなかったか結果が分からず、記録を変えていない。もう一度削除すると同じDELETEを送る。
+    B-->>A: relay_failed
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

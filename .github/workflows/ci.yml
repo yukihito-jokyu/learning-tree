@@ -1,0 +1,79 @@
+# 検査と配備。develop では検査だけ、main への merge（push）では検査が通ったら取り次ぎ役と画面を配備する。
+# 配備はコードだけを上げる。秘密の値（PC の鍵など）は、初めての配備で PC アプリの配備の命令が入れ、
+# Cloudflare が配備をまたいで残すため、ここでは渡さない。
+#
+# 要る設定（リポジトリの Settings）
+# - Secrets: CLOUDFLARE_API_TOKEN（Workers の編集の権限）、CLOUDFLARE_ACCOUNT_ID
+# - Variables: LT_PUBLIC_HOST（公開ページ・PC・スマホアプリの窓口の住所。例 study.example.com）
+#
+# 注意: 取り次ぎ役の PROTOCOL_VERSION を上げる変更を main に入れると、古い PC アプリはつながらなくなる（VERSION_MISMATCH）。
+# その変更は PC アプリの更新と同じときに入れる。
+name: ci
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    # スマホアプリの Go は Wails を使い、手元と同じ macOS で検査する。
+    # PC アプリの Go は、同梱するスキルの写しがリポジトリに無く組み立てられないため、ここでは検査しない（手元の task check で検査する）。
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mobile/go.mod
+      - uses: arduino/setup-task@v2
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: 道具を入れる（golangci-lint）
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @lt/ui gen
+      - run: task build:web
+      - run: task check:ci
+
+  deploy:
+    needs: check
+    # 配備は止めている。配備の手順と秘密の値の置き場を決めてから戻す（基盤作成の issue）。
+    if: false
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @lt/ui gen
+      - name: 公開ページを作る
+        run: pnpm --filter @lt/public build
+      - name: 本番の設定を作る
+        run: node relay/scripts/prod-config.mjs
+        env:
+          PUBLIC_HOST: ${{ vars.LT_PUBLIC_HOST }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: relay
+          packageManager: pnpm
+          command: deploy -c wrangler.prod.jsonc

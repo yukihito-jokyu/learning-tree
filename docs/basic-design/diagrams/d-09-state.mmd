@@ -1,0 +1,9 @@
+stateDiagram-v2
+  state "マップに出ている" as Shown
+  state "削除済み（30日の間は戻せる）" as Trashed
+  state "消した" as Purged
+  [*] --> Shown: 作成が完了する
+  Shown --> Trashed: 削除を確認する（派生も一緒）
+  Trashed --> Shown: 元に戻す
+  Trashed --> Purged: 30日が過ぎる
+  Purged --> [*]

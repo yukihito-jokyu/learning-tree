@@ -1,0 +1,14 @@
+flowchart TD
+  n0["voice_registrationsの名前と、register…"]
+  n1["保護するデータ: voice_registrationsの名前と、registeringの件数。"]
+  n2["排他の範囲: 行の作成を1つの書込みのトランザクション（BEGIN IMMEDIATE）で行い、その中でregisteringの件数を数え、名前の一意キーに頼る。Goの排他だけに頼らない。"]
+  n3["取得順序: voice_registrationsだけを更新する。local-ttsの声の名前の重複は、トランザクションの前にdoctorの声の一覧で確かめる。"]
+  n4["確保する時点: 行をregisteringで作ったときに確保する。"]
+  n5["競合の勝敗: 同時の2つの登録は、先に書込みのトランザクションを取った1つだけが行を作り、ほかはregisteringの件数が1なので「ほかの声を登録しています」を返す。"]
+  n6["解放する時点: 遷移「registering → registered（voice addが終わり、確認の文のWAVを読…）」〜遷移「registering → failed（起動の回復で、l…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6

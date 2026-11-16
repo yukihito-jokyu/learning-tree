@@ -1,0 +1,6 @@
+flowchart TD
+  n0["PCの中核：声の部品"]
+  n1["責務: PCの性能を調べてエンジンを勧め、声の設定を保存し、録音をFFmpegでWAVにして長さを確かめ、local-ttsの命令とVOICEVOX ENGINEを呼ぶ。声の登録の記録（voi…"]
+  n2["依存先: 「local-tts（同梱）」 アプリの実行ファイルに同梱し、起動のときにアプリのデータのフォルダへ版ごとに展開したlocal-ttsの命令である。uv run --project …"]
+  n0 --> n1
+  n0 --> n2

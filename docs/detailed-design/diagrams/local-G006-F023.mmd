@@ -1,0 +1,23 @@
+flowchart LR
+  subgraph PC[学習者のPC]
+    UI[PCの画面] --> CORE[中核]
+    CORE --> DB[(アプリの記録)]
+    CORE --> AG[作成のAIの部品]
+    AG --> TOOL[アプリの道具]
+    TOOL --> LOOP[127.0.0.1の受け口]
+    LOOP --> CORE
+    CORE --> MD[motion-deckとlocal-tts]
+    CORE --> KC[資格情報の保管]
+  end
+  subgraph CF[Cloudflare 公開の住所]
+    AS[静的ファイル Workerを通さない]
+    RT[Worker 窓口の経路の振り分け] --> DO[(Durable Object)]
+  end
+  PH[スマホアプリ Android・iPhone] -->|/api/ 公開の住所| RT
+  PUB[公開ページを見る人] -->|ページ| AS
+  PUB -->|/pub/| RT
+  CORE -->|/pc/ WSS| RT
+  CORE -->|アップロード| YT[YouTube]
+  PH -. 埋め込み .-> YT
+  PUB -. 埋め込み .-> YT
+  DO -. FCM .-> FB[Firebase] -. 知らせ .-> PH

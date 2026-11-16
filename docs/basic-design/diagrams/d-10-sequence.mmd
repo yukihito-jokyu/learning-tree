@@ -1,0 +1,16 @@
+sequenceDiagram
+  actor Learner as 学習者
+  participant Phone as スマホアプリ
+  participant Relay as 取り次ぎ役
+  participant PC as PCアプリ
+  Learner->>PC: 設定でコードを出す
+  PC->>Relay: 6けたのコードを10分の期限で預ける
+  Learner->>Phone: コードを入れる
+  Phone->>Relay: コードを送る
+  alt コードが合い、期限の内
+    Relay-->>Phone: このスマホだけの鍵
+    Relay->>PC: つないだスマホを知らせる
+    PC->>PC: つないだスマホを記録する
+  else 合わないか期限切れ
+    Relay-->>Phone: つなげないことを返す
+  end

@@ -1,0 +1,16 @@
+flowchart TD
+  n0["開始: 学習者がCloudflare・Google・GitHubのアカウントと、ドメインを持つ。"]
+  n1["学習者のPCは、取り次ぎ役へ外向きのWSS（公開の住所の/pc/）でだけつなぐ。PCに外から入る経路は作らない。"]
+  n2["スマホアプリは公開の住所の/api/へHTTPSで送る。公開ページを見る人も公開の住所へHTTPSで来る。窓口の経路は同じ1つのWorkerが受け、Durable Object（PcRelay…"]
+  n3["作成の知らせは、Durable ObjectからGoogleのOAuthでアクセストークンを作り、FCMへ送り、Google Play開発者サービスがスマホアプリに届ける。"]
+  n4["PCアプリはYouTubeへ動画を上げ、公開ページとスマホアプリはYouTubeの再生の枠を埋め込む。"]
+  n5["コードの配備は、初めてと鍵の作り直しを学習者のPCの配備の命令が、以後の更新をGitHub ActionsがmainへのmergeでCloudflareへ行う。"]
+  n6["全体の配置と線の意味は「インフラ層の全体図」に示す。"]
+  n7["結果: 部品の置き場とつながりの向きが決まり、障害のときにどの線が切れたかを順に確かめられる。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6
+  n6 --> n7

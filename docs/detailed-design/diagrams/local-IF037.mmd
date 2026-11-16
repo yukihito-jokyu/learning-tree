@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as PCの画面、または「スマホの操作を取り次ぐ」を通したスマホ
+  participant B as PCの中核：管理
+  A->>B: 場面ごとの直した文字とナレーションの文を、内容の版と一緒に受ける。
+  alt saved 書き込んだ。
+    B-->>A: saved
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

@@ -1,0 +1,60 @@
+flowchart TB
+  subgraph PC[学習者のMac]
+    APP[PCアプリ 中核]
+    AI[Claude Code・Codex]
+    MD[motion-deck・local-tts]
+    KC[(資格情報の保管 relay・relay_next)]
+    DB[(アプリの記録)]
+    DEP[配備の命令 pc deploy]
+    WR[wrangler]
+    ADB[Android SDK・adb]
+  end
+  subgraph REG[ドメインの登録先]
+    DOM[yukihi.tokyo]
+  end
+  subgraph CF[Cloudflare 学習者のアカウント 無料の枠]
+    ZONE[ゾーン DNS]
+    W[Worker learning-tree-relay]
+    ST[静的ファイル 公開ページ Workerを通さない]
+    DO[(Durable Object PcRelay SQLite)]
+    SEC[[秘密の値 PC_ID・PC_KEY_SHA256・FCM_SERVICE_ACCOUNT]]
+  end
+  subgraph G[Google 学習者のアカウント]
+    OA[OAuth 2.0]
+    FCM[FCM HTTP v1 Firebase]
+    YT[YouTube]
+  end
+  subgraph GH[GitHub]
+    REPO[リポジトリ develop・main]
+    ACT[Actions 検査・配備]
+  end
+  subgraph PH[学習者のAndroid]
+    MA[スマホアプリ Wails]
+    GPS[Google Play 開発者サービス]
+  end
+  VIEW[公開ページを見る人]
+  DOM -->|ネームサーバー| ZONE
+  ZONE -->|公開の住所の窓口 /api/・/pc/・/pub/| W
+  ZONE -->|ほかの経路| ST
+  W --> DO
+  SEC -.- W
+  APP -->|WSS /pc/ 外向き| W
+  MA -->|HTTPS /api/ 公開の住所| W
+  VIEW -->|ページ| ST
+  VIEW -->|/pub/ 公開の情報| W
+  DO -->|署名したJWT| OA
+  DO -->|知らせ| FCM
+  FCM --> GPS
+  GPS --> MA
+  APP -->|アップロード| YT
+  VIEW -. 埋め込み .-> YT
+  MA -. 埋め込み .-> YT
+  APP --> AI
+  APP --> MD
+  APP --> KC
+  APP --> DB
+  DEP --> WR
+  WR -->|初めて・鍵の作り直し| W
+  REPO --> ACT
+  ACT -->|mainへのmerge コードだけ| W
+  ADB -->|APKを入れる| MA

@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 開発者（学習者のPCの端末）
+  participant B as Taskfile（build:androidとinstall:android）、Wails v3のandroid:package、adb
+  A->>B: Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。
+  alt installed 入れて起動した。
+    B-->>A: installed
+  else failed 作成か入れるのが失敗した。
+    B-->>A: failed
+  end

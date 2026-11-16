@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：作成キューと処理役
+  A->>B: 動画のIDと形式を受ける。
+  alt success 待ちの依頼を作った。
+    B-->>A: success
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

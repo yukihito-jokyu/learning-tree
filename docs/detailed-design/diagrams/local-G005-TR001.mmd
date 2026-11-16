@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> waiting
+  waiting --> running: 取り出す
+  running --> done: 完了
+  running --> failed: 失敗
+  waiting --> canceled: 取り消す
+  running --> canceling: 取り消す
+  canceling --> canceled: 止まった
+  failed --> waiting: もう一度
+  failed --> canceled: やめる

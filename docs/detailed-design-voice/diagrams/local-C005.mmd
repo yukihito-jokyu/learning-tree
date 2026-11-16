@@ -1,0 +1,8 @@
+flowchart TD
+  n0["VOICEVOXを選んでいて、VOICEVOX ENGINEが起…"]
+  n1["開始時の条件: VOICEVOXを選んでいて、VOICEVOX ENGINEが起動していない。"]
+  n2["行う操作・発生する事象: 声の画面を開き、VOICEVOX ENGINEを起動してから「確かめ直す」を押し、話者を選んで「試しに聞く」を押す。"]
+  n3["観測する結果: 初めは「VOICEVOXが起動していません」と「確かめ直す」が出る。確かめ直すと話者の一覧と表記が出て、試しの文のWAVが再生される。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

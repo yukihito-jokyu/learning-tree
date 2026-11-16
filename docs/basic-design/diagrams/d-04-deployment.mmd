@@ -1,0 +1,23 @@
+flowchart TB
+  subgraph home["学習者のPC"]
+    app["PCアプリ"]
+    cc["Claude Code"]
+    data[("プロジェクトのフォルダとアプリの記録")]
+  end
+  subgraph net["Cloudflare"]
+    relay["取り次ぎ役と合言葉の確かめ（Workers）"]
+    host["公開ページとスマホアプリの画面（Pages）"]
+  end
+  subgraph mobile["学習者のスマホ"]
+    papp["スマホアプリ"]
+  end
+  browser["見る人のブラウザー"]
+  yt["YouTube（限定公開）"]
+  app --- cc
+  app --- data
+  app -->|"外向きにつなぐ・公開の情報を送る"| relay
+  app -->|"公開・反映で上げる"| yt
+  relay <-->|"依頼と知らせ"| papp
+  relay -->|"合言葉が合えばマップの情報を返す"| host
+  host -->|"見るだけで見せる"| browser
+  host -.->|"埋め込む"| yt

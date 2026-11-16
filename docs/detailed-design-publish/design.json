@@ -1,0 +1,2948 @@
+{
+  "schema_version": 1,
+  "title": "学習ツリー 公開とYouTubeの詳細設計書",
+  "language": "ja",
+  "scope": "プロジェクトの公開・反映・公開をやめる、公開ページ（トップ・合言葉・マップと再生）、YouTubeへの投稿と公開の設定、YouTubeのアカウントの許可を対象とする。本体の詳細設計（docs/detailed-design）から、行数の上限のため分けた（学習者が決めた）。",
+  "overview": "学習者がプロジェクトを公開ページで見せ、動画をYouTubeに限定公開で置くための詳細設計である。IDは本体の詳細設計のときのまま使い、本体にある項目は「本体の」を付けて指す。作成の依頼の状態（状態「作成の依頼の状態」）と、その中の3つの遷移は、本体の写しとして置く（本体が正）。",
+  "time_policy": "保存する日時はUTCのミリ秒の整数とし、PCの記録は中核の時計、取り次ぎ役の記録（合言葉を止める期限）は取り次ぎ役の時計で取る。期限は「今が期限より前なら有効、期限と等しいか後なら期限切れ」とする。合言葉を止める15分は900000ミリ秒である。YouTubeの1日の上限は太平洋時間の0時に戻る。",
+  "diagram_notes": "各項目の直下に、その項目を表す図とPNGを置く。横断する図として、公開と反映の段階を加えた。作成の依頼の状態は本体の写しで、図も本体と同じ形である。",
+  "applicability": {
+    "state_sets": "",
+    "interfaces": "",
+    "tables": "",
+    "transitions": "",
+    "concurrency": "",
+    "recovery": "",
+    "screens": "",
+    "issues": "",
+    "changes": "本書は本体から分けた。分ける前の変更の記録は本体の詳細設計にある。",
+    "diagrams": ""
+  },
+  "modules": [
+    {
+      "id": "M001",
+      "name": "PCの画面",
+      "responsibility": "WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。",
+      "depends_on": [
+        "M002",
+        "M003"
+      ]
+    },
+    {
+      "id": "M002",
+      "name": "PCの中核：管理",
+      "responsibility": "プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。",
+      "depends_on": [
+        "M003",
+        "M004",
+        "M005",
+        "M006"
+      ]
+    },
+    {
+      "id": "M003",
+      "name": "PCの中核：作成キューと処理役",
+      "responsibility": "依頼の受付・並べ替え・取り消し・もう一度、キューの運転、実行枠の確保と解放、依頼の種類ごとの実行の振り分けを担当する。",
+      "depends_on": [
+        "M004",
+        "M006"
+      ]
+    },
+    {
+      "id": "M004",
+      "name": "PCの中核：外の命令とのつなぎ",
+      "responsibility": "作成のAI（Claude CodeとCodex）とのAgent Client Protocolの接続と、作成のAIへのアプリの道具の提供、motion-deck・local-ttsの命令の実行、YouTube Data APIの呼出しとアカウントの許可の保管を担当する。",
+      "depends_on": [
+        "M006"
+      ]
+    },
+    {
+      "id": "M005",
+      "name": "PCの中核：取り次ぎ役とのつなぎ",
+      "responsibility": "取り次ぎ役への外向きの常時の接続、スマホの操作の受付と鍵の確認、知らせの送信、公開の情報の送信を担当する。",
+      "depends_on": [
+        "M002",
+        "M003",
+        "M007"
+      ]
+    },
+    {
+      "id": "M006",
+      "name": "アプリの記録",
+      "responsibility": "SQLiteのファイルとプロジェクトのフォルダへの読み書きを担当する。書込みは1つのトランザクションで確定させる。",
+      "depends_on": []
+    },
+    {
+      "id": "M007",
+      "name": "取り次ぎ役",
+      "responsibility": "Cloudflare WorkersとDurable Objectsで動く。PCの接続の保持、スマホの操作の転送、つなぎ込みのコードとスマホの鍵、スマホへの知らせ（FCM）、公開の情報と合言葉の確かめを担当する。 1つのWorkerが公開の住所の1つで窓口の経路（スマホアプリの/api/、PCの/pc/、公開ページの/pub/）を受ける。公開ページの静的ファイルはWorkerを通さずに配る。Durable Objectはpc_idの名前から作る1つで、取り次ぎ役の表を全て持つ。",
+      "depends_on": []
+    },
+    {
+      "id": "M008",
+      "name": "スマホアプリと公開ページ",
+      "responsibility": "スマホアプリはWails v3で作るAndroidとiPhoneのアプリで、取り次ぎ役との話と鍵の保管はアプリの中のGoが受け持ち、知らせはFCMで受ける。公開ページは取り次ぎ役と同じWorkerの静的ファイルで公開の住所から配る（本体の変更「画面の置き場（基本設計の全体構成、「スマホアプリと公開ページ」）」）。どちらもTypeScriptとReactで書き、YouTubeの再生の枠を埋め込む。",
+      "depends_on": [
+        "M007"
+      ]
+    }
+  ],
+  "state_sets": [
+    {
+      "id": "ST001",
+      "entity": "作成の依頼の状態（requests.state）。アプリの記録に保存する業務状態である。（本体の詳細設計の写し。本体が正）",
+      "values": [
+        {
+          "name": "waiting",
+          "meaning": "待ち。作成キューで順番を待っている"
+        },
+        {
+          "name": "running",
+          "meaning": "作成中。実行枠を持ち、処理役が実行している"
+        },
+        {
+          "name": "canceling",
+          "meaning": "取り消し中。作成中の取り消しが決まり、実行の停止を待っている"
+        },
+        {
+          "name": "done",
+          "meaning": "完了。結果を保存した"
+        },
+        {
+          "name": "failed",
+          "meaning": "失敗。ログを見て、もう一度試すか取り消せる"
+        },
+        {
+          "name": "canceled",
+          "meaning": "取り消し済み。キューから外れ、元に戻せない"
+        }
+      ]
+    },
+    {
+      "id": "ST004",
+      "entity": "YouTubeに上げた動画1本の公開の設定（youtube_uploads.privacy）。上げていない動画は行を持たない。",
+      "values": [
+        {
+          "name": "unlisted",
+          "meaning": "限定公開。リンクを知っている人が見られる"
+        },
+        {
+          "name": "private",
+          "meaning": "非公開。持ち主のほかは見られない"
+        }
+      ]
+    },
+    {
+      "id": "ST005",
+      "entity": "プロジェクトの公開の状態（publications.state）。",
+      "values": [
+        {
+          "name": "unpublished",
+          "meaning": "公開していない"
+        },
+        {
+          "name": "preparing",
+          "meaning": "公開の準備中。動画をYouTubeに上げている"
+        },
+        {
+          "name": "published",
+          "meaning": "公開中。公開ページで見られる"
+        },
+        {
+          "name": "updating",
+          "meaning": "反映中。追加と変更を上げ、公開の情報を置き直している"
+        },
+        {
+          "name": "stopping",
+          "meaning": "公開をやめている。公開の情報を消し、動画を非公開にしている"
+        }
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D004",
+      "kind": "inherited",
+      "statement": "公開と反映のとき、PCアプリは公開する動画をYouTubeに限定公開で自動で上げる。公開をやめたときと公開の範囲から外れたときは非公開にし、もう一度公開すると上げ直さずに限定公開へ戻す。削除から30日が過ぎても消さず非公開のまま残す。アップロードは学習者が実際に試して問題がなかった。 公式の資料では、videos.insertは専用の枠で1日100回、videos.updateは1回50単位で1日10,000単位であり、未審査のプロジェクトからの動画はもう非公開に固定されない。 YouTubeの題は動画の題、説明文はプロジェクトの名前と公開ページの住所とし、子ども向けではないと申告する。公開中のプロジェクトでの題の変更・削除・付け替え・手直しは、次の「反映する」まで公開ページとYouTubeに出さない。公開・反映の途中の依頼が失敗または取り消されたときは、全てがdoneになるまで公開ページを更新しない。公開ページのトップには、誰でも見られる（link）プロジェクトだけを載せる（学習者が決めた）。",
+      "source_ids": [
+        "S026",
+        "S027",
+        "S047",
+        "S050",
+        "S052"
+      ],
+      "adoption": "accepted",
+      "adoption_evidence": [
+        "S026",
+        "S027"
+      ],
+      "verification": "unverified",
+      "verification_evidence": [],
+      "external_dependency": true,
+      "issue_ids": [
+        "U025"
+      ]
+    },
+    {
+      "id": "D012",
+      "kind": "proposed",
+      "statement": "合言葉はPCアプリが自動で作る（学習者が決めた）。紛らわしい文字（0・o・1・l・i）を除いた英小文字と数字の31種から12文字を暗号の乱数で選ぶ（約59ビット）。合言葉は、PCアプリがPBKDF2（SHA-256）で塩付きのハッシュにして取り次ぎ役へ送り、取り次ぎ役は同じ計算で照合する。合言葉そのものはPCにも取り次ぎ役にも保存しない。反復回数は100,000回とする。WorkersのWeb CryptoはPBKDF2の反復を100,000回までしか受けず、100,000回の照合のCPU時間は本物のCloudflareで2ミリ秒で、無料の枠（1回10ミリ秒）に収まった（根拠「detailed-design-ops/research.md の23行目」）。取り次ぎ役は100,000回を超える公開の情報を置く時点で断る。 合言葉は5回間違えると15分の間、6けたのコードは5回間違えるとそのコードを無効にする（学習者が決めた）。",
+      "source_ids": [
+        "S042",
+        "S046",
+        "S054",
+        "S069"
+      ],
+      "adoption": "proposed",
+      "adoption_evidence": [],
+      "verification": "passed",
+      "verification_evidence": [
+        "S069"
+      ],
+      "external_dependency": true,
+      "issue_ids": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R013",
+      "text": "プロジェクトごとに公開・反映・公開をやめるができ、範囲と見る人を選べ、作成中の動画と反映前の動画を出さず、検索エンジンに出さない。",
+      "source_ids": [
+        "S013",
+        "S046"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F014"
+      ],
+      "check_ids": [
+        "C020",
+        "C021",
+        "C022",
+        "C024"
+      ],
+      "issue_ids": [],
+      "reason": "公開の処理の状態と順序を設計する。"
+    },
+    {
+      "id": "R014",
+      "text": "公開ページで公開中のプロジェクトを選び、再生とマップを見られ、作成や編集の操作を出さない。",
+      "source_ids": [
+        "S014",
+        "S035"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F015"
+      ],
+      "check_ids": [
+        "C024",
+        "C042",
+        "C043"
+      ],
+      "issue_ids": [],
+      "reason": "公開の窓口と公開ページの画面を設計する。"
+    },
+    {
+      "id": "R020",
+      "text": "公開と反映でYouTubeに限定公開で上げ、各画面に埋め込み、公開をやめたときと範囲から外れたときは非公開にする。",
+      "source_ids": [
+        "S020",
+        "S032",
+        "S047"
+      ],
+      "status": "designed",
+      "feature_ids": [
+        "F009",
+        "F014"
+      ],
+      "check_ids": [
+        "C020",
+        "C021",
+        "C022",
+        "C023"
+      ],
+      "issue_ids": [
+        "U025"
+      ],
+      "reason": "上げる依頼と設定を変える依頼を設計する。上限と許可の範囲は調査で確かめる。"
+    }
+  ],
+  "features": [
+    {
+      "id": "F009",
+      "name": "YouTubeに上げる・YouTubeの設定を変える",
+      "purpose": "公開する動画の配信をYouTubeに任せ、どの画面でも同じ動画を見られるようにする。",
+      "source_ids": [
+        "S020",
+        "S032",
+        "S047",
+        "S052",
+        "S073"
+      ],
+      "module_ids": [
+        "M002",
+        "M003",
+        "M004",
+        "M006"
+      ],
+      "preconditions": [
+        "YouTubeのアカウントの許可（「YouTubeのアカウントをつなぐ」）が済み、OSの資格情報の保管に更新用の鍵がある。依頼は「公開する・反映する・公開をやめる」の公開の処理が作る。"
+      ],
+      "input_interface_ids": [
+        "IF024",
+        "IF025",
+        "IF026"
+      ],
+      "steps": [
+        "YouTubeに上げる依頼では、videos.mp4_revisionが今の内容の版でなければ、先に本体の「motion-deck・local-ttsの命令を実行する」でMP4を書き出す。",
+        "「YouTubeに動画を上げる」で再開できる送信を始め、送信先の場所をrequests.params_jsonに保存してから本体を送る。題は動画の題、説明文はプロジェクトの名前と公開ページの住所と、VOICEVOXの話者で作った動画ならその表記とし、子ども向けではないと申告する（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。YouTubeが受けない<と>は全角にする。",
+        "送信が終わりYouTubeの動画のIDを受け取ったら、1つのトランザクションで、youtube_uploadsにprivacy=unlisted・current=1・上げた内容の版の行を加え、同じ動画の前の行のcurrentを0にする。",
+        "YouTubeの設定を変える依頼では、先にvideos.listで今のsnippetとstatusを読み、題を変えるときはsnippetのtitle・description・categoryIdを、公開の設定を変えるときはstatusのprivacyStatusとselfDeclaredMadeForKids=falseを、全てそろえて「YouTubeの設定を変える」で送る（送らなかった項目をYouTubeが消すため）。成功したらyoutube_uploads.privacyを遷移「unlisted → private（非公開にする）」か遷移「private → unlisted（限定公開に戻す）」で更新する。",
+        "videos.insertは1日100回までである。上限に当たったらQUOTA_EXCEEDEDで失敗にし、学習者は太平洋時間の0時を過ぎてからもう一度試す。"
+      ],
+      "result": "YouTubeの動画のIDと公開の設定を記録し、公開の処理（「公開する・反映する・公開をやめる」）の次の段階へ進める。",
+      "failure": "送信の途中で止まったら失敗にし、もう一度試すときは保存した送信先の場所で続きから送るか、終わっていたかを確かめる（回復「YouTubeへの送信の途中で、接続が切れたかPCアプリが止まっ…」）。設定の変更が失敗したら失敗にし、もう一度試すと同じ値を送り直す（回復「YouTubeの設定を変える依頼で、答えが届かなかった」）。",
+      "state_set_ids": [
+        "ST001",
+        "ST004"
+      ],
+      "table_ids": [
+        "T010"
+      ],
+      "screen_ids": [],
+      "recovery_ids": [
+        "RC005",
+        "RC006"
+      ],
+      "check_ids": [
+        "C020",
+        "C022",
+        "C023",
+        "C055"
+      ],
+      "issue_ids": [
+        "U025"
+      ]
+    },
+    {
+      "id": "F014",
+      "name": "公開する・反映する・公開をやめる",
+      "purpose": "作った動画を見るだけのページで見せつつ、未完成の動画と反映前の動画を見せない。",
+      "source_ids": [
+        "S013",
+        "S042",
+        "S046",
+        "S052",
+        "S071"
+      ],
+      "module_ids": [
+        "M001",
+        "M002",
+        "M003",
+        "M005",
+        "M006"
+      ],
+      "preconditions": [
+        "YouTubeのアカウントの許可が済んでいる。取り次ぎ役とつながっている（公開の情報を送る段階で要る）。"
+      ],
+      "input_interface_ids": [
+        "IF015",
+        "IF016",
+        "IF030"
+      ],
+      "steps": [
+        "公開・反映は「公開する・反映する」で範囲・見る人を受け（合言葉はviewer=passphraseのとき中核が自動で作る）、publicationsを保存し、新しいrun_idを付けて遷移「unpublished → preparing（公開する）」（公開）か遷移「published → updating（反映する）」（反映）へ進める。",
+        "載せる動画は、範囲に入るready（削除されていない）動画とする。範囲が選んだ元の動画のときは、その元の動画と子孫に限る。",
+        "載せる動画ごとに、今の内容の版のcurrentのアップロードが無ければYouTubeに上げる依頼を、非公開ならYouTubeの設定を変える（限定公開へ）依頼を、publish_run_id付きで作成キューの最後に入れる。",
+        "このrun_idの依頼が全てdoneになったら、中核は、載せる動画の始まりと切り出し点の画像を「公開の情報を置く・消す」のPUT_IMAGEで1枚ずつ置き、全て置けてから、マップの情報とYouTubeの動画のIDを「公開の情報を置く・消す」で取り次ぎ役へ置く。置けたらpublished_videosを今回の一覧に置き換え、遷移「preparing → published（公開の情報を置けた）」か遷移「updating → published（公開の情報を置けた）」でpublishedにする。",
+        "反映では、置いた後に、範囲から外れた動画と、上げ直した動画の前のアップロードを、YouTubeの設定を変える依頼（非公開へ）で非公開にする。",
+        "公開をやめるは「公開をやめる」で、遷移「published → stopping（公開をやめる）」・遷移「preparing → stopping（公開をやめる）」・遷移「updating → stopping（公開をやめる）」のどれかでstoppingにし、取り次ぎ役から公開の情報を消し、限定公開の全てのアップロードを非公開にする依頼を入れる。全てdoneになれば遷移「stopping → unpublished（公開をやめ終えた）」でunpublishedにする。依頼が失敗か取り消しになったら、学習者がもう一度「公開をやめる」を押すと作り直す（「公開をやめる」）。stoppingに入ったときに上げている途中だった依頼が後で終わったら、その場で非公開にする依頼を今のrun_idで足す（並行制御「publicationsの状態とrun_id、published…」）。",
+        "反映では、題だけを変えた動画（上げた版が今の内容の版で、published_videosの題と今の題が違う）にも、YouTubeの題を変える依頼を入れる。",
+        "本体の30日後の掃除（本体の「題を変える・削除する・元に戻す・30日後に消す」）が公開中のプロジェクトの動画を消すときは、その動画を外したマップで「公開の情報を置く・消す」のPUTをrevisionを1増やして送り、published_videosからも外す。反映を待たない（学習者が決めた）。",
+        "画像は、本体のマップの画像（本体の「帯のマップを示し、枝を折りたたむ」）と同じ始まりと切り出し点のPNGを、幅480ピクセルのJPEG（204800バイト以下）にして置く。取り次ぎ役は、置いていない画像を指すマップを断り、マップが指さなくなった画像を消す（「公開の情報を置く・消す」）。",
+        "途中の依頼が失敗または取り消されても、全ての依頼がdoneになるまで公開の情報を置かない（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。失敗した依頼は学習者がもう一度試す。取り消した依頼があるときは、もう一度「公開する」「反映する」を押すと新しいrun_idで足りない依頼を作り直す（「公開する・反映する」）。"
+      ],
+      "result": "公開ページのリンクを返し、Web公開の管理の画面に状態と「新しい動画n本がまだ載っていません」を示す。",
+      "failure": "公開の情報を置けなかったときは状態を保ち、同じrevisionで送り直す（回復「公開の情報を置く答えが届かなかった」）。同じプロジェクトで公開の処理が進んでいる間の別の公開・反映はSTATE_CONFLICTで断る。",
+      "state_set_ids": [
+        "ST005",
+        "ST001",
+        "ST004"
+      ],
+      "table_ids": [
+        "T007",
+        "T008",
+        "T009",
+        "T010"
+      ],
+      "screen_ids": [
+        "UI009"
+      ],
+      "recovery_ids": [
+        "RC008",
+        "RC016"
+      ],
+      "check_ids": [
+        "C020",
+        "C021",
+        "C022",
+        "C042",
+        "C054"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "F015",
+      "name": "公開ページで見る",
+      "purpose": "PCアプリのない端末からも、元の動画とのつながりごと見られるようにする。",
+      "source_ids": [
+        "S014",
+        "S035",
+        "S052",
+        "S054",
+        "S072"
+      ],
+      "module_ids": [
+        "M007",
+        "M008"
+      ],
+      "preconditions": [
+        "プロジェクトが公開中で、取り次ぎ役に公開の情報がある。"
+      ],
+      "input_interface_ids": [
+        "IF035",
+        "IF036",
+        "IF039"
+      ],
+      "steps": [
+        "トップは「公開中のプロジェクトの一覧を取る」で公開中のプロジェクトの一覧を取る。一覧には誰でも見られる（link）プロジェクトだけを載せ、合言葉の要るプロジェクトは載せない（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。",
+        "プロジェクトを開くと「マップの情報を取る」でマップの情報を取る。合言葉の要るプロジェクトでは、合言葉を聞いてから送り、取り次ぎ役が判断「合言葉はPCアプリが自動で作る」の方法で照合する。",
+        "マップと再生の枠を出す。切り出し点を選ぶと、埋め込んだYouTubeの動画をその時刻から再生する。スマホでは、動画と、その動画の派生と、同じ元から切り出した動画（見ている動画と同じ親から切り出したほかの派生。切り出し点の時刻の順で、自分を含めない。学習者が決めた）の一覧を出す。",
+        "全ての応答とページにX-Robots-Tag: noindex, nofollowを付け、ページにもrobotsのmetaを置く。切り出し・作成・名前の変更・削除・付け替えの操作は置かない。"
+      ],
+      "result": "見る人は、再生とマップだけを見られる。",
+      "failure": "合言葉が違えばWRONG_PASSPHRASEを返し、マップの情報を返さない。同じ住所から5回間違えると15分の間RATE_LIMITEDを返す（表relay_passphrase_attempts・判断「合言葉はPCアプリが自動で作る」）。公開していないプロジェクトはNOT_FOUNDを返す。",
+      "state_set_ids": [],
+      "table_ids": [
+        "T019",
+        "T020",
+        "T021"
+      ],
+      "screen_ids": [
+        "UI014"
+      ],
+      "recovery_ids": [],
+      "check_ids": [
+        "C024",
+        "C042",
+        "C043"
+      ],
+      "issue_ids": []
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "IF015",
+      "name": "公開する・反映する",
+      "caller": "PCの画面",
+      "callee": "PCの中核：管理",
+      "transport": "Wailsの結び付けた関数（画面のJavaScriptから中核のGoの関数を呼ぶ）。引数と戻り値はJSONに変換する。スマホからは本体の「スマホの操作を取り次ぐ」のopで同じ関数を呼ぶ。",
+      "input": "範囲と見る人を受け（合言葉はviewer=passphraseのとき中核が自動で作る）、公開の処理を始める。",
+      "response": "run_idと作った依頼の本数を返す。",
+      "errors": "INVALID_INPUT、NOT_FOUND、STATE_CONFLICT、YOUTUBE_NOT_CONNECTED、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。",
+      "max_size": "アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。",
+      "validation_order": "JSONの形、範囲と見る人、YouTubeのアカウントの許可、公開の状態、の順とする。",
+      "repeat": "公開の処理が進んでいる間の再送はSTATE_CONFLICTになる。",
+      "disconnect": "非該当。",
+      "state_set_ids": [
+        "ST005"
+      ],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "project_id",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "UUID。"
+        },
+        {
+          "path": "scope",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "allかselected。"
+        },
+        {
+          "path": "root_video_ids",
+          "type": "array",
+          "required": false,
+          "nullable": false,
+          "constraint": "scope=selectedでは必須で1件以上。元の動画のUUID。"
+        },
+        {
+          "path": "viewer",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "linkかpassphrase。"
+        },
+        {
+          "path": "new_passphrase",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "constraint": "trueなら合言葉を新しく作る。viewer=passphraseで合言葉がまだ無いときは、無しでもtrueとして扱う。"
+        }
+      ],
+      "request_policy": "未知のキーは無視せずINVALID_INPUT（field=そのキー）で拒否する。必須の欠落・null・型違いもINVALID_INPUTで拒否する。",
+      "response_variants": [
+        {
+          "name": "started",
+          "description": "公開の処理を始めた。",
+          "fields": [
+            {
+              "path": "run_id",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "UUID。"
+            },
+            {
+              "path": "request_count",
+              "type": "integer",
+              "required": true,
+              "nullable": false,
+              "constraint": "作成キューに入れた本数。0なら直ちに公開の情報を置く。"
+            },
+            {
+              "path": "passphrase",
+              "type": "string",
+              "required": true,
+              "nullable": true,
+              "constraint": "新しく作った合言葉（31種の文字の12文字）。作らなかったときはnull。PCも保存しないため、画面で1度だけ示す（判断「合言葉はPCアプリが自動で作る」）。"
+            }
+          ]
+        },
+        {
+          "name": "youtube_not_connected",
+          "description": "YouTubeのアカウントの許可が無い。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "YOUTUBE_NOT_CONNECTED固定。"
+            }
+          ]
+        },
+        {
+          "name": "invalid",
+          "description": "入力の検査に不合格で、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "INVALID_INPUT固定。"
+            },
+            {
+              "path": "field",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "不合格の項目のパス。"
+            }
+          ]
+        },
+        {
+          "name": "not_found",
+          "description": "対象が無いか削除済みで、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_FOUND固定。"
+            }
+          ]
+        },
+        {
+          "name": "conflict",
+          "description": "今の状態かrevisionが操作を許さず、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "STATE_CONFLICTかREVISION_CONFLICT。"
+            },
+            {
+              "path": "current_state",
+              "type": "string",
+              "required": true,
+              "nullable": true,
+              "constraint": "今の状態の名前。対象が状態を持たないときはnull。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "トランザクションのロールバックを確かめた。記録は呼出し前のままである。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "SAVE_FAILED固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST005",
+          "from": "unpublished",
+          "outcome": "started",
+          "to": "preparing",
+          "transition_id": "TR019",
+          "reason": "初めて公開する。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "published",
+          "outcome": "started",
+          "to": "updating",
+          "transition_id": "TR021",
+          "reason": "反映する。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "conflict",
+          "to": "preparing",
+          "transition_id": null,
+          "reason": "公開の処理が進んでいる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "conflict",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "公開の処理が進んでいる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "stopping",
+          "outcome": "conflict",
+          "to": "stopping",
+          "transition_id": null,
+          "reason": "公開をやめている。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "unpublished",
+          "outcome": "youtube_not_connected",
+          "to": "unpublished",
+          "transition_id": null,
+          "reason": "許可を先に与える。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "published",
+          "outcome": "invalid",
+          "to": "published",
+          "transition_id": null,
+          "reason": "設定は変えない。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "started",
+          "to": "preparing",
+          "transition_id": null,
+          "reason": "取り消された依頼がある公開をやり直す。全部が上がるまで公開ページを更新しない（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "started",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "取り消された依頼がある反映をやり直す。公開ページは前の内容のままである。"
+        }
+      ],
+      "state_policy": "unpublishedとpublishedを許可する。preparingとupdatingでは、今のrun_idの依頼に取り消されたものがあるときだけ許可し、新しいrun_idで足りない依頼を作り直す（状態は変えない）。副作用はpublicationsの更新と作成キューへの依頼の追加である。"
+    },
+    {
+      "id": "IF016",
+      "name": "公開をやめる",
+      "caller": "PCの画面",
+      "callee": "PCの中核：管理",
+      "transport": "Wailsの結び付けた関数（画面のJavaScriptから中核のGoの関数を呼ぶ）。引数と戻り値はJSONに変換する。スマホからは本体の「スマホの操作を取り次ぐ」のopで同じ関数を呼ぶ。",
+      "input": "プロジェクトのIDを受ける。画面で確認してから呼ぶ。",
+      "response": "公開をやめる処理を始めたことを返す。",
+      "errors": "NOT_FOUND、STATE_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。",
+      "max_size": "アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。",
+      "validation_order": "JSONの形、有無、公開の状態、の順とする。",
+      "repeat": "再送はconflictになる。",
+      "disconnect": "非該当。",
+      "state_set_ids": [
+        "ST005"
+      ],
+      "module_ids": [
+        "M001",
+        "M002"
+      ],
+      "request_fields": [
+        {
+          "path": "project_id",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "UUID。"
+        }
+      ],
+      "request_policy": "未知のキーは無視せずINVALID_INPUT（field=そのキー）で拒否する。必須の欠落・null・型違いもINVALID_INPUTで拒否する。",
+      "response_variants": [
+        {
+          "name": "started",
+          "description": "公開をやめる処理を始めた。待ちの公開の依頼は取り消した。",
+          "fields": [
+            {
+              "path": "run_id",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "UUID。"
+            }
+          ]
+        },
+        {
+          "name": "not_found",
+          "description": "対象が無いか削除済みで、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_FOUND固定。"
+            }
+          ]
+        },
+        {
+          "name": "conflict",
+          "description": "今の状態かrevisionが操作を許さず、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "STATE_CONFLICTかREVISION_CONFLICT。"
+            },
+            {
+              "path": "current_state",
+              "type": "string",
+              "required": true,
+              "nullable": true,
+              "constraint": "今の状態の名前。対象が状態を持たないときはnull。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "トランザクションのロールバックを確かめた。記録は呼出し前のままである。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "SAVE_FAILED固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST005",
+          "from": "published",
+          "outcome": "started",
+          "to": "stopping",
+          "transition_id": "TR023",
+          "reason": "公開中からやめる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "started",
+          "to": "stopping",
+          "transition_id": "TR024",
+          "reason": "準備中からやめる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "started",
+          "to": "stopping",
+          "transition_id": "TR025",
+          "reason": "反映中からやめる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "unpublished",
+          "outcome": "conflict",
+          "to": "unpublished",
+          "transition_id": null,
+          "reason": "公開していない。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "stopping",
+          "outcome": "started",
+          "to": "stopping",
+          "transition_id": null,
+          "reason": "公開をやめる処理をやり直す（止まった依頼を作り直す）。"
+        }
+      ],
+      "state_policy": "preparing・published・updating・stoppingで許可する。stoppingでは、失敗か取り消しになった非公開にする依頼を新しいrun_idで作り直し、公開の情報の削除（「公開の情報を置く・消す」のDELETE）を送り直す。副作用は前のrun_idの待ちの依頼の取り消しと新しい依頼の追加である。"
+    },
+    {
+      "id": "IF024",
+      "name": "YouTubeに動画を上げる",
+      "caller": "PCの中核：作成キューと処理役",
+      "callee": "YouTube Data APIのvideos.insert（再開できる送信）",
+      "transport": "HTTPS。許可の範囲はyoutube.uploadとyoutube、送信は再開できる送信の手順を使う（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。",
+      "input": "MP4のファイル、題、説明文、限定公開の設定を送る（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。",
+      "response": "YouTubeの動画のIDを返す。",
+      "errors": "認証の失効、1日の上限、送信の失敗、結果の不明、直さないと通らない中身を区別する。201は完了、308は途中、404は送信先の場所の失効、403のquotaExceededと400のuploadLimitExceededは上限（QUOTA_EXCEEDED）、401は認証の失効、400のinvalidTitleとinvalidDescriptionは中身の誤り（INVALID_METADATA。もう一度試しても同じなので、題を直すよう示す）として扱う。",
+      "max_size": "MP4は256GBまでである。",
+      "validation_order": "許可の有無、MP4の有無と内容の版、の順とする。",
+      "repeat": "送信先の場所を保存し、もう一度試すと続きから送る（回復「YouTubeへの送信の途中で、接続が切れたかPCアプリが止まっ…」）。",
+      "disconnect": "結果が不明なら失敗にし、送信先の場所で終わっていたかを確かめる。",
+      "state_set_ids": [
+        "ST001"
+      ],
+      "module_ids": [
+        "M003",
+        "M004"
+      ],
+      "request_fields": [
+        {
+          "path": "file",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "MP4の絶対パス。"
+        },
+        {
+          "path": "snippet.title",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "videos.titleの<と>を全角の＜と＞に置き換えたもの。100文字以下。YouTubeは<と>を受けない。"
+        },
+        {
+          "path": "snippet.description",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "プロジェクトの名前と改行と公開ページの住所（https://公開の住所/p/<slug>）。公開していないときは名前だけ。動画の声（本体のvideos.voice）がVOICEVOXの話者なら、最後に話者の表記の行を足す（表記は声の詳細設計の表記の表から作る）。<と>は全角にし、5000バイトを超えるなら、表記の行を残したまま、その前の本文を文字の境で切る。"
+        },
+        {
+          "path": "status.privacyStatus",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "unlisted固定。"
+        },
+        {
+          "path": "status.selfDeclaredMadeForKids",
+          "type": "boolean",
+          "required": true,
+          "nullable": false,
+          "constraint": "false固定（子ども向けではない）。"
+        }
+      ],
+      "request_policy": "中核が組み立てる。",
+      "response_variants": [
+        {
+          "name": "success",
+          "description": "上げ終えた。",
+          "fields": [
+            {
+              "path": "youtube_video_id",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "YouTubeが返したID。"
+            }
+          ]
+        },
+        {
+          "name": "quota_exceeded",
+          "description": "1日の上限に当たった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "QUOTA_EXCEEDED固定。"
+            }
+          ]
+        },
+        {
+          "name": "auth_error",
+          "description": "許可が失効した。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "AUTH_REQUIRED固定。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "送れなかった。",
+          "fields": [
+            {
+              "path": "detail",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "ログに残す本文。"
+            }
+          ]
+        },
+        {
+          "name": "unknown",
+          "description": "送った後に答えが届かなかった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "RESULT_UNKNOWN固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST001",
+          "from": "running",
+          "outcome": "success",
+          "to": "done",
+          "transition_id": "TR002",
+          "reason": "youtube_uploadsを保存してから完了にする。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "running",
+          "outcome": "quota_exceeded",
+          "to": "failed",
+          "transition_id": "TR003",
+          "reason": "1日100回の上限である。太平洋時間の0時を過ぎてからもう一度試す。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "running",
+          "outcome": "auth_error",
+          "to": "failed",
+          "transition_id": "TR003",
+          "reason": "設定で許可を与え直す。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "running",
+          "outcome": "failed",
+          "to": "failed",
+          "transition_id": "TR003",
+          "reason": "もう一度試せる。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "running",
+          "outcome": "unknown",
+          "to": "failed",
+          "transition_id": "TR003",
+          "reason": "成功と断定しない。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "canceling",
+          "outcome": "success",
+          "to": "canceled",
+          "transition_id": "TR006",
+          "reason": "取り消しを優先し、上がった動画は記録して非公開にする依頼を入れる。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "canceling",
+          "outcome": "failed",
+          "to": "canceled",
+          "transition_id": "TR006",
+          "reason": "送信を止めた。YouTube側に動画はできていない。"
+        },
+        {
+          "state_set_id": "ST001",
+          "from": "canceling",
+          "outcome": "unknown",
+          "to": "canceled",
+          "transition_id": "TR006",
+          "reason": "取り消しを優先する。送信先の場所の問い合わせで動画ができていたら記録して非公開にする。"
+        }
+      ],
+      "state_policy": "runningの依頼だけが開始できる。"
+    },
+    {
+      "id": "IF025",
+      "name": "YouTubeの設定を変える",
+      "caller": "PCの中核：作成キューと処理役",
+      "callee": "YouTube Data APIのvideos.update",
+      "transport": "HTTPS。",
+      "input": "YouTubeの動画のIDと、公開の設定か題を送る。",
+      "response": "変えた後の値を返す。",
+      "errors": "認証の失効、上限、失敗、不明を区別する。",
+      "max_size": "小さいJSONである。",
+      "validation_order": "許可の有無、動画のIDの記録、の順とする。",
+      "repeat": "同じ値を送り直しても結果は同じため、もう一度試すと同じ値を送る（回復「YouTubeの設定を変える依頼で、答えが届かなかった」）。",
+      "disconnect": "結果が不明なら失敗にし、もう一度試すと送り直す。",
+      "state_set_ids": [
+        "ST004"
+      ],
+      "module_ids": [
+        "M003",
+        "M004"
+      ],
+      "request_fields": [
+        {
+          "path": "youtube_video_id",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "youtube_uploadsにあるID。"
+        },
+        {
+          "path": "status.privacyStatus",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "unlistedかprivate。公開の設定を変えるときに送る。"
+        },
+        {
+          "path": "status.selfDeclaredMadeForKids",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "constraint": "statusを送るときは必ずfalseを送る。"
+        },
+        {
+          "path": "snippet.title",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "題を変えるときに送る。<と>は全角にし、100文字以下。"
+        },
+        {
+          "path": "snippet.description",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "snippetを送るときは、先に読んだ今の説明文を必ず送る。"
+        },
+        {
+          "path": "snippet.categoryId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "snippetを送るときは、先に読んだ今の分類を必ず送る（YouTubeの必須）。"
+        }
+      ],
+      "request_policy": "statusとsnippetの少なくとも一方が要る。送る部分は、先にvideos.listで読んだ今の値で全ての項目をそろえる。part=snippet,statusで両方を一度に送ってよい。両方を送ったときの答えはprivacy_changedとする。",
+      "response_variants": [
+        {
+          "name": "privacy_changed",
+          "description": "公開の設定を変えた。",
+          "fields": [
+            {
+              "path": "privacy",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "unlistedかprivate。"
+            }
+          ]
+        },
+        {
+          "name": "title_changed",
+          "description": "題だけを変えた。",
+          "fields": []
+        },
+        {
+          "name": "failed",
+          "description": "変えられなかった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "AUTH_REQUIRED・QUOTA_EXCEEDED・NOT_FOUND・INVALID_METADATA・FAILED・RESULT_UNKNOWNのどれか。非公開にする依頼でNOT_FOUNDなら、その依頼はdoneとする（遷移「stopping → unpublished（公開をやめ終えた）」）。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST004",
+          "from": "unlisted",
+          "outcome": "privacy_changed",
+          "to": "private",
+          "transition_id": "TR017",
+          "reason": "非公開にした。"
+        },
+        {
+          "state_set_id": "ST004",
+          "from": "private",
+          "outcome": "privacy_changed",
+          "to": "unlisted",
+          "transition_id": "TR018",
+          "reason": "限定公開に戻した。"
+        },
+        {
+          "state_set_id": "ST004",
+          "from": "unlisted",
+          "outcome": "title_changed",
+          "to": "unlisted",
+          "transition_id": null,
+          "reason": "題だけを変えた。"
+        },
+        {
+          "state_set_id": "ST004",
+          "from": "private",
+          "outcome": "title_changed",
+          "to": "private",
+          "transition_id": null,
+          "reason": "題だけを変えた。"
+        },
+        {
+          "state_set_id": "ST004",
+          "from": "unlisted",
+          "outcome": "failed",
+          "to": "unlisted",
+          "transition_id": null,
+          "reason": "記録を変えない。"
+        },
+        {
+          "state_set_id": "ST004",
+          "from": "private",
+          "outcome": "failed",
+          "to": "private",
+          "transition_id": null,
+          "reason": "記録を変えない。"
+        }
+      ],
+      "state_policy": "依頼がrunningのときに呼ぶ。依頼の状態は成功で遷移「running → done（実行が終わる）」、失敗で遷移「running → failed（作成できなかった、接続が切れた、許可しない操作を…）」に進む。"
+    },
+    {
+      "id": "IF026",
+      "name": "YouTubeのアカウントをつなぐ",
+      "caller": "PCの画面（設定）",
+      "callee": "GoogleのOAuth 2.0（PCのブラウザーとPCの中のループバックの受け口）",
+      "transport": "HTTPS。インストールするアプリの許可の手順で、範囲はyoutube.uploadとyoutube。更新用の鍵が切れる条件は未決「Googleの許可の更新用の鍵が切れる条件と、学習者のアカウント…」の試作で確かめる。",
+      "input": "学習者は先に自分のGoogle Cloudのプロジェクトで、YouTube Data APIを有効にし（gcloudで行える）、同意の画面とデスクトップアプリの種類のOAuthクライアントを管理画面で作り、クライアントのJSONを設定の画面で選ぶ。中核はクライアントのIDと秘密の値をOSの資格情報の保管のyoutube_clientに置く。その後、学習者がブラウザーで許可する。",
+      "response": "つないだチャンネルの名前を返す。",
+      "errors": "クライアントのJSONが無いか形が違えばCLIENT_MISSINGとし、ブラウザーを開かない。取りやめ、拒否、失敗を区別する。関数の呼出しであり、終了値は非該当である。",
+      "max_size": "非該当。",
+      "validation_order": "受け口のstateの一致、許可の範囲、の順とする。",
+      "repeat": "途中でやめたら初めからやり直す。",
+      "disconnect": "ブラウザーを閉じたらcanceledとする。アカウントを外すときは、Googleの取り消しの窓口（https://oauth2.googleapis.com/revoke）に更新用の鍵を送ってから、資格情報の保管のyoutubeを消す。送れなくても手元の鍵は消し、「Googleのアカウントの『サードパーティのアクセス』からも外してください」と示す。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M001",
+        "M004"
+      ],
+      "request_fields": [],
+      "request_policy": "画面からの入力は無い。",
+      "response_variants": [
+        {
+          "name": "connected",
+          "description": "許可を得て、更新用の鍵をOSの資格情報の保管に置いた。",
+          "fields": [
+            {
+              "path": "channel_title",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "チャンネルの名前。"
+            }
+          ]
+        },
+        {
+          "name": "canceled",
+          "description": "学習者がやめた。",
+          "fields": []
+        },
+        {
+          "name": "failed",
+          "description": "許可を得られなかったか、クライアントのJSONが無い。",
+          "fields": [
+            {
+              "path": "detail",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "理由。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を持たない。許可があるかは資格情報の保管に鍵があるかで判断する。"
+    },
+    {
+      "id": "IF030",
+      "name": "公開の情報を置く・消す",
+      "caller": "PCの中核：取り次ぎ役とのつなぎ",
+      "callee": "取り次ぎ役",
+      "transport": "HTTPS（PUTとDELETE /pc/maps/{slug}、PUT /pc/images/{slug}/{image_hash}）。AuthorizationでPCの鍵を送る。 取り次ぎ役の住所は公開の住所である（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。",
+      "input": "公開の情報の全体を置き換えるか、消す。画像は公開の情報を置く前に1枚ずつ置く。",
+      "response": "置いたrevisionを返す。",
+      "errors": "UNAUTHORIZED、STALE（より新しいrevisionがある）、FAILED、RESULT_UNKNOWN。",
+      "max_size": "1回の公開の情報は1MiB以下、画像は1枚204800バイト以下のJPEGとする（Durable ObjectsのSQLiteの1つの値の上限は8MB）。 mapが置いていない画像のハッシュを指すとFAILED（field=map）で断り、PUTが成功したら新しいmapが指さない同じslugの画像を消す（根拠「detailed-design/research.md の192行目」）。",
+      "validation_order": "PCの鍵、slugの形、revisionの大小、項目、の順とする。",
+      "repeat": "同じrevisionの再送は同じ結果になる。古いrevisionはstaleで無視する。PUT_IMAGEは同じハッシュの再送を成功とする。",
+      "disconnect": "結果が不明なら状態を保ち、同じrevisionで送り直す（回復「公開の情報を置く答えが届かなかった」）。",
+      "state_set_ids": [
+        "ST005"
+      ],
+      "module_ids": [
+        "M005",
+        "M007"
+      ],
+      "request_fields": [
+        {
+          "path": "method",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "PUT・DELETE・PUT_IMAGEのどれか。"
+        },
+        {
+          "path": "slug",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "公開ページの住所の一部。英小文字と数字の12文字の乱数。"
+        },
+        {
+          "path": "revision",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "constraint": "公開の処理ごとに1増える。"
+        },
+        {
+          "path": "viewer",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "PUTでは必須。linkかpassphrase。"
+        },
+        {
+          "path": "passphrase",
+          "type": "object",
+          "required": false,
+          "nullable": true,
+          "constraint": "viewer=passphraseでは必須（salt・iterations・hash）。linkではnull。"
+        },
+        {
+          "path": "map",
+          "type": "object",
+          "required": false,
+          "nullable": false,
+          "constraint": "PUTでは必須。プロジェクトの名前と、動画の配列（id・title・parent_video_id・cut_time_ms・term・duration_ms・youtube_video_id・start_image_hash・cut_image_hash）。画像のハッシュは先にPUT_IMAGEで置いたものに限る。"
+        },
+        {
+          "path": "image_hash",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "PUT_IMAGEでは必須。本体のSHA-256の16進数64文字。本体と合わなければFAILED。"
+        },
+        {
+          "path": "image",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "constraint": "PUT_IMAGEでは必須。JPEGの本体（Content-Type: image/jpeg、204800バイト以下）。"
+        }
+      ],
+      "request_policy": "未知のキーは拒否する。",
+      "response_variants": [
+        {
+          "name": "stored",
+          "description": "置いた。",
+          "fields": [
+            {
+              "path": "revision",
+              "type": "integer",
+              "required": true,
+              "nullable": false,
+              "constraint": "置いたrevision。"
+            }
+          ]
+        },
+        {
+          "name": "image_stored",
+          "description": "画像を置いた。既に同じ画像があっても成功とする。",
+          "fields": [
+            {
+              "path": "image_hash",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "置いた画像のSHA-256。"
+            }
+          ]
+        },
+        {
+          "name": "deleted",
+          "description": "消した。無くても成功とする。",
+          "fields": []
+        },
+        {
+          "name": "stale",
+          "description": "より新しいrevisionがあり無視した。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "STALE固定。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "置けなかった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "UNAUTHORIZEDかFAILED。"
+            }
+          ]
+        },
+        {
+          "name": "unknown",
+          "description": "答えが届かなかった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "RESULT_UNKNOWN固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "stored",
+          "to": "published",
+          "transition_id": "TR020",
+          "reason": "published_videosを置き換える。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "stored",
+          "to": "published",
+          "transition_id": "TR022",
+          "reason": "範囲から外れた動画の非公開は置いた後に入れる。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "stopping",
+          "outcome": "deleted",
+          "to": "stopping",
+          "transition_id": null,
+          "reason": "非公開の依頼が全て終わってから遷移「stopping → unpublished（公開をやめ終えた）」に進む。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "failed",
+          "to": "preparing",
+          "transition_id": null,
+          "reason": "送り直す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "failed",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "送り直す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "stopping",
+          "outcome": "failed",
+          "to": "stopping",
+          "transition_id": null,
+          "reason": "送り直す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "unknown",
+          "to": "preparing",
+          "transition_id": null,
+          "reason": "同じrevisionで送り直す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "unknown",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "同じrevisionで送り直す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "stale",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "より新しいものがあるため次へ進めない。原因をログに残す。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "preparing",
+          "outcome": "image_stored",
+          "to": "preparing",
+          "transition_id": null,
+          "reason": "全ての画像を置いてから公開の情報を置く。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "updating",
+          "outcome": "image_stored",
+          "to": "updating",
+          "transition_id": null,
+          "reason": "全ての画像を置いてから公開の情報を置く。"
+        },
+        {
+          "state_set_id": "ST005",
+          "from": "published",
+          "outcome": "deleted",
+          "to": "published",
+          "transition_id": null,
+          "reason": "本体の「プロジェクトを削除する」のプロジェクトの削除で呼ぶ。消せたらpublicationsの行をプロジェクトとともに消す。"
+        }
+      ],
+      "state_policy": "PUTとPUT_IMAGEはpreparingとupdating、DELETEはstoppingと、本体の「プロジェクトを削除する」でのpublishedで呼ぶ。"
+    },
+    {
+      "id": "IF035",
+      "name": "公開中のプロジェクトの一覧を取る",
+      "caller": "公開ページ",
+      "callee": "取り次ぎ役",
+      "transport": "HTTPS（GET /pub/projects）。 公開ページの住所公開の住所で受ける（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。",
+      "input": "入力は無い。",
+      "response": "一覧に載せるプロジェクトの名前・slug・動画の本数を返す。見る人がlink（誰でも見られる）のプロジェクトだけを載せ、合言葉の要るプロジェクトは載せない（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。",
+      "errors": "FAILED。",
+      "max_size": "応答は1MiB以下。",
+      "validation_order": "非該当。",
+      "repeat": "読取りだけである。",
+      "disconnect": "読み直せばよい。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M007",
+        "M008"
+      ],
+      "request_fields": [],
+      "request_policy": "クエリの文字列は無視する。",
+      "response_variants": [
+        {
+          "name": "success",
+          "description": "一覧を返した。X-Robots-Tag: noindex, nofollowを付ける。",
+          "fields": [
+            {
+              "path": "projects",
+              "type": "array",
+              "required": true,
+              "nullable": false,
+              "constraint": "name・slug・video_countの配列。合言葉の要るプロジェクトは載せないため、合言葉の有無は持たない。"
+            }
+          ]
+        },
+        {
+          "name": "failed",
+          "description": "取れなかった。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "FAILED固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。"
+    },
+    {
+      "id": "IF036",
+      "name": "マップの情報を取る",
+      "caller": "公開ページ",
+      "callee": "取り次ぎ役",
+      "transport": "HTTPS（POST /pub/maps/{slug}）。合言葉を本文で送るためPOSTにする。 公開ページの住所公開の住所で受ける（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。",
+      "input": "合言葉の要るプロジェクトは合言葉を送る。",
+      "response": "マップの情報とYouTubeの動画のIDと画像のハッシュを返す。画像は「公開ページの画像を取る」で取る。",
+      "errors": "NOT_FOUND、PASSPHRASE_REQUIRED、WRONG_PASSPHRASE、RATE_LIMITED。",
+      "max_size": "応答は1MiB以下である。",
+      "validation_order": "slugの有無、合言葉の要否、見る人の住所の止める期限（表relay_passphrase_attemptsのlocked_until）、合言葉の照合、の順とする。5回目の間違いで今+900000ミリ秒まで止める（判断「合言葉はPCアプリが自動で作る」）。",
+      "repeat": "読取りだけである。",
+      "disconnect": "読み直せばよい。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M007",
+        "M008"
+      ],
+      "request_fields": [
+        {
+          "path": "passphrase",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "constraint": "合言葉の要るプロジェクトでは必須。linkのプロジェクトでは無視する。"
+        }
+      ],
+      "request_policy": "未知のキーは拒否する。",
+      "response_variants": [
+        {
+          "name": "success",
+          "description": "マップの情報を返した。",
+          "fields": [
+            {
+              "path": "map",
+              "type": "object",
+              "required": true,
+              "nullable": false,
+              "constraint": "「公開の情報を置く・消す」で置いたmapと同じ形。"
+            }
+          ]
+        },
+        {
+          "name": "passphrase_required",
+          "description": "合言葉が要る。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "PASSPHRASE_REQUIRED固定。"
+            }
+          ]
+        },
+        {
+          "name": "wrong_passphrase",
+          "description": "合言葉が違う。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "WRONG_PASSPHRASE固定。"
+            }
+          ]
+        },
+        {
+          "name": "rate_limited",
+          "description": "試行が多すぎる。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "RATE_LIMITED固定。"
+            }
+          ]
+        },
+        {
+          "name": "not_found",
+          "description": "対象が無いか削除済みで、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_FOUND固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。全ての応答にX-Robots-Tag: noindex, nofollowを付ける。"
+    },
+    {
+      "id": "IF039",
+      "name": "公開ページの画像を取る",
+      "caller": "公開ページとスマホアプリ",
+      "callee": "取り次ぎ役",
+      "transport": "HTTPS（GET /pub/images/{slug}/{image_hash}）。 公開ページの住所公開の住所で受ける（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。",
+      "input": "「マップの情報を取る」か本体の「スマホの操作を取り次ぐ」で受けたマップの画像のハッシュを住所に入れる。",
+      "response": "JPEGの本体を返す。中身が変わらないため長く覚えてよい（Cache-Control: public, max-age=31536000, immutable）。",
+      "errors": "NOT_FOUND。",
+      "max_size": "応答は204800バイト以下である。",
+      "validation_order": "slugとハッシュの形、行の有無、の順とする。",
+      "repeat": "読取りだけである。",
+      "disconnect": "読み直せばよい。",
+      "state_set_ids": [],
+      "module_ids": [
+        "M007",
+        "M008"
+      ],
+      "request_fields": [
+        {
+          "path": "slug",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "英小文字と数字の12文字。"
+        },
+        {
+          "path": "image_hash",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "constraint": "16進数64文字。"
+        }
+      ],
+      "request_policy": "問い合わせの文字列は無視する。",
+      "response_variants": [
+        {
+          "name": "success",
+          "description": "画像を返した。",
+          "fields": [
+            {
+              "path": "body",
+              "type": "binary",
+              "required": true,
+              "nullable": false,
+              "constraint": "image/jpeg。"
+            }
+          ]
+        },
+        {
+          "name": "not_found",
+          "description": "対象が無いか削除済みで、記録を変えていない。",
+          "fields": [
+            {
+              "path": "code",
+              "type": "string",
+              "required": true,
+              "nullable": false,
+              "constraint": "NOT_FOUND固定。"
+            }
+          ]
+        }
+      ],
+      "state_effects": [],
+      "state_policy": "状態を変えない。ハッシュはマップを受け取った人だけが知るため、合言葉の照合を繰り返さない。全ての応答にX-Robots-Tag: noindex, nofollowを付ける。"
+    }
+  ],
+  "tables": [
+    {
+      "id": "T007",
+      "name": "publications",
+      "purpose": "プロジェクトごとの公開の設定と状態を持つ。",
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "プロジェクト。",
+          "reference": "projects.id ON DELETE CASCADE",
+          "state_set_id": null
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "'unpublished'",
+          "constraint": "CHECK(state IN ('unpublished','preparing','published','updating','stopping'))。",
+          "reference": "参照先なし。",
+          "state_set_id": "ST005"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "'all'",
+          "constraint": "CHECK(scope IN ('all','selected'))。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "viewer",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "'link'",
+          "constraint": "CHECK(viewer IN ('link','passphrase'))。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "passphrase_salt",
+          "type": "BLOB",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "viewer=passphraseでは16バイト。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "passphrase_iterations",
+          "type": "INTEGER",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "1,000〜100,000（判断「合言葉はPCアプリが自動で作る」。Workersが受ける上限が100,000回）。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "passphrase_hash",
+          "type": "BLOB",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "32バイト。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "slug",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "中核が作る",
+          "constraint": "英小文字と数字の12文字の乱数。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "進んでいる公開の処理。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "map_revision",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "0",
+          "constraint": "置いた公開の情報の版。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "last_reflected_at",
+          "type": "INTEGER",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "UTCミリ秒の整数。中核の時計で取る。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "0",
+          "constraint": "0以上。更新ごとに1増やし、条件付き更新で比べる。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "project_id"
+      ],
+      "unique_keys": [
+        [
+          "slug"
+        ]
+      ],
+      "key_policy": "プロジェクトごとに1行を持つ。slugは公開ページの住所に使うため重複を許さない。",
+      "constraints": [
+        "CHECK(viewer='link' OR passphrase_hash IS NOT NULL)。"
+      ],
+      "indexes": [],
+      "index_policy": "主キーと一意キーで読むため追加の索引は要らない。",
+      "update_unit": "状態とrun_idは公開の処理の段階ごとに1つのトランザクションで更新する。",
+      "deletion": "プロジェクトとともに消える。",
+      "migration": "アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。"
+    },
+    {
+      "id": "T008",
+      "name": "publication_roots",
+      "purpose": "範囲が選んだ元の動画のときの元の動画の一覧を持つ。",
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "プロジェクト。",
+          "reference": "publications.project_id ON DELETE CASCADE",
+          "state_set_id": null
+        },
+        {
+          "name": "video_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "元の動画。",
+          "reference": "videos.id ON DELETE CASCADE",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "project_id",
+        "video_id"
+      ],
+      "unique_keys": [],
+      "key_policy": "同じ元の動画を2回選ばない。",
+      "constraints": [],
+      "indexes": [],
+      "index_policy": "主キーで読む。",
+      "update_unit": "「公開する・反映する」で全て置き換える。",
+      "deletion": "公開の設定とともに消える。",
+      "migration": "アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。"
+    },
+    {
+      "id": "T009",
+      "name": "published_videos",
+      "purpose": "最後に反映した動画の一覧を持つ。",
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "プロジェクト。",
+          "reference": "publications.project_id ON DELETE CASCADE",
+          "state_set_id": null
+        },
+        {
+          "name": "video_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "載せた動画。行が消えても一覧は残す。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "youtube_video_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "載せたYouTubeの動画。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "title_at_reflect",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "反映したときの題。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "content_revision_at_reflect",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "反映したときの内容の版。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "reflected_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒の整数。中核の時計で取る。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "project_id",
+        "video_id"
+      ],
+      "unique_keys": [],
+      "key_policy": "プロジェクトごとに動画1本1行とする。",
+      "constraints": [],
+      "indexes": [],
+      "index_policy": "主キーで読む。",
+      "update_unit": "公開の情報を置けたときに、1つのトランザクションでプロジェクトの全行を置き換える。",
+      "deletion": "公開をやめ終えたら消す。",
+      "migration": "アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。"
+    },
+    {
+      "id": "T010",
+      "name": "youtube_uploads",
+      "purpose": "YouTubeに上げた動画を持つ。動画の行が消えても残す。",
+      "columns": [
+        {
+          "name": "youtube_video_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "YouTubeが返したID。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "video_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "上げた動画のID。外部参照にせず、掃除の後も残す。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "project_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "上げた時のプロジェクトのID。外部参照にしない。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "content_revision",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "上げた内容の版。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "privacy",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "'unlisted'",
+          "constraint": "CHECK(privacy IN ('unlisted','private'))。",
+          "reference": "参照先なし。",
+          "state_set_id": "ST004"
+        },
+        {
+          "name": "current",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "1",
+          "constraint": "0か1。動画ごとに最新の1行だけが1。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "uploaded_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒の整数。中核の時計で取る。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "privacy_changed_at",
+          "type": "INTEGER",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "UTCミリ秒の整数。中核の時計で取る。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "youtube_video_id"
+      ],
+      "unique_keys": [],
+      "key_policy": "YouTubeのIDで1行を識別する。currentが1の行が動画ごとに1つだけであることは、中核が同じトランザクションで前の行を0にして守る。",
+      "constraints": [],
+      "indexes": [
+        "idx_youtube_video(video_id, current)"
+      ],
+      "index_policy": "動画の再生の切り替えと上げ直しの判定に使う。",
+      "update_unit": "currentの切り替えは1つのトランザクションで行う。",
+      "deletion": "削除しない（YouTubeの動画を消さない決定に合わせる）。",
+      "migration": "アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。"
+    },
+    {
+      "id": "T019",
+      "name": "relay_public_maps",
+      "purpose": "取り次ぎ役が持つ公開の情報である。",
+      "columns": [
+        {
+          "name": "slug",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "12文字。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "pc_id",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "置いたPC。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "「公開の情報を置く・消す」のrevision。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "viewer",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "linkかpassphrase。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "passphrase_json",
+          "type": "TEXT",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "salt・iterations・hash。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "map_json",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "「公開の情報を置く・消す」のmap。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "slug"
+      ],
+      "unique_keys": [],
+      "key_policy": "slugで1件を識別する。",
+      "constraints": [],
+      "indexes": [],
+      "index_policy": "slugで読むため追加の索引は要らない。",
+      "update_unit": "「公開の情報を置く・消す」で1行を置き換える。revisionが小さければ置き換えない。",
+      "deletion": "公開をやめると消す。",
+      "migration": "取り次ぎ役の保管はDurable ObjectsのSQLiteとする（本体の判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。"
+    },
+    {
+      "id": "T020",
+      "name": "relay_public_images",
+      "purpose": "取り次ぎ役が持つ公開ページの画像（始まりと切り出し点の画面）である。Durable ObjectsのSQLiteに1枚204800バイト以下で置く（無料の枠はアカウント全体5GB、1行8MBまで）。",
+      "columns": [
+        {
+          "name": "slug",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "relay_public_mapsのslug。",
+          "reference": "relay_public_maps.slug。",
+          "state_set_id": null
+        },
+        {
+          "name": "image_hash",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "画像の本体のSHA-256の16進数64文字。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "content_type",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "CHECK(content_type = 'image/jpeg')。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "bytes",
+          "type": "BLOB",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "1〜204800バイト。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "slug",
+        "image_hash"
+      ],
+      "unique_keys": [],
+      "key_policy": "同じ公開ページの同じ中身の画像は1行にする。ハッシュは推測できないため、マップを受け取った人だけが住所を知る。",
+      "constraints": [],
+      "indexes": [],
+      "index_policy": "主キーで読むため追加の索引は要らない。",
+      "update_unit": "「公開の情報を置く・消す」のPUT_IMAGEで1行を加える。同じ主キーなら何もしない。",
+      "deletion": "「公開の情報を置く・消す」のPUTの後に、新しいmapが指さない同じslugの行を消す。公開をやめるとslugの行を全て消す。",
+      "migration": "表relay_public_mapsと同じくDurable Objectの初回の起動で作る。"
+    },
+    {
+      "id": "T021",
+      "name": "relay_passphrase_attempts",
+      "purpose": "公開ページの合言葉の間違いを、プロジェクトと見る人の住所ごとに数える（判断「合言葉はPCアプリが自動で作る」の追加の提案を学習者が採用した）。",
+      "columns": [
+        {
+          "name": "slug",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "relay_public_mapsのslug。",
+          "reference": "relay_public_maps.slug。",
+          "state_set_id": null
+        },
+        {
+          "name": "client_key",
+          "type": "TEXT",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "CF-Connecting-IPのSHA-256の16進数64文字。住所そのものは保存しない。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "failed_count",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "0",
+          "constraint": "0〜5。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "locked_until",
+          "type": "INTEGER",
+          "nullable": true,
+          "default": "NULL",
+          "constraint": "UTCミリ秒。取り次ぎ役の時計で、5回目の間違いの時刻+900000。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER",
+          "nullable": false,
+          "default": "なし",
+          "constraint": "UTCミリ秒。",
+          "reference": "参照先なし。",
+          "state_set_id": null
+        }
+      ],
+      "primary_key": [
+        "slug",
+        "client_key"
+      ],
+      "unique_keys": [],
+      "key_policy": "プロジェクトと見る人の住所の組で1件にする。1人の間違いで他の人を止めないためである。",
+      "constraints": [],
+      "indexes": [],
+      "index_policy": "主キーで読むため追加の索引は要らない。",
+      "update_unit": "「マップの情報を取る」の照合ごとに同じDurable Objectの処理の中で1行を更新する。正しければ行を消す。",
+      "deletion": "正しい合言葉で消す。locked_untilを過ぎた行は次の照合で0から数え直す。公開をやめるとslugの行を全て消す。",
+      "migration": "表relay_public_mapsと同じくDurable Objectの初回の起動で作る。"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "TR002",
+      "state_set_id": "ST001",
+      "from": "running",
+      "event": "実行が終わる",
+      "guard": "全ての段階が成功し、結果を保存できる。",
+      "to": "done",
+      "write": "1つのトランザクションで結果、動画の状態、実行枠の解放、finished_atを保存する。",
+      "notify": "queue_changed・map_changed。スマホから頼んだ依頼は本体の「知らせを送る（PCから取り次ぎ役へ）」。",
+      "check_ids": [
+        "C020"
+      ]
+    },
+    {
+      "id": "TR003",
+      "state_set_id": "ST001",
+      "from": "running",
+      "event": "作成できなかった、接続が切れた、許可しない操作を求められた、または再起動で作成中が残っていた",
+      "guard": "取り消し中でない。",
+      "to": "failed",
+      "write": "1つのトランザクションでerror_summary、ログの最後の行、実行枠の解放、finished_atを保存する。",
+      "notify": "queue_changed。スマホから頼んだ依頼は本体の「知らせを送る（PCから取り次ぎ役へ）」。",
+      "check_ids": []
+    },
+    {
+      "id": "TR006",
+      "state_set_id": "ST001",
+      "from": "canceling",
+      "event": "実行が止まった（再起動で取り消し中が残っていた場合を含む）",
+      "guard": "部品・命令・送信が止まったか、止めた。",
+      "to": "canceled",
+      "write": "1つのトランザクションで状態と実行枠の解放を保存する。続けて作りかけのフォルダを消し、作成中の動画の行を消す。",
+      "notify": "queue_changed・map_changed。",
+      "check_ids": []
+    },
+    {
+      "id": "TR017",
+      "state_set_id": "ST004",
+      "from": "unlisted",
+      "event": "非公開にする",
+      "guard": "「YouTubeの設定を変える」が成功した。",
+      "to": "private",
+      "write": "privacyとprivacy_changed_atを保存する。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "TR018",
+      "state_set_id": "ST004",
+      "from": "private",
+      "event": "限定公開に戻す",
+      "guard": "「YouTubeの設定を変える」が成功した。",
+      "to": "unlisted",
+      "write": "privacyとprivacy_changed_atを保存する。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "TR019",
+      "state_set_id": "ST005",
+      "from": "unpublished",
+      "event": "公開する",
+      "guard": "「公開する・反映する」の検査を通った。",
+      "to": "preparing",
+      "write": "1つのトランザクションで設定・run_id・状態を保存し、公開の依頼を入れる。",
+      "notify": "publication_changed・queue_changed。",
+      "check_ids": [
+        "C020"
+      ]
+    },
+    {
+      "id": "TR020",
+      "state_set_id": "ST005",
+      "from": "preparing",
+      "event": "公開の情報を置けた",
+      "guard": "run_idの依頼が全てdoneで、「公開の情報を置く・消す」がstored。",
+      "to": "published",
+      "write": "1つのトランザクションでpublished_videosを置き換え、状態とmap_revisionを保存する。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C020"
+      ]
+    },
+    {
+      "id": "TR021",
+      "state_set_id": "ST005",
+      "from": "published",
+      "event": "反映する",
+      "guard": "「公開する・反映する」の検査を通った。",
+      "to": "updating",
+      "write": "1つのトランザクションでrun_idと状態を保存し、反映の依頼を入れる。",
+      "notify": "publication_changed・queue_changed。",
+      "check_ids": [
+        "C021"
+      ]
+    },
+    {
+      "id": "TR022",
+      "state_set_id": "ST005",
+      "from": "updating",
+      "event": "公開の情報を置けた",
+      "guard": "run_idの依頼が全てdoneで、「公開の情報を置く・消す」がstored。",
+      "to": "published",
+      "write": "1つのトランザクションでpublished_videosを置き換え、範囲から外れた動画と前のアップロードを非公開にする依頼を入れる。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C021"
+      ]
+    },
+    {
+      "id": "TR023",
+      "state_set_id": "ST005",
+      "from": "published",
+      "event": "公開をやめる",
+      "guard": "学習者が確認した。",
+      "to": "stopping",
+      "write": "1つのトランザクションで状態とrun_idを保存する。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "TR024",
+      "state_set_id": "ST005",
+      "from": "preparing",
+      "event": "公開をやめる",
+      "guard": "学習者が確認した。",
+      "to": "stopping",
+      "write": "1つのトランザクションで前のrun_idの待ちの依頼を取り消し、状態を保存する。",
+      "notify": "publication_changed・queue_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "TR025",
+      "state_set_id": "ST005",
+      "from": "updating",
+      "event": "公開をやめる",
+      "guard": "学習者が確認した。",
+      "to": "stopping",
+      "write": "1つのトランザクションで前のrun_idの待ちの依頼を取り消し、状態を保存する。",
+      "notify": "publication_changed・queue_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "TR026",
+      "state_set_id": "ST005",
+      "from": "stopping",
+      "event": "公開をやめ終えた",
+      "guard": "「公開の情報を置く・消す」のDELETEが成功し、このrun_idの非公開にする依頼が全てdone。非公開にする依頼は、YouTubeで動画が見つからない（NOT_FOUND）ときもdoneとする（隠す動画が無い）。",
+      "to": "unpublished",
+      "write": "1つのトランザクションで状態を保存し、published_videosを消す。",
+      "notify": "publication_changed。",
+      "check_ids": [
+        "C022"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "id": "P004",
+      "protected_data": "publicationsの状態とrun_id、published_videos。",
+      "exclusion": "状態の一致を条件にした更新を使う。公開の処理の各段階は、run_idが今のrun_idと等しいときだけ進める。",
+      "order": "publications、requests、published_videosの順に更新する。",
+      "acquire": "「公開する・反映する」・「公開をやめる」のトランザクションで確保する。",
+      "release": "遷移「preparing → published（公開の情報を置けた）」・遷移「updating → published（公開の情報を置けた）」・遷移「stopping → unpublished（公開をやめ終えた）」で次の状態へ進めたときに解放する。",
+      "limit_update": "上限は無い。",
+      "time_boundary": "時刻は勝敗に使わない。",
+      "winner": "公開の処理が進んでいる間の「公開する・反映する」はSTATE_CONFLICTになる。公開をやめるはrun_idを替えるため、古いrun_idの依頼が後で完了しても次の段階へ進まない。stoppingの間に古いrun_idのアップロードが完了したら、非公開にする依頼を今のrun_idで足す。",
+      "check_ids": [
+        "C021",
+        "C022"
+      ]
+    }
+  ],
+  "recovery": [
+    {
+      "id": "RC005",
+      "cut": "YouTubeへの送信の途中で、接続が切れたかPCアプリが止まった。",
+      "committed": "依頼はrunningか、遷移「running → failed（作成できなかった、接続が切れた、許可しない操作を…）」でfailedである。送信先の場所はparams_jsonに保存されている。",
+      "remaining": "YouTube側に途中までのデータか、送り終えた動画が残る場合がある。",
+      "restart": "起動時は本体の回復「作成中の依頼の実行中に、PCアプリかOSが止まった」に従って失敗にする。",
+      "retry": "もう一度試すと、保存した送信先の場所に今の受け取り済みの大きさを問い合わせ、終わっていれば答えの動画のIDを記録し、途中なら続きから送る。場所が無効なら新しく送る。問い合わせはContent-Range: bytes */全体の大きさの空のPUTで行い、201なら完了、308なら続き、404なら最初から送る。",
+      "visible_result": "作成キューに失敗を示し、もう一度試すと続きから送ることを示す。",
+      "check_ids": [
+        "C023"
+      ]
+    },
+    {
+      "id": "RC006",
+      "cut": "YouTubeの設定を変える依頼で、答えが届かなかった。",
+      "committed": "依頼はfailedである。youtube_uploads.privacyは変えていない。",
+      "remaining": "YouTube側の値は変わった場合と変わらない場合がある。",
+      "restart": "記録は変えない。",
+      "retry": "もう一度試すと同じ値を送る。同じ値の送り直しは結果が同じになる。",
+      "visible_result": "作成キューに失敗を示す。",
+      "check_ids": [
+        "C022"
+      ]
+    },
+    {
+      "id": "RC008",
+      "cut": "公開の情報を置く（「公開の情報を置く・消す」）答えが届かなかった。",
+      "committed": "PCの公開の状態はpreparingかupdatingのままである。",
+      "remaining": "取り次ぎ役には、そのrevisionが置かれた場合と置かれない場合がある。",
+      "restart": "同じrevisionで送り直す。storedが返れば遷移「preparing → published（公開の情報を置けた）」か遷移「updating → published（公開の情報を置けた）」へ進む。",
+      "retry": "1秒から始めて2倍ずつ、最大60秒の間隔で送り直す。取り次ぎ役とつながっていないときは、つながった後に送る。",
+      "visible_result": "Web公開の管理に「公開の情報を送っています」と示す。",
+      "check_ids": [
+        "C020"
+      ]
+    },
+    {
+      "id": "RC016",
+      "cut": "公開の処理で、run_idの依頼が全てdoneになった後、画像や公開の情報を置く前にPCアプリが止まった。または、stoppingで公開の情報の削除の答えが届かなかった。",
+      "committed": "依頼はdoneで、publicationsはpreparing・updating・stoppingのままである。",
+      "remaining": "取り次ぎ役には前の公開の情報（か何も無い）がある。",
+      "restart": "起動のときと取り次ぎ役につながるたびに、preparingとupdatingでrun_idの依頼が全てdoneなら、画像から置き直して進める。stoppingなら公開の情報の削除を送り直す。",
+      "retry": "画像と公開の情報は同じrevisionで何度送っても同じ結果になる。削除も同じである。",
+      "visible_result": "公開の管理の画面に今の状態を示し、つながっていなければ「取り次ぎ役につながったら続けます」と示す。",
+      "check_ids": [
+        "C054"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "UI009",
+      "name": "Web公開の管理",
+      "fields": "プロジェクトごとの状態、載せる範囲、見られる人、合言葉（自動で作り、作ったときに1度だけ示してコピーできる。「作り直す」）、公開リンク、最後に反映した日時、まだ載っていない本数。",
+      "validation": "範囲が選んだ元の動画なら1つ以上選ぶ。合言葉は入力しない（判断「合言葉はPCアプリが自動で作る」）。",
+      "display": "状態「プロジェクトの公開の状態」の状態を、公開していない・公開の準備中・公開中・反映中・公開をやめているの文字で示す。",
+      "actions": "公開する・反映するは「公開する・反映する」、公開をやめるは「公開をやめる」（確認の後）を呼ぶ。リンクをコピーする。",
+      "save_result": "YOUTUBE_NOT_CONNECTEDは設定のYouTubeへの移り方を示す。",
+      "focus": "公開の確認では「やめる」へ先に移る。",
+      "updates": "publication_changedで読み直す。",
+      "state_set_ids": [
+        "ST005"
+      ],
+      "interface_ids": [
+        "IF015",
+        "IF016"
+      ]
+    },
+    {
+      "id": "UI014",
+      "name": "公開ページ（トップ・合言葉・動画とマップ）",
+      "fields": "公開中のプロジェクト、合言葉の入力、再生の枠、マップ、スマホでは派生と、同じ親から切り出したほかの派生（切り出し点の時刻の順）の一覧。",
+      "validation": "合言葉は空なら送らない。",
+      "display": "「このページは見るだけです。動画の作成と編集は、持ち主のPCアプリで行います。」と示す。切り出し・作成・名前の変更・削除・付け替えの操作を置かない。",
+      "actions": "切り出し点を選ぶとその時刻から再生する。",
+      "save_result": "WRONG_PASSPHRASEは「合言葉が違います」と示す。",
+      "focus": "スマホではどの画面にも戻る操作を置く。",
+      "updates": "開くたびに「公開中のプロジェクトの一覧を取る」・「マップの情報を取る」で読む。",
+      "state_set_ids": [],
+      "interface_ids": [
+        "IF035",
+        "IF036"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "C020",
+      "kind": "normal",
+      "given": "readyの動画2本と作成中の動画1本があるプロジェクトが公開していない。",
+      "when": "範囲をすべてにして公開する。",
+      "then": "YouTubeに上げる依頼が2件入り、2件がdoneになった後に公開の情報が置かれ、publishedになる。公開ページには2本だけが出る。",
+      "feature_ids": [
+        "F014",
+        "F009"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C021",
+      "kind": "normal",
+      "given": "公開中のプロジェクトで、新しい動画1本が完了し、範囲から1本が外れ、1本を手直しした。",
+      "when": "反映する。",
+      "then": "新しい1本と手直しの1本を上げ、公開の情報を置いた後に、外れた1本と手直し前のアップロードを非公開にする。公開ページに外れた1本は出ない。",
+      "feature_ids": [
+        "F014"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C022",
+      "kind": "normal",
+      "given": "公開中のプロジェクトがある。",
+      "when": "公開をやめ、もう一度公開する。",
+      "then": "公開の情報が消え、限定公開の全てが非公開になりunpublishedになる。もう一度の公開では上げ直さず、設定を変える依頼で限定公開に戻る。",
+      "feature_ids": [
+        "F014",
+        "F009"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C023",
+      "kind": "restart",
+      "given": "YouTubeへの送信が半分まで進んでいる。",
+      "when": "接続を切って依頼を失敗にし、もう一度試す。送信が終わっていた場合も試す。",
+      "then": "途中なら続きから送り、終わっていたなら新しく送らずに動画のIDを記録する。youtube_uploadsにその動画のcurrentの行が1つだけある。",
+      "feature_ids": [
+        "F009"
+      ],
+      "issue_ids": [
+        "U025"
+      ]
+    },
+    {
+      "id": "C024",
+      "kind": "normal",
+      "given": "合言葉の要る公開中のプロジェクトがある。",
+      "when": "合言葉なし、違う合言葉、正しい合言葉でマップを取る。",
+      "then": "1つ目はPASSPHRASE_REQUIRED、2つ目はWRONG_PASSPHRASEでマップを返さず、3つ目でマップを返す。全ての応答にX-Robots-Tag: noindex, nofollowがある。",
+      "feature_ids": [
+        "F015"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C042",
+      "kind": "normal",
+      "given": "誰でも見られるプロジェクトを公開し、動画が2本ある。",
+      "when": "公開ページのトップとマップを開き、画像の住所を読む。",
+      "then": "トップに載り、マップに始まりと切り出し点の画像が出る。画像は「公開ページの画像を取る」で204800バイト以下のJPEGとして返り、マップに無いハッシュはNOT_FOUNDになる。合言葉の要るプロジェクトはトップに載らない。",
+      "feature_ids": [
+        "F014",
+        "F015"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C043",
+      "kind": "boundary",
+      "given": "合言葉の要る公開ページがある。",
+      "when": "同じ住所から間違った合言葉を5回送り、すぐに正しい合言葉を送る。別の住所から正しい合言葉を送る。15分後に同じ住所から正しい合言葉を送る。",
+      "then": "4回目まではWRONG_PASSPHRASE、5回目から15分の間は正しくてもRATE_LIMITEDになる。別の住所はすぐに見られる。15分後は見られ、数え直しになる。",
+      "feature_ids": [
+        "F015"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C054",
+      "kind": "restart",
+      "given": "公開中のプロジェクトで公開をやめ、非公開にする依頼の1件が失敗した。",
+      "when": "もう一度「公開をやめる」を押し、依頼が終わる前にPCアプリを止めて起動し直す。",
+      "then": "失敗した1件だけが新しいrun_idで作り直され、起動の後に公開の情報の削除が送り直される。全てdoneになるとunpublishedになり、stoppingのまま残らない。",
+      "feature_ids": [
+        "F014"
+      ],
+      "issue_ids": []
+    },
+    {
+      "id": "C055",
+      "kind": "boundary",
+      "given": "題が「chan<- と <-ch」の動画と、説明文に日本語のプロジェクト名が入った動画がある。",
+      "when": "YouTubeに上げ、後で題だけを変えて反映する。",
+      "then": "上げた題は「chan＜- と ＜-ch」で、説明文は5000バイト以下である。題の変更の後も説明文と分類は消えずに残る。",
+      "feature_ids": [
+        "F009"
+      ],
+      "issue_ids": []
+    }
+  ],
+  "issues": [
+    {
+      "id": "U025",
+      "question": "【試作】Googleの許可の更新用の鍵が切れる条件（アプリの公開の状態による期限など）と、学習者のアカウントで再開できる送信と設定の変更が資料のとおり動くか。",
+      "verification": "公式の資料を読み、学習者のアカウントで送信を途中で切って再開する。",
+      "acceptance": "更新用の鍵の扱いと、「YouTubeに動画を上げる」・「YouTubeの設定を変える」・「YouTubeのアカウントをつなぐ」の手順が確定する。",
+      "independent_work": "公開の処理の状態と順序は進められる。",
+      "owner": "開発者（試作。調査の結果は調査記録にある）",
+      "affected_ids": [
+        "D004",
+        "IF024",
+        "IF025",
+        "IF026",
+        "C023"
+      ]
+    }
+  ],
+  "changes": [],
+  "diagrams": [
+    {
+      "id": "G004",
+      "type": "sequence",
+      "name": "公開と反映の段階",
+      "mermaid": "sequenceDiagram\n  participant P as PCの中核\n  participant Q as 作成キュー\n  participant Y as YouTube\n  participant R as 取り次ぎ役\n  P->>Q: 上げる依頼と限定公開に戻す依頼\n  Q->>Y: 1本ずつ上げる・設定を変える\n  Y-->>Q: 動画のID\n  Q-->>P: run_idの依頼が全て完了\n  P->>R: 画像を1枚ずつ置く（PUT_IMAGE）\n  R-->>P: image_stored\n  P->>R: 公開の情報を置く\n  R-->>P: stored\n  P->>Q: 外れた動画と前の版を非公開にする依頼",
+      "explains": "公開ページに再生できない帯を出さない順を示す。状態の条件は遷移「unpublished → preparing（公開する）」〜遷移「updating → published（公開の情報を置けた）」、失敗と取り消しの扱いは「公開する・反映する・公開をやめる」と判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」にある。",
+      "condition_ids": [
+        "F014",
+        "TR020",
+        "TR022"
+      ]
+    }
+  ],
+  "terms": [
+    {
+      "name": "作成の依頼",
+      "meaning": "作成キューに入る1件の仕事である。種類は元の動画の作成、派生の作成、書き出し、YouTubeに上げる、YouTubeの設定を変える、指示での手直し、画面での手直しの反映の7つである。表のrequestsの1行に当たる。"
+    },
+    {
+      "name": "処理役",
+      "meaning": "作成キューから依頼を取り出して実行する、PCアプリの中核の中の1つだけの実行の流れである。"
+    },
+    {
+      "name": "実行枠",
+      "meaning": "処理役が同時に1本しか実行しないことを守るための記録である。表queue_controlの1行の列running_request_idで表し、空のときだけ次の依頼を取り出せる。"
+    },
+    {
+      "name": "作成のAIが要る依頼",
+      "meaning": "元の動画の作成、派生の作成、指示での手直しの3種類である。依頼のagentで選んだClaude CodeかCodexで進む。ほかの4種類はmotion-deck・local-tts・YouTubeの命令だけで進む。"
+    },
+    {
+      "name": "内容の版",
+      "meaning": "動画のフォルダの中身を直すたびに1増える整数である（videos.content_revision）。YouTubeに上げた版と比べて、上げ直しが要るかを決める。"
+    },
+    {
+      "name": "削除のまとまり",
+      "meaning": "1回の削除の操作で一緒に印を付けた動画の集まりである（videos.delete_group_id）。元に戻すときはこの単位で戻す。"
+    },
+    {
+      "name": "公開の処理",
+      "meaning": "公開・反映・公開をやめるの1回分の処理である。publications.run_idで識別し、その処理で作った依頼はrequests.publish_run_idで結び付ける。"
+    },
+    {
+      "name": "取り次ぎ役",
+      "meaning": "CloudflareのWorkersとDurable Objectsで動く、スマホとPCの間で操作と知らせを渡す部分である。動画を作らない。"
+    },
+    {
+      "name": "スマホの鍵",
+      "meaning": "つなぎ込みのときに1台のスマホへ1度だけ渡す256ビットの乱数の文字列である。取り次ぎ役とPCはSHA-256のハッシュだけを持つ。"
+    },
+    {
+      "name": "時刻",
+      "meaning": "保存する日時はUTCの1970年からのミリ秒の整数である。動画の中の位置（切り出し点、長さ、再生した範囲）は動画の始まりからのミリ秒の整数である。"
+    },
+    {
+      "name": "画面の表示名",
+      "meaning": "状態の英字の名前は台帳の中だけで使い、画面には次の名前で出す。waiting=待ち、running=作成中、canceling=取り消し中、done=完了、failed=失敗、canceled=取り消し済み、making=作成中（帯は灰色の点線）、ready=完了、deleted=削除済み、unlisted=限定公開、private=非公開、draft=下書き、saved=保存済み。"
+    },
+    {
+      "name": "文字数の上限",
+      "meaning": "入力の文字数の上限で、学習者が決めた。題（プロジェクトの名前・動画の題・用語・テンプレートの名前）100文字、説明（プロジェクトとテンプレートの説明）1000文字、指示文（解説する内容・指示文・手直しの指示・テンプレートの本文）4000文字とする。前後の空白を除いた文字数をUnicodeのコードポイントで数える。"
+    },
+    {
+      "name": "作成のAI",
+      "meaning": "動画の作成と指示での手直しを行うAIである。Claude CodeとCodexの2つで、依頼ごとにrequests.agent（claude_codeかcodex）で選ぶ。画面ではそれぞれの名前を示す。"
+    },
+    {
+      "name": "PC",
+      "meaning": "パソコン。本書では学習者のMacかWindowsのパソコンを指す。"
+    },
+    {
+      "name": "AI",
+      "meaning": "人工知能。本書では作成のAI（Claude CodeとCodex）を指す。"
+    },
+    {
+      "name": "ID",
+      "meaning": "識別子。記録を1件ずつ見分ける値。"
+    },
+    {
+      "name": "JSON",
+      "meaning": "データを文字で書く形式（JavaScript Object Notation）。"
+    },
+    {
+      "name": "FCM",
+      "meaning": "Firebase Cloud Messaging。Googleがスマホへ知らせを届ける仕組み。"
+    },
+    {
+      "name": "UUID",
+      "meaning": "128ビットの乱数などで作る識別子の形式。"
+    },
+    {
+      "name": "UTC",
+      "meaning": "協定世界時。日時の基準。"
+    },
+    {
+      "name": "MP4",
+      "meaning": "動画のファイルの形式。"
+    },
+    {
+      "name": "JPEG",
+      "meaning": "画像のファイルの形式。"
+    },
+    {
+      "name": "PNG",
+      "meaning": "画像のファイルの形式。"
+    },
+    {
+      "name": "HTTPS",
+      "meaning": "暗号化したHTTP。"
+    },
+    {
+      "name": "IP",
+      "meaning": "通信の相手を示す番号（IPアドレス）。"
+    },
+    {
+      "name": "HTML",
+      "meaning": "Webページを書く言語。"
+    },
+    {
+      "name": "CSS",
+      "meaning": "Webページの見た目を書く言語。"
+    },
+    {
+      "name": "OS",
+      "meaning": "基本ソフト（macOS・Windows・Android・iOS）。"
+    },
+    {
+      "name": "API",
+      "meaning": "ほかのプログラムから使うための窓口。"
+    },
+    {
+      "name": "CPU",
+      "meaning": "中央処理装置。"
+    },
+    {
+      "name": "OAuth",
+      "meaning": "利用者の許可を受けて、ほかのサービスを使う取り決め。"
+    },
+    {
+      "name": "PBKDF2",
+      "meaning": "合言葉から照合用の値を作る計算の方式。わざと時間をかけて総当たりを難しくする。"
+    },
+    {
+      "name": "SHA-256",
+      "meaning": "データから決まった長さの値（ハッシュ）を作る計算の方式。"
+    },
+    {
+      "name": "NULL",
+      "meaning": "値が無いことを表す、データベースの値。"
+    }
+  ],
+  "sources": [
+    {
+      "id": "S013",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 684,
+      "end_line": 684,
+      "quote": "学習者は、プロジェクトごとに、見るだけの公開ページを公開し、公開をやめられる。公開する範囲は、プロジェクトのすべての動画か、選んだ元の動画とその派生だけかを選ぶ。見る人は、リンクを知っている人か、合言葉を知っている人かをプロジェクトごとに選ぶ。作成中の動画は載せず、公開後に増えた動画は反映の操作で載せる。",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "requirement"
+    },
+    {
+      "id": "S014",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 706,
+      "end_line": 706,
+      "quote": "公開ページを見る人は、公開中のプロジェクトの一覧から選び、動画の再生と帯のマップを見られる。スマホでは、動画と、その動画から切り出した派生と、同じ元から切り出した動画の一覧を見られる。",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "requirement"
+    },
+    {
+      "id": "S020",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 822,
+      "end_line": 822,
+      "quote": "公開と反映のとき、PCアプリは公開する動画をYouTubeに限定公開（リンクを知っている人だけが見られ、YouTubeの検索に出ない設定）で自動で上げる。公開ページ（PCとスマホ）、PCアプリ、スマホアプリは、YouTubeに上げた動画を画面に埋め込んで再生する。",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "requirement"
+    },
+    {
+      "id": "S026",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 1283,
+      "end_line": 1283,
+      "quote": "> アップロード=PCアプリが自動で行う、埋め込む画面=公開ページ(PC)・公開ページ(スマホ)・PCアプリ・スマホアプリ、YouTubeでの公開の設定=限定公開、アップロードの時期=公開・反映のとき",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "decision"
+    },
+    {
+      "id": "S027",
+      "path": "docs/requirement/requirement-document.md",
+      "line": 1307,
+      "end_line": 1307,
+      "quote": "> スマホからPCへの経路=Claude Remote Controlを使わず取り次ぎ役を通してPCアプリが受け付ける案で確定、動画の中身の手直し=画面と指示で直すことが可能PCと同じ、削除から30日後のYouTubeの動画=非公開のまま残す、公開をやめたときのYouTubeの動画=非公開にする",
+      "sha256": "1c44d7431901d58193cf24db3aa56881cf3b1872216238a4fed8bc4511600e61",
+      "kind": "decision"
+    },
+    {
+      "id": "S032",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 383,
+      "end_line": 383,
+      "quote": "公開と反映のとき、PCアプリは公開する範囲の完了した動画をMP4に書き出し、YouTubeに限定公開（リンクを知っている人だけが見られ、YouTubeの検索に出ない公開の設定）で自動で上げる。公開ページ（PCとスマホ）、PCアプリ、スマホアプリは、上げた動画をYouTubeの再生の枠として画面に埋め込んで再生する。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S035",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 537,
+      "end_line": 537,
+      "quote": "公開ページは、公開中のプロジェクトの一覧と、YouTubeの動画を埋め込んだ再生の枠とマップの画面だけを持つ。合言葉を知っている人に限ったプロジェクトは、開く前に合言葉を聞く。スマホでは、動画と、その動画から切り出した派生と、同じ元から切り出した動画の一覧を示す。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S042",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 696,
+      "end_line": 696,
+      "quote": "プロジェクトごとの公開の設定に、公開しているか、公開する範囲（すべてか、選んだ元の動画とその派生か）、見る人（リンクか合言葉か）、公開ページのリンク、最後に反映した動画とそのYouTubeの動画の識別の一覧を持つ。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S046",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 815,
+      "end_line": 815,
+      "quote": "公開と反映のとき、PCアプリは公開の範囲に入る完了した動画をYouTubeに上げ終えてから、マップの帯と枝の情報とYouTubeの動画の識別を公開ページの置き場へ送る。公開ページは、検索エンジンに載せない印を付けて返し、YouTubeの再生の枠を埋め込んで動画を見せる。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S047",
+      "path": "docs/basic-design/basic-design-document.md",
+      "line": 834,
+      "end_line": 834,
+      "quote": "学習者はPCアプリの設定で、自分のYouTubeのアカウントの操作をアプリに任せる許可を一度だけ与える。公開と反映のとき、PCアプリは上げる動画ごとに「YouTubeに上げる」依頼を作成キューに入れ、処理役がMP4への書き出しとYouTubeの公式の窓口への送信を1本ずつ行い、YouTubeが返した動画の識別を記録する案とする。",
+      "sha256": "6344a4dbbb035aa6f8319eb130cbcf229c6924a6e8acfc843688cb6ac2af1535",
+      "kind": "basic_design"
+    },
+    {
+      "id": "S050",
+      "path": "docs/detailed-design/research.md",
+      "line": 8,
+      "end_line": 8,
+      "quote": "- 要約2（YouTube・Cloudflare）：videos.insertは専用の枠で1日100回、videos.updateは1回50単位で1日10,000単位、未審査のプロジェクトからの動画はもう非公開に固定されず、updateにはyoutubeかyoutube.force-sslの範囲が要り、再開できる送信はContent-Range: bytes */大きさの問い合わせで308なら続き・201なら完了・404なら最初からである。埋め込みはRefererで名乗る必要があり、seekToとgetCurrentTimeで操作する。Durable ObjectsはSQLiteの保管なら無料の枠でも使え、休止できるWebSocketの受け取る1通は32MiBまで、WorkersのCPU時間は無料の枠で1回10ミリ秒・有料で既定30秒、Web CryptoはPBKDF2・ECDSA・ECDH・AES-GCM・HKDFに対応し、PagesはX-Robots-Tagを_headersで付けられ、iPhoneのWebプッシュは16.4以上のホーム画面のWebアプリで学習者の操作から許可を求める。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    },
+    {
+      "id": "S052",
+      "path": "docs/detailed-design/research.md",
+      "line": 18,
+      "end_line": 18,
+      "quote": "- 利用者の決定（2026-11-15の会話、選択式の回答）：公開。公開ページのトップの一覧には誰でも見られるプロジェクトだけを載せる。公開中のプロジェクトの題の変更・削除・付け替え・手直しは、次の「反映する」で反映する。始まりと切り出し点の画面の画像はCloudflareに置く。YouTubeの題は動画の題、説明文にプロジェクト名と公開ページのリンクを入れ、子ども向けではないと申告する。公開・反映の途中で一部が失敗または取り消されたときは、全部が上がるまで公開ページを更新しない。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S054",
+      "path": "docs/detailed-design/research.md",
+      "line": 20,
+      "end_line": 20,
+      "quote": "- 利用者の決定（2026-11-15の会話、選択式の回答）：スマホ。合言葉は自動で作る。合言葉は5回間違えると15分受付を止め、6けたのコードは5回間違えると無効にする。つなげるスマホは5台まで、名前は端末の種類から自動で付けてPCで変えられる。依頼のAIとつながっていないときは、スマホからの取り消しだけを受け付ける。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S069",
+      "path": "docs/detailed-design-ops/research.md",
+      "line": 23,
+      "end_line": 23,
+      "quote": "- 要約（本物の Cloudflare、2026-11-15）：スマホの操作の往復は中央値 65〜79ms・最大 184ms で、取り次ぎ役と PC の間は最大 45ms だった。Workers の PBKDF2 は 100,000 回までで、100,000 回の照合の CPU 時間は 2ms（無料の枠は 1 回 10ms）だった。",
+      "sha256": "1612e58df9c3f44469fbed4cefdf085d57de9e353b4b5db619619a082eb1b809",
+      "kind": "verification"
+    },
+    {
+      "id": "S071",
+      "path": "docs/detailed-design/research.md",
+      "line": 180,
+      "end_line": 180,
+      "quote": "- 利用者の決定（2026-11-16の会話、選択式の回答）：削除した動画を30日後に消す掃除のときに、公開中なら、その動画を公開ページの情報からも外す。反映を待たない（回答は「掃除のときに外す」）。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S072",
+      "path": "docs/detailed-design/research.md",
+      "line": 184,
+      "end_line": 184,
+      "quote": "- 利用者の決定（2026-11-16の会話、選択式の回答）：スマホの公開ページの「同じ元から切り出した動画」は、見ている動画と同じ親から切り出したほかの派生とし、切り出し点の時刻の順に並べ、自分を含めない（回答は「同じ親の動画」）。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "decision"
+    },
+    {
+      "id": "S073",
+      "path": "docs/detailed-design/research.md",
+      "line": 189,
+      "end_line": 189,
+      "quote": "- 調査（2026-11-16、Googleの公式資料 https://developers.google.com/youtube/v3/docs/videos ）：snippet.titleは100文字まで、snippet.descriptionは5000バイトまでで、どちらも<と>を含められない。videos.updateでsnippetを変えるときはcategoryIdが要り、送らなかったsnippetの項目（説明文など）は消える。投稿は400のinvalidTitle・invalidDescription・uploadLimitExceededで断られることがある。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    },
+    {
+      "id": "S074",
+      "path": "docs/detailed-design/research.md",
+      "line": 192,
+      "end_line": 192,
+      "quote": "- 試作（2026-11-16、基盤のコードの試験）：取り次ぎ役は、スマホがunpair_selfを送りPCが答えると、そのスマホの鍵を自分で無効にした（次の操作は401）。新しいPCの接続がhelloを通した後に、前の接続を1012で閉じた。mapが置いていない画像のハッシュを指すと400で断り、mapが指さなくなった画像を消した（画像の取得が404になった）。FCMへの送信が例外を出してもstatus 0のfailedを返すようにした。",
+      "sha256": "afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209",
+      "kind": "verification"
+    }
+  ],
+  "scope_exclusions": [
+    "作成キュー・処理役・作成のAI・書き出し・マップの組み立て・スマホの操作は本体の詳細設計に従う。",
+    "取り次ぎ役の配備・住所・秘密の値はdocs/detailed-design-opsの詳細設計に従う。",
+    "公開ページからの動画の作成・編集・削除。"
+  ]
+}

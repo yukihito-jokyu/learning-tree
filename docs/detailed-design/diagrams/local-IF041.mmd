@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as スマホアプリ・公開ページ・PCアプリ（HTTPの送り手かブラウザー）
+  participant B as 取り次ぎ役（Worker）
+  A->>B: 住所（Host）、経路、方法を受ける。Workerが受けるのは窓口の経路（/api/・/pc/・/pub/）だけで、/api/（スマホアプリ）・/pc/（PC）・/pub/（公開ページ）を、そ…
+  alt asset 静的ファイルを返した。
+    B-->>A: asset
+  else app_shell 公開の住所で、ファイルが無いHTMLの要求にindex.htmlを返した。
+    B-->>A: app_shell
+  else api 窓口に渡した。答えは窓口が決める。
+    B-->>A: api
+  else not_found 住所と経路の組が無い。
+    B-->>A: not_found
+  else method_not_allowed 窓口の経路に許されない方法である。
+    B-->>A: method_not_allowed
+  end

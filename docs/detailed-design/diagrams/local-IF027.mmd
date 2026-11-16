@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as PCの中核：取り次ぎ役とのつなぎ
+  participant B as 取り次ぎ役（PCのDurable Object）
+  A->>B: PCのIDだけを送る。コードと期限は取り次ぎ役が決める。
+  alt issued 新しいコードを作った。
+    B-->>A: issued
+  else offline PCが取り次ぎ役とつながっていない。
+    B-->>A: offline
+  else device_limit pairedのスマホが5台あり、コードを作らなかった。
+    B-->>A: device_limit
+  end

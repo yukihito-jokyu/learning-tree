@@ -1,0 +1,17 @@
+flowchart TD
+  enter["依頼が待ちに入る"] --> free{"作成中が無く、キューが動いているか"}
+  free -->|"いいえ"| keep["待ちのまま"]
+  free -->|"はい"| pick["いちばん上の待ちを取り出す"]
+  pick --> kind{"依頼の種類"}
+  kind -->|"元の動画・派生・指示での手直し"| conn{"Claude Codeとつながっているか"}
+  conn -->|"いいえ"| keep
+  conn -->|"はい"| make["Claude Codeで作る"]
+  kind -->|"書き出し・画面での手直しの反映"| export["motion-deckとlocal-ttsの命令を実行"]
+  kind -->|"YouTubeに上げる"| upload["MP4にしてYouTubeへ限定公開で上げる"]
+  make --> ok{"できたか"}
+  export --> ok
+  upload --> ok
+  ok -->|"はい"| done["完了：結果を記録する"]
+  ok -->|"いいえ"| fail["失敗：ログを残す"]
+  done --> notify["PCと頼んだスマホに知らせる"]
+  fail --> notify

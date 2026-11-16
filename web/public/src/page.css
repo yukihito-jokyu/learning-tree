@@ -1,0 +1,9 @@
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--text-body-weight) var(--text-body-size) / var(--text-body-line) var(--font-sans);
+}
+.page {
+  padding: var(--space-3xl);
+}

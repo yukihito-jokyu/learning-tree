@@ -1,0 +1,4 @@
+# 手元で取り次ぎ役を動かすときと、型の検査に使う見本。試験用の値だけを書く（vitest.config.ts と同じ）。
+# relay/.dev.vars が無いとき、task の検査がこのファイルを .dev.vars へ写す。本物の値は .dev.vars に書き、リポジトリに入れない。
+PC_ID=pc-test
+PC_KEY_SHA256=f155b9801b8e4597645802502b738e2f6275733e1e102f2bff49bb70ae7ff40c

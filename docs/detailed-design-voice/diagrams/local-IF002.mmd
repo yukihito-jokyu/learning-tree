@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 作成のAI（接続の部品が起動したアプリの道具のサーバー）
+  participant B as PCの中核：声の道具
+  A->>B: arguments.ssmlのSSMLを一時のファイルに書き、local-ttsのplanを呼ぶ。声を作らない。
+  alt ok 区切りを返した。
+    B-->>A: ok
+  else tool_error 検査に通らなかったか命令が失敗した。isError=trueの内容で返す。
+    B-->>A: tool_error
+  end

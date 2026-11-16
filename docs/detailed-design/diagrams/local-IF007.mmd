@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant A as PCの画面
+  participant B as PCの中核：管理
+  A->>B: 派生の新しい切り出し元と時刻を受ける。
+  alt success 付け替えた。
+    B-->>A: success
+  else cycle 新しい親が自分か自分の子孫である。
+    B-->>A: cycle
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

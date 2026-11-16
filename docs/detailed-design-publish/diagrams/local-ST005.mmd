@@ -1,0 +1,15 @@
+stateDiagram-v2
+  direction LR
+  state "unpublished" as s0
+  state "preparing" as s1
+  state "published" as s2
+  state "updating" as s3
+  state "stopping" as s4
+  s0 --> s1: 公開する
+  s1 --> s2: 公開の情報を置けた
+  s2 --> s3: 反映する
+  s3 --> s2: 公開の情報を置けた
+  s2 --> s4: 公開をやめる
+  s1 --> s4: 公開をやめる
+  s3 --> s4: 公開をやめる
+  s4 --> s0: 公開をやめ終えた

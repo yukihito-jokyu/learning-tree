@@ -1,0 +1,12 @@
+flowchart TD
+  n0["開始: このPCが録音から声を作れる（勧めるエンジンがvoxcpm2かomnivoice）。 / ほかの声の登録がregisteringでない（並行制御「voice_registrations…"]
+  n1["画面は「録音する」でgetUserMediaとMediaRecorderで録音し、30秒で自動で止める。「ファイルを選ぶ」ではWAV・MP3・M4Aなどの音声のファイルを受ける。どちらも、受け…"]
+  n2["読み上げる文の例を示し、「この文を『話した内容』に入れる」で話した内容の欄に入れられる。話した内容・声の名前・同意の確認がそろい、長さを確かめた録音があるときだけ「声を作る」を押せる。"]
+  n3["「声を作る」で、画面は録音・拡張子・話した内容・名前・同意を「声を登録する（VoiceService.Add）」で送る。中核は検査の後、録音をWAVにし直して長さを確かめ、voice_regi…"]
+  n4["voice addが終わると、確認の文のWAVを読んで行をregisteredにし（遷移「registering → registered（voice addが終わり、確認の文のWAVを読…）…"]
+  n5["結果: local-ttsのデータのフォルダに声（名前.wavと名前.json）ができ、登録の記録がregisteredになる。録音と一時のファイルは消える。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5

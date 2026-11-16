@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as PCの中核：声の部品
+  participant B as local-tts（同梱）
+  A->>B: 命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevox…
+  alt succeeded 終了値0で終わった。
+    B-->>A: succeeded
+  else exited_nonzero 0以外で終わったか起動できなかった。
+    B-->>A: exited_nonzero
+  end

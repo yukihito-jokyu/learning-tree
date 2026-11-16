@@ -1,0 +1,14 @@
+sequenceDiagram
+  participant A as スマホアプリ
+  participant R as 取り次ぎ役
+  participant P as PCの中核
+  A->>R: POST /api/op と鍵
+  R->>R: 鍵の確認とPCの接続の確認
+  alt PCがつながっていない
+    R-->>A: PC_OFFLINE
+  else つながっている
+    R->>P: op（WebSocket）
+    P->>P: 鍵の確認と境界の検査
+    P-->>R: op_result
+    R-->>A: 答え
+  end

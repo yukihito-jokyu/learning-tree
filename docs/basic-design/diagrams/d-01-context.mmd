@@ -1,0 +1,22 @@
+flowchart LR
+  learner["学習者"]
+  subgraph boundary["今回の設計範囲"]
+    phone["スマホアプリ"]
+    relay["取り次ぎ役"]
+    pc["PCアプリ"]
+    web["公開ページ"]
+  end
+  cc["このPCのClaude Code"]
+  md["motion-deckスキル"]
+  yt["YouTube（限定公開）"]
+  viewer["公開ページを見る人"]
+  learner -->|"頼む・知らせを受ける"| phone
+  learner -->|"見る・頼む・管理する"| pc
+  phone <-->|"依頼と知らせ"| relay
+  pc <-->|"PCから外向きにつなぐ"| relay
+  pc -->|"公開・反映"| web
+  pc -->|"公開・反映で上げる"| yt
+  web -.->|"埋め込んで再生"| yt
+  web -->|"見るだけで見せる"| viewer
+  pc <-->|"Agent Client Protocol"| cc
+  cc -->|"動画を作る"| md

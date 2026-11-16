@@ -1,0 +1,14 @@
+sequenceDiagram
+  participant P as PCの中核
+  participant Q as 作成キュー
+  participant Y as YouTube
+  participant R as 取り次ぎ役
+  P->>Q: 上げる依頼と限定公開に戻す依頼
+  Q->>Y: 1本ずつ上げる・設定を変える
+  Y-->>Q: 動画のID
+  Q-->>P: run_idの依頼が全て完了
+  P->>R: 画像を1枚ずつ置く（PUT_IMAGE）
+  R-->>P: image_stored
+  P->>R: 公開の情報を置く
+  R-->>P: stored
+  P->>Q: 外れた動画と前の版を非公開にする依頼

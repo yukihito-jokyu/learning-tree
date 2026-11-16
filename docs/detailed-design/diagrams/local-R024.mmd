@@ -1,0 +1,10 @@
+flowchart TD
+  n0["PCアプリはGo Wailsで作り、Agent Client P…"]
+  n1["内容: PCアプリはGo Wailsで作り、Agent Client ProtocolでClaude Codeを使い、動画はmotion-deckで作り、公開ページは見るだけとする。"]
+  n2["対象機能: 「作成の処理役が依頼を1本ずつ処理する」 作成中の依頼を常に1本以下にし、PCの資源を1本に集中する。 / 「作成のAI（Claude CodeとCodex）とのつながりを保ち示す…"]
+  n3["確認条件: 確認条件「Claude Codeとつながっていない」 Claude Codeとつながっていない。待ちの先頭が元の動画の作成、2番目が書き出しである。 / 処理役を起こす。 / 書き…"]
+  n4["関連する未決: 未決「WindowsのPCで、Wails v3の画面、go-keyri…」 【試作】WindowsのPCで、Wails v3の画面（WebView2）、go-keyringの資…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4

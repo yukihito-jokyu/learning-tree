@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as PCの中核：作成キューと処理役
+  participant B as YouTube Data APIのvideos.insert（再開できる送信）
+  A->>B: MP4のファイル、題、説明文、限定公開の設定を送る（判断「公開と反映のとき、PCアプリは公開する動画をYouTubeに限定…」）。
+  alt success 上げ終えた。
+    B-->>A: success
+  else quota_exceeded 1日の上限に当たった。
+    B-->>A: quota_exceeded
+  else auth_error 許可が失効した。
+    B-->>A: auth_error
+  else failed 送れなかった。
+    B-->>A: failed
+  else unknown 送った後に答えが届かなかった。
+    B-->>A: unknown
+  end

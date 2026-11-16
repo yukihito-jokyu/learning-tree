@@ -1,0 +1,19 @@
+sequenceDiagram
+  participant Phone as スマホアプリ
+  participant Relay as 取り次ぎ役
+  participant PC as PCアプリ
+  participant Queue as 作成キュー
+  PC->>Relay: 起動中は外向きにつないでおく
+  Phone->>Relay: 鍵つきの作成の依頼
+  alt PCとつながっていない
+    Relay-->>Phone: 送れないことを返す
+  else つながっている
+    Relay->>PC: 依頼を渡す
+    PC->>PC: 鍵と入力を確かめる
+    PC->>Queue: 待ちに入れる
+    PC-->>Relay: 受け付けた
+    Relay-->>Phone: 送りましたと示す
+  end
+  Queue-->>PC: 完了か失敗
+  PC->>Relay: 結果の知らせ
+  Relay-->>Phone: Webプッシュで知らせる

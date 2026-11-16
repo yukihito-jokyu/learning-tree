@@ -1,0 +1,6 @@
+flowchart TD
+  n0["ドメインの登録先"]
+  n1["責務: ドメインの登録（基盤では国内のドメインの登録業者）。ネームサーバーをCloudflareに向け、DNSの中身はCloudflareのゾーンが持つ。"]
+  n2["依存先: 「Cloudflare」 学習者のアカウントの無料の枠で、ゾーン（DNS）、1つのWorker（learning-tree-relay）、その静的ファイル（公開ページ）、Durabl…"]
+  n0 --> n1
+  n0 --> n2

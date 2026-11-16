@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant A as PCの画面、または「スマホの操作を取り次ぐ」を通したスマホ
+  participant B as PCの中核：作成キューと処理役
+  A->>B: 取り消す依頼のIDを受ける。作成中の依頼は画面で「作りかけの場面が消え、元に戻せない」ことを確かめてから呼ぶ。
+  alt canceled_now 取り消し済みにした。元の動画と派生の作成なら作成中の動画の行も消した。
+    B-->>A: canceled_now
+  else cancel_started 取り消し中にした。停止の後でcanceledになる。
+    B-->>A: cancel_started
+  else not_found 対象が無いか削除済みで、記録を変えていない。
+    B-->>A: not_found
+  else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
+    B-->>A: conflict
+  else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
+    B-->>A: failed
+  end

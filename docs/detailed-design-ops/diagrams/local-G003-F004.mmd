@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant PC as PCアプリ
+  participant DO as 取り次ぎ役
+  participant OA as Google OAuth
+  participant F as FCM
+  participant P as Play 開発者サービス
+  participant A as スマホアプリ
+  PC->>DO: notify 種類 題 依頼
+  DO->>OA: 署名したJWT
+  OA-->>DO: アクセストークン
+  DO->>F: messages send
+  F-->>DO: 2xx
+  F->>P: 知らせ
+  P->>A: 通知の一覧に出す
+  DO-->>PC: sent

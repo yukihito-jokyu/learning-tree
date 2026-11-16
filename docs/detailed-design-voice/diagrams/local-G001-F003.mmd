@@ -1,0 +1,16 @@
+sequenceDiagram
+  participant UI as 声の画面
+  participant Core as 中核
+  participant FF as FFmpeg
+  participant DB as アプリの記録
+  participant TTS as local-tts
+  UI->>Core: CheckRecording 録音
+  Core->>FF: WAVにする
+  FF-->>Core: 長さ
+  Core-->>UI: 長さ 5〜30秒
+  UI->>Core: Add 名前 内容 録音 同意
+  Core->>DB: registeringの行と同意
+  Core->>TTS: voice add
+  TTS-->>Core: 確認の文のWAV
+  Core->>DB: registered
+  Core-->>UI: 確認の文

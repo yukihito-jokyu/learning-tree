@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learning-tree-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // 窓口だけを Worker に通し、公開ページの静的ファイルは Worker を通さずに配る（静的ファイルの要求は無料）。
+  // 知らない経路は公開ページの index.html を返す（公開ページの中の住所 /p/... を開けるように）。
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/pc/*", "/pub/*"],
+    "not_found_handling": "single-page-application",
+  },
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "PcRelay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PcRelay"] }],
+  "observability": { "enabled": true },
+  "vars": { "PUBLIC_HOST": "localhost", "DEV_REPORT": "1" },
+}

@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant A as GitHub（pushとプルリクエスト）
+  participant B as GitHub Actionsのci（検査の仕事と配備の仕事）
+  A->>B: 枝（developかmain）と出来事（pushかプルリクエスト）を受ける。
+  alt checked 検査だけを行った（developかプルリクエスト）。
+    B-->>A: checked
+  else deployed 検査が通り、mainのコードを配備した。
+    B-->>A: deployed
+  else failed 検査か配備が失敗した。配備の仕事は検査が通らないと動かない。
+    B-->>A: failed
+  end

@@ -1,0 +1,12 @@
+flowchart TD
+  n0["開始: 作成の依頼がrunningで、中核が依頼の出力先と声の参照を持っている。 / 作成のAIがlearning-treeの道具のサーバーにつながっている。"]
+  n1["道具の一覧に、本体の道具（guideとdeck_で始まる道具）に加えて、voice_list・voice_plan・voice_speakを返す。どれもアプリの道具なので、許可の要求は自動で許…"]
+  n2["voice_listは、依頼の声の参照、勧めるエンジンと理由、エンジンごとの準備（voxcpm2とomnivoiceはinstalledとmodel、voicevoxはVOICEVOX ENG…"]
+  n3["voice_planは、SSMLを一時のファイルに書いてlocal-ttsのplanを呼び、区切り・間・印のJSONを返す。声を作らないので数秒で終わる（「声の道具：SSMLの区切りを確かめる…"]
+  n4["voice_speakは、出力先のフォルダの中の.wavの場所を確かめ、文を1つのSSMLにして、依頼の声の参照でlocal-ttsのspeakを呼ぶ。40秒で終わらなければ「作成中」を返して…"]
+  n5["結果: 作成のAIは、声の参照と使える声を知り、読みの不安な文を試しにWAVにできる。WAVは出力先のフォルダの中にだけできる。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5

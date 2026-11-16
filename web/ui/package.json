@@ -1,0 +1,26 @@
+{
+  "name": "@lt/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "scripts": {
+    "gen": "node scripts/gen-tokens.mjs",
+    "typecheck": "node scripts/gen-tokens.mjs && tsc -p .",
+    "test": "node scripts/gen-tokens.mjs && vitest run"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@testing-library/react": "^16.0.0",
+    "jsdom": "^27.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vitest": "^5.0.0",
+    "@types/node": "^24.0.0"
+  }
+}

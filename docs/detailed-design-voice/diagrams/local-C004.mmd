@@ -1,0 +1,8 @@
+flowchart TD
+  n0["声を作れるPCで、声の画面を開いている"]
+  n1["開始時の条件: 声を作れるPCで、声の画面を開いている。"]
+  n2["行う操作・発生する事象: エンジンをOmniVoiceに変え、声の一覧のmy-voiceの「既定にする」を押し、PCアプリを開き直す。"]
+  n3["観測する結果: app_settingsのdefault_voiceがomnivoice:my-voiceになり、開き直しても画面はOmniVoiceとmy-voiceの既定を示す。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3

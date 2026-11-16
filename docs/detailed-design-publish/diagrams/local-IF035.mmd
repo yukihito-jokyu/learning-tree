@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant A as 公開ページ
+  participant B as 取り次ぎ役
+  A->>B: 入力は無い。
+  alt success 一覧を返した。X-Robots-Tag: noindex, nofollowを付ける。
+    B-->>A: success
+  else failed 取れなかった。
+    B-->>A: failed
+  end

@@ -1,0 +1,16 @@
+flowchart TD
+  n0["開始: 操作する依頼がある。PCの画面か、取り次ぎ役を通したつないだスマホから操作する。"]
+  n1["並べ替えは、待ちの2件のqueue_positionを1つのトランザクションで入れ替える。どちらかが待ちでなければSTATE_CONFLICTを返す。"]
+  n2["指示文の直しは、待ちの依頼だけに、revisionが一致する場合に限って行う。"]
+  n3["待ちの取り消しは遷移「waiting → canceled（待ちを取り消す）」でcanceledにする。元の動画と派生の作成の依頼なら、同じトランザクションで作成中の動画の行を消す。"]
+  n4["作成中の取り消しは、確認の後で遷移「running → canceling（作成中を取り消す）」によりcancelingにし、処理役へ止めるよう伝える。処理役が止まったのを確かめてから遷移「c…"]
+  n5["失敗の取り消しは遷移「failed → canceled（失敗をやめる）」でcanceledにする。もう一度試すは、遷移「failed → waiting（もう一度試す）」でwaitingに戻…"]
+  n6["キューを止めるとき、作成中があれば遷移「active → stopping（キューを止める）」でstopping、無ければ遷移「active → stopped（キューを止める）」でstopp…"]
+  n7["結果: 操作の後の依頼の状態とrevisionを返し、画面へqueue_changedを知らせる。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6
+  n6 --> n7

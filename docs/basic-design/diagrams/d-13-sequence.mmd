@@ -1,0 +1,25 @@
+sequenceDiagram
+  actor Learner as 学習者
+  participant PC as PCアプリ
+  participant YT as YouTube
+  participant Host as 公開ページの置き場
+  actor Viewer as 見る人
+  Learner->>PC: 公開する（範囲と見る人）
+  loop 公開する動画ごとに作成キューで1本ずつ
+    PC->>PC: MP4に書き出す
+    PC->>YT: 限定公開で上げる
+    YT-->>PC: 動画の識別
+  end
+  PC->>Host: マップの情報と動画の識別を送る
+  Host-->>PC: 公開ページのリンク
+  Learner->>PC: 反映する
+  PC->>YT: 増えた動画を上げ、外れた動画を非公開にする
+  PC->>Host: マップの情報を送り直す
+  Viewer->>Host: 公開ページを開く
+  opt 合言葉に限るとき
+    Host-->>Viewer: 合言葉を聞く
+    Viewer->>Host: 合言葉
+  end
+  Host-->>Viewer: YouTubeを埋め込んだ見るだけのページ
+  Viewer->>YT: 埋め込んだ枠で再生する
+  Note over PC,Host: 置き場はCloudflare、合言葉はWorkersで確かめる

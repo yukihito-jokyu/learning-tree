@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant L as 学習者
+  participant A as スマホアプリ
+  participant P as PCアプリ
+  participant C as Claude Code
+  participant M as motion-deckスキル
+  L->>A: 元の動画なら題と内容、派生なら動画・用語・時刻と、テンプレートを選んで送る
+  alt PCとつながっていない
+    A-->>L: 送れないことと、設定からつなぐ方法を伝える
+  else つながっている
+    A->>P: 依頼を届ける（取り次ぎ役を通す）
+    P->>P: 作成キューに入れる
+    A-->>L: PCに送ったことを示す
+    P->>C: 指示文を渡す（Agent Client Protocol）
+    C->>M: 動画を作る
+    M-->>C: HTMLの動画
+    C-->>P: 完了または失敗
+    P-->>A: 完了または失敗を伝える
+    A-->>L: 知らせる
+  end

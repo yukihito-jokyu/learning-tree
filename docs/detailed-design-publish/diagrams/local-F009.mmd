@@ -1,0 +1,14 @@
+flowchart TD
+  n0["開始: YouTubeのアカウントの許可（「YouTubeのアカウントをつなぐ」）が済み、OSの資格情報の保管に更新用の鍵がある。依頼は「公開する・反映する・公開をやめる」の公開の処理が作る。"]
+  n1["YouTubeに上げる依頼では、videos.mp4_revisionが今の内容の版でなければ、先に本体の「motion-deck・local-ttsの命令を実行する」でMP4を書き出す。"]
+  n2["「YouTubeに動画を上げる」で再開できる送信を始め、送信先の場所をrequests.params_jsonに保存してから本体を送る。題は動画の題、説明文はプロジェクトの名前と公開ページの住…"]
+  n3["送信が終わりYouTubeの動画のIDを受け取ったら、1つのトランザクションで、youtube_uploadsにprivacy=unlisted・current=1・上げた内容の版の行を加え、…"]
+  n4["YouTubeの設定を変える依頼では、先にvideos.listで今のsnippetとstatusを読み、題を変えるときはsnippetのtitle・description・categoryI…"]
+  n5["videos.insertは1日100回までである。上限に当たったらQUOTA_EXCEEDEDで失敗にし、学習者は太平洋時間の0時を過ぎてからもう一度試す。"]
+  n6["結果: YouTubeの動画のIDと公開の設定を記録し、公開の処理（「公開する・反映する・公開をやめる」）の次の段階へ進める。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5
+  n5 --> n6

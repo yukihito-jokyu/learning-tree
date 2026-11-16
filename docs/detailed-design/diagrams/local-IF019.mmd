@@ -1,0 +1,7 @@
+sequenceDiagram
+  participant A as PCの中核
+  participant B as PCの画面
+  A->>B: eventとdataを送る。画面は受け取ったら該当する表示を「記録を読み取る（マップ・キュー・一覧・手直しの中身）」で読み直す。
+  alt delivered 画面へ送った。受け取りの確認は無い。
+    B-->>A: delivered
+  end

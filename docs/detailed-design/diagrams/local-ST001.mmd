@@ -1,0 +1,17 @@
+stateDiagram-v2
+  direction LR
+  state "waiting" as s0
+  state "running" as s1
+  state "canceling" as s2
+  state "done" as s3
+  state "failed" as s4
+  state "canceled" as s5
+  s0 --> s1: 処理役が取り出す
+  s1 --> s3: 実行が終わる
+  s1 --> s4: 作成できなかった、接続が切れた、許可しない操作を…
+  s0 --> s5: 待ちを取り消す
+  s1 --> s2: 作成中を取り消す
+  s2 --> s5: 実行が止まった（再起動で取り消し中が残っていた場…
+  s4 --> s0: もう一度試す
+  s4 --> s5: 失敗をやめる
+  s1 --> s0: 作成のAIが利用の上限に当たった

@@ -1,0 +1,14 @@
+flowchart LR
+  proj["プロジェクト"]
+  tmpl["テンプレート"]
+  dev["つないだスマホ"]
+  req["作成の依頼"]
+  video["動画"]
+  pub["公開ページ"]
+  proj -->|"既定を選ぶ・全体で共有"| tmpl
+  tmpl -->|"指示文のひな形になる"| req
+  dev -->|"送る"| req
+  req -->|"できあがると"| video
+  video -->|"用語と時刻から派生を生む"| video
+  proj -->|"公開する"| pub
+  proj -->|"持つ"| video

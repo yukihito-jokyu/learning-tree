@@ -1,0 +1,12 @@
+flowchart TD
+  n0["開始: この MacにJDKのkeytoolとAndroidの開発の道具（apksigner・adb）がある。 / 切り替えのときは、学習者がスマホをPCアプリのコードでつなぎ直せる。"]
+  n1["初回だけ、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る。パスワードは…"]
+  n2["build:androidの命令は、キーチェーンからパスワードを読み、ANDROID_KEYSTORE_FILEとパスワードの環境変数をその命令の中だけで渡して組み立てる。鍵のファイルかパスワ…"]
+  n3["切り替えの一度だけ、開発用の鍵で署名した版をadb uninstallで消してから新しいAPKを入れ、スマホをPCアプリのコードでつなぎ直す（本体の手順）。PCの一覧から古いスマホを外す。"]
+  n4["以後はinstall:androidの上書き（adb install -r）で入れる。"]
+  n5["結果: 以後のAPKは全て専用の鍵で署名され、上書きで入れてもスマホの鍵が残る。"]
+  n0 --> n1
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 --> n5

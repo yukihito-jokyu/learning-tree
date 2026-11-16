@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant A as スマホアプリ
+  participant B as 取り次ぎ役
+  A->>B: 6けたのコードとスマホの名前を送る。
+  alt paired つないだ。
+    B-->>A: paired
+  else code_invalid コードが無いか、期限切れか、使用済みである。
+    B-->>A: code_invalid
+  else invalid 入力の検査に不合格で、記録を変えていない。
+    B-->>A: invalid
+  else device_limit pairedのスマホが5台あり、つながなかった。コードは使用済みにしない。
+    B-->>A: device_limit
+  end

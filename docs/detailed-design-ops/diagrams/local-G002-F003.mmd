@@ -1,0 +1,18 @@
+sequenceDiagram
+  participant Dev as 開発者
+  participant GH as GitHub
+  participant Chk as 検査の仕事 macOS
+  participant Dep as 配備の仕事 Ubuntu
+  participant CF as Cloudflare
+  Dev->>GH: developへpush
+  GH->>Chk: task check
+  Chk-->>GH: 結果
+  Dev->>GH: mainへmerge
+  GH->>Chk: task check
+  alt 検査が通った
+    GH->>Dep: 公開ページとprod-config
+    Dep->>CF: wrangler deploy コードだけ
+    CF-->>Dep: 新しい版
+  else 検査が失敗した
+    GH-->>Dev: 配備しない
+  end
