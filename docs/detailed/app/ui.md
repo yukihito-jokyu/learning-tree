@@ -1,0 +1,584 @@
+<!-- generated-by: write-detailed-design-document; body-sha256: 71e1783ccb7358e7a9d57faea7e7cbbc4351a9c7fddc4dcc7c715cb1daed30be -->
+# 画面と操作
+
+## この文書の略語
+
+- **PC**: パソコン。本書では学習者のMacかWindowsのパソコンを指す。
+- **AI**: 人工知能。本書では作成のAI（Claude CodeとCodex）を指す。
+- **ID**: 識別子。記録を1件ずつ見分ける値。
+- **JSON**: データを文字で書く形式（JavaScript Object Notation）。
+- **FCM**: Firebase Cloud Messaging。Googleがスマホへ知らせを届ける仕組み。
+- **UUID**: 128ビットの乱数などで作る識別子の形式。
+- **UTC**: 協定世界時。日時の基準。
+- **MP4**: 動画のファイルの形式。
+- **JPEG**: 画像のファイルの形式。
+- **HTTP**: Webの通信の取り決め。
+- **HTML**: Webページを書く言語。
+- **OS**: 基本ソフト（macOS・Windows・Android・iOS）。
+- **SHA-256**: データから決まった長さの値（ハッシュ）を作る計算の方式。
+- **NULL**: 値が無いことを表す、データベースの値。
+
+[入口に戻る](README.md)
+
+利用者が保存状態と操作結果を判断できるよう、項目、操作、表示とフォーカスを定義する。
+
+## 画面
+
+<a id="UI001"></a>
+### PCアプリの全体の枠と左のメニュー
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 左のメニュー（プロジェクト・テンプレート・作成キュー・Web公開・設定）、メニューの下のClaude CodeとCodexのそれぞれの接続の表示、右の領域。 |
+| 入力検査 | 入力は無い。 |
+| 表示状態 | 接続の表示は状態「PCアプリから外へのつながりの状態」の状態をつながっている・つないでいる・つながっていないの文字で出し、つながっていないときは待っている本数も出す。 |
+| 操作と可否 | メニューの項目を選ぶと右の領域を替える。 |
+| 保存結果 | 非該当。 |
+| フォーカスとキーボード操作 | Tabで左のメニューから右の領域へ移る。選んでいる項目に「今の画面」を読み上げる印を付ける。 |
+| 更新通知 | connection_changedとqueue_changedで更新する。左のメニューは窓の高さに固定し、右の領域だけをスクロールする。ポインターを重ねても下線を引かない。 |
+| 共通の状態 | [PCアプリから外へのつながりの状態](common.md#ST008) — disconnected: つながっていない / connecting: つなぎ始めた。初めのやり取りの答えを待っている / connected: つながっている |
+| 使う境界 | [中核から画面への知らせ](interfaces.md#IF019) — eventとdataを送る。画面は受け取ったら該当する表示を「記録を読み取る（マップ・キュー・一覧・手直しの中身）」で読み直す。 / 受け取りの確認は無い。 / 非該当（片方向）。関数の呼出しであり、終了値は非該当である。 / 入力: event: string 必須 NULL不可, queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。 / data: object 必須 NULL不可, project_id・request_id・video_id・state・messageのうち、その知らせに要るものだけ。 / 応答: delivered: 画面へ送った。受け取りの確認は無い。 () / 最大サイズ: 1通は64KiB以下とし、dataには対象のIDだけを入れる。 |
+
+#### PCアプリの全体の枠と左のメニュー
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["PCアプリの全体の枠と左のメニュー"]
+  n1["項目: 左のメニュー（プロジェクト・テンプレート・作成キュー・Web公開・設定）、メニューの下のClaude CodeとCodexのそれぞれの接続の表示、右の領域。"]
+  n2["入力検査: 入力は無い。"]
+  n3["操作と可否: メニューの項目を選ぶと右の領域を替える。"]
+  n4["保存結果: 非該当。"]
+  n5["フォーカスとキーボード操作: Tabで左のメニューから右の領域へ移る。選んでいる項目に「今の画面」を読み上げる印を付ける。"]
+  n6["更新通知: connection_changedとqueue_changedで更新する。左のメニューは窓の高さに固定し、右の領域だけをスクロールする。ポインターを重ねても下線を引かない。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI002"></a>
+### プロジェクト一覧・プロジェクトを作る
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 名前の検索、並び順（最近開いた順・名前順・作った順）、プロジェクトの一覧、作る画面の名前・説明・既定のテンプレート2つ。 プロジェクトを作るでは声（初めは既定の声）を選ぶ。 |
+| 入力検査 | 名前は前後の空白を除いて1文字以上で100文字以下（文字数の上限）。中核でも同じ検査をする。 |
+| 表示状態 | 一覧が0件なら作り方を示す。保存中は作るボタンを無効にする。 |
+| 操作と可否 | 作るとそのままマップを開く。削除の確認では元の動画と派生の本数、フォルダの中のファイルが消えること、元に戻せないことを示す。 |
+| 保存結果 | INVALID_INPUTは名前の欄の下に、REVISION_CONFLICTは「別の画面で変わりました」と示して読み直す。 |
+| フォーカスとキーボード操作 | 作る画面を開くと名前の欄へ移る。誤りは該当の欄へ戻す。 |
+| 更新通知 | 保存の答えで一覧を読み直す。 |
+| 共通の状態 | なし |
+| 使う境界 | [プロジェクトを作る・直す](interfaces.md#IF013) — op=createかupdateで、名前・説明・既定のテンプレートを受ける。 / プロジェクトのIDとrevisionを返す。 / INVALID_INPUT、NOT_FOUND、REVISION_CONFLICT、FOLDER_FAILED、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, createかupdate。 / project_id: string 任意 NULL不可, op=updateでは必須。UUID。 / name: string 必須 NULL不可, 1文字以上、100文字以下（文字数の上限）。 / description: string 任意 NULL可, 1000文字以下（文字数の上限）。nullは空とする。 / default_root_template_id: string 任意 NULL可, root種類の保存済みのテンプレート。nullは未選択。 / default_derive_template_id: string 任意 NULL可, derive種類の保存済みのテンプレート。nullは未選択。 / voice: string 任意 NULL不可, 声の参照（voxcpm2:名前・omnivoice:名前・voicevox:話者のID。名前が空ならモデルの声）。op=createで無しならapp_settings.default_voice。検査は「設定を保存する」のdefault_voiceと同じ。 / expected_revision: integer 任意 NULL不可, op=updateでは必須。 / 応答: success: 保存した。 (project_id: string 必須 NULL不可, UUID。; revision: integer 必須 NULL不可, 保存後のrevision。) / folder_failed: フォルダを作れず、行も作らなかった。 (code: string 必須 NULL不可, FOLDER_FAILED固定。; reason: string 必須 NULL不可, OSの返した理由。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[プロジェクトを削除する](interfaces.md#IF014) — confirm=falseで本数を返し、trueで削除する。 / 削除したことを返す。 / NOT_FOUND、STATE_CONFLICT、RELAY_FAILED、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: project_id: string 必須 NULL不可, UUID。 / confirm: boolean 必須 NULL不可, falseは数えるだけ。 / 応答: preview: 数えた。 (root_count: integer 必須 NULL不可, 元の動画の本数。; derived_count: integer 必須 NULL不可, 派生の本数。) / success: 記録を消し、フォルダの削除を始めた。 () / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / relay_failed: 公開の情報を消せなかったか結果が分からず、記録を変えていない。もう一度削除すると同じDELETEを送る。 (code: string 必須 NULL不可, RELAY_FAILED固定。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[記録を読み取る（マップ・キュー・一覧・手直しの中身）](interfaces.md#IF017) — opごとに読み取る内容を変える。記録を変えない。 / opの内容をpayloadで返す。 op=queueの各依頼には、作成中ならstage（script・voice・exportのどれか）とstarted_at、PCの画面にはさらに作成のAIの最後の1行を入れる（「作成キュー」）。 / INVALID_INPUT、NOT_FOUND。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・imageのどれか。settingsはapp_settingsの全ての値、imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。 / project_id: string 任意 NULL不可, op=mapとpublicationでは必須。 / video_id: string 任意 NULL不可, op=fix_contentでは必須。 / template_kind: string 任意 NULL不可, op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。 / image_kind: string 任意 NULL不可, op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。 / cursor: string 任意 NULL可, 続きを取るときの位置。nullか無しは始めから。 / 応答: success: 読み取った。 (payload: object 必須 NULL不可, op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・device_name・created_at・error_summary）、fix_contentは場面の配列と内容の版、ほかは各表の表示に要る列とする。; next_cursor: string 必須 NULL可, 続きが無ければnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / 最大サイズ: アプリの中の呼出しで上限はない。「スマホの操作を取り次ぐ」を通すときは1通を1MiB以下に保つよう、一覧は100件ずつに分けてcursorで続きを取る。 |
+
+#### プロジェクト一覧・プロジェクトを作る
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["プロジェクト一覧・プロジェクトを作る"]
+  n1["項目: 名前の検索、並び順（最近開いた順・名前順・作った順）、プロジェクトの一覧、作る画面の名前・説明・既定のテンプレート2つ。 プロジェクトを作るでは声（初めは既定の声）を選ぶ。"]
+  n2["入力検査: 名前は前後の空白を除いて1文字以上で100文字以下（文字数の上限）。中核でも同じ検査をする。"]
+  n3["操作と可否: 作るとそのままマップを開く。削除の確認では元の動画と派生の本数、フォルダの中のファイルが消えること、元に戻せないことを示す。"]
+  n4["保存結果: INVALID_INPUTは名前の欄の下に、REVISION_CONFLICTは「別の画面で変わりました」と示して読み直す。"]
+  n5["フォーカスとキーボード操作: 作る画面を開くと名前の欄へ移る。誤りは該当の欄へ戻す。"]
+  n6["更新通知: 保存の答えで一覧を読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI003"></a>
+### ツリー（帯のマップと再生の枠）
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 帯、切り出し点、始まりと切り出し点の画面、折りたたみの印と隠れた本数、「すべて閉じる」、再生の枠、「動画を作る」、各帯の「…」。 「削除した動画」（30日の間に元に戻せる動画の一覧と「元に戻す」）。 |
+| 入力検査 | 入力は無い。 |
+| 表示状態 | 色は役割の名前で塗る（「帯のマップを示し、枝を折りたたむ」）。作成中の帯は灰色の点線に「作成中」の文字を付け、失敗した作成の帯には「失敗」を付ける。needs_cut_checkの帯に「切り出し点を確かめてください」を付ける。 |
+| 操作と可否 | 帯か切り出し点を選ぶとその時刻から再生する。切り出し点から「ここから切り出す」、上から「動画を作る」、「…」から動画のメニューを開く。「削除した動画」の一覧から「元に戻す」で「削除した動画を元に戻す」を呼ぶ。帯のドラッグには何も結び付けない。 |
+| 保存結果 | 非該当。 |
+| フォーカスとキーボード操作 | 帯と切り出し点はTabで順に移れ、Enterで再生、Shift+F10で動画のメニューを開く。 |
+| 更新通知 | map_changedで読み直す。再生中は0.5秒ごとに位置を更新する。 |
+| 共通の状態 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す |
+| 使う境界 | [記録を読み取る（マップ・キュー・一覧・手直しの中身）](interfaces.md#IF017) — opごとに読み取る内容を変える。記録を変えない。 / opの内容をpayloadで返す。 op=queueの各依頼には、作成中ならstage（script・voice・exportのどれか）とstarted_at、PCの画面にはさらに作成のAIの最後の1行を入れる（「作成キュー」）。 / INVALID_INPUT、NOT_FOUND。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・imageのどれか。settingsはapp_settingsの全ての値、imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。 / project_id: string 任意 NULL不可, op=mapとpublicationでは必須。 / video_id: string 任意 NULL不可, op=fix_contentでは必須。 / template_kind: string 任意 NULL不可, op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。 / image_kind: string 任意 NULL不可, op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。 / cursor: string 任意 NULL可, 続きを取るときの位置。nullか無しは始めから。 / 応答: success: 読み取った。 (payload: object 必須 NULL不可, op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・device_name・created_at・error_summary）、fix_contentは場面の配列と内容の版、ほかは各表の表示に要る列とする。; next_cursor: string 必須 NULL可, 続きが無ければnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / 最大サイズ: アプリの中の呼出しで上限はない。「スマホの操作を取り次ぐ」を通すときは1通を1MiB以下に保つよう、一覧は100件ずつに分けてcursorで続きを取る。<br>[表示の記録を保存する（再生した範囲・折りたたみ）](interfaces.md#IF018) — op=watchedは再生した範囲を、op=collapse・expand・collapse_allは折りたたみを保存する。 / 保存したことを返す。 / INVALID_INPUT、NOT_FOUND、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, watched・collapse・expand・collapse_allのどれか。 / project_id: string 必須 NULL不可, UUID。 / video_id: string 任意 NULL不可, op=collapse_all以外では必須。 / start_ms: integer 任意 NULL不可, op=watchedでは必須。0以上でend_ms未満。 / end_ms: integer 任意 NULL不可, op=watchedでは必須。duration_ms以下。 / 応答: success: 保存した。 () / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[中核から画面への知らせ](interfaces.md#IF019) — eventとdataを送る。画面は受け取ったら該当する表示を「記録を読み取る（マップ・キュー・一覧・手直しの中身）」で読み直す。 / 受け取りの確認は無い。 / 非該当（片方向）。関数の呼出しであり、終了値は非該当である。 / 入力: event: string 必須 NULL不可, queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。 / data: object 必須 NULL不可, project_id・request_id・video_id・state・messageのうち、その知らせに要るものだけ。 / 応答: delivered: 画面へ送った。受け取りの確認は無い。 () / 最大サイズ: 1通は64KiB以下とし、dataには対象のIDだけを入れる。<br>[削除した動画を元に戻す](interfaces.md#IF010) — 削除のまとまりのIDを受ける。 / 元に戻した本数を返す。 / NOT_FOUND、EXPIRED、PARENT_DELETED、STATE_CONFLICT（既に元に戻っている）、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: delete_group_id: string 必須 NULL不可, UUID。 / 応答: success: まとまりの全てをreadyに戻した。 (restored_count: integer 必須 NULL不可, 1以上。) / expired: 30日を過ぎた。 (code: string 必須 NULL不可, EXPIRED固定。) / parent_deleted: 最上位の動画の親が削除済みである。 (code: string 必須 NULL不可, PARENT_DELETED固定。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
+
+#### ツリー（帯のマップと再生の枠）
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["ツリー（帯のマップと再生の枠）"]
+  n1["項目: 帯、切り出し点、始まりと切り出し点の画面、折りたたみの印と隠れた本数、「すべて閉じる」、再生の枠、「動画を作る」、各帯の「…」。 「削除した動画」（30日の間に元に戻せる動画の一覧と「…"]
+  n2["入力検査: 入力は無い。"]
+  n3["操作と可否: 帯か切り出し点を選ぶとその時刻から再生する。切り出し点から「ここから切り出す」、上から「動画を作る」、「…」から動画のメニューを開く。「削除した動画」の一覧から「元に戻す」で「削…"]
+  n4["保存結果: 非該当。"]
+  n5["フォーカスとキーボード操作: 帯と切り出し点はTabで順に移れ、Enterで再生、Shift+F10で動画のメニューを開く。"]
+  n6["更新通知: map_changedで読み直す。再生中は0.5秒ごとに位置を更新する。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI004"></a>
+### 動画を作る・ここから切り出す
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 動画を作るは題・解説する内容・テンプレート。ここから切り出すは用語・時刻（切り出し点から入る）・テンプレート。どちらも作成のAI（Claude Code・Codex）を選ぶ。送られる文の例。 |
+| 入力検査 | 題か用語が空なら「題を入れてください」「用語を入れてください」と示し、送らない。時刻は分:秒で、0以上で動画の長さ未満。 |
+| 表示状態 | テンプレートの初めの選択はプロジェクトの既定とする。保存済みのテンプレートが無い種類は「先にテンプレートを作ってください」と示す。 作成のAIの初めの選択は設定の既定とし、つながっていないAIには「つながっていません（待ちに入ります）」と示す。 |
+| 操作と可否 | 頼むと「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」を呼び、キューに入れたことを通知で示す。 |
+| 保存結果 | STATE_CONFLICTとNOT_FOUNDは「切り出し元が変わりました」と示して閉じる。 |
+| フォーカスとキーボード操作 | 開くと題か用語の欄へ移る。 |
+| 更新通知 | 送った後にマップへ点線の帯が出る。 |
+| 共通の状態 | なし |
+| 使う境界 | [作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）](interfaces.md#IF001) — kindごとに必須の項目が変わる。PCの画面からはdevice_idとclient_request_idを送らず、「スマホの操作を取り次ぐ」が付ける。 / 作った依頼と動画のIDを返す。依頼はwaitingで、動画はmakingで作る（指示での手直しは動画を作らない）。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT（指示での手直しの対象に進行中の依頼がある）、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: kind: string 必須 NULL不可, root・derive・instruct_fixのどれか。 / project_id: string 必須 NULL不可, UUID。存在するプロジェクト。 / template_id: string 任意 NULL不可, UUID。kindがrootかderiveなら必須で、同じ種類の保存済みのテンプレート。instruct_fixでは送らない。 / title: string 任意 NULL不可, kind=rootでは必須。前後の空白を除いて1文字以上、100文字以下（文字数の上限）。kind=deriveでは送らない（作成のAIが付ける。「用語と時刻から派生の作成を頼む」）。 / description: string 任意 NULL不可, kind=rootでは必須。解説する内容。4000文字以下（文字数の上限）。 / parent_video_id: string 任意 NULL不可, kind=deriveでは必須。readyの動画のUUID。 / cut_time_ms: integer 任意 NULL不可, kind=deriveでは必須。0以上で切り出し元のduration_ms未満。 / term: string 任意 NULL不可, kind=deriveでは必須。前後の空白を除いて1文字以上、100文字以下（文字数の上限）。 / video_id: string 任意 NULL不可, kind=instruct_fixでは必須。readyの動画のUUID。 / instruction: string 任意 NULL不可, kind=instruct_fixでは必須。直したいこと。1文字以上、4000文字以下（文字数の上限）。 / agent: string 任意 NULL可, claude_codeかcodex。kindがroot・derive・instruct_fixで使う。無しかnullはapp_settings.default_agentにする（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 / device_id: string 任意 NULL不可, 「スマホの操作を取り次ぐ」が付ける。PCの画面からは送らない。 / client_request_id: string 任意 NULL不可, 「スマホの操作を取り次ぐ」が付ける。スマホが作ったUUID。device_idがあるときは必須。 / 応答: success: 依頼と動画の行を確定した。 (request_id: string 必須 NULL不可, UUID。; video_id: string 必須 NULL不可, UUID。instruct_fixでは対象の動画のID。) / duplicate: 同じスマホの同じclient_request_idの依頼が既にあり、新しく作らなかった。 (request_id: string 必須 NULL不可, 既にある依頼のUUID。; video_id: string 必須 NULL不可, その依頼の動画のUUID。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
+
+#### 動画を作る・ここから切り出す
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["動画を作る・ここから切り出す"]
+  n1["項目: 動画を作るは題・解説する内容・テンプレート。ここから切り出すは用語・時刻（切り出し点から入る）・テンプレート。どちらも作成のAI（Claude Code・Codex）を選ぶ。送られる文…"]
+  n2["入力検査: 題か用語が空なら「題を入れてください」「用語を入れてください」と示し、送らない。時刻は分:秒で、0以上で動画の長さ未満。"]
+  n3["操作と可否: 頼むと「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」を呼び、キューに入れたことを通知で示す。"]
+  n4["保存結果: STATE_CONFLICTとNOT_FOUNDは「切り出し元が変わりました」と示して閉じる。"]
+  n5["フォーカスとキーボード操作: 開くと題か用語の欄へ移る。"]
+  n6["更新通知: 送った後にマップへ点線の帯が出る。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI005"></a>
+### 動画のメニュー（名前を変える・付け替え・書き出す・手直し・削除）
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 名前を変えるは題。付け替えは切り出し元の動画の選択と時刻。書き出すはMP4とPowerPointの選択（初めは設定の既定の書き出し）。削除の確認は一緒に消える本数。削除の後の通知の「元に戻す」。 |
+| 入力検査 | 題は1文字以上。付け替え先の選択肢から自分自身と自分の子孫を除く。書き出しの形式は1つ以上。 |
+| 表示状態 | 付け替えの説明は「どの動画の、どの時刻から切り出したことにするかを選びます。」とし、ドラッグの文を出さない（変更「キャンバスの文（付け替えのダイアログ、削除の確認）」）。削除の確認は「派生n本も一緒に消えます。30日の間は元に戻せます。」とする（変更「キャンバスの文（付け替えのダイアログ、削除の確認）」）。 |
+| 操作と可否 | 付け替えは「切り出し元を付け替える」、名前は「動画の題を変える」、書き出しは「書き出しを頼む」、削除は「動画を削除する」、元に戻すは「削除した動画を元に戻す」を呼ぶ。 |
+| 保存結果 | CYCLEは「自分の派生には付け替えられません」と示す。EXPIREDは「30日を過ぎたため戻せません」と示す。 STATE_CONFLICTの削除は「先に依頼を取り消してください」と示す。 |
+| フォーカスとキーボード操作 | 各ダイアログの最初の入力へ移り、Escで閉じて「…」へ戻す。 |
+| 更新通知 | 答えでマップを読み直す。 |
+| 共通の状態 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す |
+| 使う境界 | [書き出しを頼む](interfaces.md#IF006) — 動画のIDと形式を受ける。 / 書き出しの依頼のIDを返す。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: video_id: string 必須 NULL不可, UUID。 / formats: array 必須 NULL不可, mp4・pptxの1〜2個。重複は拒否する。 / 応答: success: 待ちの依頼を作った。 (request_id: string 必須 NULL不可, UUID。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[切り出し元を付け替える](interfaces.md#IF007) — 派生の新しい切り出し元と時刻を受ける。 / 新しい親と時刻とrevisionを返す。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT、REVISION_CONFLICT、CYCLE、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: video_id: string 必須 NULL不可, UUID。親を持つ動画。 / new_parent_video_id: string 必須 NULL不可, UUID。 / new_cut_time_ms: integer 必須 NULL不可, 0以上で新しい親のduration_ms未満。 / expected_revision: integer 必須 NULL不可, 0以上。 / 応答: success: 付け替えた。 (revision: integer 必須 NULL不可, 更新後のrevision。) / cycle: 新しい親が自分か自分の子孫である。 (code: string 必須 NULL不可, CYCLE固定。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[動画の題を変える](interfaces.md#IF008) — 動画のIDと新しい題を受ける。 / 新しい題とrevisionを返す。 / INVALID_INPUT、NOT_FOUND、REVISION_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: video_id: string 必須 NULL不可, UUID。 / title: string 必須 NULL不可, 前後の空白を除いて1文字以上、100文字以下（文字数の上限）。 / expected_revision: integer 必須 NULL不可, 0以上。 / 応答: success: 題を変えた。 (revision: integer 必須 NULL不可, 更新後のrevision。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[動画を削除する](interfaces.md#IF009) — confirm=falseで一緒に消える本数を返し、confirm=trueで削除する。 / 削除のまとまりのIDと本数を返す。 / NOT_FOUND、STATE_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: video_id: string 必須 NULL不可, UUID。 / confirm: boolean 必須 NULL不可, falseは数えるだけ、trueは削除する。 / 応答: preview: 数えた。記録は変えていない。 (descendant_count: integer 必須 NULL不可, 削除されていない子孫の本数。) / success: 削除の印を付けた。 (delete_group_id: string 必須 NULL不可, UUID。; deleted_count: integer 必須 NULL不可, 対象を含む本数。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[削除した動画を元に戻す](interfaces.md#IF010) — 削除のまとまりのIDを受ける。 / 元に戻した本数を返す。 / NOT_FOUND、EXPIRED、PARENT_DELETED、STATE_CONFLICT（既に元に戻っている）、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: delete_group_id: string 必須 NULL不可, UUID。 / 応答: success: まとまりの全てをreadyに戻した。 (restored_count: integer 必須 NULL不可, 1以上。) / expired: 30日を過ぎた。 (code: string 必須 NULL不可, EXPIRED固定。) / parent_deleted: 最上位の動画の親が削除済みである。 (code: string 必須 NULL不可, PARENT_DELETED固定。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
+
+#### 動画のメニュー（名前を変える・付け替え・書き出す・手直し・削除）
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["動画のメニュー（名前を変える・付け替え・書き出す・手直し・削除）"]
+  n1["項目: 名前を変えるは題。付け替えは切り出し元の動画の選択と時刻。書き出すはMP4とPowerPointの選択（初めは設定の既定の書き出し）。削除の確認は一緒に消える本数。削除の後の通知の「元…"]
+  n2["入力検査: 題は1文字以上。付け替え先の選択肢から自分自身と自分の子孫を除く。書き出しの形式は1つ以上。"]
+  n3["操作と可否: 付け替えは「切り出し元を付け替える」、名前は「動画の題を変える」、書き出しは「書き出しを頼む」、削除は「動画を削除する」、元に戻すは「削除した動画を元に戻す」を呼ぶ。"]
+  n4["保存結果: CYCLEは「自分の派生には付け替えられません」と示す。EXPIREDは「30日を過ぎたため戻せません」と示す。 STATE_CONFLICTの削除は「先に依頼を取り消してください…"]
+  n5["フォーカスとキーボード操作: 各ダイアログの最初の入力へ移り、Escで閉じて「…」へ戻す。"]
+  n6["更新通知: 答えでマップを読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI006"></a>
+### 手直し（PCアプリ）
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 場面ごとの文字とナレーションの文の一覧、直したいことの入力、保存、頼む。 |
+| 入力検査 | 直した文は空にできない。指示は1文字以上。 |
+| 表示状態 | ナレーションを直した場面に「保存すると声を作り直します」と示す。保存中はボタンを無効にする。 |
+| 操作と可否 | 保存は「手直しを保存する（画面で直す）」、頼むは「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」のkind=instruct_fixを呼ぶ。 |
+| 保存結果 | REVISION_CONFLICTは「動画が変わりました」と示して読み直す。STATE_CONFLICTは「この動画の依頼が進んでいます」と示す。 |
+| フォーカスとキーボード操作 | 開くと最初の場面の文字へ移る。 |
+| 更新通知 | 保存の後に再生の枠のHTMLを読み直す。 |
+| 共通の状態 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す |
+| 使う境界 | [記録を読み取る（マップ・キュー・一覧・手直しの中身）](interfaces.md#IF017) — opごとに読み取る内容を変える。記録を変えない。 / opの内容をpayloadで返す。 op=queueの各依頼には、作成中ならstage（script・voice・exportのどれか）とstarted_at、PCの画面にはさらに作成のAIの最後の1行を入れる（「作成キュー」）。 / INVALID_INPUT、NOT_FOUND。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・imageのどれか。settingsはapp_settingsの全ての値、imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。 / project_id: string 任意 NULL不可, op=mapとpublicationでは必須。 / video_id: string 任意 NULL不可, op=fix_contentでは必須。 / template_kind: string 任意 NULL不可, op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。 / image_kind: string 任意 NULL不可, op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。 / cursor: string 任意 NULL可, 続きを取るときの位置。nullか無しは始めから。 / 応答: success: 読み取った。 (payload: object 必須 NULL不可, op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・device_name・created_at・error_summary）、fix_contentは場面の配列と内容の版、ほかは各表の表示に要る列とする。; next_cursor: string 必須 NULL可, 続きが無ければnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / 最大サイズ: アプリの中の呼出しで上限はない。「スマホの操作を取り次ぐ」を通すときは1通を1MiB以下に保つよう、一覧は100件ずつに分けてcursorで続きを取る。<br>[手直しを保存する（画面で直す）](interfaces.md#IF037) — 場面ごとの直した文字とナレーションの文を、内容の版と一緒に受ける。 / 保存後の内容の版と、声の作り直しの依頼のIDを返す。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT、REVISION_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: video_id: string 必須 NULL不可, UUID。 / expected_content_revision: integer 必須 NULL不可, 1以上。 / edits: array 必須 NULL不可, 1件以上。各要素はscene_id・target（textかnarration）・element_id・valueを持つ。scene_idはsection[data-scene]の値である。textのelement_idは、その場面の中の空白だけでない文字のトークン（scriptとstyleの中を除く）の0から始まる順番と、元のバイトのSHA-256の先頭12桁を「:」でつないだ文字列とする。narrationのelement_idは、その場面のlinesの0から始まる番号と、元の文のSHA-256の先頭12桁を「:」でつないだ文字列とする。ハッシュが今のファイルと違えばREVISION_CONFLICTを返す。textの書き戻しは&・<・>と改行しない空白だけを文字参照にし、書き戻した後の文字のトークンの数が変われば書き込まずINVALID_INPUTを返す。narrationは、script.jsonをJSONの読み取りで辿ってscenes[場面].lines[番号]の文（オブジェクトならそのtext）の値のバイトの範囲を求め、その範囲だけを<・>・&を文字参照にしないJSONの文字列で置き換える。置き換えた後に読み直し、その文のほかが変わっていなければ書き込む。同じ文が2回以上あっても指した文だけが変わる。 / client_request_id: string 任意 NULL不可, 「スマホの操作を取り次ぐ」が付ける。 / 応答: saved: 書き込んだ。 (content_revision: integer 必須 NULL不可, 保存後の内容の版。; request_id: string 必須 NULL可, ナレーションを直したときの声の作り直しの依頼のUUID。文字だけならnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）](interfaces.md#IF001) — kindごとに必須の項目が変わる。PCの画面からはdevice_idとclient_request_idを送らず、「スマホの操作を取り次ぐ」が付ける。 / 作った依頼と動画のIDを返す。依頼はwaitingで、動画はmakingで作る（指示での手直しは動画を作らない）。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT（指示での手直しの対象に進行中の依頼がある）、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: kind: string 必須 NULL不可, root・derive・instruct_fixのどれか。 / project_id: string 必須 NULL不可, UUID。存在するプロジェクト。 / template_id: string 任意 NULL不可, UUID。kindがrootかderiveなら必須で、同じ種類の保存済みのテンプレート。instruct_fixでは送らない。 / title: string 任意 NULL不可, kind=rootでは必須。前後の空白を除いて1文字以上、100文字以下（文字数の上限）。kind=deriveでは送らない（作成のAIが付ける。「用語と時刻から派生の作成を頼む」）。 / description: string 任意 NULL不可, kind=rootでは必須。解説する内容。4000文字以下（文字数の上限）。 / parent_video_id: string 任意 NULL不可, kind=deriveでは必須。readyの動画のUUID。 / cut_time_ms: integer 任意 NULL不可, kind=deriveでは必須。0以上で切り出し元のduration_ms未満。 / term: string 任意 NULL不可, kind=deriveでは必須。前後の空白を除いて1文字以上、100文字以下（文字数の上限）。 / video_id: string 任意 NULL不可, kind=instruct_fixでは必須。readyの動画のUUID。 / instruction: string 任意 NULL不可, kind=instruct_fixでは必須。直したいこと。1文字以上、4000文字以下（文字数の上限）。 / agent: string 任意 NULL可, claude_codeかcodex。kindがroot・derive・instruct_fixで使う。無しかnullはapp_settings.default_agentにする（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 / device_id: string 任意 NULL不可, 「スマホの操作を取り次ぐ」が付ける。PCの画面からは送らない。 / client_request_id: string 任意 NULL不可, 「スマホの操作を取り次ぐ」が付ける。スマホが作ったUUID。device_idがあるときは必須。 / 応答: success: 依頼と動画の行を確定した。 (request_id: string 必須 NULL不可, UUID。; video_id: string 必須 NULL不可, UUID。instruct_fixでは対象の動画のID。) / duplicate: 同じスマホの同じclient_request_idの依頼が既にあり、新しく作らなかった。 (request_id: string 必須 NULL不可, 既にある依頼のUUID。; video_id: string 必須 NULL不可, その依頼の動画のUUID。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
+
+#### 手直し（PCアプリ）
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["手直し（PCアプリ）"]
+  n1["項目: 場面ごとの文字とナレーションの文の一覧、直したいことの入力、保存、頼む。"]
+  n2["入力検査: 直した文は空にできない。指示は1文字以上。"]
+  n3["操作と可否: 保存は「手直しを保存する（画面で直す）」、頼むは「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」のkind=instruct_fixを呼ぶ。"]
+  n4["保存結果: REVISION_CONFLICTは「動画が変わりました」と示して読み直す。STATE_CONFLICTは「この動画の依頼が進んでいます」と示す。"]
+  n5["フォーカスとキーボード操作: 開くと最初の場面の文字へ移る。"]
+  n6["更新通知: 保存の後に再生の枠のHTMLを読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI007"></a>
+### テンプレート・テンプレートを作る
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 種類ごとの一覧（既定・使った回数・保存した日時）、名前・説明・長さ・指示文・差し込む項目の一覧と「差し込む」、送られる文の例。 |
+| 入力検査 | 必ず入れる項目がそろうまで保存できない。差し込めない名前は名前を示す。 |
+| 表示状態 | 下書きには「下書き」と示す。 |
+| 操作と可否 | 作る・保存・下書きの保存・複製は「テンプレートを作る・保存する・複製する」、削除は「テンプレートを削除する」を呼ぶ。「差し込む」は書いている位置に{名前}を入れる。 |
+| 保存結果 | TEMPLATE_IS_DEFAULTは「既定のテンプレートは削除できません。先に別のテンプレートを既定にしてから、削除してください。」と示す。 |
+| フォーカスとキーボード操作 | 「差し込む」の後は指示文の欄の入れた直後へ戻す。 |
+| 更新通知 | 保存の答えで一覧を読み直す。 |
+| 共通の状態 | [テンプレートの状態](common.md#ST009) — draft: 下書き。作るときの選択肢に出ない / saved: 保存済み。作るときの選択肢に出る |
+| 使う境界 | [テンプレートを作る・保存する・複製する](interfaces.md#IF011) — op=createは空の下書きを作る。op=save_draftは下書きの本文を検査なしで保存する。op=saveは検査して保存済みにする。op=duplicateは写しの下書きを作る。 / テンプレートのIDとrevision、または項目の誤りを返す。 / INVALID_INPUT、NOT_FOUND、REVISION_CONFLICT、STATE_CONFLICT、MISSING_PLACEHOLDER、UNKNOWN_PLACEHOLDER、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, create・save_draft・save・duplicateのどれか。 / template_id: string 任意 NULL不可, op=create以外では必須。UUID。 / kind: string 任意 NULL不可, op=createでは必須。rootかderive。 / name: string 任意 NULL不可, op=save_draftとsaveでは必須。1文字以上、100文字以下（文字数の上限）。 / description: string 任意 NULL可, 説明。nullは空とする。1000文字以下（文字数の上限）。 / length_label: string 任意 NULL可, {長さ}に入る文字。例「3分」。nullは空とする。 / body: string 任意 NULL不可, op=save_draftとsaveでは必須。指示文。4000文字以下（文字数の上限）。 / expected_revision: integer 任意 NULL不可, op=save_draftとsaveでは必須。0以上。 / 応答: success: 保存した。 (template_id: string 必須 NULL不可, UUID。; revision: integer 必須 NULL不可, 保存後のrevision。; state: string 必須 NULL不可, draftかsaved。) / placeholder_error: 差し込む項目に誤りがあり保存しなかった。 (code: string 必須 NULL不可, MISSING_PLACEHOLDERかUNKNOWN_PLACEHOLDER。; names: array 必須 NULL不可, 足りない名前か、差し込めない名前の一覧。1件以上。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[テンプレートを削除する](interfaces.md#IF012) — テンプレートのIDを受ける。 / 削除したことを返す。 / NOT_FOUND、TEMPLATE_IS_DEFAULT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: template_id: string 必須 NULL不可, UUID。 / 応答: success: 行を消した。requests.template_idはnullにした。 () / is_default: どれかのプロジェクトの既定である。 (code: string 必須 NULL不可, TEMPLATE_IS_DEFAULT固定。; project_names: array 必須 NULL不可, 既定にしているプロジェクトの名前の一覧。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[記録を読み取る（マップ・キュー・一覧・手直しの中身）](interfaces.md#IF017) — opごとに読み取る内容を変える。記録を変えない。 / opの内容をpayloadで返す。 op=queueの各依頼には、作成中ならstage（script・voice・exportのどれか）とstarted_at、PCの画面にはさらに作成のAIの最後の1行を入れる（「作成キュー」）。 / INVALID_INPUT、NOT_FOUND。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・imageのどれか。settingsはapp_settingsの全ての値、imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。 / project_id: string 任意 NULL不可, op=mapとpublicationでは必須。 / video_id: string 任意 NULL不可, op=fix_contentでは必須。 / template_kind: string 任意 NULL不可, op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。 / image_kind: string 任意 NULL不可, op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。 / cursor: string 任意 NULL可, 続きを取るときの位置。nullか無しは始めから。 / 応答: success: 読み取った。 (payload: object 必須 NULL不可, op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・device_name・created_at・error_summary）、fix_contentは場面の配列と内容の版、ほかは各表の表示に要る列とする。; next_cursor: string 必須 NULL可, 続きが無ければnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / 最大サイズ: アプリの中の呼出しで上限はない。「スマホの操作を取り次ぐ」を通すときは1通を1MiB以下に保つよう、一覧は100件ずつに分けてcursorで続きを取る。 |
+
+#### テンプレート・テンプレートを作る
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["テンプレート・テンプレートを作る"]
+  n1["項目: 種類ごとの一覧（既定・使った回数・保存した日時）、名前・説明・長さ・指示文・差し込む項目の一覧と「差し込む」、送られる文の例。"]
+  n2["入力検査: 必ず入れる項目がそろうまで保存できない。差し込めない名前は名前を示す。"]
+  n3["操作と可否: 作る・保存・下書きの保存・複製は「テンプレートを作る・保存する・複製する」、削除は「テンプレートを削除する」を呼ぶ。「差し込む」は書いている位置に{名前}を入れる。"]
+  n4["保存結果: TEMPLATE_IS_DEFAULTは「既定のテンプレートは削除できません。先に別のテンプレートを既定にしてから、削除してください。」と示す。"]
+  n5["フォーカスとキーボード操作: 「差し込む」の後は指示文の欄の入れた直後へ戻す。"]
+  n6["更新通知: 保存の答えで一覧を読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI008"></a>
+### 作成キュー
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 絞り込み（すべて・作成中と待ち・失敗・完了）、依頼の一覧（状態・順番・依頼元・依頼した時刻）、止める・再開する、ログ。 |
+| 入力検査 | 指示文の直しは1文字以上。 |
+| 表示状態 | 作成中は、段階（台本・声・書き出し）と始まってからの時間と、作成のAIの最後の1行を示す（学習者が決めた）。段階は、アプリの道具の呼出しから中核が決める（声の道具なら声、書き出しの命令なら書き出し、ほかは台本）。失敗はerror_summaryを、依頼のAIとつながっていないときと上限のときはその旨と戻る時刻を示す。各依頼にClaude CodeかCodexかを示す。 |
+| 操作と可否 | 順番を変える・指示文を直す・AIを変える（待ちの作成の依頼だけ）は「待ちの依頼を並べ替える・指示文を直す・AIを変える」、取り消すは「依頼を取り消す」（作成中は確認の後）、もう一度試すは「失敗した依頼をもう一度試す」、止める・再開するは「作成キューを止める・再開する」を呼ぶ。 |
+| 保存結果 | STATE_CONFLICTは「状態が変わりました」と示して読み直す。 |
+| フォーカスとキーボード操作 | 取り消しの確認は「取り消す」ボタンでなく「やめる」へ先に移る。 |
+| 更新通知 | queue_changedで読み直す。 |
+| 共通の状態 | [作成の依頼の状態](common.md#ST001) — waiting: 待ち。作成キューで順番を待っている / running: 作成中。実行枠を持ち、処理役が実行している / canceling: 取り消し中。作成中の取り消しが決まり、実行の停止を待っている / done: 完了。結果を保存した / failed: 失敗。ログを見て、もう一度試すか取り消せる / canceled: 取り消し済み。キューから外れ、元に戻せない<br>[作成キューの運転の状態](common.md#ST002) — active: 動いている。実行枠が空けば次の依頼を取り出す / stopping: 止める予約。作成中の1本が終わったら止まる / stopped: 止まっている。依頼を取り出さない |
+| 使う境界 | [待ちの依頼を並べ替える・指示文を直す・AIを変える](interfaces.md#IF002) — op=moveでは隣の待ちの依頼と順番を入れ替え、op=edit_instructionでは指示文の写しを置き換える。 op=set_agentでは依頼のagentをClaude CodeかCodexに変える（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 / 操作した依頼のrevisionと新しい順番を返す。 / INVALID_INPUT、NOT_FOUND、STATE_CONFLICT、REVISION_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, move・edit_instruction・set_agentのどれか。 / request_id: string 必須 NULL不可, UUID。 / expected_revision: integer 必須 NULL不可, 画面が持っているrevision。0以上。 / direction: string 任意 NULL不可, op=moveでは必須。upかdown。 / instruction: string 任意 NULL不可, op=edit_instructionでは必須。1文字以上、4000文字以下（文字数の上限）。 / agent: string 任意 NULL不可, op=set_agentでは必須。claude_codeかcodex。作成のAIが要る依頼だけに使え、ほかの種類はINVALID_INPUT。 / 応答: success: 順番か指示文を更新した。 (revision: integer 必須 NULL不可, 更新後のrevision。; queue_position: integer 必須 NULL不可, 更新後の順番。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[依頼を取り消す](interfaces.md#IF003) — 取り消す依頼のIDを受ける。作成中の依頼は画面で「作りかけの場面が消え、元に戻せない」ことを確かめてから呼ぶ。 / 待ちと失敗はすぐ取り消し済みにし、作成中は取り消し中にして停止を処理役へ伝える。 / NOT_FOUND、STATE_CONFLICT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: request_id: string 必須 NULL不可, UUID。 / 応答: canceled_now: 取り消し済みにした。元の動画と派生の作成なら作成中の動画の行も消した。 (state: string 必須 NULL不可, canceled固定。) / cancel_started: 取り消し中にした。停止の後でcanceledになる。 (state: string 必須 NULL不可, canceling固定。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[失敗した依頼をもう一度試す](interfaces.md#IF004) — 失敗した依頼のIDを受ける。指示文を直してから試す場合は、先にこの呼出しで待ちに戻し、「待ちの依頼を並べ替える・指示文を直す・AIを変える」で直す。 / 待ちに戻し、順番を最後にする。 / NOT_FOUND、STATE_CONFLICT、PARENT_DELETED（切り出し元か対象の動画が削除済み）、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: request_id: string 必須 NULL不可, UUID。 / 応答: success: 待ちに戻した。 (queue_position: integer 必須 NULL不可, 今の最大+1。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / conflict: 今の状態かrevisionが操作を許さず、記録を変えていない。 (code: string 必須 NULL不可, STATE_CONFLICTかREVISION_CONFLICT。; current_state: string 必須 NULL可, 今の状態の名前。対象が状態を持たないときはnull。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[作成キューを止める・再開する](interfaces.md#IF005) — action=stopかresumeを受ける。 / キューの運転の状態を返す。 / INVALID_INPUT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: action: string 必須 NULL不可, stopかresume。 / 応答: stopping: 作成中の1本が終わったら止まる。 (run_state: string 必須 NULL不可, stopping固定。) / stopped: 止まった。 (run_state: string 必須 NULL不可, stopped固定。) / resumed: 動いている。 (run_state: string 必須 NULL不可, active固定。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[記録を読み取る（マップ・キュー・一覧・手直しの中身）](interfaces.md#IF017) — opごとに読み取る内容を変える。記録を変えない。 / opの内容をpayloadで返す。 op=queueの各依頼には、作成中ならstage（script・voice・exportのどれか）とstarted_at、PCの画面にはさらに作成のAIの最後の1行を入れる（「作成キュー」）。 / INVALID_INPUT、NOT_FOUND。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 必須 NULL不可, map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・imageのどれか。settingsはapp_settingsの全ての値、imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。 / project_id: string 任意 NULL不可, op=mapとpublicationでは必須。 / video_id: string 任意 NULL不可, op=fix_contentでは必須。 / template_kind: string 任意 NULL不可, op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。 / image_kind: string 任意 NULL不可, op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。 / cursor: string 任意 NULL可, 続きを取るときの位置。nullか無しは始めから。 / 応答: success: 読み取った。 (payload: object 必須 NULL不可, op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・device_name・created_at・error_summary）、fix_contentは場面の配列と内容の版、ほかは各表の表示に要る列とする。; next_cursor: string 必須 NULL可, 続きが無ければnull。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / 最大サイズ: アプリの中の呼出しで上限はない。「スマホの操作を取り次ぐ」を通すときは1通を1MiB以下に保つよう、一覧は100件ずつに分けてcursorで続きを取る。 |
+
+#### 作成キュー
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["作成キュー"]
+  n1["項目: 絞り込み（すべて・作成中と待ち・失敗・完了）、依頼の一覧（状態・順番・依頼元・依頼した時刻）、止める・再開する、ログ。"]
+  n2["入力検査: 指示文の直しは1文字以上。"]
+  n3["操作と可否: 順番を変える・指示文を直す・AIを変える（待ちの作成の依頼だけ）は「待ちの依頼を並べ替える・指示文を直す・AIを変える」、取り消すは「依頼を取り消す」（作成中は確認の後）、もう一…"]
+  n4["保存結果: STATE_CONFLICTは「状態が変わりました」と示して読み直す。"]
+  n5["フォーカスとキーボード操作: 取り消しの確認は「取り消す」ボタンでなく「やめる」へ先に移る。"]
+  n6["更新通知: queue_changedで読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI010"></a>
+### 設定（表示・作業フォルダ・作成のAI・既定の値・スマホから頼む・YouTube・取り次ぎ役）
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 表示（端末に合わせる・明・暗）、作業フォルダ（選ぶ）、Claude CodeとCodexのそれぞれの接続と「接続し直す」、既定のAI（Claude Code・Codex）、既定の声と「声を作る・選ぶ」（「設定 › 声」の画面へ移る。docs/detailed-design-voice）、既定の書き出し（MP4だけ・MP4とPowerPoint）、派生の最初に「どこから来たか」の場面を入れる、キューを自動で進める、スマホをつなぐ（コードと期限、作り直す）、つないだスマホの一覧と名前を変える・外す、YouTubeのアカウント、取り次ぎ役の接続。 |
+| 入力検査 | 入力は選択だけである。 |
+| 表示状態 | コードは期限までの残りを分で示す。取り次ぎ役とつながっていなければコードを作れないことを示す。 |
+| 操作と可否 | 設定の値は「設定を保存する」、コードを作るは「つなぎ込みのコードを作る」、外すと名前を変えるは「スマホを外す・名前を変える（PCから）」（外すは確認の後）、YouTubeは公開の設計の「YouTubeのアカウントをつなぐ」を呼ぶ。 |
+| 保存結果 | 外したことが取り次ぎ役へ届いていなければ「次につないだときに送ります」と示す。 DEVICE_LIMITは「つなげるスマホは5台までです」と示す。 |
+| フォーカスとキーボード操作 | 外す確認では「やめる」へ先に移る。 |
+| 更新通知 | connection_changedで更新する。 |
+| 共通の状態 | [つなぎ込みのコードの状態](common.md#ST006) — active: 有効。期限の前で、まだ使われていない / used: 使用済み。1台のスマホがつないだ / invalid: 無効。期限が来たか、作り直した<br>[つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない<br>[PCアプリから外へのつながりの状態](common.md#ST008) — disconnected: つながっていない / connecting: つなぎ始めた。初めのやり取りの答えを待っている / connected: つながっている |
+| 使う境界 | [つなぎ込みのコードを作る](interfaces.md#IF027) — PCのIDだけを送る。コードと期限は取り次ぎ役が決める。 / 6けたのコードと期限を返す。 / PCがつながっていなければ送れない。 pairedのスマホが既に5台ならDEVICE_LIMITを返す（学習者が決めた）。 / 入力: type: string 必須 NULL不可, issue_code固定。 / id: string 必須 NULL不可, 対応付けのUUID。 / 応答: issued: 新しいコードを作った。 (code: string 必須 NULL不可, 000000〜999999の6けたの数字の文字列。; expires_at: integer 必須 NULL不可, 取り次ぎ役の時計のUTCミリ秒。作った時刻+600000。) / offline: PCが取り次ぎ役とつながっていない。 (code: string 必須 NULL不可, RELAY_OFFLINE固定。) / device_limit: pairedのスマホが5台あり、コードを作らなかった。 (code: string 必須 NULL不可, DEVICE_LIMIT固定。) / 最大サイズ: 「取り次ぎ役との常時の接続（PC）」の1通の上限に従う。<br>[スマホを外す・名前を変える（PCから）](interfaces.md#IF028) — スマホのIDを受け、op=unpairで外し、op=renameで名前を変える。 / 外したことを返す。取り次ぎ役へ届いたかを分けて返す。 / INVALID_INPUT、NOT_FOUND、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: op: string 任意 NULL不可, unpairかrename。無しはunpair。 / device_id: string 必須 NULL不可, UUID。 / name: string 任意 NULL不可, op=renameでは必須。前後の空白を除いて1〜40文字。PCのdevices.nameだけを変える。 / 応答: renamed: 名前を変えた。 (name: string 必須 NULL不可, 変えた後の名前。) / revoked: PCで外した。 (relay_synced: boolean 必須 NULL不可, 取り次ぎ役でも外したらtrue。) / already: 既に外してある。 () / not_found: 対象が無いか削除済みで、記録を変えていない。 (code: string 必須 NULL不可, NOT_FOUND固定。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。<br>[設定を保存する](interfaces.md#IF038) — 設定の名前と値を1つずつ受ける。 / 保存した値を返す。 / INVALID_INPUT、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 / 入力: key: string 必須 NULL不可, app_settingsのkeyのうち、theme・projects_root・default_agent・default_voice・default_export・add_origin_scene・auto_advance_queueのどれか。relay_urlとpc_idは中核だけが書く。 / value: string 必須 NULL不可, keyごとの値（表app_settings）。projects_rootは絶対パス。 / 応答: success: 保存した。 (value: string 必須 NULL不可, 保存した値。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / failed: トランザクションのロールバックを確かめた。記録は呼出し前のままである。 (code: string 必須 NULL不可, SAVE_FAILED固定。) / 最大サイズ: アプリの中の呼出しで通信の上限はない。値は1000文字以下とする。 |
+
+#### 設定（表示・作業フォルダ・作成のAI・既定の値・スマホから頼む・YouTube・取り次ぎ役）
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["設定（表示・作業フォルダ・作成のAI・既定の値・スマホから頼む・YouTube・取り次ぎ役）"]
+  n1["項目: 表示（端末に合わせる・明・暗）、作業フォルダ（選ぶ）、Claude CodeとCodexのそれぞれの接続と「接続し直す」、既定のAI（Claude Code・Codex）、既定の声と「…"]
+  n2["入力検査: 入力は選択だけである。"]
+  n3["操作と可否: 設定の値は「設定を保存する」、コードを作るは「つなぎ込みのコードを作る」、外すと名前を変えるは「スマホを外す・名前を変える（PCから）」（外すは確認の後）、YouTubeは公開の…"]
+  n4["保存結果: 外したことが取り次ぎ役へ届いていなければ「次につないだときに送ります」と示す。 DEVICE_LIMITは「つなげるスマホは5台までです」と示す。"]
+  n5["フォーカスとキーボード操作: 外す確認では「やめる」へ先に移る。"]
+  n6["更新通知: connection_changedで更新する。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI011"></a>
+### スマホアプリ プロジェクトと動画
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | プロジェクトの一覧、動画の一覧（深さと「どこから来たか」）、動画の画面（再生の枠、派生を頼む、手直し）。 |
+| 入力検査 | 入力は無い。 |
+| 表示状態 | 埋め込めない動画は「PCで公開すると見られます」と示す。PCとつながっていないときは送れないことと設定からつなぐ方法を示す。 |
+| 操作と可否 | 動画を選ぶと動画の画面へ、派生を頼むと「スマホアプリ 頼む」の派生の入力へ移る。 |
+| 保存結果 | 非該当。 |
+| フォーカスとキーボード操作 | どの画面にも左上に戻る操作を置く。 |
+| 更新通知 | 画面を開くたびに「スマホの操作を取り次ぐ」のlist_*で読み直す。 |
+| 共通の状態 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない |
+| 使う境界 | [スマホの操作を取り次ぐ](interfaces.md#IF031) — opと中身を送る。作成のopではclient_request_idが要る。 / PCの答えをそのまま返す。 / HTTPの状態値とともに返す：成功は200、INVALID_INPUTは400（{code, field}）、UNAUTHORIZEDは401、PCの境界が断ったときは409（rejectedのcodeとdetail）、PC_OFFLINEは503、RESULT_UNKNOWNは504。答えがJSONでないとき（Cloudflareの枠の切れなど）は、スマホは「取り次ぎ役が答えません。しばらくしてからもう一度試してください」と示す。 / 入力: op: string 必須 NULL不可, list_projects・list_videos・list_templates・list_queue・create_request・cancel_request・retry_request・get_fix_content・get_image・save_fix・unpair_self・ping（つながりの確かめ。PCの時刻を返す）のどれか。 / payload: object 必須 NULL不可, opに対応するPCの境界（「記録を読み取る（マップ・キュー・一覧・手直しの中身）」・「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」・「依頼を取り消す」・「失敗した依頼をもう一度試す」・「手直しを保存する（画面で直す）」）の要求の項目。無いopは空のオブジェクト。 / client_request_id: string 任意 NULL不可, create_requestとsave_fixでは必須。スマホが作ったUUID。 / 応答: success: PCが処理した。 (result: object 必須 NULL不可, PCの境界の答え。) / rejected: PCの境界が断った。 (code: string 必須 NULL不可, INVALID_INPUT・NOT_FOUND・STATE_CONFLICT・REVISION_CONFLICT・PARENT_DELETEDなど。作成のAIとつながっていないときはAGENT_OFFLINE。; detail: object 必須 NULL可, fieldなどの補足。) / unauthorized: 鍵が無効か外してある。 (code: string 必須 NULL不可, UNAUTHORIZED固定。) / pc_offline: PCがつながっていない。 (code: string 必須 NULL不可, PC_OFFLINE固定。) / unknown: 待ち時間を過ぎた。PCで処理されたかは分からない。 (code: string 必須 NULL不可, RESULT_UNKNOWN固定。) / unpaired_self: このスマホを外した。 () / 最大サイズ: 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
+
+#### スマホアプリ プロジェクトと動画
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["スマホアプリ プロジェクトと動画"]
+  n1["項目: プロジェクトの一覧、動画の一覧（深さと「どこから来たか」）、動画の画面（再生の枠、派生を頼む、手直し）。"]
+  n2["入力検査: 入力は無い。"]
+  n3["操作と可否: 動画を選ぶと動画の画面へ、派生を頼むと「スマホアプリ 頼む」の派生の入力へ移る。"]
+  n4["保存結果: 非該当。"]
+  n5["フォーカスとキーボード操作: どの画面にも左上に戻る操作を置く。"]
+  n6["更新通知: 画面を開くたびに「スマホの操作を取り次ぐ」のlist_*で読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI012"></a>
+### スマホアプリ 頼む
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 元の動画（プロジェクト・題・解説する内容・テンプレート）と派生（プロジェクト・動画・用語・時刻・テンプレート）の切り替え。 作成のAIの選択（初めはPCの既定）。 |
+| 入力検査 | 題か用語が空なら送らない。時刻は分:秒。 |
+| 表示状態 | 送信中はボタンを無効にする。RESULT_UNKNOWNでは「送れたか分かりません。もう一度送ると確かめます」と示す。 |
+| 操作と可否 | 送ると「スマホの操作を取り次ぐ」のcreate_requestを呼び、送った後はキューへ進める。 |
+| 保存結果 | PC_OFFLINEは送れないことと設定からつなぐ方法を示す。 AGENT_OFFLINEは「選んだAIがPCでつながっていません」と示す。 |
+| フォーカスとキーボード操作 | 誤りの欄へ移る。 |
+| 更新通知 | 送った後に「送りました」を示す。 |
+| 共通の状態 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない |
+| 使う境界 | [スマホの操作を取り次ぐ](interfaces.md#IF031) — opと中身を送る。作成のopではclient_request_idが要る。 / PCの答えをそのまま返す。 / HTTPの状態値とともに返す：成功は200、INVALID_INPUTは400（{code, field}）、UNAUTHORIZEDは401、PCの境界が断ったときは409（rejectedのcodeとdetail）、PC_OFFLINEは503、RESULT_UNKNOWNは504。答えがJSONでないとき（Cloudflareの枠の切れなど）は、スマホは「取り次ぎ役が答えません。しばらくしてからもう一度試してください」と示す。 / 入力: op: string 必須 NULL不可, list_projects・list_videos・list_templates・list_queue・create_request・cancel_request・retry_request・get_fix_content・get_image・save_fix・unpair_self・ping（つながりの確かめ。PCの時刻を返す）のどれか。 / payload: object 必須 NULL不可, opに対応するPCの境界（「記録を読み取る（マップ・キュー・一覧・手直しの中身）」・「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」・「依頼を取り消す」・「失敗した依頼をもう一度試す」・「手直しを保存する（画面で直す）」）の要求の項目。無いopは空のオブジェクト。 / client_request_id: string 任意 NULL不可, create_requestとsave_fixでは必須。スマホが作ったUUID。 / 応答: success: PCが処理した。 (result: object 必須 NULL不可, PCの境界の答え。) / rejected: PCの境界が断った。 (code: string 必須 NULL不可, INVALID_INPUT・NOT_FOUND・STATE_CONFLICT・REVISION_CONFLICT・PARENT_DELETEDなど。作成のAIとつながっていないときはAGENT_OFFLINE。; detail: object 必須 NULL可, fieldなどの補足。) / unauthorized: 鍵が無効か外してある。 (code: string 必須 NULL不可, UNAUTHORIZED固定。) / pc_offline: PCがつながっていない。 (code: string 必須 NULL不可, PC_OFFLINE固定。) / unknown: 待ち時間を過ぎた。PCで処理されたかは分からない。 (code: string 必須 NULL不可, RESULT_UNKNOWN固定。) / unpaired_self: このスマホを外した。 () / 最大サイズ: 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
+
+#### スマホアプリ 頼む
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["スマホアプリ 頼む"]
+  n1["項目: 元の動画（プロジェクト・題・解説する内容・テンプレート）と派生（プロジェクト・動画・用語・時刻・テンプレート）の切り替え。 作成のAIの選択（初めはPCの既定）。"]
+  n2["入力検査: 題か用語が空なら送らない。時刻は分:秒。"]
+  n3["操作と可否: 送ると「スマホの操作を取り次ぐ」のcreate_requestを呼び、送った後はキューへ進める。"]
+  n4["保存結果: PC_OFFLINEは送れないことと設定からつなぐ方法を示す。 AGENT_OFFLINEは「選んだAIがPCでつながっていません」と示す。"]
+  n5["フォーカスとキーボード操作: 誤りの欄へ移る。"]
+  n6["更新通知: 送った後に「送りました」を示す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI013"></a>
+### スマホアプリ キューと設定
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | キュー（作成中は段階と始まってからの時間、待ちと失敗、取り消す、もう一度試す）、設定（PCとつなぐのコード（6けた）、知らせの設定、表示、このスマホを外す）。 |
+| 入力検査 | コードは6けたの数字でなければ「6けたの数字を入れてください」と示し送らない。 作成中の依頼の取り消しは、PCと同じく確認してから送る。 |
+| 表示状態 | 失敗した依頼があれば印を付ける。 |
+| 操作と可否 | 取り消す・もう一度試すは「スマホの操作を取り次ぐ」、つなぐは「コードでスマホをつなぐ」、知らせは「知らせの受け取りを登録する」、外すは「スマホの操作を取り次ぐ」のunpair_selfを呼ぶ。知らせの許可はアプリの起動のときにAndroidが求め（Android 13以上）、設定の画面に知らせの状態（受け取る・準備中・受けない）を示す。 |
+| 保存結果 | CODE_INVALIDは「コードが違うか期限が切れています」と示す。 |
+| フォーカスとキーボード操作 | どの画面にも戻る操作を置く。 |
+| 更新通知 | 画面を開くたびにlist_queueで読み直す。 |
+| 共通の状態 | [作成の依頼の状態](common.md#ST001) — waiting: 待ち。作成キューで順番を待っている / running: 作成中。実行枠を持ち、処理役が実行している / canceling: 取り消し中。作成中の取り消しが決まり、実行の停止を待っている / done: 完了。結果を保存した / failed: 失敗。ログを見て、もう一度試すか取り消せる / canceled: 取り消し済み。キューから外れ、元に戻せない<br>[つなぎ込みのコードの状態](common.md#ST006) — active: 有効。期限の前で、まだ使われていない / used: 使用済み。1台のスマホがつないだ / invalid: 無効。期限が来たか、作り直した<br>[つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない |
+| 使う境界 | [スマホの操作を取り次ぐ](interfaces.md#IF031) — opと中身を送る。作成のopではclient_request_idが要る。 / PCの答えをそのまま返す。 / HTTPの状態値とともに返す：成功は200、INVALID_INPUTは400（{code, field}）、UNAUTHORIZEDは401、PCの境界が断ったときは409（rejectedのcodeとdetail）、PC_OFFLINEは503、RESULT_UNKNOWNは504。答えがJSONでないとき（Cloudflareの枠の切れなど）は、スマホは「取り次ぎ役が答えません。しばらくしてからもう一度試してください」と示す。 / 入力: op: string 必須 NULL不可, list_projects・list_videos・list_templates・list_queue・create_request・cancel_request・retry_request・get_fix_content・get_image・save_fix・unpair_self・ping（つながりの確かめ。PCの時刻を返す）のどれか。 / payload: object 必須 NULL不可, opに対応するPCの境界（「記録を読み取る（マップ・キュー・一覧・手直しの中身）」・「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」・「依頼を取り消す」・「失敗した依頼をもう一度試す」・「手直しを保存する（画面で直す）」）の要求の項目。無いopは空のオブジェクト。 / client_request_id: string 任意 NULL不可, create_requestとsave_fixでは必須。スマホが作ったUUID。 / 応答: success: PCが処理した。 (result: object 必須 NULL不可, PCの境界の答え。) / rejected: PCの境界が断った。 (code: string 必須 NULL不可, INVALID_INPUT・NOT_FOUND・STATE_CONFLICT・REVISION_CONFLICT・PARENT_DELETEDなど。作成のAIとつながっていないときはAGENT_OFFLINE。; detail: object 必須 NULL可, fieldなどの補足。) / unauthorized: 鍵が無効か外してある。 (code: string 必須 NULL不可, UNAUTHORIZED固定。) / pc_offline: PCがつながっていない。 (code: string 必須 NULL不可, PC_OFFLINE固定。) / unknown: 待ち時間を過ぎた。PCで処理されたかは分からない。 (code: string 必須 NULL不可, RESULT_UNKNOWN固定。) / unpaired_self: このスマホを外した。 () / 最大サイズ: 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。<br>[コードでスマホをつなぐ](interfaces.md#IF033) — 6けたのコードとスマホの名前を送る。 / スマホの鍵を1度だけ返す。 / INVALID_INPUT（400）、CODE_INVALID（409）、DEVICE_LIMIT（409）。間違えたコードの数え方は「スマホとPCをつなぐ・外す」のとおりで、5回でそのコードを無効にする。 / 入力: code: string 必須 NULL不可, ^[0-9]{6}$。 / device_name: string 必須 NULL不可, 1〜40文字。スマホアプリが端末の種類から作って送る（Androidでは「Android（アプリ）」）。PCで変えられる。 / 応答: paired: つないだ。 (device_id: string 必須 NULL不可, UUID。; device_token: string 必須 NULL不可, 256ビットの乱数のbase64url。この答えでだけ渡す。) / code_invalid: コードが無いか、期限切れか、使用済みである。 (code: string 必須 NULL不可, CODE_INVALID固定。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / device_limit: pairedのスマホが5台あり、つながなかった。コードは使用済みにしない。 (code: string 必須 NULL不可, DEVICE_LIMIT固定。) / 最大サイズ: 1KiB以下。<br>[知らせの受け取りを登録する](interfaces.md#IF034) — FCMのトークンと、作成が終わったとき・失敗したときの知らせの有効・無効を送る。スマホアプリの中のGoが、つないだときとトークンが変わったときに送る。 / 保存したことを返す。 / INVALID_INPUT、UNAUTHORIZED。 / 入力: fcm_token: string 必須 NULL可, FCMの登録トークン。英数字と:・.・-・_の20〜4096文字。nullなら届け先を消す（知らせをやめる）。 / notify_done: boolean 必須 NULL不可, 作成が終わったときに知らせる。 / notify_failed: boolean 必須 NULL不可, 失敗したときに知らせる。 / 応答: saved: 保存した。 () / unauthorized: 鍵が無効である。 (code: string 必須 NULL不可, UNAUTHORIZED固定。) / invalid: 入力の検査に不合格で、記録を変えていない。 (code: string 必須 NULL不可, INVALID_INPUT固定。; field: string 必須 NULL不可, 不合格の項目のパス。) / 最大サイズ: 4KiB以下。 |
+
+#### スマホアプリ キューと設定
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["スマホアプリ キューと設定"]
+  n1["項目: キュー（作成中は段階と始まってからの時間、待ちと失敗、取り消す、もう一度試す）、設定（PCとつなぐのコード（6けた）、知らせの設定、表示、このスマホを外す）。"]
+  n2["入力検査: コードは6けたの数字でなければ「6けたの数字を入れてください」と示し送らない。 作成中の依頼の取り消しは、PCと同じく確認してから送る。"]
+  n3["操作と可否: 取り消す・もう一度試すは「スマホの操作を取り次ぐ」、つなぐは「コードでスマホをつなぐ」、知らせは「知らせの受け取りを登録する」、外すは「スマホの操作を取り次ぐ」のunpair_s…"]
+  n4["保存結果: CODE_INVALIDは「コードが違うか期限が切れています」と示す。"]
+  n5["フォーカスとキーボード操作: どの画面にも戻る操作を置く。"]
+  n6["更新通知: 画面を開くたびにlist_queueで読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="UI015"></a>
+### スマホアプリ 手直し
+
+| 項目 | 内容 |
+| --- | --- |
+| 項目 | 「手直し（PCアプリ）」と同じ項目。 |
+| 入力検査 | 「手直し（PCアプリ）」と同じ。 |
+| 表示状態 | PCとつながっていないときは手直しを送れないことを示す。 |
+| 操作と可否 | 「スマホの操作を取り次ぐ」のget_fix_content・save_fix・create_request（instruct_fix）を呼ぶ。 |
+| 保存結果 | 「手直し（PCアプリ）」と同じ。 |
+| フォーカスとキーボード操作 | 戻る操作を置く。 |
+| 更新通知 | 保存の答えで読み直す。 |
+| 共通の状態 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない |
+| 使う境界 | [スマホの操作を取り次ぐ](interfaces.md#IF031) — opと中身を送る。作成のopではclient_request_idが要る。 / PCの答えをそのまま返す。 / HTTPの状態値とともに返す：成功は200、INVALID_INPUTは400（{code, field}）、UNAUTHORIZEDは401、PCの境界が断ったときは409（rejectedのcodeとdetail）、PC_OFFLINEは503、RESULT_UNKNOWNは504。答えがJSONでないとき（Cloudflareの枠の切れなど）は、スマホは「取り次ぎ役が答えません。しばらくしてからもう一度試してください」と示す。 / 入力: op: string 必須 NULL不可, list_projects・list_videos・list_templates・list_queue・create_request・cancel_request・retry_request・get_fix_content・get_image・save_fix・unpair_self・ping（つながりの確かめ。PCの時刻を返す）のどれか。 / payload: object 必須 NULL不可, opに対応するPCの境界（「記録を読み取る（マップ・キュー・一覧・手直しの中身）」・「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」・「依頼を取り消す」・「失敗した依頼をもう一度試す」・「手直しを保存する（画面で直す）」）の要求の項目。無いopは空のオブジェクト。 / client_request_id: string 任意 NULL不可, create_requestとsave_fixでは必須。スマホが作ったUUID。 / 応答: success: PCが処理した。 (result: object 必須 NULL不可, PCの境界の答え。) / rejected: PCの境界が断った。 (code: string 必須 NULL不可, INVALID_INPUT・NOT_FOUND・STATE_CONFLICT・REVISION_CONFLICT・PARENT_DELETEDなど。作成のAIとつながっていないときはAGENT_OFFLINE。; detail: object 必須 NULL可, fieldなどの補足。) / unauthorized: 鍵が無効か外してある。 (code: string 必須 NULL不可, UNAUTHORIZED固定。) / pc_offline: PCがつながっていない。 (code: string 必須 NULL不可, PC_OFFLINE固定。) / unknown: 待ち時間を過ぎた。PCで処理されたかは分からない。 (code: string 必須 NULL不可, RESULT_UNKNOWN固定。) / unpaired_self: このスマホを外した。 () / 最大サイズ: 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
+
+#### スマホアプリ 手直し
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["スマホアプリ 手直し"]
+  n1["項目: 「手直し（PCアプリ）」と同じ項目。"]
+  n2["入力検査: 「手直し（PCアプリ）」と同じ。"]
+  n3["操作と可否: 「スマホの操作を取り次ぐ」のget_fix_content・save_fix・create_request（instruct_fix）を呼ぶ。"]
+  n4["保存結果: 「手直し（PCアプリ）」と同じ。"]
+  n5["フォーカスとキーボード操作: 戻る操作を置く。"]
+  n6["更新通知: 保存の答えで読み直す。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+  n0 --> n6
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
