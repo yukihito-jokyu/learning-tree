@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+**/dist
+pc/frontend/bindings
+mobile/frontend/bindings
+relay/.wrangler
+relay/worker-configuration.d.ts
+docs/requirement
+docs/basic-design
+docs/detailed
+.agents
+.gha
