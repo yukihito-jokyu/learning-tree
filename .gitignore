@@ -1,4 +1,11 @@
 .DS_Store
 .direnv/
 node_modules/
+/.agent-logs/
+/.agent-observer/
+/reports/agent-behavior.html
+/reports/agent-behavior.json
+/.agents/skills/agent-behavior-html
+/.codex/
+/.claude/settings.local.json
 __pycache__/
