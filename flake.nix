@@ -6,7 +6,10 @@
   outputs =
     { nixpkgs, ... }:
     let
-      forAllSystems = nixpkgs.lib.genAttrs [ "aarch64-darwin" ];
+      forAllSystems = nixpkgs.lib.genAttrs [
+        "aarch64-darwin"
+        "x86_64-linux"
+      ];
       pkgsFor =
         system:
         import nixpkgs {
@@ -30,27 +33,41 @@
             includeEmulator = false;
           };
           androidSdk = "${android.androidsdk}/libexec/android-sdk";
+          checkTools = [
+            pkgs.go_1_27
+            pkgs.nodejs_26
+            pkgs.pnpm_12
+            pkgs.go-task
+            pkgs.golangci-lint
+            pkgs.lefthook
+            pkgs.python314
+            pkgs.uv
+            pkgs.nixfmt
+          ];
+          checkEnv = {
+            GOTOOLCHAIN = "local";
+            UV_PYTHON_DOWNLOADS = "never";
+            UV_PYTHON_PREFERENCE = "only-system";
+          };
         in
         {
-          default = pkgs.mkShellNoCC {
-            packages = [
-              pkgs.go_1_27
-              pkgs.nodejs_26
-              pkgs.pnpm_12
-              pkgs.go-task
-              pkgs.golangci-lint
-              pkgs.lefthook
-              pkgs.jdk21
-              android.androidsdk
-              pkgs.firebase-tools
-              pkgs.google-cloud-sdk
-              pkgs.nixfmt
-            ];
-            ANDROID_HOME = androidSdk;
-            ANDROID_NDK_HOME = "${androidSdk}/ndk/26.3.11579264";
-            JAVA_HOME = pkgs.jdk21.home;
-            GOTOOLCHAIN = "local";
-          };
+          default = pkgs.mkShellNoCC (
+            checkEnv
+            // {
+              packages = checkTools ++ [
+                pkgs.jdk21
+                android.androidsdk
+                pkgs.firebase-tools
+                pkgs.google-cloud-sdk
+                pkgs.drawio
+              ];
+              ANDROID_HOME = androidSdk;
+              ANDROID_NDK_HOME = "${androidSdk}/ndk/26.3.11579264";
+              JAVA_HOME = pkgs.jdk21.home;
+              DRAWIO_BIN = "${pkgs.drawio}/bin/drawio";
+            }
+          );
+          ci = pkgs.mkShellNoCC (checkEnv // { packages = checkTools; });
         }
       );
 
