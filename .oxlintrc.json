@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-hooks", "import", "unicorn", "oxc"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "pc/frontend/bindings/**",
+    "mobile/frontend/bindings/**",
+    "relay/.wrangler/**",
+    "relay/worker-configuration.d.ts"
+  ],
+  "rules": { "react/react-in-jsx-scope": "off" }
+}
