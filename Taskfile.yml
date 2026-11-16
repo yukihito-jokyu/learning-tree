@@ -1,0 +1,24 @@
+version: "3"
+
+tasks:
+  fmt:
+    desc: 整形する（Prettier・Nix）
+    cmds:
+      - pnpm exec prettier --write .
+      - nix fmt
+
+  fmt:check:
+    desc: 整形の崩れがないか確かめる
+    cmds:
+      - pnpm exec prettier --check .
+      - nix fmt -- --ci
+
+  lint:
+    desc: lint を動かす（TypeScript・ワークフロー）
+    cmds:
+      - pnpm exec oxlint --type-aware --deny-warnings --no-error-on-unmatched-pattern
+      - uv run --locked --script .gha/gha.py check
+
+  check:
+    desc: 検証一式（完了前に必須）
+    deps: [fmt:check, lint]
