@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 7271a8f2745eba119288113c531ebbb64b6aec332b3397caa0d97c199d01c381 -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 10222649cb681a193654ddc0dbc404101e93052872d00655e18a6bb1072a9776 -->
 # 根拠と未決事項と変更
 
 ## この文書の略語
@@ -910,7 +910,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：公開ページの静的ファイルはWorkerを通さずに配り、窓口（/api/・/pc/・/pub/）だけをWorkerに通す。見出しは_headersで付ける。アプリの住所でも公開ページのファイルが見えることを許す（回答は「窓口だけ通す」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の179行目
 
@@ -941,7 +941,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：iPhone版は知らせの登録をせず、アプリを開いたときに作成の結果を一覧で示す。有料のアカウントにしたときに足せる形にしておく（回答は「開いている間だけ」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の181行目
 
@@ -972,7 +972,7 @@ flowchart TD
 
 > - 調査（2026-11-16、Cloudflareの公式資料 https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/ ）：「Requests to static assets are free and unlimited.」とあり、Workerを呼ぶ要求はWorkersの料金で数える。run_worker_firstに当たる要求は必ずWorkerを呼ぶ。無料の枠を超えると、その要求は静的ファイルに戻らず429になる。!/で始まる経路は静的ファイルのまま配る。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の186行目
 
@@ -1003,7 +1003,7 @@ flowchart TD
 
 > - 調査（2026-11-16、Firebaseの公式資料 https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages と https://firebase.google.com/docs/cloud-messaging/manage-tokens ）：送り先のtokenは「Deprecated: Use fid instead」とされ、移る間はtokenの欄でFIDも受ける。FIDのAPIが推奨で、getToken()は古い登録のAPIの節にある。止める時期は書かれていない。INVALID_ARGUMENT（400）は中身の誤りでも返るため、届け先が無効と言えるのは中身が正しいときだけである。Androidでは270日使われない登録は消される。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の190行目
 
@@ -1034,7 +1034,7 @@ flowchart TD
 
 > - 試作（2026-11-16、基盤のコードの試験）：取り次ぎ役は、スマホがunpair_selfを送りPCが答えると、そのスマホの鍵を自分で無効にした（次の操作は401）。新しいPCの接続がhelloを通した後に、前の接続を1012で閉じた。mapが置いていない画像のハッシュを指すと400で断り、mapが指さなくなった画像を消した（画像の取得が404になった）。FCMへの送信が例外を出してもstatus 0のfailedを返すようにした。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の192行目
 
@@ -1066,7 +1066,7 @@ flowchart TD
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。
 > - 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の195〜196行目
 

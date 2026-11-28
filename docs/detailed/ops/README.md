@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: a011c8f31bec74c35d2771f60291fb9a058c558fa25f6219edc4a79ee6dcef7a -->
+<!-- generated-by: write-detailed-design-document; body-sha256: bfb5fed7cc220e38170b982312d1030caaabf8dd148be378931490c89fd0be53 -->
 # 学習ツリー 配備と運用の詳細設計書
 
 ## この文書の略語
@@ -36,7 +36,7 @@
 
 設計の正本: design.json
 
-Design SHA-256: `29c524cd6539c9384d19b7b0e08e34a479a4548e0ae741bb637989795388d260`
+Design SHA-256: `8bf3c0d9520587b204b2fbea2b1c08a03712a92d1d66b089565ca067ca9009e7`
 
 ## 図の読み方
 
