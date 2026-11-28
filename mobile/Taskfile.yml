@@ -1,0 +1,23 @@
+version: "3"
+
+vars:
+  APP_NAME: "learning-tree"
+  APP_ID: "tokyo.yukihi.learningtree"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: "pnpm"
+  VITE_PORT: "{{.WAILS_VITE_PORT | default 9245}}"
+
+includes:
+  common: ./build/Taskfile.yml
+  android: ./build/android/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the Android app
+    cmds:
+      - task: android:build
+
+  run:
+    summary: Runs the Android app in the emulator
+    cmds:
+      - task: android:run
