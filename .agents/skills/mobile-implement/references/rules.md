@@ -1,0 +1,264 @@
+# mobile のルール
+
+mobile（スマホアプリ。Wails v3 の Android。Go の中核と React の画面）のコードが守るルールである。
+
+Go と画面の書き方の大部分は pc と同じなので、**pc のルール [../../pc-implement/references/rules.md](../../pc-implement/references/rules.md) を正本とし、このファイルには pc と違うところだけを書く**。「pc rules 2.1」は pc のルールの節を指す。同じ決まりを2か所に書かないのは、片方だけが直ってずれるのを防ぐためである。
+
+- 例は、集約 `device`（このスマホのつなぎ込み）と、PC への操作 `list_projects`（プロジェクトの一覧）で示す
+- 名前は pc の [naming.md](../../pc-implement/references/naming.md) で決める。操作を集約に振り分ける規則は naming.md 1.7
+- 値（1通の項目・上限・エラーのコード）は、設計書 `docs/detailed/app/interfaces.md`（スマホの窓口）と `data.md`（`phone_storage`）が正である
+
+---
+
+## 1 構成と依存の向き
+
+### 1.1 ディレクトリ
+
+```
+mobile/
+  main.go                          起動と DI だけ
+  internal/
+    domain/<集約>/                  pc rules 2 と同じ形
+    usecase/                       port.go・<集約>.go・<集約>_test.go・fake_test.go
+    adapter/wails/                 <集約>.go（サービス）・dto.go・error.go・notifier.go
+    adapter/relay/                 client.go・<集約>.go（取り次ぎ役への HTTPS）
+    adapter/keystore/              keystore.go（端末の暗号化した保管）
+  frontend/                        画面（6 章）
+  build/android/                   Android の設定と Java（7 章）
+```
+
+- `infra/` は作らない。取り次ぎ役の住所は、APK を作るときに `main.go` の `var relayBase` に埋め込む（5.1。設計書）。環境変数は読まない
+- pc rules 1.1 の `adapter/sqlite`・`infra/database`・`adapter/acp`・`command`・`youtube`・`keyring` は作らない。記録を持たないので `TxManager` も作らない
+- 上の表にないフォルダを作らない（pc rules 1.1 と同じ）
+
+### 1.2 依存の向きとコマンド
+
+依存の向きは pc rules 1.2 と同じ。コマンドは次のとおり。
+
+| 目的 | コマンド（リポジトリの直下で） |
+|---|---|
+| 検証一式（完了前に必須。lint だけで APK は作らない） | `task check` |
+| Go のテスト | `cd mobile && go test ./...` |
+| bindings を作り直す | `cd mobile && wails3 generate bindings -ts` |
+| APK を作る（Android の SDK が要る。`nix develop` の中で） | `cd mobile && wails3 task android:build` |
+| エミュレーターで動かす | `cd mobile && wails3 task android:run` |
+
+---
+
+## 2 domain
+
+pc rules 2 と同じ。ただし pc rules 2.3 の「エラーの名前の3つの形」と 2.5 の revision は、PC の境界のための決まりなので使わない。スマホの集約は次の2種類だけにする。
+
+| 種類 | 置き場所 | 中身 |
+|---|---|---|
+| このスマホの集約 | `domain/device/` | つなぎ込み（`device_id`・`device_token`・`push_token`）と、その検証 |
+| PC への操作の結果 | 置かない | PC の記録は PC の domain が持つ。スマホは受け取った値を usecase の型で運ぶだけ |
+
+`domain/device/errors.go` には、取り次ぎ役が返すエラーのうち、このスマホの状態に関わるものを置く。名前は、取り次ぎ役のコードを PascalCase にして `Err` を付けたもの（`UNAUTHORIZED` → `ErrUnauthorized`、`CODE_INVALID` → `ErrCodeInvalid`）。`ErrNotPaired` だけは、保管に鍵が無いときのもの
+
+```go
+package device
+
+import "errors"
+
+// スマホの集約のエラー。
+var (
+	ErrNotPaired    = errors.New("device: not paired")
+	ErrUnauthorized = errors.New("device: unauthorized")
+	ErrCodeInvalid  = errors.New("device: code invalid")
+	ErrDeviceLimit  = errors.New("device: device limit")
+)
+```
+
+`ErrUnauthorized` を受けたら、usecase は保管から鍵を消す（設計書の `phone_storage` の「削除の単位」）。
+
+---
+
+## 3 usecase
+
+pc rules 3 と同じ。違うところは次のとおり。
+
+- `TxManager` を使わない。書き込みは保管の1回だけなので、まとめる相手がない
+- port は次の3つに決める。ほかの port を作らない
+
+| port | 満たす adapter | メソッド |
+|---|---|---|
+| `DeviceStore` | `adapter/keystore` | `Load(ctx) (*device.Device, error)`・`Save(ctx, d)`・`Delete(ctx)` |
+| `RelayClient` | `adapter/relay` | 取り次ぎ役の窓口ごとに1つ（`Pair`・`RegisterPush`） |
+| `PCClient` | `adapter/relay` | PC への操作（`/api/op` の `op`）ごとに1つ（`ListProjects` など） |
+
+- `PCClient` のメソッドの名前は、`op` の値を PascalCase にしたもの（`list_projects` → `ListProjects`）。引数と戻り値の型は `port.go` に `<操作>Params`・`<操作>Result` として置く。フィールドは文字列・数値・`time.Time` だけで、`json` タグを付けない
+- 鍵は usecase が `DeviceStore.Load` で取り、`PCClient` のメソッドの第2引数（`*device.Device`）で渡す。画面には渡さない
+- `PCClient` のメソッドが `device.ErrUnauthorized` を返したら、`DeviceStore.Delete` を呼んでからそのエラーを返す
+- 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、usecase が `newRequestID func() string` のフィールド（コンストラクタで `uuid.New().String()` を返す関数）で作る。テストで差し替えるため
+
+```go
+// PCClient は取り次ぎ役を通して PC の中核に操作を送る。
+type PCClient interface {
+	ListProjects(ctx context.Context, d *device.Device, p ListProjectsParams) (*ListProjectsResult, error)
+}
+
+// ListProjectsParams は list_projects の入力。
+type ListProjectsParams struct{}
+
+// ListProjectsResult は list_projects の答え。
+type ListProjectsResult struct {
+	Items []ProjectSummary
+}
+
+// ProjectSummary は一覧の1件。
+type ProjectSummary struct {
+	ID   string
+	Name string
+}
+```
+
+---
+
+## 4 adapter/wails
+
+pc rules 4 と同じ。違うところは次のとおり。
+
+- pc rules 3.6 の `usecase/errors.go`（`DescribeError`）は作らない。スマホは記録を持たず、返すコードは取り次ぎ役と PC が決めるため。代わりに `error.go` の `errorMappings` に、2 章の `device` のエラーと、5.3 の取り次ぎ役のエラーを並べる（下の形）
+- PC の境界が断った操作（HTTP 409 の `rejected`）は、`*relay.RejectedError` ではなく usecase の `*RejectedError`（5.3）で受け、`AppError{Code: e.Code}` として PC のコードをそのまま画面に返す。画面の `error-messages.ts` には、PC と同じコードに PC と同じ文を書く
+- スマホの中核から画面への知らせは、7.2 の `push_received` だけにする。PC の知らせ（`queue_changed` など）はスマホには届かない
+
+```go
+func toAppError(ctx context.Context, err error) error {
+	if rejected, ok := errors.AsType[*usecase.RejectedError](err); ok {
+		return &AppError{Code: rejected.Code}
+	}
+
+	for _, m := range errorMappings {
+		if errors.Is(err, m.err) {
+			return &AppError{Code: m.code}
+		}
+	}
+
+	slog.ErrorContext(ctx, "unexpected error", "error", err)
+
+	return &AppError{Code: "INTERNAL"}
+}
+```
+
+---
+
+## 5 adapter/relay（取り次ぎ役への HTTPS）
+
+### 5.1 ファイルと形
+
+- `client.go`：`Client` の struct と、共通の処理の2つ。`do`（1通を送り、答えを読み、5.3 の表でエラーに変える）と、`op`（`/api/op` に `op`・`payload`・`client_request_id` を包んで `do` を呼ぶ）
+- `<集約>.go`：`PCClient` と `RelayClient` のメソッド。窓口ごとの1通の型（`<操作>Request`・`<操作>Response`）も同じファイルに置く
+- `var _ usecase.PCClient = (*Client)(nil)` と `var _ usecase.RelayClient = (*Client)(nil)` で port を満たすことを確かめる
+- `http.Client` と取り次ぎ役の住所はコンストラクタで受け取る。住所は `main.go` の `var relayBase string` から渡す。この値は、APK を作るときに `-ldflags "-X main.relayBase=https://<公開の住所>"` で埋め込む（設計書の決まり。住所を変えたら APK を作り直す）
+- 初めて `adapter/relay` を書くときに、`mobile/Taskfile.yml` の Android のビルドに、この `-ldflags` を渡す設定を足す。住所の渡し方（Taskfile の変数の名前）は、足す前にユーザーに示して承認を得る
+- `relayBase` が空のまま動いたら、つなぐ前に `ErrRelayUnavailable` を返す
+- 鍵は `Authorization: Bearer <device_token>` で送る
+- 1通の大きさの上限（`/api/pair` 1KiB、`/api/push` 4KiB、`/api/op` 1MiB）は定数にし、送る前に確かめる
+
+### 5.2 JSON の名前
+
+- 取り次ぎ役との1通の JSON の名前は、設計書どおり **snake_case**（`device_id`・`client_request_id`）にする
+- `.golangci.yml` の tagliatelle は JSON を camelCase に決めているので、`internal/adapter/relay` だけを snake にする上書き（`tagliatelle.case.overrides` に `pkg: internal/adapter/relay`、`rules: { json: snake }`）が要る。**初めて `adapter/relay` を書くときに、この上書きを足すことをユーザーに示して承認を得る**。承認の前に `//nolint` で黙らせない
+
+### 5.3 取り次ぎ役の答えとエラー
+
+答えの HTTP の状態値を、次の表のとおりに Go のエラーに変える。表は設計書の「スマホの操作を取り次ぐ」「コードでスマホをつなぐ」「知らせの受け取りを登録する」の「エラーと終了値」から作った。
+
+| 状態値と `code` | 返すもの | 置き場所 |
+|---|---|---|
+| 200 | 答えを `<操作>Response` に読み、`<操作>Result` に詰め替える | — |
+| 400 `INVALID_INPUT` | `ErrInvalidInput` | `usecase/port.go` |
+| 401 `UNAUTHORIZED` | `device.ErrUnauthorized` | domain |
+| 409 `CODE_INVALID` | `device.ErrCodeInvalid` | domain |
+| 409 `DEVICE_LIMIT` | `device.ErrDeviceLimit` | domain |
+| 409（上の2つ以外。PC の境界が断った） | `&usecase.RejectedError{Code, Detail}` | `usecase/port.go` |
+| 503 `PC_OFFLINE` | `ErrPCOffline` | `usecase/port.go` |
+| 504 `RESULT_UNKNOWN` | `ErrResultUnknown` | `usecase/port.go` |
+| 答えが JSON でない・つながらない | `ErrRelayUnavailable` | `usecase/port.go` |
+
+- 通信の結果のエラーは、どの集約のルールでもないので `usecase/port.go` に置く（pc rules 3.1 の「usecase で独自のエラーを作らない」の例外は、この表のものだけ）
+- `AppError` のコードは、`ErrInvalidInput` → `INVALID_INPUT` のように、表の `code` と同じ文字列にする。`ErrRelayUnavailable` は `RELAY_UNAVAILABLE`
+
+```go
+// RejectedError は PC の境界が操作を断ったことを表す。Code は PC の AppError のコード。
+type RejectedError struct {
+	Code   string
+	Detail string
+}
+
+func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
+```
+
+---
+
+## 6 adapter/keystore（端末の暗号化した保管）
+
+- 保管は Wails の `application.Mobile.SecureSet`・`SecureGet`・`SecureDelete` を使う。`application.Android` は Android でしかビルドできず lint（Linux）で止まるので使わない。鍵のための Java は書かない
+- 名前は `learning-tree.device` の1つだけにし、`device_id`・`device_token`・`push_token` を1つの JSON にして置く（設計書の `phone_storage`）。この JSON の名前も snake_case で、5.2 と同じ上書きを `internal/adapter/keystore` にも足す
+- `SecureGet` が「無い」を返したら `device.ErrNotPaired` を返す
+- PC の上（`wails3 dev`）では保管が使えず `application.ErrSecureStorageUnsupported` が返る。包んで返し、画面は「この端末では保管が使えません」の文を出す（`error-messages.ts` の `INTERNAL` の文でよい）
+- 画面の明暗（`theme`）だけは Go に置かず、画面の `localStorage` に置く（6.4）
+
+---
+
+## 7 Android（`build/android/`）
+
+### 7.1 触ってよいところ
+
+- `build/android/` の中身は Wails が作ったもの。触ってよいのは、`app/build.gradle`（`applicationId`・`minSdk`・依存）、`app/src/main/res/mipmap-*/`（アイコン）、知らせの受け取り（7.2）だけ
+- アイコンは `web/ui/src/icons/app-icon.svg` から書き出す（`mobile/AGENTS.md` の「アイコン」）
+
+### 7.2 知らせの受け取り（FCM）
+
+FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで確かめたことと、まだ確かめていないことを分けて書く。
+
+確かめたこと：
+
+- Java の `WailsBridge.emitEvent(name, json)` は、Go の `app.Event.Emit(name, data)` に届く（`data` は JSON を `map[string]any` にしたもの）。Go は `app.Event.On(name, func(e *application.CustomEvent) {…})` で、画面は `Events.On(name, …)` で受けられる
+- 名前は `push_token`（FCM のトークンが決まった・変わった。中身 `{"token": "…"}`）と `push_received`（知らせが届いた。中身は設計書の「知らせを送る」の項目）にする。どちらも設計書にない名前なので、下の「まだ確かめていないこと」と一緒にユーザーに確かめ、naming.md の 2.5 に行を足す
+
+まだ確かめていないこと（**初めて書くときに、やり方を示してユーザーの承認を得てから書く**）：
+
+- `FirebaseMessagingService` から、`MainActivity` が持つ `WailsBridge` を使う方法（`MainActivity` は Wails が作るファイルで、Wails を上げると作り直される）
+- Firebase の Gradle の部品とプラグインの版（公式のリリースノートで、公開から7日以上たった版を選び、根拠を示す）
+- `google-services.json` の置き場所（`build/android/app/`）と、リポジトリに入れるかどうか
+
+Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて `PushUsecase.Register` を呼ぶ。トークンが保管の `push_token` と同じなら送らない。
+
+---
+
+## 8 画面（`frontend/`）
+
+pc rules 10 と同じ。違うところは次のとおり。
+
+- 部品はスマホのものを使う：画面の切り替えは TabBar（3〜5個）、下の階層の上部は Header、操作の一覧は BottomSheet。NavItem・Menu・Tooltip・Table は使わない
+- 押せるものは高さと幅を 44px 以上にする（晴天の touch-min。部品が満たすので、画面では部品をそのまま使う）
+- 中核の知らせ（`push_received`）は `routes/__root.tsx` で受け、対応するキーを `invalidateQueries` する（pc rules 10.3 と同じ）
+- 明暗は `<html>` の `data-theme` を `localStorage` の `theme`（`system`・`light`・`dark`）から決める。`system` のときは `matchMedia("(prefers-color-scheme: dark)")` に従う。読み書きは `src/theme.ts` にだけ書く。mobile の `frontend/src/` のファイルの一覧は、pc rules 10.1 の一覧にこの `theme.ts` を足したものにする
+- 初めて使うときの用意は pc rules 10.6 と同じ（`pc/frontend` を `mobile/frontend` に読み替える。部品の版も同じ）
+
+---
+
+## 9 テスト
+
+pc rules 9 と同じ。fake は `fakeDeviceStore`・`fakeRelayClient`・`fakePCClient` を `fake_test.go` に置き、`err` のフィールドで全メソッドがそのエラーを返せるようにする。`client_request_id` は `uc.newRequestID = func() string { return "…" }` で固定する。
+
+ケースに、`device.ErrUnauthorized` のときに `DeviceStore.Delete` が呼ばれたこと、を必ず入れる。
+
+---
+
+## 10 lint の設定と部品
+
+pc rules 11 と同じ。mobile で入れてよい外の Go の部品は Wails だけ。足すときは gomodguard の許可に足し、ユーザーの承認を得る。
+
+---
+
+## 11 完了前チェックリスト
+
+1. `task check` と `cd mobile && go test ./...` が通る
+2. port にメソッドを足したら、`fake_test.go` の fake と、`adapter/relay` か `adapter/keystore` の実装と、`main.go` の配線にも足した
+3. 取り次ぎ役のエラーを足したら、5.3 の表、`error.go` の `errorMappings`、画面の `error-messages.ts` の3か所に足した
+4. PC への操作を足したら、`op` の名前・項目・上限を設計書の「スマホの操作を取り次ぐ」と突き合わせた
+5. 1通の JSON は snake_case、画面への JSON は camelCase になっている
+6. `build/android/` を触ったら、`wails3 task android:build` で APK ができることを確かめた（できない環境なら、未確認と報告する）

@@ -1,0 +1,98 @@
+# mobile のパターンごとの手順
+
+依頼をこのファイルの節に振り分け、その節の手順を上から順に行う。「rules 5.3」はこのスキルの [rules.md](rules.md)、「pc rules 4.1」は pc のルール [../../pc-implement/references/rules.md](../../pc-implement/references/rules.md) の節を指す。
+
+---
+
+## 1 PC への操作を足す（例：プロジェクトの一覧 `list_projects`）
+
+1. 設計書の「スマホの操作を取り次ぐ」で、`op` の名前と、対応する PC の境界の要求と答えの項目を書き出す
+2. **usecase**：`port.go` の `PCClient` に `ListProjects` を足し、`ListProjectsParams`・`ListProjectsResult` を書く（rules 3）
+3. **usecase**：`<集約>.go` に `<集約>Usecase` とメソッドを書く。`DeviceStore.Load` → `PCClient.<操作>` の順で、`device.ErrUnauthorized` なら `DeviceStore.Delete` を呼ぶ
+4. **usecase のテスト**：正常、未登録（`ErrNotPaired`）、`ErrUnauthorized` で鍵が消えること、`RejectedError` がそのまま返ること
+5. **adapter/relay**：`<集約>.go` に `ListProjects` を書く。`listProjectsRequest`・`listProjectsResponse`（snake_case）を置き、`do` で送る（rules 5）
+6. **wails**：`dto.go`・サービス・`error.go` を pc rules 4 と同じ形で足す
+7. **DI**：`main.go` で作り、`app.RegisterService` する
+8. `cd mobile && wails3 generate bindings -ts`
+9. 画面から使うなら、5 節に進む
+
+```go
+// adapter/relay/project.go
+type listProjectsResponse struct {
+	Items []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"items"`
+}
+
+// ListProjects はプロジェクトの一覧を PC に頼む。
+func (c *Client) ListProjects(ctx context.Context, d *device.Device, _ usecase.ListProjectsParams) (*usecase.ListProjectsResult, error) {
+	var res listProjectsResponse
+	if err := c.op(ctx, d, "list_projects", struct{}{}, &res); err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	out := &usecase.ListProjectsResult{Items: make([]usecase.ProjectSummary, 0, len(res.Items))}
+	for _, item := range res.Items {
+		out.Items = append(out.Items, usecase.ProjectSummary{ID: item.ID, Name: item.Name})
+	}
+
+	return out, nil
+}
+```
+
+---
+
+## 2 取り次ぎ役の窓口を足す（つなぐ・知らせの登録）
+
+1. 設計書の窓口の節（「コードでスマホをつなぐ」など）で、経路・項目・上限・エラーを書き出す
+2. エラーが rules 5.3 の表にないなら、表と `client.go` の対応と `error.go` に足す
+3. **usecase**：`RelayClient` にメソッドを足す。つないだら `DeviceStore.Save` で保管する
+4. **adapter/relay**：`<集約>.go` にメソッドと1通の型を書く
+5. 1 節の 4〜9 と同じ
+
+---
+
+## 3 鍵の保管を初めて書く
+
+1. rules 6 を読み、`adapter/keystore/keystore.go` に `DeviceStore` の実装を書く
+2. 保管の JSON の型（`storedDevice`）は snake_case にする。tagliatelle の上書き（rules 5.2）がまだなら、先にユーザーの承認を得る
+3. `SecureGet` の「無い」を `device.ErrNotPaired` に変える
+4. `main.go` で `keystore.New()` を作って usecase に渡す
+
+---
+
+## 4 知らせ（FCM）を初めて受ける
+
+rules 7.2 の「まだ確かめていないこと」を、書く前に全部ユーザーに示して承認を得る。承認の後に次の順で行う。
+
+1. Gradle に Firebase の部品とプラグインを足す（承認を得た版で）
+2. `build/android/app/src/main/java/` に、トークンと知らせを `WailsBridge.emitEvent` で送る Java を書く
+3. Go の `main.go` で `push_token` を受け、`PushUsecase.Register` を呼ぶ
+4. 画面の `__root.tsx` で `push_received` を受け、対応するキーを `invalidateQueries` する
+5. `wails3 task android:run` で、エミュレーターに知らせが届き、画面が取り直すことを確かめる
+
+---
+
+## 5 画面を足す
+
+pc の patterns 9 と同じ手順で、部品だけをスマホのものにする（rules 8）。
+
+1. 住所を naming.md 1.6 で決め（聞く）、`routes/<住所>/index.tsx` を作る
+2. `screens/<画面>/<画面>-screen.tsx` に `XxxScreen` を書く。最上位の画面は題を左に置き、下の階層は Header を使う
+3. `queries/<集約>.ts` に取得と変更を足す（bindings だけを呼ぶ）
+4. 読み込み中・失敗・空・中身の4つの表示を書く
+5. エラーの文を `error-messages.ts` に足す。PC が断ったときのコード（rules 4）は PC と同じ文にする
+6. TabBar の項目を足すのは、設計書のスマホの画面の一覧で最上位の画面だけ（3〜5個）
+
+---
+
+## 6 lint で止まったとき
+
+pc の patterns 10 の表に従う。mobile に固有のものは次のとおり。
+
+| 指摘 | 直し方 |
+|---|---|
+| tagliatelle（`adapter/relay`・`adapter/keystore` の snake_case） | rules 5.2 の上書きを、ユーザーの承認を得て足す |
+| typecheck（`application.Android` が見つからない） | `application.Mobile` を使う（rules 6） |
+| depguard（usecase から `net/http`） | 通信は `adapter/relay` に置き、port で受ける |
