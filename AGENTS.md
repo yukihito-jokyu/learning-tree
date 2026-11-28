@@ -10,34 +10,27 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 
 ## コマンド
 
-| 目的                                      | コマンド           |
-| ----------------------------------------- | ------------------ |
-| 検証一式（完了前に必須）                  | `task check`       |
-| 整形                                      | `task fmt`         |
-| lint                                      | `task lint`        |
-| コミット前の検査を有効にする（最初に1回） | `lefthook install` |
+| 目的                                      | コマンド              |
+| ----------------------------------------- | --------------------- |
+| 検証一式（完了前に必須）                  | `task check`          |
+| 整形                                      | `task fmt`            |
+| lint                                      | `task lint`           |
+| 画面のビルド                              | `task build:frontend` |
+| コミット前の検査を有効にする（最初に1回） | `lefthook install`    |
 
 ## ディレクトリと置き場所
 
-フォルダは、その中身を入れる issue で初めて作る。空のフォルダを先に作らない。
+| 領域 | 中身 | ルール |
+| --- | --- | --- |
+| `pc/` | PC アプリ（Wails v3。Go の中核と React の画面。Go モジュール github.com/yukihito-jokyu/learning-tree/pc） | [pc/AGENTS.md](pc/AGENTS.md) |
+| `mobile/` | スマホアプリ（Wails v3、Android。モジュール …/learning-tree/mobile） | [mobile/AGENTS.md](mobile/AGENTS.md) |
+| `relay/` | 取り次ぎ役（Cloudflare Workers と Durable Objects、TypeScript） | [relay/AGENTS.md](relay/AGENTS.md) |
+| `web/ui/` | 晴天のデザインシステムを実装した、3つの画面の共通の部品 | [web/ui/AGENTS.md](web/ui/AGENTS.md) |
+| `web/public/` | 公開ページ（取り次ぎ役が静的ファイルとして配る） | [web/public/AGENTS.md](web/public/AGENTS.md) |
+| `docs/` | 設計書 | — |
 
-pc・mobile を作る issue では、`Taskfile.yml` の fmt と lint、`lefthook.yml` に Go の整形と lint を足す。
-
-```
-pc/                        PC アプリ（Wails v3。Go モジュール github.com/yukihito-jokyu/learning-tree/pc）
-  main.go                  起動と、部品を手で組み立てる（DI）ところ
-  internal/domain/<集約>/   ルールと値（標準ライブラリだけを使う）
-  internal/usecase/        処理の手順。port.go に使う側の interface を置く
-  internal/adapter/wails/  画面からの呼び出しの入口（Wails のサービス）
-  internal/adapter/<外部>/  取り次ぎ役・local-tts・motion-deck・保存などとのつなぎ
-  internal/infra/          設定・ログ・保存先
-  frontend/                画面（Vite・TypeScript）
-  build/                   Wails が作るビルドの設定
-mobile/                    スマホアプリ（Wails v3、Android。モジュール …/learning-tree/mobile）。中の並びは pc/ と同じ
-relay/                     取り次ぎ役（Cloudflare Worker、TypeScript）
-web/public/  web/ui/       公開のページと、共通の画面部品（TypeScript）
-docs/                      設計書
-```
+- ある領域のファイルを触る前に、その領域の AGENTS.md を読む
+- フォルダは、その中身を入れるときに初めて作る。空のフォルダを先に作らない
 
 ## 絶対に守るルール（Go の依存の向き）
 
@@ -53,6 +46,10 @@ docs/                      設計書
 
 - interface は **使う側** で定義する。コンストラクタは struct を返す
 - domain のフィールドは非公開にし、`New` で不変条件を検証する。保存したものからの復元は `Reconstruct` で行う
+- domain に setter を作らない。状態を変えるメソッドには操作の名前を付け、`New` と同じ規則で検証する
+- domain は他の集約を ID だけで持つ。数値は下限だけでなく上限も検証する。エラーは `errors.go` に `var ( ErrXxx = errors.New("<集約>: ...") )` のブロックで書く
+- usecase は `<動詞><集約>Input`・`<集約>Usecase`・`<集約>Output` の形にする。interface は `port.go` にだけ置き、domain の型を外へ出さない
+- adapter は `var _ usecase.X = (*X)(nil)` で port を満たすことを確かめる。`http.Client` や接続先は自分で作らず、コンストラクタで受け取る
 - domain に `json` タグを付けない。画面に渡す型は `adapter/wails` に置き、JSON の名前は camelCase にする
 - usecase は他の usecase を呼ばない
 - エラーは `%w` で包み、`errors.Is` で判定する。ログは `adapter/wails` でだけ `log/slog` で出す
@@ -62,7 +59,9 @@ docs/                      設計書
 
 ## 実装ルール（TypeScript）
 
-- lint は oxlint（型の情報を使う検査を含む）、整形は Prettier。設定は直下の `.oxlintrc.json`・`.prettierrc.json`
+- 画面は React・Vite・Tailwind CSS v4・shadcn/ui で作り、見た目は晴天のデザインシステムに従う。部品とテーマは `web/ui` に1つだけ置く
+- lint は oxlint（型の情報を使う検査を含む）、整形は Prettier。設定は直下の `.oxlintrc.json`・`.prettierrc.json`。ルールごとの理由は `.oxlintrc.json` のコメントにある。**lint の指摘を設定の変更で黙らせない**
+- テストの道具は Vitest にそろえる。取り次ぎ役は `@cloudflare/vitest-plugin`（旧 `@cloudflare/vitest-pool-workers`）で Workers の中で動かす。最初のテストを書くときに入れる
 - tsconfig は直下の `tsconfig.base.json` を extends する。画面は `DOM` と `jsx` を自分の tsconfig で足す。取り次ぎ役は `wrangler types` で作った型を使う
 - Wails が作る bindings と、wrangler が作る型は手で直さない
 - 部品は pnpm で入れ、版はぴったり固定する。公開から7日未満の版は入れない
@@ -90,7 +89,7 @@ docs/                      設計書
 
 - 依頼なしに `go.mod` の `go` ディレクティブ、`flake.lock`、`package.json` の版を変える
 - Nix の環境の外の道具（Homebrew の golangci-lint など）を使う。例外は wails3 だけで、`go install` で入れる
-- 理由を書かずに `nolint` で指摘を消す
+- 理由を書かずに `nolint` で指摘を消す。oxlint の `oxlint-disable` も同じで、ルールの名前と理由を書いたときだけ使う
 - 依頼されていない範囲の作り直し（必要なら提案して承認を待つ）
 - `task check` が通らない状態での完了報告
 
