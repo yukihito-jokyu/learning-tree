@@ -1,0 +1,34 @@
+# mobile（スマホアプリ）
+
+直下の [AGENTS.md](../AGENTS.md) の共通のルールに加えて、このフォルダだけのルールを書く。
+
+## 構造
+
+中の並びは [pc/AGENTS.md](../pc/AGENTS.md) と同じにする。違うところは次のとおり。
+
+- 記録を持たない。SQLite（`adapter/sqlite`）は使わない
+- adapter は取り次ぎ役とのつなぎ（`adapter/relay`）と、鍵の保管（`adapter/keystore`）だけになる見込み
+- `build/` は Android のものだけを置く。パッケージ名は `tokyo.yukihi.learningtree`、最小は Android 7.0（API 24）
+
+## ルール
+
+- Android の対応は、Wails v3.1.0 では実験的である。Wails を上げるときは、Android のビルドを確かめる
+- 鍵は Wails の `application.Mobile.SecureSet/Get/Delete`（`application.Android` は Android でしかビルドできない） で保管する。鍵のための Java は書かない
+- FCM の知らせの受け取りは Wails にないので、`build/android/app/src/main/java` の Java と、`build/android/app/google-services.json`、Gradle の設定で書く。受け取った知らせは Wails の橋渡し（WailsBridge）で Go に渡す
+- 画面はスマホの部品を使う（TabBar・BottomSheet・Header）。押せるものは 44px 以上にする
+- `@wailsio/runtime` は、bindings を使い始めるときに入れる
+
+## アイコン
+
+- `build/android/app/src/main/res/mipmap-*/` の `ic_launcher.png` と `ic_launcher_round.png` は、`web/ui/src/icons/app-icon.svg` から書き出す（48・72・96・144・192px）
+- 丸いアイコンは、同じ絵で地だけを丸（半径 508）にしたものから書き出す
+- 書き出しには Nix の librsvg を使う：`nix shell --inputs-from .. nixpkgs#librsvg -c rsvg-convert -w <大きさ> -h <大きさ> <SVG> -o <PNG>`
+
+## コマンド
+
+`task check` は lint だけを行い、APK は作らない（Android の SDK が要るため）。APK は Nix の既定の環境（`nix develop`）で作る。
+
+| 目的                   | コマンド（`mobile/` で）    |
+| ---------------------- | --------------------------- |
+| APK を作る             | `wails3 task android:build` |
+| エミュレーターで動かす | `wails3 task android:run`   |

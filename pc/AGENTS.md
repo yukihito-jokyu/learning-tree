@@ -1,0 +1,73 @@
+# pc（PC アプリ）
+
+直下の [AGENTS.md](../AGENTS.md) の共通のルールに加えて、このフォルダだけのルールを書く。
+
+## 構造
+
+```
+pc/
+  main.go                       起動と、部品を手で組み立てる（DI）ところ
+  internal/
+    domain/<集約>/               ルールと値（標準ライブラリだけを使う）
+    usecase/                    処理の手順。port.go に使う側の interface を置く
+    adapter/wails/              画面からの呼び出しの入口（Wails のサービス）。dto.go・error.go
+    adapter/sqlite/             アプリの記録（SQLite）。db.go・tx.go・<集約>.go
+    adapter/sqlite/migrations/  起動時に流す SQL
+    adapter/acp/                作成の AI（Claude Code・Codex）とのつなぎ
+    adapter/command/            motion-deck・local-tts の命令の実行
+    adapter/relay/              取り次ぎ役への WebSocket
+    adapter/youtube/            YouTube Data API
+    adapter/keyring/            資格情報の保管（go-keyring）
+    infra/                      設定・ログ・保存先
+  frontend/                     画面（React・Vite・Tailwind CSS v4）
+    src/screens/<画面>/          画面ごとに1つのフォルダ。その画面だけの部品もここに置く
+    bindings/                   Wails が作る（手で直さない）
+  build/                        Wails の設定。macOS と Windows のものだけを置く
+```
+
+`internal/` の中のフォルダは、中身を入れるときに作る。
+
+## 中核（Go）
+
+- 画面に渡す型（DTO）は `adapter/wails/dto.go` に置き、公開の型にする。Wails が bindings を作るのに要る
+- 中核のエラーは `adapter/wails/error.go` の対応表で、画面に渡すエラーの名前に変える
+- 子のプロセス（作成の AI・motion-deck・local-tts）は adapter の中でだけ `exec.CommandContext` で起動する
+- 外への呼び出し（作成の AI・YouTube・取り次ぎ役）は、記録をコミットした後に行う
+
+## アプリの記録（SQLite）
+
+- 表の型と制約は [詳細設計の物理データ](../docs/detailed/app/data.md) に従う
+- 実装は `var _ usecase.X = (*X)(nil)` で、port を満たすことをコンパイル時に確かめる
+- DB は必ず `conn(ctx, r.db)` で触る。書き込みが2つ以上か、読んでから書く処理は `TxManager.Do` で囲む
+- `sql.ErrNoRows` は `<集約>.ErrNotFound` に変える。`UPDATE`・`DELETE` は `RowsAffected` が 0 なら `ErrNotFound` を返す
+- 一覧の `ORDER BY` は、最後に `id` を入れて順序を決める
+- SQL はメソッドの中に `const q = ...` で書く
+- 起動時の移行は道具を使わずに書く
+  - `adapter/sqlite/migrations/` に `0001_<内容>.sql` の形で番号順に置き、embed でアプリに入れる
+  - 今の番号は `PRAGMA user_version` に持つ。まだ流していないファイルを、1つずつ1つのトランザクションで流す
+  - 戻す SQL は書かない。一度入れたファイルは直さず、新しい番号で足す
+
+## 画面（frontend）
+
+- 中核を呼ぶのは bindings だけにする。`fetch` で外へ出ない
+- 部品は `@learning-tree/ui` から使う。shadcn の部品をこの画面の中に入れない
+- PC の部品を使う（NavItem・Menu・Tooltip）。すべての操作をキーボードだけでできるようにする。窓の最小は 960×600
+- `@wailsio/runtime` は、bindings を使い始めるときに入れる（Vite 用の部品が bindings を要るため）
+
+## アイコン
+
+- `build/appicon.png` は `web/ui/src/icons/app-icon.svg` から書き出す。手で描き直さない
+- `build/appicon.icon` は macOS 26 用の元で、地は #0E96FF の単色、上に `app-icon-foreground.svg`（原本から地を除いたもの）を1枚置く
+- macOS 26 用の `Assets.car` は macOS 26 の Mac でしか作れない。今は作らず、Info.plist の `CFBundleIconName` を外して `icons.icns` を使う
+
+```sh
+nix shell --inputs-from .. nixpkgs#librsvg -c rsvg-convert -w 1024 -h 1024 ../web/ui/src/icons/app-icon.svg -o build/appicon.png
+cd build && wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
+```
+
+## コマンド
+
+| 目的         | コマンド（`pc/` で） |
+| ------------ | -------------------- |
+| 開発の起動   | `wails3 dev`         |
+| アプリを作る | `wails3 build`       |
