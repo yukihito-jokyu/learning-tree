@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: b9d682d8cdfb6c57614f695d43ffb03f3cf1de3c278dc1a0a06ae7bfc6e2e7cf -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 167bb4e5bbeb3375e30f6e51e67af6cca24ca76b02bbcd8b114b889737d9d6a3 -->
 # 根拠と未決事項と変更
 
 ## この文書の略語
@@ -1438,7 +1438,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話）：PCアプリはWailsのv3を使う。環境と設定（選択式の回答）として、PCアプリはmacOSとWindowsの両方で動かす。作業フォルダは初めて起動したときに選び、設定で変えられる。設定に既定の声・既定の書き出し・「どこから来たか」の場面・キューを自動で進めるを作り、画面の大きさは作らない。声はプロジェクトごとに選ぶ。文字数の上限は、題（プロジェクト名・動画の題・テンプレート名）100、説明（プロジェクトとテンプレートの説明・用語）1000、指示文（解説する内容・指示文・手直しの指示・テンプレート本文）4000とする。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の16行目
 
@@ -1469,7 +1469,7 @@ flowchart TD
 
 > - 要約1（Claude Code・motion-deck・Wails）：接続の部品は@agentclientprotocol/claude-agent-acp v0.107.0（Node 22以上）、Goはcoder/acp-go-sdk v0.13.5で、ACPのv1の仕様ではcwdは絶対パス、stopReasonはend_turn・max_tokens・max_turn_requests・refusal・cancelled、取り消しは答えの無いsession/cancelで待っている許可の要求にはcancelledで答え、許可の要求のtoolCallのkind・locations・rawInputは任意である。motion-deckはnode scripts/motion.mjs <命令> <フォルダ>で、renderはout/<フォルダ名>.mp4、pptxはout/<フォルダ名>.pptx、stillは指定のフレームのPNG（このPCで2枚約1.2秒）を作り、長さはtimeline.jsのtotalFrames÷fps、字幕はtimeline.jsのscenes[].cues、ナレーションはscript.jsonのlines、場面の文字はindex.htmlのsection[data-scene]の中の自由なHTMLにあり、再生中のページにはwindow.__motionPlayer（seek・frame）がある。Wails v3.1.0は二重起動をSingleInstanceOptionsで防げ、画面の住所はmacOSでwails://localhost、Windowsでwails.localhostであり、go-keyringはmacOS・Windows・Linuxの資格情報の保管に対応する。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の7行目
 
@@ -1500,7 +1500,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：Cloudflare。公開ページと取り次ぎ役は独自ドメインに置く。ドメインはこれから取得し、名前は配備のときに決める。Cloudflareは学習者のアカウントに無料の枠で配備する。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の17行目
 
@@ -1531,7 +1531,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：公開。公開ページのトップの一覧には誰でも見られるプロジェクトだけを載せる。公開中のプロジェクトの題の変更・削除・付け替え・手直しは、次の「反映する」で反映する。始まりと切り出し点の画面の画像はCloudflareに置く。YouTubeの題は動画の題、説明文にプロジェクト名と公開ページのリンクを入れ、子ども向けではないと申告する。公開・反映の途中で一部が失敗または取り消されたときは、全部が上がるまで公開ページを更新しない。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の18行目
 
@@ -1562,7 +1562,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：手直しと削除。手直しで長さが変わったときは切り出し点の時刻を残し、派生に「切り出し点を確かめてください」と示す。手直しが失敗または取り消されたときは、手直しの前に戻す。待ち・作成中の依頼がある動画とプロジェクトの削除は断る。公開中のプロジェクトを削除したときは公開をやめ、YouTubeの動画は残す。元に戻す入口は、削除の後の通知と削除した動画の一覧の2つにする。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の19行目
 
@@ -1593,7 +1593,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：スマホ。合言葉は自動で作る。合言葉は5回間違えると15分受付を止め、6けたのコードは5回間違えると無効にする。つなげるスマホは5台まで、名前は端末の種類から自動で付けてPCで変えられる。依頼のAIとつながっていないときは、スマホからの取り消しだけを受け付ける。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の20行目
 
@@ -1624,7 +1624,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：AIの資源はClaude CodeとCodexの2つを想定する。どちらを使うかは依頼ごとに選び、既定は設定で決める。作成は全体で1本ずつ進める。選んだAIがつながらないときは待ちのまま止め、自動で他方へ移さない。認証は、どちらも学習者の定額のログインとし、APIの鍵はアプリで扱わない。初めて起動したときの既定の作成のAI（default_agent）はClaude Codeとする（2回目の質問の回答）。スキルの置き場（3回目の質問）：スキルは価値があるため、プロンプトを書き換えられる場所に置かない。アプリそのものにスキル並みの制御を持たせ、アプリに組み込んだMCPのサーバーで説明と作業の道具を渡す案で進める。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の21行目
 
@@ -1655,7 +1655,7 @@ flowchart TD
 
 > - 要約4（回答の後の追加調査）：Codexの接続の部品は@agentclientprotocol/codex-acp v2.6.0（旧名@zed-industries/codex-acpは非推奨）で、Codex App Serverを起動してACPに変換し、認証はChatGPTのログインかCODEX_API_KEY・OPENAI_API_KEYのAPIの鍵、最初の動き方はINITIAL_AGENT_MODE（read-only・workspace-write・agent・agent-full-access）で選び、@openai/codex ^0.166.0を同梱しCODEX_PATHで別のCodexを使える。Durable ObjectsのSQLiteは無料の枠でアカウント全体5GB、1行・BLOBは8MBまで、書き込みは1日100,000行までである。local-ttsはApple SiliconのMac、またはWindows 10/11とNVIDIAのGPUで動く。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の10行目
 
@@ -1686,7 +1686,7 @@ flowchart TD
 
 > - 確かめた方法：このPCのlocal-ttsのスキルの説明を読んだ。動く環境の欄の要約：Apple SiliconのMac（OmniVoice・VoxCPM2はMPS、S2はMetal）、またはWindows 10/11とNVIDIAのGPU（OmniVoice・VoxCPM2はCUDA 12.8版のPyTorch、S2はCUDA 12.4以上で組み立てる）で動き、uvとFFmpegが要る。導入にはHugging Faceへの接続、S2の組み立てにはGit・CMake・WindowsではVisual Studio C++・MacではXcode Command Line Tools・GitHubへの接続が要る。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の102行目
 
@@ -1717,7 +1717,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：追加の提案と起動の試験（2回目の質問）。追加の提案のうち、スマホアプリの画像はPCから受け取る、合言葉の間違いは見る人の住所ごとに数える、作業フォルダを変えても既存のプロジェクトは動かさない、画面での手直しの保存をスマホから受けるかは既定のAIの接続で判定する、の4つをそのまま採用する。接続の部品を起動する試験は、試作の段階まで行わない。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の23行目
 
@@ -1748,7 +1748,7 @@ flowchart TD
 
 > - 要約5（接続の部品の起動の試験、2026-11-15）：このPCでclaude-agent-acp v0.107.0とcodex-acp v2.6.0を起動し、initialize・session/new・session/promptを送った。どちらもAPIの鍵なしに学習者のログイン（Claude Pro、ChatGPT）で動き、進み具合はsession/updateのtool_callとagent_message_chunkで届いた。Claude Codeのセッションはautoのモードで始まって許可を聞かずに外へ書いたが、session/set_modeでdefaultにすると、読み取りの命令は聞かず、命令の実行とファイルの書き込みは許可を求め、要求にはkind・rawInput（命令の文かファイルのパス）・locationsが入った。Codexのセッションはagentのモードで始まり、workspace-writeにすると作業の場所の中の書き込みと命令は聞かずにサンドボックスの中で行い、外へ書く命令だけ許可を求め、要求にはkindとrawInputの命令の文と作業の場所が入り、locationsは無かった。/tmpはサンドボックスの中でも書けた。許可を待つ間のsession/cancelは、どちらも30ミリ秒以内にstopReason=cancelledで返った。実行中の命令の取り消しでは、Claude Codeは1秒以内に子のプロセスが消えたが、Codexは答えが返った6秒後も子のプロセスが残り、接続の部品を終了させると消えた。続けて、Goのcoder/acp-go-sdk v0.13.5からも同じやり取りができ、部品をプロセスグループごと止めるとCodexの子のプロセスも消えた。ログインしていない状態では、Codexはsession/newで、Claude Codeはsession/promptで、エラー（-32000、Authentication required）を返し、Claude Codeは_auth/status_updateでNot logged inを知らせた。Codexがmotion-deckの命令を直接実行すると、synthはuvの~/.cache/uvへの書き込みを、renderはブラウザーの起動をサンドボックスに止められ、権限を上げる許可を求めて許すと動いた。アプリの道具の代わりのMCPのサーバー（stdio）をsession/newで渡すと、2つのAIとも、その道具だけで説明を読み、check・synth・timeline・renderを終えてMP4を作った。道具の呼出しの許可の要求は、Claude Codeではkind=otherと道具の名前と引数、Codexではkind=executeとtoolCallIdだけで、名前は直前のtool_callの知らせ（mcp.learning-tree.<道具>）にあった。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の11行目
 
@@ -1779,7 +1779,7 @@ flowchart TD
 
 > - 要約6（試作、2026-11-15）：Wails v3.1.0のmacOSの画面（wails://localhost）で、AssetOptions.Handlerがos.Openとhttp.ServeContentで配る動画のHTMLを同じオリジンのiframeで開き、window.__motionPlayerのseekで時刻を移し、frameで位置を読み、音声も鳴った（GoのFileServerのindex.htmlへの転送はwails://の中でたどられず、使えない）。YouTubeの埋め込みはwails://ではエラー153になり、Goが127.0.0.1で配るページの中ではseekTo・getCurrentTime・音ありの再生が動き、wails://の画面のiframeに入れてもpostMessageで位置を親に送れた。場面の文字は、section[data-scene]の中の文字のトークンを、場面の中の順番と元のバイトのハッシュで指し、その範囲のバイトだけを置き換えると、ほかのバイトを変えずに書き戻せ、ナレーションを直すとsynthは変わったシーンだけを作り直し、checkが通った。Goの1つの実行ファイルを中核と道具のサーバー（MCPのstdio）の両方にし、道具のサーバーが127.0.0.1の受け口に一度だけの鍵と依頼のIDで取り次ぐ形で、Claude CodeとCodexは、組み込んだ説明（作り方・見た目の決まり・シーンの書き方・原稿とナレーションの4つの節）と5つの道具（guide・deck_init・deck_check・deck_still・deck_voice）だけで、見本と同じ見た目のデッキをcheckのエラー0件で作った。声の作成は約5分かかり、道具が40秒で「作成中」を返して呼び直させる形で待てた。Codexの部品はユーザーの~/.codexの設定（サンドボックスの外で動くnode_replなど）を、Claude Codeの部品はユーザーの設定（フック・CLAUDE.md・プラグイン）を読み込み、Codexは許可の要求なしにnode_replを使った。CodexはCODEX_HOMEとHOMEを分けてCODEX_CONFIGで機能を切り、Claude Codeはsession/newの_meta.claudeCode.options.settingSourcesを空にすると、これらを読み込まなくなった。 小さな確認（2026-11-15）：接続の部品は、版を固定したpackage.jsonとpackage-lock.jsonから空のキャッシュでnpm ci --ignore-scriptsで取り込めた（32秒、約800MB、そのOSの実行ファイルだけが入り、取り込みのスクリプトは無い）。node_modules/.binのclaude-agent-acpとcodex-acpを直接起動すると、どちらもログインが通り、アプリの道具の一覧を読み、道具の呼出しが許可の要求になった。settingSourcesを空にしてもclaude.aiのコネクターの道具（例：mcp__claude_ai_Claude_Docs__guide）は見え、呼出しはkind=otherでその名前の許可の要求になった。環境変数ENABLE_CLAUDEAI_MCP_SERVERS=falseで起動すると、コネクターの道具は読み込まれなかった。ナレーションの文は、script.jsonをJSONの読み取りで辿ってscenes[場面].lines[番号]のtextの値のバイトの範囲を求めて置き換えると、同じ文が2回ある場合も指した文だけが変わり、ハッシュが古いとCONFLICTで止まった。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の12行目
 
@@ -1810,7 +1810,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：基盤。このPCに要る道具（Node.js 22・FFmpeg・Chrome・local-ttsのエンジンとモデルと登録した声・Claude CodeとCodexのログイン）は学習者が入れ、アプリは起動時に有無と版を確かめ、足りなければ入れ方を示して作成を止める。取り次ぎ役は、用意する配備のスクリプトを学習者が手元で実行して配備し、スクリプトがPCの鍵を作ってCloudflareの秘密の値とPCの資格情報の保管の両方に入れ、取り次ぎ役はその鍵のPC1台だけを受け付ける。アプリは学習者のPCだけで使い、署名・公証・自動の更新は作らない。3つの画面はTypeScriptとReact（Viteでまとめる）で作る。Codexのログインは、アプリ用のCODEX_HOMEに~/.codex/auth.jsonへのリンクを置く方法とする。追加の提案（ACPの部品は版を固定したロックファイルで初回に取り込む、アプリのデータのフォルダの場所と中身、依頼ごとのログ、書き出しと声の前の空きの確認、取り次ぎ役の試験は手元のwrangler devで本番は1つ、画面の配り方はPagesかWorkersの静的ファイルかを公式の推奨で決める）は異論なく進める。 続けて（同じ会話、選択式）：インフラ層の設計は今の詳細設計に入れる。スマホアプリはサブドメインのapp.<独自のドメイン>に、公開ページは<独自のドメイン>に置き、どちらも同じWorkerが配る。独自のドメインはCloudflare Registrarで取る。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の160行目
 
@@ -1841,7 +1841,7 @@ flowchart TD
 
 > - 調査（2026-11-15、Cloudflareの公式の資料）：Workersのベストプラクティスの資料は「新しく作るならPagesではなくWorkersを使う。Pagesは動き続けるが、新しい機能と最適化はWorkersに向ける」とする（https://developers.cloudflare.com/workers/best-practices/workers-best-practices/）。Workersの静的ファイルへの要求は無料である。Pagesから移す案内では、Workersはネームサーバーが Cloudflare の外にあるドメインに対応しない（https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の161行目
 
@@ -1872,7 +1872,7 @@ flowchart TD
 
 > - 調査（2026-11-15、インフラの公式の資料）：Workersの静的ファイルは、not_found_handling（single-page-application・404-page・none）とrun_worker_first（真偽値か、*と!を使う経路の型の配列で100件まで。配列はWrangler v4.20.0以上）で配り方を決め、_headersと_redirectsのファイルで見出しと転送を決められる（https://developers.cloudflare.com/workers/static-assets/binding/）。1つのWorkerに、routesでcustom_domain=trueの住所を複数割り当てられ、住所は完全に一致したものだけが届く（https://developers.cloudflare.com/workers/configuration/routing/custom-domains/）。wrangler secret bulkは1回で100件までの秘密の値を入れ、ファイルに無い値は変えない。wrangler rollbackは直前の版を新しい配備として戻すが、Durable Objectsの移行の前の版には戻せない（https://developers.cloudflare.com/workers/wrangler/commands/workers/）。Durable Objectsの無料の枠は1日に要求10万件（HTTP・WebSocketの1通・アラームを含む）と13,000 GB秒で、UTCの0時に戻り、超えるとその種類の操作は失敗する。休止できる状態の時間は数えない。無料の枠ではSQLiteの保管だけを使える（https://developers.cloudflare.com/durable-objects/platform/pricing/）。iOSとiPadOSのホーム画面のWebアプリは、利用者の直接の操作（ボタンを押すなど）の処理の中でだけ知らせの許可と登録を求められ、従来のWebプッシュにはService Workerが要り、受けた知らせを表示しないと許可を取り消される（https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/ 、https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の163行目
 
@@ -1903,7 +1903,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：声。作成のAIにはlocal-ttsのスキルを読ませず、声の合成をアプリの道具（learning-treeのMCP）に入れる。声の登録（録音から声を作るボイスクローン）のページを作り、デザインはClaude Designのキャンバス「学習ツリー 動画管理アプリ」に足す。ページはPCアプリだけに置き、マイクで録音するか音声のファイルを選び、話した内容を入れて登録し、試しに読ませて確かめる。録音はPCの中だけで扱い、取り次ぎ役に流さない。声を作れない性能のPCではVOICEVOXを使う。アプリがPCの性能を調べ、声を作れればlocal-ttsのエンジンを、作れなければVOICEVOXを勧め、学習者が設定で変えられる。声の機能の詳細設計は、確認条件の文書の行数の上限のため、本体の詳細設計と分けてdocs/detailed-design-voiceに置く。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の167行目
 
@@ -1934,7 +1934,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話）：ナレーション。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具（MCP）はアプリのものとして新しく作る（利用者の言葉は「スキルのmotion-deckはあくまで参考」「MPCにするので今そうであってもだから何って感じ」）。スキルの今の作り（motion-deckのsynthがlocal-ttsのspeakに--voiceと--engineだけを渡し、VOICEVOXの話者を渡せないこと）は、アプリの設計の制約にしない。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の170行目
 
@@ -1965,7 +1965,7 @@ flowchart TD
 
 > - 調査（2026-11-15、Googleの公式資料 https://developers.google.com/youtube/data/guides/auth/installed-apps と https://docs.cloud.google.com/sdk/gcloud/reference/iam/oauth-clients/create）：YouTubeの許可には、学習者のGoogle Cloudのプロジェクトで、YouTube Data APIの有効化、同意の画面、デスクトップアプリの種類のOAuthクライアントが要る。gcloudでログイン（gcloud auth login）、プロジェクトの作成（gcloud projects create）、APIの有効化（gcloud services enable youtube.googleapis.com）はできる。同意の画面とデスクトップアプリのクライアントを作る公式の命令は見つからず（gcloud iam oauth-clientsは従業員の認証の連携用である）、管理画面のGoogle Auth platformのClientsで作り、クライアントのJSONをダウンロードする。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の172行目
 
@@ -2096,7 +2096,7 @@ flowchart TD
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホの公開ページの「同じ元から切り出した動画」は、見ている動画と同じ親から切り出したほかの派生とし、切り出し点の時刻の順に並べ、自分を含めない（回答は「同じ親の動画」）。
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：作成中の進み具合は、段階（台本・声・書き出し）と始まってからの時間を、PCとスマホのキューに出す。PCでは作成のAIの最後の1行も出す（回答は「段階と経過時間」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の178〜185行目
 
@@ -2135,7 +2135,7 @@ flowchart TD
 > - 試作（2026-11-16、基盤のコードの試験）：PCの中核は、生存確認の答え（pong）が10秒来なければ接続を閉じてつなぎ直した。道具の呼出しが64KiBを超えるか形が違うときは、本文のない400ではなくINVALID_ARGUMENTのisErrorの結果を返し、MCPのサーバーは中核の答えがJSONでなければSTEP_FAILEDの結果に変えた。版1の記録（tts.engine・tts.voice・tts.speaker・tts.voicevox_url）は、版2の移行でdefault_voice（例 voicevox:8）とvoicevox_urlになり、実行枠の表はslot_id・run_state・updated_atの形になった。
 > - 試作（2026-11-16、基盤のコードの試験）：スマホアプリは「外す」でunpair_selfを送ってから端末の鍵を消し、取り次ぎ役が鍵を断った（UNAUTHORIZED）ときも端末の鍵を消した。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の186〜194行目
 
@@ -2160,16 +2160,17 @@ flowchart TD
 矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
 
 <a id="S072"></a>
-### detailed-design/research.md の195〜196行目
+### detailed-design/research.md の195〜197行目
 
 [research.md 195行目](research.md#L195)
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。
 > - 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
-#### detailed-design/research.md の195〜196行目
+#### detailed-design/research.md の195〜197行目
 
 矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
 
@@ -2177,7 +2178,7 @@ SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / de
 
 ```mermaid
 flowchart TD
-  n0["detailed-design/research.md の195〜196行目"]
+  n0["detailed-design/research.md の195〜197行目"]
   n1["資料のパス: docs/detailed-design/research.md"]
   n2["区分: decision"]
   n3["引用: - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分…"]
@@ -2848,13 +2849,14 @@ flowchart TD
 | 変更後 | 住所を公開の住所の1つにし、スマホアプリの窓口は公開の住所の/api/で受ける。配備の命令の引数は--public-hostだけにする。 |
 | 理由 | アプリの住所を分けた理由（Webアプリの画面と保管の場所を住所で分ける）は、スマホアプリをネイティブのアプリにしてから無くなった。住所を1つにすると、設定・配備の命令・CIの変数・DNSの記録が減る（学習者が決めた）。 |
 | 影響 | 取り次ぎ役の住所の振り分け、配備の命令の引数と設定、CIの変数、スマホアプリが話しかける住所（APKを作り直す）、資格情報の保管の形。本物のCloudflareではapp.yukihi.tokyoを外した。 |
-| 根拠 | [detailed-design/research.md の195〜196行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。 |
+| 根拠 | [detailed-design/research.md の195〜197行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。<br>- 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
 | 採用判断 | accepted |
 
-[detailed-design/research.md の195〜196行目](evidence.md#S072)
+[detailed-design/research.md の195〜197行目](evidence.md#S072)
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。
 > - 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
 
 出典: [docs/detailed-design/research.md 195行目](research.md#L195)
 

@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 39ca98c8311f9ff4216d62394738978590290d61ad66cc10e3e022c8b8d26b74 -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 603d114383f8c1a117da3151a4af9df6a07b6a5d98167616b4225dc64ff84415 -->
 # 共通仕様
 
 ## この文書の略語
@@ -645,7 +645,7 @@ flowchart TD
 | --- | --- |
 | 区分 | inherited |
 | 内容 | 取り次ぎ役と公開ページは学習者のCloudflareのアカウントに無料の枠で置き、スマホアプリはWails v3で作るAndroidとiPhoneのアプリとする（学習者が選んだ。初めはホーム画面に置くWebアプリだった）。スマホアプリはApp StoreとGoogle Playに出さず、AndroidはMacで作ったAPKを直接入れ、iPhoneは無料のアカウントで入れる。実機で確かめるのはAndroidだけとする。 取り次ぎ役と合言葉の確かめをWorkers、PCの常時の接続をDurable Objects、公開ページを同じWorkerの静的ファイル（変更「画面の置き場（基本設計の全体構成、「スマホアプリと公開ページ」）」）、スマホへの知らせをFirebase Cloud Messaging（FCM）のHTTP v1とする。FCMは、学習者のFirebaseのプロジェクトのサービスアカウントの鍵で送る。 住所は公開の住所の1つとし、公開ページ・PCとの接続・公開の窓口・スマホアプリの操作の窓口を、経路で分けて1つのWorkerで受ける（学習者が決めた。初めはスマホアプリの窓口をアプリの住所に分けていたが、スマホアプリがWebアプリだった頃の理由で、ネイティブのアプリにしてから要らなくなった）。住所はCloudflareのアカウントにあるゾーンの中で配備の命令の引数で決め、ゾーンのネームサーバーはCloudflareにする（基盤ではstudy.yukihi.tokyo）。 |
-| 根拠 | [detailed-design/research.md の17行目](evidence.md#S051) — - 利用者の決定（2026-11-15の会話、選択式の回答）：Cloudflare。公開ページと取り次ぎ役は独自ドメインに置く。ドメインはこれから取得し、名前は配備のときに決める。Cloudflareは学習者のアカウントに無料の枠で配備する。<br>[detailed-design-ops/research.md の27行目](evidence.md#S067) — - 学習者の言葉：「私が作りたいのはスマホのアプリケーションであって、スマホ用のwebアプリケーションではないです。wails v3を使って欲しいと言ったのもそれが理由です」。要件定義の選択式の答え（「スマホアプリ=Webアプリをホーム画面に置く」）と基本設計の「スマホアプリは、Webアプリとしてホーム画面に置いて使う」を、Wails v3 で作るスマホのアプリに変える。公開ページは他の人がブラウザーで見るため、Webのままとする。<br>[detailed-design/research.md の195〜196行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。 |
+| 根拠 | [detailed-design/research.md の17行目](evidence.md#S051) — - 利用者の決定（2026-11-15の会話、選択式の回答）：Cloudflare。公開ページと取り次ぎ役は独自ドメインに置く。ドメインはこれから取得し、名前は配備のときに決める。Cloudflareは学習者のアカウントに無料の枠で配備する。<br>[detailed-design-ops/research.md の27行目](evidence.md#S067) — - 学習者の言葉：「私が作りたいのはスマホのアプリケーションであって、スマホ用のwebアプリケーションではないです。wails v3を使って欲しいと言ったのもそれが理由です」。要件定義の選択式の答え（「スマホアプリ=Webアプリをホーム画面に置く」）と基本設計の「スマホアプリは、Webアプリとしてホーム画面に置いて使う」を、Wails v3 で作るスマホのアプリに変える。公開ページは他の人がブラウザーで見るため、Webのままとする。<br>[detailed-design/research.md の195〜197行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。<br>- 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
 | 採用判断 | accepted |
 | 判断の証拠 | [detailed-design/research.md の17行目](evidence.md#S051) — - 利用者の決定（2026-11-15の会話、選択式の回答）：Cloudflare。公開ページと取り次ぎ役は独自ドメインに置く。ドメインはこれから取得し、名前は配備のときに決める。Cloudflareは学習者のアカウントに無料の枠で配備する。<br>[detailed-design-ops/research.md の27行目](evidence.md#S067) — - 学習者の言葉：「私が作りたいのはスマホのアプリケーションであって、スマホ用のwebアプリケーションではないです。wails v3を使って欲しいと言ったのもそれが理由です」。要件定義の選択式の答え（「スマホアプリ=Webアプリをホーム画面に置く」）と基本設計の「スマホアプリは、Webアプリとしてホーム画面に置いて使う」を、Wails v3 で作るスマホのアプリに変える。公開ページは他の人がブラウザーで見るため、Webのままとする。 |
 | 検証内容・状態 | unverified |
@@ -665,10 +665,11 @@ flowchart TD
 
 出典: [docs/detailed-design-ops/research.md 27行目](../ops/research.md#L27)
 
-[detailed-design/research.md の195〜196行目](evidence.md#S072)
+[detailed-design/research.md の195〜197行目](evidence.md#S072)
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。
 > - 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
 
 出典: [docs/detailed-design/research.md 195行目](research.md#L195)
 
@@ -1300,6 +1301,53 @@ flowchart TD
   n2["区分: inherited"]
   n3["検証内容・状態: passed"]
   n4["採用判断: proposed"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="D016"></a>
+### PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…
+
+| 項目 | 内容 |
+| --- | --- |
+| 区分 | inherited |
+| 内容 | PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、この文書の項目と応答を、次の4つの決まりで実装の形にする。（1）名前：この文書の項目のパスはsnake_caseで、取り次ぎ役との1通とスマホアプリの操作ではこの名前のまま使う。Wailsで画面との間に渡すときは、同じ項目をcamelCaseの名前にする（project_idはprojectId、expected_revisionはexpectedRevision）。PCの中核が取り次ぎ役との1通に載せるときは、snake_caseに戻す。（2）切り方：opの値で操作を分ける境界は、opの値ごとに1つの関数にする（op=createとop=updateなら、作る関数と直す関数の2つ）。opの項目は関数の名前に入るので、引数から除く。（3）エラーのコード：INVALID_INPUTは、不合格の項目（field）ごとに「集約の名前_INVALID_項目の名前」を大文字にしたコードにし、応答のfieldは付けない（プロジェクトのnameならPROJECT_INVALID_NAME）。NOT_FOUNDは「集約の名前_NOT_FOUND」にする（PROJECT_NOT_FOUND）。集約の名前は、その記録の表の名前の単数形とする（projectsならproject）。SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTと、ほかの共通のコードは、そのまま使う。スマホアプリにも同じコードを返す。（4）revisionによる同時の直しの検査は、この文書のとおりに残す。 |
+| 根拠 | [detailed-design/research.md の195〜197行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。<br>- 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
+| 採用判断 | accepted |
+| 判断の証拠 | [detailed-design/research.md の195〜197行目](evidence.md#S072) — - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。<br>- 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。<br>- 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
+| 検証内容・状態 | unverified |
+| 検証の証拠 | なし |
+| 外部検証への依存 | false |
+| 関連する未決 | なし |
+
+[detailed-design/research.md の195〜197行目](evidence.md#S072)
+
+> - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホアプリの窓口を公開の住所にまとめ、住所を1つ（基盤ではstudy.yukihi.tokyo）にする。アプリの住所を分けたのはスマホアプリがWebアプリだった頃の理由（画面と保管の場所を住所で分ける）で、ネイティブのアプリにしてからは要らなくなったため（回答は「1つにまとめる」）。
+> - 試作（2026-11-16、本物のCloudflare、配備の命令 pc deploy --public-host study.yukihi.tokyo）：配備の設定のroutesを1つにして配備すると、wranglerはapp.yukihi.tokyoのcustom domainを外し、app.yukihi.tokyoはDNSの答えも無くなった。study.yukihi.tokyoの/と/p/<slug>はWorkerを通さずindex.htmlを返し、_headersの見出し（CSP・X-Robots-Tagなど）が付いた。/pub/projectsは200、鍵の無い/api/opは401のUNAUTHORIZEDを返した。鍵は作り直していない（入れた秘密の値は無い）。
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
+
+出典: [docs/detailed-design/research.md 195行目](research.md#L195)
+
+#### PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…"]
+  n1["内容: PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、この文書の項目と応答を、次の4つの決まりで実装の形にする。（1）名前：この文書の項目のパスはsnake_case…"]
+  n2["区分: inherited"]
+  n3["検証内容・状態: unverified"]
+  n4["採用判断: accepted"]
   n0 --> n1
   n0 --> n2
   n0 --> n3

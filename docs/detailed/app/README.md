@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 5c02801f72cd1f1842b1799b103b2d238aea0865ead1eba5628bf4ee05df365d -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 91cfeab07b0d02f43383e176d91db7204b8298248b4871d04b9865404f4f582a -->
 # 学習ツリー 動画管理アプリ 詳細設計書
 
 ## この文書の略語
@@ -36,7 +36,7 @@
 
 設計の正本: design.json
 
-Design SHA-256: `d73594ea79dfb07bc7d9e1996949cebce89203b5db15a5d59e4efd442468c5ac`
+Design SHA-256: `2b8c40a3a1cdaf998af34d1e5274361b9870476cc1db942e3a5db2dcc4284a0b`
 
 ## 図の読み方
 
