@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 32a4cb77e528c4f0555b5322366add3ae3f54e277902fe4f9a83cdba599f1161 -->
+<!-- generated-by: write-detailed-design-document; body-sha256: acd02c01ced2c3aa4d176e1d4e70635520b96915a7b87d97504c8315c5196eaf -->
 # 学習ツリー 声の詳細設計書
 
 ## この文書の略語
@@ -36,7 +36,7 @@
 
 設計の正本: design.json
 
-Design SHA-256: `15c2d08d60f835e71ecee2dd233cb15f3a75655eaf48982d24151e8c11238726`
+Design SHA-256: `b2a0d23ac56b2d99c384e26db73254135b2ca9108c64cddfac8c699d7986f184`
 
 ## 図の読み方
 
