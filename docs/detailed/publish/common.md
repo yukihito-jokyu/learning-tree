@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 4b0ffc024a7038e864e556896927df4f035420960062f5e5afc2136fe895674a -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 92ebe1b6d22cb190995b5f391a4d750a177fb896fd39f73a823e9a399820053c -->
 # 共通仕様
 
 ## この文書の略語
@@ -543,6 +543,51 @@ flowchart TD
   n2["区分: proposed"]
   n3["検証内容・状態: passed"]
   n4["採用判断: proposed"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="D013"></a>
+### PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…
+
+| 項目 | 内容 |
+| --- | --- |
+| 区分 | inherited |
+| 内容 | PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、この文書の項目と応答を、次の4つの決まりで実装の形にする。（1）名前：この文書の項目のパスはsnake_caseで、取り次ぎ役との1通とスマホアプリの操作ではこの名前のまま使う。Wailsで画面との間に渡すときは、同じ項目をcamelCaseの名前にする（project_idはprojectId、expected_revisionはexpectedRevision）。PCの中核が取り次ぎ役との1通に載せるときは、snake_caseに戻す。（2）切り方：opの値で操作を分ける境界は、opの値ごとに1つの関数にする（op=createとop=updateなら、作る関数と直す関数の2つ）。opの項目は関数の名前に入るので、引数から除く。（3）エラーのコード：INVALID_INPUTは、不合格の項目（field）ごとに「集約の名前_INVALID_項目の名前」を大文字にしたコードにし、応答のfieldは付けない（プロジェクトのnameならPROJECT_INVALID_NAME）。NOT_FOUNDは「集約の名前_NOT_FOUND」にする（PROJECT_NOT_FOUND）。集約の名前は、その記録の表の名前の単数形とする（projectsならproject）。SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTと、ほかの共通のコードは、そのまま使う。スマホアプリにも同じコードを返す。（4）revisionによる同時の直しの検査は、この文書のとおりに残す。 |
+| 根拠 | [detailed-design/research.md の197行目](evidence.md#S075) — - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
+| 採用判断 | accepted |
+| 判断の証拠 | [detailed-design/research.md の197行目](evidence.md#S075) — - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。 |
+| 検証内容・状態 | unverified |
+| 検証の証拠 | なし |
+| 外部検証への依存 | false |
+| 関連する未決 | なし |
+
+[detailed-design/research.md の197行目](evidence.md#S075)
+
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
+
+出典: [docs/detailed-design/research.md 197行目](../app/research.md#L197)
+
+#### PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["PCアプリの画面とPCの中核の間の境界は、この文書の項目と応答を…"]
+  n1["内容: PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、この文書の項目と応答を、次の4つの決まりで実装の形にする。（1）名前：この文書の項目のパスはsnake_case…"]
+  n2["区分: inherited"]
+  n3["検証内容・状態: unverified"]
+  n4["採用判断: accepted"]
   n0 --> n1
   n0 --> n2
   n0 --> n3

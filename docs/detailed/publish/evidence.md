@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: 94c303ec900af7eb64b7499e4a4fb3e8db8229a1b50d4e94ceba24613a69f635 -->
+<!-- generated-by: write-detailed-design-document; body-sha256: ffb9e8f01a7864fb003517fc2e7723a0b2133c6482f51c9604073db7bb4524ee -->
 # 根拠と未決事項と変更
 
 ## この文書の略語
@@ -340,7 +340,7 @@ flowchart TD
 
 > - 要約2（YouTube・Cloudflare）：videos.insertは専用の枠で1日100回、videos.updateは1回50単位で1日10,000単位、未審査のプロジェクトからの動画はもう非公開に固定されず、updateにはyoutubeかyoutube.force-sslの範囲が要り、再開できる送信はContent-Range: bytes */大きさの問い合わせで308なら続き・201なら完了・404なら最初からである。埋め込みはRefererで名乗る必要があり、seekToとgetCurrentTimeで操作する。Durable ObjectsはSQLiteの保管なら無料の枠でも使え、休止できるWebSocketの受け取る1通は32MiBまで、WorkersのCPU時間は無料の枠で1回10ミリ秒・有料で既定30秒、Web CryptoはPBKDF2・ECDSA・ECDH・AES-GCM・HKDFに対応し、PagesはX-Robots-Tagを_headersで付けられ、iPhoneのWebプッシュは16.4以上のホーム画面のWebアプリで学習者の操作から許可を求める。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の8行目
 
@@ -371,7 +371,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：公開。公開ページのトップの一覧には誰でも見られるプロジェクトだけを載せる。公開中のプロジェクトの題の変更・削除・付け替え・手直しは、次の「反映する」で反映する。始まりと切り出し点の画面の画像はCloudflareに置く。YouTubeの題は動画の題、説明文にプロジェクト名と公開ページのリンクを入れ、子ども向けではないと申告する。公開・反映の途中で一部が失敗または取り消されたときは、全部が上がるまで公開ページを更新しない。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の18行目
 
@@ -402,7 +402,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-15の会話、選択式の回答）：スマホ。合言葉は自動で作る。合言葉は5回間違えると15分受付を止め、6けたのコードは5回間違えると無効にする。つなげるスマホは5台まで、名前は端末の種類から自動で付けてPCで変えられる。依頼のAIとつながっていないときは、スマホからの取り消しだけを受け付ける。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の20行目
 
@@ -464,7 +464,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：削除した動画を30日後に消す掃除のときに、公開中なら、その動画を公開ページの情報からも外す。反映を待たない（回答は「掃除のときに外す」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の180行目
 
@@ -495,7 +495,7 @@ flowchart TD
 
 > - 利用者の決定（2026-11-16の会話、選択式の回答）：スマホの公開ページの「同じ元から切り出した動画」は、見ている動画と同じ親から切り出したほかの派生とし、切り出し点の時刻の順に並べ、自分を含めない（回答は「同じ親の動画」）。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / decision
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
 
 #### detailed-design/research.md の184行目
 
@@ -526,7 +526,7 @@ flowchart TD
 
 > - 調査（2026-11-16、Googleの公式資料 https://developers.google.com/youtube/v3/docs/videos ）：snippet.titleは100文字まで、snippet.descriptionは5000バイトまでで、どちらも<と>を含められない。videos.updateでsnippetを変えるときはcategoryIdが要り、送らなかったsnippetの項目（説明文など）は消える。投稿は400のinvalidTitle・invalidDescription・uploadLimitExceededで断られることがある。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の189行目
 
@@ -557,7 +557,7 @@ flowchart TD
 
 > - 試作（2026-11-16、基盤のコードの試験）：取り次ぎ役は、スマホがunpair_selfを送りPCが答えると、そのスマホの鍵を自分で無効にした（次の操作は401）。新しいPCの接続がhelloを通した後に、前の接続を1012で閉じた。mapが置いていない画像のハッシュを指すと400で断り、mapが指さなくなった画像を消した（画像の取得が404になった）。FCMへの送信が例外を出してもstatus 0のfailedを返すようにした。
 
-SHA-256: `afb369fad0c26eb21a5528df8d23f4a2e9feecc6985be23b47aca075beec6209` / verification
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / verification
 
 #### detailed-design/research.md の192行目
 
@@ -571,6 +571,37 @@ flowchart TD
   n1["資料のパス: docs/detailed-design/research.md"]
   n2["区分: verification"]
   n3["引用: - 試作（2026-11-16、基盤のコードの試験）：取り次ぎ役は、スマホがunpair_selfを送りPCが答えると、そのスマホの鍵を自分で無効にした（次の操作は401）。新しいPC…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="S075"></a>
+### detailed-design/research.md の197行目
+
+[research.md 197行目](../app/research.md#L197)
+
+> - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを1つ足す。項目の名前は、画面との間ではcamelCaseにし、取り次ぎ役との1通ではsnake_caseのままにする。opで操作を分ける境界は、opの値ごとに1つの関数にする。INVALID_INPUTとNOT_FOUNDは集約ごとのコード（PROJECT_INVALID_NAME・PROJECT_NOT_FOUNDなど）にし、SAVE_FAILED・FOLDER_FAILED・STATE_CONFLICT・REVISION_CONFLICTは共通のコードとして残す。revisionによる同時の直しの検査は残す（回答は「スキルに合わせて設計書を直す」「決まりを1つ足す」「共通のコードとして残す」「残してスキルに足す」）。
+
+SHA-256: `6b1c0f318f21c20e8e8223e7545a2195230b44e32b9e1b09000050c1d9d0d214` / decision
+
+#### detailed-design/research.md の197行目
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["detailed-design/research.md の197行目"]
+  n1["資料のパス: docs/detailed-design/research.md"]
+  n2["区分: decision"]
+  n3["引用: - 利用者の決定（2026-11-17の会話、選択式の回答）：PCアプリの画面とPCの中核の間の境界（Wailsの結び付けた関数）は、実装の決まりの形に合わせ、設計書には変換の決まりを…"]
   n0 --> n1
   n0 --> n2
   n0 --> n3

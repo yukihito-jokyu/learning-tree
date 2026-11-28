@@ -1,4 +1,4 @@
-<!-- generated-by: write-detailed-design-document; body-sha256: d7be39dace6e38558973a8366fbf922abce3012ad91200a489f5a9421f237ed4 -->
+<!-- generated-by: write-detailed-design-document; body-sha256: 66b7b8255d2aa70a8e9b41a0fb06fbb872dff983a2f64d80a0634156c7ad9b29 -->
 # 学習ツリー 公開とYouTubeの詳細設計書
 
 ## この文書の略語
@@ -35,7 +35,7 @@
 
 設計の正本: design.json
 
-Design SHA-256: `27a078cc85b57db2fc856d730ca498423e5576238921dc1a961a440401c41ef7`
+Design SHA-256: `8ad6c58b6754e84d1cfa3fc8e09d9740f2e9c41e221e03ba9ab99c68ee6c57de`
 
 ## 図の読み方
 
