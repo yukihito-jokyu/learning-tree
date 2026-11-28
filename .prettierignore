@@ -9,3 +9,5 @@ docs/basic-design
 docs/detailed
 .agents
 .gha
+pc/build
+mobile/build
