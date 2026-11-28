@@ -1,0 +1,142 @@
+# 名前の決め方と対応表
+
+学習ツリーのコードに出る名前（集約・メソッド・画面の住所・1通・知らせ・エラーのコード）の正本である。pc・mobile・relay・web/ui・web/public の5つのスキルが、このファイルに従う。
+
+## 0 使い方
+
+1. 名前が要ったら、まず 2 章の表を見る。行があれば、その名前を使う
+2. 行がなければ、1 章の規則で名前を作り、2 章の表に行を足す
+3. 規則で作れない名前（1 章で「聞く」と書いたもの）は、案を示してユーザーに選択式で聞き、決まってから行を足す。聞けない状況なら作らずに止める
+4. 行は実装のときに足す。足した行は消したり変えたりしない（変えるときはユーザーに聞く）
+
+---
+
+## 1 規則
+
+### 1.1 設計書にある名前
+
+設計書（`docs/detailed/`）に英語で書いてある名前は、変えずにそのまま使う。
+
+| 種類 | 設計書の場所 | 例 |
+|---|---|---|
+| 表・列 | `data.md` の表の節 | `projects`・`created_at` |
+| 状態 | `common.md` の状態の定義 | `waiting`・`running` |
+| スマホの操作 | `interfaces.md` の「スマホの操作を取り次ぐ」の `op` | `list_projects` |
+| 1通の `type`・項目 | `interfaces.md` の各窓口の「要求の項目」 | `hello`・`pc_id` |
+| 中核から画面への知らせ | `interfaces.md` の「中核から画面への知らせ」の `event` | `queue_changed` |
+| エラーのコード | `interfaces.md` の各窓口の「エラーと終了値」 | `INVALID_INPUT`・`PC_OFFLINE` |
+
+### 1.2 集約
+
+- 集約名は、その集約の表の名前の単数形にする（`projects` → `project`、`request_logs` → `request_log`、`queue_control` はそのまま）
+- 表を持たない集約（mobile の `device` など）は、聞く
+- 集約名から、ほかの名前を次のように作る
+
+| 使う場所 | 形 | `request_log` の例 |
+|---|---|---|
+| Go のパッケージ | 小文字をつなげる | `requestlog` |
+| Go の型 | PascalCase | `RequestLog` |
+| usecase・サービス・repository | `<型>Usecase`・`<型>Service`・`<型>Repository` | `RequestLogUsecase` |
+| Go のファイル・TypeScript のファイル | snake_case（Go）・kebab-case（TS） | `request_log.go`・`request-log.ts` |
+| 画面のキー（TanStack Query） | kebab-case | `["request-log", …]` |
+
+### 1.3 メソッドの動詞
+
+設計書の機能の動詞を、次の表で英語にする。表にない動詞は、聞いて表に足す。
+
+| 設計書の動詞 | 英語 | 例 |
+|---|---|---|
+| 作る | `Create` | `CreateProject` |
+| 取る（1件） | `Get` | `GetProject` |
+| 一覧を取る・読み取る | `List` | `ListProjects` |
+| 名前・題を変える | `Rename` | `RenameVideo` |
+| 直す・保存する（中身を書き換える） | `Update` | `UpdateTemplate` |
+| 削除する | `Delete` | `DeleteVideo` |
+| 元に戻す | `Restore` | `RestoreVideo` |
+| 複製する | `Duplicate` | `DuplicateTemplate` |
+| 並べ替える | `Reorder` | `ReorderRequests` |
+| 取り消す | `Cancel` | `CancelRequest` |
+| もう一度試す | `Retry` | `RetryRequest` |
+| 止める | `Pause` | `PauseQueue` |
+| 再開する | `Resume` | `ResumeQueue` |
+| 書き出す | `Export` | `ExportVideo` |
+| 付け替える | `Reparent` | `ReparentVideo` |
+| 公開する・反映する | `Publish` | `PublishProject` |
+| 公開をやめる | `Unpublish` | `UnpublishProject` |
+| （YouTube に）上げる | `Upload` | `UploadVideo` |
+| （スマホを）つなぐ | `Pair` | `PairDevice` |
+| （スマホを）外す | `Unpair` | `UnpairDevice` |
+| 送る | `Send` | `SendPrompt` |
+| 登録する | `Register` | `RegisterPush` |
+| 答える | `Respond` | `RespondPermission` |
+
+- usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）
+- 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
+
+### 1.4 エラーのコード
+
+PC の画面とスマホに返すコードは、設計書の判断「PCアプリの画面とPCの中核の間の境界…」の（3）で決める。
+
+| 設計書のコード | 返すコード | 例 |
+|---|---|---|
+| `INVALID_INPUT`（`field` が `<項目>`） | `<集約名の大文字>_INVALID_<項目の大文字のスネークケース>` | `name` → `PROJECT_INVALID_NAME` |
+| `NOT_FOUND` | `<集約名の大文字>_NOT_FOUND` | `REQUEST_LOG_NOT_FOUND` |
+| 上の2つ以外（`SAVE_FAILED`・`FOLDER_FAILED`・`STATE_CONFLICT`・`REVISION_CONFLICT` など） | そのまま | `STATE_CONFLICT` |
+
+- domain のエラーの名前は `ErrInvalid<項目の PascalCase>`・`ErrNotFound`・`ErrInvalidTransition` の3つの形だけ（pc rules 2.3）。名前からコードが1つに決まる
+- 取り次ぎ役の窓口（`/api/`・`/pc/`・`/pub/`）のコードは、設計書のまま使う（`INVALID_INPUT`・`PC_OFFLINE` など）
+
+### 1.5 知らせ
+
+- 中核から画面への知らせの名前は、設計書の5つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`）だけを使う。足すときは、先に設計書を直すかをユーザーに聞く
+- Go のメソッドの名前は、知らせの名前の PascalCase（`QueueChanged`）。定数は `event` + PascalCase（`eventQueueChanged`）
+- 中身（`data`）の項目の名前は、設計書どおり snake_case（`project_id`）
+
+### 1.6 画面の住所とフォルダ（聞く）
+
+住所は機械的に作れないので、聞いて決める。案は次の形で作る。
+
+- 住所は英語の kebab-case。一覧は複数形（`/projects`）、1件は複数形の下に ID（`/projects/$projectId`）
+- `screens/` のフォルダは、一覧は複数形（`screens/projects/`）、1件は単数形（`screens/project/`）
+- routes の ID の名前は `$<集約名の camelCase>Id`（`$projectId`）
+
+### 1.7 スマホの操作の振り分け
+
+- `op` の名前（1.1）から、目的語の単数形を集約名にし、その集約の usecase とサービスに入れる（`list_projects` → `project`、`create_request` → `request`）
+- 目的語から集約が決まらない `op`（`ping`・`unpair_self` など）は、聞く
+
+---
+
+## 2 対応表
+
+行は実装のときに足す（0 章）。
+
+### 2.1 集約
+
+| 設計書の名前 | 表 | 集約名 | アプリ |
+|---|---|---|---|
+
+### 2.2 機能
+
+| 設計書の境界の名前 | 集約 | usecase とサービスのメソッド | 画面の変更（`use<動詞><集約>Mutation`） |
+|---|---|---|---|
+
+### 2.3 画面
+
+| 設計書の画面 | アプリ（pc・mobile・public） | 住所 | `screens/` のフォルダ | 入口（左のメニュー・TabBar・なし） |
+|---|---|---|---|---|
+
+### 2.4 取り次ぎ役との1通
+
+| 窓口か `type` | 送る側 → 受ける側 | relay の形の名前 | pc・mobile の Go の型 | public の形の名前 |
+|---|---|---|---|---|
+
+### 2.5 知らせ
+
+| 名前 | 中身（`data`） | 画面が取り直すキー |
+|---|---|---|
+
+### 2.6 エラーのコード
+
+| コード | 元（設計書の窓口か domain のエラー） | 画面の文の題 |
+|---|---|---|
