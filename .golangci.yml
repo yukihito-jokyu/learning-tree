@@ -2,6 +2,10 @@
 # golangci-lint v2 形式。pc と mobile の両方で使う。依存方向のルールは AGENTS.md と対応している。
 version: "2"
 
+run:
+  build-tags:
+    - purego # CGO_ENABLED=0 でも Wails のコードを検査できるようにする（CI の Ubuntu には Wails の C の部品がない）
+
 linters:
   default: standard # errcheck / govet / ineffassign / staticcheck / unused
   enable:
