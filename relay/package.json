@@ -1,0 +1,13 @@
+{
+  "name": "@learning-tree/relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "types": "wrangler types",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "wrangler": "4.158.0"
+  }
+}
