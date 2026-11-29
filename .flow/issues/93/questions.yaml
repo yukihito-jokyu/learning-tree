@@ -1,0 +1,18 @@
+- id: q1
+  question: '#93 trace の数え違いの解釈（印の直後に英数字が続けば数えない・日本語のパスのテストも読む。具体例8行・受け入れ条件4つ）で進めてよいですか？'
+  topic: 解釈の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）と10章の trace の行
+  - 'issue #93 の本文、#3 の reviews.yaml の r6・r7・r8'
+  - .flow/flow_kit/evidence.py の tracked_test_files・is_test_file・trace
+  options:
+  - label: この解釈で進める
+    recommended: true
+    why: 'issue の2つの振る舞いと直し方の例（英数字が続かないときだけ一致・git ls-files -z）をそのまま受け入れ条件にし、範囲の外（is_test_file）は変えない条件にしたため'
+    next_action: 解釈を確定し、計画（直すファイル・テスト・コミットの分け方）を作って計画の確認に出す
+  - label: 解釈を直してから進める
+    next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
+  if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画とテストを作り直す手間が増える
+  answer: null
