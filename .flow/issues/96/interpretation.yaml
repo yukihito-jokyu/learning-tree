@@ -61,16 +61,6 @@ quotes:
   - file: pc/Taskfile.yml
     line: 4
     text: 'APP_NAME: "learning-tree"'
-  - file: pc/build/darwin/Info.plist
-    line: 8
-    text: |-
-      <key>CFBundleExecutable</key>
-      <string>pc</string>
-  - file: pc/build/darwin/Info.dev.plist
-    line: 8
-    text: |-
-      <key>CFBundleExecutable</key>
-      <string>pc</string>
   - file: pc/build/darwin/Taskfile.yml
     line: 175
     text: |-
