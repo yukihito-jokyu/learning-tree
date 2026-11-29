@@ -1,37 +1,39 @@
 - id: q1
-  question: "#96 の解釈（Info.plist と Info.dev.plist の CFBundleExecutable を learning-tree に直し、作った .app が open で開けることを確かめる。具体例5行・受け入れ条件4つ）で進めてよいですか？"
+  question: '#96 の解釈（Info.plist と Info.dev.plist の CFBundleExecutable を learning-tree に直し、作った .app が open で開けることを確かめる。具体例5行・受け入れ条件4つ）で進めてよいですか？'
   topic: 解釈の確認
   reason: ルールが人の承認を求めている
   searched:
-    - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
-    - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）
-    - "issue #96 の本文と、#8 の調査記録（Wails のアプリからの起動の段・q10）"
-    - pc/Taskfile.yml・pc/build/darwin/Taskfile.yml・Info.plist・Info.dev.plist
+  - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）
+  - 'issue #96 の本文と、#8 の調査記録（Wails のアプリからの起動の段・q10）'
+  - pc/Taskfile.yml・pc/build/darwin/Taskfile.yml・Info.plist・Info.dev.plist
   options:
-    - label: この解釈で進める
-      recommended: true
-      why: "issue の「2つの名前をそろえ、作った .app が開けることを確かめる」と「Info.dev.plist も同じ値かを確かめる」をそのまま具体例と受け入れ条件にし、範囲の外（署名・Windows）には触れないため"
-      next_action: 解釈を確定し、計画（直すファイル・確かめ方・コミットの分け方）を作って計画の確認に出す
-    - label: 解釈を直してから進める
-      next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
+  - label: この解釈で進める
+    recommended: true
+    why: issue の「2つの名前をそろえ、作った .app が開けることを確かめる」と「Info.dev.plist も同じ値かを確かめる」をそのまま具体例と受け入れ条件にし、範囲の外（署名・Windows）には触れないため
+    next_action: 解釈を確定し、計画（直すファイル・確かめ方・コミットの分け方）を作って計画の確認に出す
+  - label: 解釈を直してから進める
+    next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
   if_wrong: 解釈の段階なのでまだ何も直しておらず、記録を直すだけで戻せる
-  answer: null
+  answer: この解釈で進める
+  recommended_chosen: true
 - id: q2
-  question: "#96 で、2つの名前はどちらにそろえますか？"
+  question: '#96 で、2つの名前はどちらにそろえますか？'
   topic: 実行ファイルの名前
   reason: 根拠どうしが食い違う
   searched:
-    - "issue #96 の題（実行ファイルの名前を Info.plist に合わせる＝pc にする向き）と本文（2つの名前をそろえる。向きは書いていない）"
-    - pc/build/Taskfile.yml の update:build-assets（-binaryname に APP_NAME を渡す。作り直すと Info.plist は learning-tree になる）
-    - pc/build/darwin/Taskfile.yml（.app・.dmg の名前に APP_NAME を使う）
-    - pc/build/windows/（msix・nsis の設定は pc のまま）
-    - docs/ の設計書（実行ファイルの名前を決めた文はない）
+  - 'issue #96 の題（実行ファイルの名前を Info.plist に合わせる＝pc にする向き）と本文（2つの名前をそろえる。向きは書いていない）'
+  - pc/build/Taskfile.yml の update:build-assets（-binaryname に APP_NAME を渡す。作り直すと Info.plist は learning-tree になる）
+  - pc/build/darwin/Taskfile.yml（.app・.dmg の名前に APP_NAME を使う）
+  - pc/build/windows/（msix・nsis の設定は pc のまま）
+  - docs/ の設計書（実行ファイルの名前を決めた文はない）
   options:
-    - label: Info.plist を learning-tree に直す
-      recommended: true
-      why: 2つの plist の1行ずつを直すだけで済み、.app の名前（learning-tree.app）も変わらない。Wails で設定を作り直しても同じ名前になる
-      next_action: Info.plist と Info.dev.plist の CFBundleExecutable を learning-tree に直す計画を作る
-    - label: APP_NAME を pc に変える
-      next_action: pc/Taskfile.yml の APP_NAME を pc に変え、具体例の表の .app の名前を pc.app に、E5 を「Taskfile は変わる」に直してから計画を作る
+  - label: Info.plist を learning-tree に直す
+    recommended: true
+    why: 2つの plist の1行ずつを直すだけで済み、.app の名前（learning-tree.app）も変わらない。Wails で設定を作り直しても同じ名前になる
+    next_action: Info.plist と Info.dev.plist の CFBundleExecutable を learning-tree に直す計画を作る
+  - label: APP_NAME を pc に変える
+    next_action: pc/Taskfile.yml の APP_NAME を pc に変え、具体例の表の .app の名前を pc.app に、E5 を「Taskfile は変わる」に直してから計画を作る
   if_wrong: どちらも1〜2行の書き換えなので戻せる。ただし APP_NAME を変えると .app・.dmg・Windows の実行ファイルの名前まで変わるので、あとで戻すと名前が2度変わる
-  answer: null
+  answer: Info.plist を learning-tree に直す
+  recommended_chosen: true
