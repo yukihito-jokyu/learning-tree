@@ -10,9 +10,10 @@
   options:
   - label: この解釈で進める
     recommended: true
-    why: 'issue の2つの振る舞いと直し方の例（英数字が続かないときだけ一致・git ls-files -z）をそのまま受け入れ条件にし、範囲の外（is_test_file）は変えない条件にしたため'
+    why: issue の2つの振る舞いと直し方の例（英数字が続かないときだけ一致・git ls-files -z）をそのまま受け入れ条件にし、範囲の外（is_test_file）は変えない条件にしたため
     next_action: 解釈を確定し、計画（直すファイル・テスト・コミットの分け方）を作って計画の確認に出す
   - label: 解釈を直してから進める
     next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
   if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画とテストを作り直す手間が増える
-  answer: null
+  answer: この解釈で進める
+  recommended_chosen: true
