@@ -1,0 +1,30 @@
+- claim: .github/ には dependabot.yml・pull_request_template.md・workflows/・actions/ があり、ISSUE_TEMPLATE/ はまだない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop（4b39047）から切った feature/3 で .github/ の中身を一覧した
+- claim: GitHub にはラベル feature と spike がもうあり、型からそのまま付けられる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh label list で、feature（機能を縦切りで作る issue（開発フロー））と spike（危ないところを使い捨ての枝で試す issue（開発フロー））を見た
+- claim: "issue #4〜#90 の本文は、機能が「やりたいこと・元の設計書・範囲の外・先に要る issue」、spike が「何を確かめるか・わかったら何を決めるか・元の設計書・範囲の外・先に要る issue」の「##」の見出しでそろっている"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view で #20（機能）と #7（spike）を読み、gh issue list で #4〜#90 の本文の「## 」の行を数えた（元の設計書・範囲の外・先に要る issue が87件、やりたいことが81件、何を確かめるか・わかったら何を決めるかが6件）"
+- claim: この見出しの組を決めた文はリポジトリのファイルになく、開発フローの文書にも issue の型や ISSUE_TEMPLATE への言及はない。型の見出しの根拠は、今ある issue の本文だけになる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: git grep で ISSUE_TEMPLATE・issue の型・やりたいこと・何を確かめるか を探し、dev-flow スキルの verify・decide_after の説明と、flow の report の spike の見出しのほかに当たりがなかった
+- claim: 依頼は「機能と spike の2つ」「受け入れ条件や具体例の表は書かない」と言っているが、Markdown の型か issue form か、空の issue を許すかは言っていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh issue view 3 の本文を読んだ
