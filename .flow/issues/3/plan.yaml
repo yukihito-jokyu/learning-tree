@@ -4,6 +4,7 @@ files:
   - ".flow/tests/test_issue_templates.py（作る。具体例の表の E1〜E8 をテーブル駆動で確かめるテスト。flow selftest で task check と CI のたびに流れる）"
   - ".flow/flow_kit/rules.py（直す。trace がテストとして数えるファイルに test_*.py を足す。q5 の答えしだい）"
   - ".flow/tests/test_evidence.py（直す。trace が test_*.py を数えることのテストを足す。q5 の答えしだい）"
+  - ".flow/flow_kit/evidence.py（直す。is_test_file を足し、tracked_test_files から呼ぶ。計画の確認のあとに足し、q7 で人が認めた）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
 skeleton: |
   .github/ISSUE_TEMPLATE/feature.md
@@ -77,6 +78,10 @@ commits:
   - "🎉 機能の issue の型の作成 #3（feature.md）"
   - "🎉 spike の issue の型の作成 #3（spike.md）"
   - "📚 issue の型の開発フローの記録を更新 #3（.flow/issues/3/ の主張・レビューの結論など）"
+  - "🚨 trace のテストの印をその場で組み立てる形に直す #3（8d96228。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 issue の型のテストで改行の違いと隠しファイルを扱う #3（5d65ea6。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 flow の検査のテストに印の文字を書かないことを確かめる #3（9c0438e。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 E7 のテストを空の issue を開けるかで確かめる形に直す #3（efcc77a。q10 で人が決めた）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
 design_actual: []

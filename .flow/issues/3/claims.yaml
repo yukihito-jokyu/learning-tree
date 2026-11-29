@@ -146,12 +146,12 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 空の issue を止める config.yml を置いていない
+- claim: 型のフォルダに、空の issue を止める設定（blank_issues_enabled が false の config.yml・config.yaml）がない
   level: 確定
   stage: 受け入れ
   example: E7
-  result: 型のフォルダに config.yml・config.yaml がない（テストが通る）
-  scope: config.yml がないことだけ。GitHub の画面で空の issue を開けるかは、develop に入るまで確かめられない
+  result: 型のフォルダに config.yml がなく、空の issue を止める設定はない（テストが通る。config.yml がない・true・連絡先だけ・空なら開ける、false なら開けない、の表でも確かめた）
+  scope: config.yml の blank_issues_enabled の値だけ。GitHub の画面で空の issue を開けるかは、develop に入るまで確かめられない
   no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
   evidence:
     kind: command
@@ -211,19 +211,25 @@
     run: uv run --locked --script .flow/flow.py trace 3
     exit_code: 0
     output_sha256: 03d0de342aaa4c1940e9ec0e05c1436e39acf501acecab303b52f9c92783b002
-- claim: 計画の確認で示した files にない .flow/flow_kit/evidence.py を直した（is_test_file を足した）。計画の commits にないコミットも3つある（8d96228・5d65ea6・9c0438e。どれもレビューの指摘の直し）
-  level: AI単独
+- claim: 計画の確認で示していない変更（.flow/flow_kit/evidence.py に is_test_file を足したこと、レビューの指摘を直した3つのコミット 8d96228・5d65ea6・9c0438e）は、人が認めた。plan.yaml の files と commits に足した
+  level: 人の承認
   stage: 受け入れ
   evidence:
-    kind: judgment
-    note: git log と plan.yaml を比べた。ルールのレビュー役（r2）・実装の設計書のレビュー役（r3）・不具合のレビュー（r6・r8）も同じことを挙げた
-- claim: 壊れる入力の最初のレビュー役の結論は、記録では r5 に、仕様のレビュー役 r4 と同じ中身で入っている。本人の報告では「問題あり」（test_evidence.py の印の文字を trace が数える）で、その指摘は 8d96228 で直し、呼び直した r7 は「問題なし」。r5 は作業役が書き直していない
-  level: AI単独
+    kind: answer
+    question_id: q7
+- claim: 記録の r5 は、最初は仕様のレビュー役 r4 と同じ中身が入っていた（2人が同じ一時ファイルに書いて取り違えた）。人が認めたので、作業役が最初の壊れる入力のレビュー役の報告から書き起こした「問題あり」（#12・#13 の印の件。8d96228 で直した）に直した。原文ではない
+  level: 人の承認
   stage: 受け入れ
   evidence:
-    kind: judgment
-    note: レビュー役の報告と reviews.yaml の r4・r5 を比べた。2人が同じ一時ファイルの名前に結論を書いたためと見ている
-- claim: 不具合のレビュー（r8）は「問題あり」のまま。残る指摘は、前からある trace の振る舞い2つ、E8 のテストが単独では落ちないこと、計画にないファイルとコミット、E7 のテストの狭さで、どれも直していない
+    kind: answer
+    question_id: q8
+- claim: 前からある trace の2つの振る舞い（印を部分文字列で探す、quotePath で ASCII でない文字を含むパスを数えない）は #3 では直さず、別の issue で直す
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q9
+- claim: 不具合のレビュー（r8）は「問題あり」のまま。残る指摘のうち、E8 のテストが単独では落ちないことは直しておらず、E8 の主張の段階を AI単独に下げた。ほかの指摘は、直したか（9c0438e・E7 のテスト）、人が扱いを決めた（q7・q9）
   level: AI単独
   stage: 受け入れ
   evidence:
