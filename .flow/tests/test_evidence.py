@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from flow_kit import evidence
+from flow_kit.rules import TRACE_MARKER
 from tests.helpers import good_data, records
 
 
@@ -210,14 +211,18 @@ class QuotesTest(unittest.TestCase):
 
 class TraceTest(unittest.TestCase):
     def test_trace(self) -> None:
+        # 印はその場で組み立てる。このファイルも trace が読むので、印の文字をそのまま書くと本物の issue のテストに数えられる
+        def mark(issue: int, example: str) -> str:
+            return TRACE_MARKER.format(issue=issue, example=example)
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             both = root / "a_test.go"
-            both.write_text('{name: "1文字", in: "あ"}, // flow:#12/E1\n{name: "101文字"}, // flow:#12/E2\n', encoding="utf-8")
+            both.write_text(f'{{name: "1文字", in: "あ"}}, // {mark(12, "E1")}\n{{name: "101文字"}}, // {mark(12, "E2")}\n', encoding="utf-8")
             first = root / "b_test.go"
-            first.write_text("// flow:#12/E1\n", encoding="utf-8")
+            first.write_text(f"// {mark(12, 'E1')}\n", encoding="utf-8")
             other_issue = root / "c_test.go"
-            other_issue.write_text("// flow:#13/E1\n// flow:#13/E2\n", encoding="utf-8")
+            other_issue.write_text(f"// {mark(13, 'E1')}\n// {mark(13, 'E2')}\n", encoding="utf-8")
             cases = [
                 ("すべての行にテストがある", [both], []),
                 ("E2 のテストがない", [first], ["E2"]),
