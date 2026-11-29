@@ -2,6 +2,7 @@ files:
   - "pc/build/darwin/Info.plist（直す。CFBundleExecutable の値を pc から learning-tree にする1行だけ）"
   - "pc/build/darwin/Info.dev.plist（直す。同じく CFBundleExecutable の値の1行だけ）"
   - ".flow/tests/test_darwin_app_bundle.py（作る。具体例の表の E1〜E5 を確かめるテスト。flow selftest で task check と CI のたびに流れる。置き場所は q4 の答えしだい）"
+  - ".flow/issues/96/e1-app-window.png（足す。E1 の本物の起動で開いた窓のスクリーンショット。計画の確認のあとに足し、q5 で人が決めた）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
 skeleton: |
   pc/build/darwin/Info.plist・Info.dev.plist
@@ -55,6 +56,7 @@ commits:
   - "🚨 .app の実行ファイルの名前のテストの追加 #96（test_darwin_app_bundle.py。直す前なので E1〜E3 が落ちる）"
   - "🐛 Info.plist の実行ファイルの名前を learning-tree に直す #96（Info.plist）"
   - "🐛 Info.dev.plist の実行ファイルの名前を learning-tree に直す #96（Info.dev.plist）"
+  - "🎉 .app を開いた窓のスクリーンショットの追加 #96（0e47ee8。q5 で人が決めた）"
   - "📚 .app の実行ファイルの名前の開発フローの記録を更新 #96（.flow/issues/96/ の主張・レビューの結論など）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []

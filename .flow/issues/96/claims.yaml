@@ -126,3 +126,15 @@
     run: task check
     exit_code: 0
     compare: exit_code
+- claim: この Mac で作った本物の .app を open で開くと、「実行ファイルがない」のエラーにならず、学習ツリーの窓が開く
+  level: AI単独
+  stage: 受け入れ
+  example: E1
+  result: pc/ で wails3 task darwin:package を流して bin/learning-tree.app を作り（終了コード0）、open bin/learning-tree.app で起動した。Contents/MacOS/learning-tree のプロセスが動き、題名「学習ツリー」の窓（1279×827）が開いた。確かめたあとアプリを終了した
+  conditions: [C3]
+  scope: 2026-11-30 にこの Mac（macOS、Apple Silicon）で、ターミナルの open から1回開いたもの。Finder からのダブルクリックと、ほかの Mac では確かめていない
+  images:
+    - https://github.com/yukihito-jokyu/learning-tree/blob/feature/96/.flow/issues/96/e1-app-window.png?raw=true
+  evidence:
+    kind: judgment
+    note: open の終了コード、pgrep で見た Contents/MacOS/learning-tree のプロセス、CGWindowList で見た窓の題名と大きさ、窓だけのスクリーンショット（.flow/issues/96/e1-app-window.png）を見た。仕様のレビュー役 r5 も、同じ手順で窓が出ることを見た
