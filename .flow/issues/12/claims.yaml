@@ -1,0 +1,42 @@
+- claim: pc の Go のコードは pc/main.go だけで、internal/（domain・usecase・adapter・infra）はまだない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: origin/develop から切った feature/12 で git ls-files pc を見た（frontend を除く .go は main.go だけ）
+- claim: "SQLite の部品は #7 で modernc.org/sqlite v1.62.0（純 Go）に決まり、gomodguard の許可へはこの #12 の中で足すことが承認済み"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 7 --comments の最後のコメント（2026-11-29、調査記録を認めたことの記録）を読んだ"
+- claim: "記録を開いて移行する処理を起動の流れにつなぐのは #13（PCアプリを起動し、初めての起動で作業フォルダを選ぶ）で、#13 は #12 を先に要る issue にしている。表を足すのは #18（プロジェクトを作る）などの機能の issue"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue list --milestone '段階1 プロジェクト' と gh issue view 13・18 の本文を読んだ"
+- claim: 移行を何回のトランザクションで流すかは、設計書（data.md 40行目）が「起動時に1つのトランザクションで順に移行する」、pc の作業ルール（pc/AGENTS.md 47行目）が「1つずつ1つのトランザクションで流す」と書いていて、0002 が失敗したときに残る版（0 か 1 か）が変わる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 2つの行を読み比べた（どちらも引用に載せた）。data.md の文は「1回の起動で1つ」とも読める
+- claim: この issue のコードは domain と usecase を持たないので、具体例の行を確かめるテストは adapter/sqlite と infra/database に置くしかない。pc-implement の決まり（rules 9.1）は adapter のテストを「決まりができるまで足さない」としており、開発フロー（flow trace）は全行のテストを求めるので、そのままでは両方を守れない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .agents/skills/pc-implement/references/rules.md 675行目と、.flow/flow_kit/evidence.py の trace（具体例ごとに印 flow:#12/<id> のあるテストを探す）を読んだ
+- claim: Go の //go:embed は、合うファイルが1つもないとビルドが通らない。移行のファイルを0個にすると、pc-implement のひな形（migrations/*.sql を embed する Migrate(ctx, db)）のままでは E8 を満たせず、計画で形を決める必要がある
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: Go の embed の仕様（パターンに合うファイルがないとビルドのエラー）と、.agents/skills/pc-implement/references/patterns.md の migrate.go のひな形を読んだ。手元では試していない
+- claim: 記録の版がアプリの持つ最後の番号より大きいときの扱いは設計書に書かれておらず、pc-implement の migrate.go のひな形は、流し済みとみなして何も流さずに進む
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: docs/detailed/app/data.md の移行手順の行と、patterns.md の migrate.go のひな形（number <= current なら飛ばす）を読んだ
