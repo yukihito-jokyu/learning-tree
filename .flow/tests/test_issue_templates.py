@@ -19,8 +19,8 @@ SPIKE_HEADINGS = ["何を確かめるか", "わかったら何を決めるか", 
 
 def read_template(name: str) -> tuple[dict[str, Any], list[str], str]:
     """型を front matter・「## 」の見出し・本文に分けて読む。"""
-    text = (TEMPLATES / name).read_text(encoding="utf-8")
-    m = re.fullmatch(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    text = (TEMPLATES / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    m = re.fullmatch(r"---\n(.*?)\n---\n?(.*)", text, re.S)
     if not m:
         raise AssertionError(f"{name} に front matter がない")
     front = yaml.safe_load(m.group(1))
@@ -59,7 +59,10 @@ class IssueTemplateTest(unittest.TestCase):
             # flow:#3/E6
             (
                 "E6 選べる型は機能と spike のちょうど2つ",
-                lambda: self.assertEqual(sorted(p.name for p in TEMPLATES.iterdir()), ["feature.md", "spike.md"]),
+                # .DS_Store などの隠しファイルは GitHub の型にならないので数えない
+                lambda: self.assertEqual(
+                    sorted(p.name for p in TEMPLATES.iterdir() if not p.name.startswith(".")), ["feature.md", "spike.md"]
+                ),
             ),
             # flow:#3/E7
             (
