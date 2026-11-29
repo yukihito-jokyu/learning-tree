@@ -56,7 +56,7 @@ skeleton: |
         # flow:#6/E7 4つの節の「値を決める時期」に「未決」があり、確かめ方と時期の文に数と時間・日数・割合の組（1秒・90日・99%など）がない
         # flow:#6/E8 基本設計の 7.1・7.2・7.5・7.6 の確かめ方と時期の文が、要件定義の対応する節と一字一句同じ。8.1 に7章を指す文がある
         # flow:#6/E9 アクセシビリティの節に「文字の大きさの目標は」「未決のまま」がある
-        # flow:#6/E10 q6 の答えしだい（推奨では表から外す）
+        （E10 は q6 で表から外した。C5・C6 は確定の主張で示す）
       test_helpers(): section・line_after を小さな文字列で確かめる表（見出しがない・次の見出しがない・書き方の違い）
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
 flow: |
@@ -85,11 +85,12 @@ divergences:
     design: docs/requirement/requirement-document.md の912行目（未決事項「品質の目標と確認方法をどう定めるか…試作を使ってから決める」）
     summary: 元の設計書は目標と確認方法の両方を試作のあとに決めるとしているが、この issue では確認方法（確かめ方）だけを試作の前に決める。q2 の答えによる
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q5
 quotes:
   - file: Taskfile.yml
     line: 36
     text: "- uv run --locked --script .flow/flow.py selftest"
   - file: docs/requirement/requirement-document.md
     line: 860
-    text: マップの表示速度や、1本の動画を作る時間の目標は指定がない。試作を使ってから試作を使ってから「品質の目標と確認方法」で定める。
+    text: マップの表示速度や、1本の動画を作る時間の目標は指定がない。試作を使ってから「品質の目標と確認方法」で定める。

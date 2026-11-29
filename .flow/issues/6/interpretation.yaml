@@ -40,9 +40,6 @@ examples:
   - id: E9
     input: 6項目にない「文字の大きさ」の目標を探す
     expected: この issue では決めず、今の書き方（キーボード操作や文字の大きさの目標は未決）のまま、文字の大きさだけが未決として残る
-  - id: E10
-    input: この issue の変更のあとで task check を流す
-    expected: 今と同じく通る。コード・Taskfile・CI は変わらない
 # 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
 conditions:
   - id: C1
@@ -81,16 +78,16 @@ current_state: >-
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
   - file: docs/requirement/requirement-document.md
-    line: 912
+    line: 920
     text: "### 品質の目標と確認方法をどう定めるか（マップの表示速度、1本を作る時間、稼働時間、ファイルの退避、ログの保管、キーボード操作）。試作を使ってから決める。"
   - file: docs/requirement/requirement-document.md
-    line: 890
+    line: 894
     text: 動画ファイルの保存と退避、作成に失敗したときのログの保管期間は指定がない。試作を使ってから「品質の目標と確認方法」で定める。
   - file: docs/requirement/requirement-document.md
-    line: 1260
+    line: 1269
     text: "> 品質: 今は決めず、使ってみてから決める"
   - file: docs/basic-design/basic-design-document.md
-    line: 1283
+    line: 1299
     text: マップの表示速度、1本を作る時間、稼働時間、ファイルの退避、ログの保管、キーボード操作の目標を、試作を使ってから決める。決まるまで、性能・可用性・運用・アクセシビリティの目標値と受入条件を確定できない。
   - file: docs/detailed/app/data.md
     line: 971
