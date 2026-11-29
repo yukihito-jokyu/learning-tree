@@ -1,1 +1,57 @@
-[]
+- id: r1
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は docs/development-flow/development-flow-document.md・.agents/skills/dev-flow/SKILL.md・.flow/tests/test_dev_flow_rules.py だけで、docs/requirement・docs/basic-design・docs/detailed は変えていない。元の設計書は開発フロー・spike・AskUserQuestion・issue のコメントに触れていないので、差分と食い違うところはなく、divergences が空なのと合う
+  - 実装の設計書は文書の8章の表で「まだない」、11章で作り方が決まっていないので、照らす実装の設計書はない。design_changes と design_actual がどちらも空なのと合う
+- id: r2
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:385-406 5章に「読む中身の置き場と聞き方」があり、載せるもの5つの表・AskUserQuestion と選択肢の説明の URL・理由（質問の画面に前の返答が見えない）・出し直しは新しいコメント、がある（C1・C2・E1〜E5・E11・E12）
+  - docs/development-flow/development-flow-document.md:103-114 spike の図に「直す」で b2 へ戻る線と「認める」で確定を残し issue を閉じブランチを捨てる箱があり、続く文に確認待ち・載せ直し・閉じない・「##
+  - .agents/skills/dev-flow/SKILL.md 手順1・spike のとき・手順2・手順4の3と終わり・手順6の終わり・手順7の3が文書の決まりと同じことを言い、食い違いは見当たらない（C4）
+  - git diff develop...HEAD で .flow/flow.py と hooks は変わっていない（C5）
+  - .flow/tests/test_dev_flow_rules.py:287-349 E1〜E12 に印があり、各行の期待を文書とスキルの決まった節の語で確かめている。手元で流して通った。軽い点として、E9 は「本文の終わりに」を、E11 のスキル側は「新しいコメントの URL を書く」を語として確かめていないが、文には書かれており、期待と食い違いはない
+  - 引用 docs/development-flow/development-flow-document.md:279、.flow/issues/3/findings.yaml:3、Taskfile.yml:36 はいまの行と一致し、差分と食い違わない
+- id: r3
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 5章「読む中身の置き場と聞き方」に、載せるもの5つの表（解釈・計画・実装とレビューの結果・PR の説明文の案・spike の調査記録）、AskUserQuestion と選択肢の説明に URL を書く決まり、その理由（質問の画面には前の返答が見えない）、新しいコメントで出し直す決まりがあり、C1・C2・E1〜E5・E11・E12 を満たす
+  - docs/development-flow/development-flow-document.md:103-114 spike の図に「直す --> b2」と「認める --> 確定の調査記録を残し issue を閉じ、ブランチは捨てる」があり、続く文に確認待ちで載せる・載せ直して閉じない・ほかの issue の本文に「##
+  - .agents/skills/dev-flow/SKILL.md:34,42,44,46,61,94,99,124,144 手順1・spike・手順2・手順4・手順6・手順7が文書の決まりと同じことを言い、食い違いは見当たらない（C4）
+  - git diff の変更は SKILL.md・test_dev_flow_rules.py・開発フローの文書の3件だけで、flow.py と hooks は変わっていない（C5）
+  - .flow/tests/test_dev_flow_rules.py:287-349 E1〜E12 の各行に flow:#97/<ID> の印があり、それぞれ行の期待する結果の文が該当の節（表の行は row で切り出し）にあるかを確かめている。flow selftest は 41件通る
+  - 解釈の引用 docs/development-flow/development-flow-document.md:279「聞くときは毎回同じ形にする。」は今の行と一致し、新しい節はその節のあとに足されていて食い違わない
+  - 軽微（問題としない）：E3・E6 のスキル側のテストは「コメントに載せる」ことだけを確かめ、「手順4の聞き方で聞く」までは確かめていない。E8 の「もう一度聞く」は文書（112行）にはあるがスキル（44行）には明示がなく、テストも確かめていない
+- id: r4
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は docs/development-flow/development-flow-document.md・.agents/skills/dev-flow/SKILL.md・.flow/tests/test_dev_flow_rules.py・.flow/issues/ の記録だけで、pc・mobile・relay・web/ui・web/public は触っていない。決まりを当てたのは直下の AGENTS.md だけ
+  - .flow/tests/test_dev_flow_rules.py は既存の .flow/tests のテストと同じく cases の表と subTest のテーブル駆動で書かれており、AGENTS.md「テスト」の決まりに従う。使う部品は標準ライブラリ（unittest・pathlib・tempfile）だけで、新しい部品やフォルダは足していない
+  - 承認が要る変更（go.mod の go ディレクティブ・flake.lock・package.json の版・lint の設定・nolint／oxlint-disable・minimumReleaseAgeExclude）は差分にない
+  - コミットは計画の commits（テスト→文書→スキル）の順と分け方に沿う。計画にない直し（スキルの spike の最初の文を残す・#3 の記録の引用の行の番号を 724 から 746 に直す）は decisions.yaml の d1・d2 に理由とともに記録されており、文は変えず行の番号だけを直す最小の直しで、依頼されていない範囲の作り直しには当たらない
+- id: r5
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_dev_flow_rules.py 全体：flow selftest を流し 41 件すべて通った。section() は見出しが文書とスキルで重複していないこと（LC_ALL=C の sort | uniq -d で重複なし）を確かめ、lines.index が別の同名の見出しを拾う入力はなかった
+  - 条件C5：git diff --stat develop で変わったのは SKILL.md・文書・テスト・.flow/issues の記録だけで、flow.py と hooks（.claude/settings.json）は変わっていない
+  - 表にない入力 spike で「直す」を2回以上くり返す：文書の図は b3 -- 直す --> b2 のループで、文とスキルも「新しいコメントとして載せ直す・閉じない・捨てない」で回数に依らず同じ。食い違いなし
+  - 表にない入力 spike の解釈の確認：文書5章の表の「解釈」とスキルの spike のとき（手順1と同じくコメントに載せる）で覆われている
+  - 表にない入力 手順3の割り込みの質問・手順8の捕まえる手の提案など、5つの載せるもの以外の質問：文書5章とスキル手順4の3は「選択肢の説明に、読むコメントの URL を書く」を無条件に書いているが、表の5つにない質問では載せるコメントが決まっていない。決まりどおりにするには表にないコメントを載せるか URL なしで聞くことになる。受け入れ条件C1〜C4は満たしており（文書とスキルは同じことを言っている）条件違反ではないが、決まりの隙間として残る
+  - 動かして確かめていないもの：AI が実際にこの決まりどおりに動くか（テストの冒頭の注のとおり、文の有無だけを確かめている）
+- id: r6
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_dev_flow_rules.py の「E1 スキル：解釈をコメントに載せる」は、section が手順1の節として下の「### spike のとき」まで含めて返すため、SKILL.md:34 から「issue のコメントに載せる」を消しても、spike のときの「`flow show 解釈` の文は、手順1と同じく issue のコメントに載せる。」に当たって落ちない。34行目にしかない語で確かめる
+  - ほかは問題なし。section・row が誤った範囲を返す入力はなく、文書とスキルの食い違いもなく、mermaid の図も壊れていない（general-purpose のサブエージェントが git diff origin/develop...HEAD を読んで確かめた）
