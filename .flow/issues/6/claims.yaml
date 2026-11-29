@@ -40,3 +40,33 @@
   evidence:
     kind: judgment
     note: gh issue view 6 の本文と、要件定義の896行目を読んだ
+- claim: trace は test_ で始まる .py のファイルもテストとして数え、flow selftest は .flow/tests の test*.py を task check と CI のたびに流す。設計書だけを直す issue でも、.flow/tests にテストを置けば具体例の行ごとに印を付けて流せる（#3 の test_issue_templates.py と同じ形）
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/rules.py の TEST_FILE_PY_PREFIX と evidence.py の is_test_file、Taskfile.yml の lint の selftest の行、.flow/tests/test_issue_templates.py を読んだ
+- claim: E10（変更のあとで task check が通る）は、selftest の中から task check を流すと自分を呼ぶ形になり、テストでは表しにくい。Taskfile の中身を確かめるテストにすると、最初のテストの段を足す別の issue で壊れる
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: Taskfile.yml の check が lint を通して flow selftest を呼ぶことを読んだ
+- claim: 詳細設計（app）の evidence.md・common.md は要件定義を「requirement-document.md の919行目」のように行番号で指しており、もう今の行とずれている（未決事項の見出しは今912行目）。この issue で品質の節に行を足すと、さらにずれる。行番号を照合する検査はないので task check は落ちない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: docs/detailed で「requirement-document.md の」を探し、evidence.md の691・722・753行目と common.md の758行目を見て、要件定義の行と比べた
+- claim: 未決事項の見出しの文は詳細設計（app）の evidence.md・verification.md が一字一句引いているので、見出しは変えずに行を足す形にする
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: docs/detailed で「品質の目標と確認方法をどう定めるか」を探し、evidence.md の695行目と verification.md の1028・1037行目を見た
+- claim: 設計書に行を足すと、interpretation.yaml が引いた要件定義の1260行目・基本設計の1283行目などの行番号がずれ、flow quotes が指摘を出す。実装のあとに行番号を直す
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: interpretation.yaml の quotes の行番号と、足す行の場所（品質の節は860〜898行目、未決事項は914行目）を比べた
