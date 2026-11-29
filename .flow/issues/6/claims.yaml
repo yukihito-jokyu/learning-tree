@@ -1,0 +1,42 @@
+- claim: 要件定義の品質の節と基本設計の 7.1〜7.6・8.1 は、6項目の目標をどれも「試作を使ってから決める」とだけ書き、確かめ方と値を決める時期はどこにも書いていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 要件定義の854〜915行目と基本設計の1178〜1290行目を読み、「確かめ」「測り方」「確認方法」を探した
+- claim: 詳細設計（app）は、完了・失敗・取り消し済みの依頼の記録、依頼ごとのログ（表 request_logs）、logs/requests の残す期間を、この未決に結び付けて空けている。logs/app.log だけは 10MiB で入れ替えて5つ残すと決まっている
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: docs/detailed で「品質の目標と確認方法」を探し、app/data.md の195・268・346・971行目を読んだ
+- claim: 詳細設計の確認条件「品質の目標が未決…で決まって…」は、目標が決まるまで確認を行わないと書いており、この issue で値が決まるまで、その確認は始まらない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: docs/detailed/app/verification.md の2276〜2285行目を読んだ
+- claim: 試作として使える機能はまだない。pc・mobile は main.go と画面の雛形だけで、6項目を試せる機能は段階3（作成）・段階4（マップ・再生）・段階6（取り次ぎ役）などに散っており、その issue はすべて開いている
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: git ls-files で pc・mobile・relay・web の中身を見て、gh issue list で段階1〜7の issue（#15〜#90）が開いていることを見た
+- claim: task check は整形・lint・画面のビルド・ワークフローと開発フローの記録の検査だけで、go test や Vitest を流す段がない。リポジトリにテストのファイルはまだない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: Taskfile.yml の check・lint・fmt:check を読み、git ls-files で _test.go・.test.ts(x) を探して当たりがなかった
+- claim: 要件定義の860行目は「試作を使ってから試作を使ってから」と同じ言葉が2回続いている
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: docs/requirement/requirement-document.md の860行目を読んだ
+- claim: issue は6項目を挙げるが、要件定義のアクセシビリティの節は「文字の大きさ」の目標も未決としている。6項目に入っていないので、この解釈では扱わない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh issue view 6 の本文と、要件定義の896行目を読んだ
