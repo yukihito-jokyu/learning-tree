@@ -1,0 +1,12 @@
+files: []
+# コードの骨組み（型・関数の名前と呼び出しの流れ）
+skeleton: ""
+# 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
+flow: ""
+commits: []
+# 実装の設計書の変わる予定と、実際に変えたこと
+design_changes: []
+design_actual: []
+# 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
+divergences: []
+quotes: []
