@@ -68,9 +68,3 @@ quotes:
   - file: docs/development-flow/development-flow-document.md
     line: 778
     text: "| `trace` | 具体例の表のすべての行に、印 `flow:#<issue番号>/<例のID>` の付いたテストがあるか | 紐づかない行を出す |"
-  - file: .flow/flow_kit/evidence.py
-    line: 165
-    text: 'out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True)'
-  - file: .flow/flow_kit/evidence.py
-    line: 190
-    text: "if not any(marker in c for c in contents):"

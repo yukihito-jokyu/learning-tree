@@ -53,10 +53,7 @@ design_actual: []
 divergences: []
 quotes:
   - file: .flow/tests/test_evidence.py
-    line: 262
-    text: '"""flow_kit を確かめるテストに印の文字をそのまま書くと、trace が本物の issue のテストに数える。"""'
-  - file: .flow/tests/test_evidence.py
-    line: 263
+    line: 316
     text: 'literal = re.compile(r"flow:#\d+/")'
   - file: AGENTS.md
     line: 95
