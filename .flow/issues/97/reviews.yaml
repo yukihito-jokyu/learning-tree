@@ -86,3 +86,33 @@
   findings:
   - docs/development-flow/development-flow-document.md の2章の「人が判断するのは、解釈の確認・計画の確認・受け入れの確認の3か所だけ」と流れの図が、5章の新しい表の「実装とレビューの結果（人に決めてもらうことがあるときに聞く）」「PR の説明文の案（PR の前に認めてもらう）」と食い違う
   - .agents/skills/dev-flow/SKILL.md の手順2に、直して出し直すときは新しいコメントで載せ、質問に新しいコメントの URL を書くことがない（手順1と文書5章にはある）
+- id: r10
+  role: 仕様
+  about: 2回目の直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 C1・C2を満たす。5章の「読む中身の置き場と聞き方」に、載せるもの5つの表（解釈・計画・実装とレビューの結果・PR の説明文の案・spike の調査記録）、AskUserQuestion の選択肢の説明に URL を書く決まり、理由（質問の画面には前の返答が見えない）がある
+  - docs/development-flow/development-flow-document.md:61,99-115 C3を満たす。spike の図が「直す→b2」「認める→確定の調査記録を残し、issue を閉じ、ブランチは捨てる」になり、文にほかの issue の本文へ「##
+  - .agents/skills/dev-flow/SKILL.md:34,42-46,61,94,99,124,144 C4を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書5章と2章と同じことを言い、食い違いは見つからない
+  - C5を満たす。develop からの差分（記録を除く）は SKILL.md・test_dev_flow_rules.py・開発フローの文書の3つだけで、flow.py と hooks は変わっていない
+  - .flow/tests/test_dev_flow_rules.py:289-364 E1〜E12 の各行に印 flow:#97/E<n> があり、各行の期待する結果の決まりの文を該当する節で確かめている。python3 .flow/tests/test_dev_flow_rules.py は通り、flow trace 97 は指摘0件。E2・E3・E5・E6 の「選択肢の説明に URL」は E1 の行の共通の決まり（doc_place と skill_ask）だけで確かめていて行ごとには確かめていないが、決まりがすべての質問に共通なので問題とはしない
+  - 引用 docs/development-flow/development-flow-document.md:279「聞くときは毎回同じ形にする。」は行と文が合い、足した節はその形を変えずに置き場を足すだけで食い違わない
+- id: r11
+  role: 仕様
+  about: 2回目の直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 C1・C2 を満たす。5章の「### 読む中身の置き場と聞き方」に、コメントに載せる決まり・載せるもの5つの表（解釈・計画・実装とレビューの結果・PR の説明文の案・spike の調査記録）・AskUserQuestion で選択肢の説明に URL を書く決まり・理由（質問の画面には前の返答が見えない）がある
+  - docs/development-flow/development-flow-document.md:104-114 C3 を満たす。spike の図に「直す→試す」「認める→確定の調査記録を残し、issue を閉じ、ブランチは捨てる」があり、文で確認待ちの掲載・載せ直し・閉じる・ほかの issue の本文に「##
+  - .agents/skills/dev-flow/SKILL.md:34,42-46,61,94,99,124,144 C4 を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書2章と5章の決まりと同じことを言い、食い違いは見つからなかった（文書2章 82行の「人に決めてもらうことがあるときは受け入れの確認の前に聞く」と手順6も合う）
+  - C5 を満たす。develop からの差分（記録を除く）は SKILL.md・development-flow-document.md・.flow/tests/test_dev_flow_rules.py の3つだけで、flow.py と hooks は変わっていない
+  - .flow/tests/test_dev_flow_rules.py:288-365 E1〜E12 の各行に印 flow:#97/E<n> があり、各行の expected の決まりの文が文書とスキルの決まった節にあるかを確かめている。flow selftest は 41 件通り、flow trace は指摘 0 件。テストは決まりの文の有無を確かめるもので、AI がそのとおり動くかは確かめない（docstring に明記）。文書とスキルが成果物なので、行の入力と期待する結果に合う確かめ方と判断した
+  - docs/development-flow/development-flow-document.md:279 解釈の引用「聞くときは毎回同じ形にする。」は今も 279 行目にあり、新しい節はその形のあとに置き場と聞き方を足すだけで食い違わない
+- id: r12
+  role: 不具合
+  about: 2回目の直しのあとの差分全体
+  conclusion: 問題あり
+  findings:
+  - docs/development-flow/development-flow-document.md の5章「聞くとき」の「それ以外は次の人の確認（解釈・計画・受け入れ）でまとめて聞く」と、スキル手順4の「ほかは次の人の確認でまとめて聞く」が、AI のレビューのあとに受け入れの確認の前で聞くという新しい決まり（文書2章の冒頭・5章の表・スキル手順6）と食い違う
+  - 文書2章の mermaid で、残した指摘を聞く場所を「指摘なし（人に決めてもらうことが残れば、ここで聞く）」の矢印に付けており、指摘が残ったときに「指摘あり」と「指摘なし」のどちらへ進むのか読めない
+  - テストの不具合はない。section・row が誤った範囲を返すところも、確かめる語が節の外に当たって通るところもない。mermaid の図は壊れていない
