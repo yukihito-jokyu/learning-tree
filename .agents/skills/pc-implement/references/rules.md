@@ -675,9 +675,9 @@ app.RegisterService(application.NewService(projectService))
 
 ### 9.1 何をテストするか
 
-- domain と usecase は必ずテストを書く。adapter と画面のテストは、決まりができるまで足さない
+- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter と画面のテストは、決まりができるまで足さない
 - テストは対象と同じフォルダに `xxx_test.go` として置く。テーブル駆動で、`t.Parallel()` を呼ぶ。ケース名は日本語
-- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする
+- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite は、adapter 同士の import を止める lint（depguard）があるので `package sqlite` から、infra/database は `package database_test` からテストする
 - usecase は `fake_test.go` の手書きの fake を使う。モックを作る道具は使わない
 - ケースは、正常・返しうるエラーの種類ごと・境界値（上限ちょうどと上限 + 1）・呼ぶ port ごとのエラーが包まれて返ること、を網羅する
 
