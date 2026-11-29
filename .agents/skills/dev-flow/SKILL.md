@@ -41,7 +41,7 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 
 `flow show 解釈` の文は、手順1と同じく issue のコメントに載せる。
 
-試し終えたら、わかったことを `result` に書き、主張を `claims.yaml` に書いて `flow report` で調査記録を作る。調査記録は、確認待ちとして `gh issue comment <issue番号> --body-file <調査記録のファイル>` で issue のコメントに載せ、結果を認めるかを手順4の聞き方で聞く。認めてもらえなければ、直した調査記録を新しいコメントとして載せ直す。issue は閉じず、ブランチも捨てない。認めてもらったら、確定の調査記録を issue のコメントに残し、`gh issue close <issue番号>` で issue を閉じ、ブランチは捨てる。ブランチの中のものは残らないので、調査記録は必ず issue に残す。
+試し終えたら、わかったことを `result` に書き、主張を `claims.yaml` に書いて `flow report` で調査記録を作る。調査記録は、確認待ちとして `gh issue comment <issue番号> --body-file <調査記録のファイル>` で issue のコメントに載せ、結果を認めるかを手順4の聞き方で聞く。認めてもらえなければ、直した調査記録を新しいコメントとして載せ直し、もう一度聞く。issue は閉じず、ブランチも捨てない。認めてもらったら、確定の調査記録を issue のコメントに残し、`gh issue close <issue番号>` で issue を閉じ、ブランチは捨てる。ブランチの中のものは残らないので、調査記録は必ず issue に残す。
 
 決まったことのうち、ほかの issue で行うものは、その issue の本文の終わりに「## #<spike の番号> の spike から足すこと」の見出しを足し、何をどこで行うかを書き足す（`gh issue edit <番号> --body-file <ファイル>`）。ほかの issue で行うものがなければ、ほかの issue の本文は変えない。
 
