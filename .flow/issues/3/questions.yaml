@@ -107,90 +107,94 @@
   answer: この計画で進める
   recommended_chosen: true
 - id: q7
-  question: "#3 で、計画の確認で示していない変更（evidence.py に is_test_file を足したこと、レビューの指摘を直した3つのコミット 8d96228・5d65ea6・9c0438e）を認めますか？"
+  question: '#3 で、計画の確認で示していない変更（evidence.py に is_test_file を足したこと、レビューの指摘を直した3つのコミット 8d96228・5d65ea6・9c0438e）を認めますか？'
   topic: 計画にない変更
   reason: ルールが人の承認を求めている
   searched:
-  - "AGENTS.md の作業の進め方（示していないものは作らない）"
-  - ".flow/issues/3/plan.yaml の files と commits"
-  - "reviews.yaml の r2・r3・r6・r8（同じ食い違いを挙げている）"
+  - AGENTS.md の作業の進め方（示していないものは作らない）
+  - .flow/issues/3/plan.yaml の files と commits
+  - reviews.yaml の r2・r3・r6・r8（同じ食い違いを挙げている）
   options:
   - label: 認める
     recommended: true
-    why: "evidence.py の変更は、計画の骨組みで示した「trace が test_*.py も数える」動きそのものを置く場所で、3つのコミットはレビューの指摘（本物の issue のテストを見逃す不具合など）の直し。外すと見逃しの不具合が戻る"
-    next_action: "plan.yaml の files と commits に実際のものを足し、主張「計画にない変更がある」を人の承認の段階に上げて flow report を出し直す"
-    if_wrong: "あとで外すなら、3つのコミットを戻し、trace の判定を rules.py だけで書き直す。その間 #12・#13 の見逃しの不具合が戻る"
+    why: evidence.py の変更は、計画の骨組みで示した「trace が test_*.py も数える」動きそのものを置く場所で、3つのコミットはレビューの指摘（本物の issue のテストを見逃す不具合など）の直し。外すと見逃しの不具合が戻る
+    next_action: plan.yaml の files と commits に実際のものを足し、主張「計画にない変更がある」を人の承認の段階に上げて flow report を出し直す
+    if_wrong: 'あとで外すなら、3つのコミットを戻し、trace の判定を rules.py だけで書き直す。その間 #12・#13 の見逃しの不具合が戻る'
   - label: 外して計画どおりに戻す
-    why: "計画の確認で認めた範囲だけにそろえる"
-    next_action: "is_test_file を rules.py に移し、3つのコミットの直しを、計画の commits のどれかに入れ直すか外す。外した指摘は別の issue にする"
-    if_wrong: "外したあとで認めるなら、外したコミットを入れ直すだけで戻せる"
-  if_wrong: "どちらを選んでもコミットの出し入れで戻せる。「外す」を選んで直しまで外すと、trace が #12・#13 のテストがあると誤って数える不具合が develop に入る"
-  answer: null
+    why: 計画の確認で認めた範囲だけにそろえる
+    next_action: is_test_file を rules.py に移し、3つのコミットの直しを、計画の commits のどれかに入れ直すか外す。外した指摘は別の issue にする
+    if_wrong: 外したあとで認めるなら、外したコミットを入れ直すだけで戻せる
+  if_wrong: 'どちらを選んでもコミットの出し入れで戻せる。「外す」を選んで直しまで外すと、trace が #12・#13 のテストがあると誤って数える不具合が develop に入る'
+  answer: 認める
+  recommended_chosen: true
 - id: q8
-  question: "#3 の reviews.yaml の r5（壊れる入力のレビュー役の結論が、仕様のレビュー役 r4 と同じ中身で入っている記録）をどうしますか？"
+  question: '#3 の reviews.yaml の r5（壊れる入力のレビュー役の結論が、仕様のレビュー役 r4 と同じ中身で入っている記録）をどうしますか？'
   topic: レビューの記録の誤り
   reason: ルールが人の承認を求めている
   searched:
-  - "dev-flow スキルの手順6（作業役は結論を書き写さない）"
-  - "reviews.yaml の r4・r5 と、最初の壊れる入力のレビュー役の報告（問題あり。#12・#13 の印の件）"
-  - "作業役が r5 を消そうとして権限の判定で止められたこと"
+  - dev-flow スキルの手順6（作業役は結論を書き写さない）
+  - reviews.yaml の r4・r5 と、最初の壊れる入力のレビュー役の報告（問題あり。#12・#13 の印の件）
+  - 作業役が r5 を消そうとして権限の判定で止められたこと
   options:
-  - label: "r5 を本当の結論（問題あり。#12・#13 の印の件、8d96228 で直した）に直し、取り違えた理由を注に書く"
+  - label: r5 を本当の結論（問題あり。#12・#13 の印の件、8d96228 で直した）に直し、取り違えた理由を注に書く
     recommended: true
-    why: "記録がレビュー役の本当の結論と合い、「問題あり → 直した → r7 で問題なし」の流れが記録から読める。仕様の結論が3つ並んで AI一致の数え方が崩れることもなくなる"
-    next_action: "r5 の role を「壊れる入力」、conclusion を「問題あり」、findings を報告の中身にし、注に「同じ一時ファイルに2人が書いて取り違えた」と書く（人が認めたので作業役が書き直す）"
-    if_wrong: "直した中身が報告と違えば、レビュー役の報告から書き直す"
+    why: 記録がレビュー役の本当の結論と合い、「問題あり → 直した → r7 で問題なし」の流れが記録から読める。仕様の結論が3つ並んで AI一致の数え方が崩れることもなくなる
+    next_action: r5 の role を「壊れる入力」、conclusion を「問題あり」、findings を報告の中身にし、注に「同じ一時ファイルに2人が書いて取り違えた」と書く（人が認めたので作業役が書き直す）
+    if_wrong: 直した中身が報告と違えば、レビュー役の報告から書き直す
   - label: r5 を消す
-    why: "取り違えた記録を残さない"
-    next_action: "r5 を消し、最初の壊れる入力のレビューは記録に残らないことを PR の説明文の主張に書く"
-    if_wrong: "消した中身は git の履歴に残るので戻せる。ただし「問題あり」だったことは記録から読めなくなる"
+    why: 取り違えた記録を残さない
+    next_action: r5 を消し、最初の壊れる入力のレビューは記録に残らないことを PR の説明文の主張に書く
+    if_wrong: 消した中身は git の履歴に残るので戻せる。ただし「問題あり」だったことは記録から読めなくなる
   - label: そのまま残して PR に書く
-    why: "レビュー役が足した記録を作業役が書き換えない"
-    next_action: "r5 は触らず、今の主張（見てほしいところに出ている）のまま PR に出す"
-    if_wrong: "記録の上では仕様の結論が3つ並び、壊れる入力の「問題あり」が残らない。あとで直すときは r5 を書き直す"
-  if_wrong: "どれも記録のファイルの書き換えで戻せる。コードには関わらない"
-  answer: null
+    why: レビュー役が足した記録を作業役が書き換えない
+    next_action: r5 は触らず、今の主張（見てほしいところに出ている）のまま PR に出す
+    if_wrong: 記録の上では仕様の結論が3つ並び、壊れる入力の「問題あり」が残らない。あとで直すときは r5 を書き直す
+  if_wrong: どれも記録のファイルの書き換えで戻せる。コードには関わらない
+  answer: r5 を本当の結論（問題あり。#12・#13 の印の件、8d96228 で直した）に直し、取り違えた理由を注に書く
+  recommended_chosen: true
 - id: q9
-  question: "前からある trace の2つの振る舞い（印を部分文字列で探すので E10 があると E1 もあると数える、git ls-files の既定の quotePath で ASCII でない文字を含むパスのテストを数えない）をどうしますか？"
+  question: 前からある trace の2つの振る舞い（印を部分文字列で探すので E10 があると E1 もあると数える、git ls-files の既定の quotePath で ASCII でない文字を含むパスのテストを数えない）をどうしますか？
   topic: 範囲の外の不具合
   reason: ルールが人の承認を求めている
   searched:
-  - "AGENTS.md のやってはいけないこと（依頼されていない範囲の作り直し）"
-  - "reviews.yaml の r6・r7・r8"
-  - ".flow/flow_kit/evidence.py の trace と tracked_test_files"
+  - AGENTS.md のやってはいけないこと（依頼されていない範囲の作り直し）
+  - reviews.yaml の r6・r7・r8
+  - .flow/flow_kit/evidence.py の trace と tracked_test_files
   options:
   - label: 別の issue を作って直す
     recommended: true
-    why: "どちらも #3 の差分より前からある振る舞いで、#3 の依頼（issue の型）の外。今の issue では E8 までなので影響しない。別の issue にすれば #3 の PR が小さいまま"
-    next_action: "issue を1つ作り（何が起きるかと直し方の例を書く）、#3 では直さない"
-    if_wrong: "別の issue を直すまでの間に、具体例が10行以上の issue か、日本語の名前のテストのファイルが出ると trace が見逃す"
-  - label: "#3 の中で直す"
-    why: "trace に触った今の PR でまとめて直す"
-    next_action: "印の照合を、後ろに英数字が続かない形にし、git ls-files に -z を付ける。それぞれ表のテストを先に書き、計画にコミットを2つ足す"
-    if_wrong: "#3 の PR が大きくなり、型と関係のない変更が混ざる。分けたくなったらコミットを別の枝に移す"
+    why: 'どちらも #3 の差分より前からある振る舞いで、#3 の依頼（issue の型）の外。今の issue では E8 までなので影響しない。別の issue にすれば #3 の PR が小さいまま'
+    next_action: issue を1つ作り（何が起きるかと直し方の例を書く）、#3 では直さない
+    if_wrong: 別の issue を直すまでの間に、具体例が10行以上の issue か、日本語の名前のテストのファイルが出ると trace が見逃す
+  - label: '#3 の中で直す'
+    why: trace に触った今の PR でまとめて直す
+    next_action: 印の照合を、後ろに英数字が続かない形にし、git ls-files に -z を付ける。それぞれ表のテストを先に書き、計画にコミットを2つ足す
+    if_wrong: '#3 の PR が大きくなり、型と関係のない変更が混ざる。分けたくなったらコミットを別の枝に移す'
   - label: 直さない
-    why: "今のところ当たる issue がない"
-    next_action: "何もしない。PR の説明文に前からの振る舞いとして残す"
-    if_wrong: "当たる issue が出たときに、trace がテストのない行を見逃す"
-  if_wrong: "どれもあとから直せる。直さない間は、10行以上の具体例か日本語の名前のテストのファイルで trace が見逃しうる"
-  answer: null
+    why: 今のところ当たる issue がない
+    next_action: 何もしない。PR の説明文に前からの振る舞いとして残す
+    if_wrong: 当たる issue が出たときに、trace がテストのない行を見逃す
+  if_wrong: どれもあとから直せる。直さない間は、10行以上の具体例か日本語の名前のテストのファイルで trace が見逃しうる
+  answer: 別の issue を作って直す
+  recommended_chosen: true
 - id: q10
-  question: "#3 の E7 のテスト（config.yml がないことだけを見るので、blank_issues_enabled が true の config.yml でも落ちる）をどうしますか？"
+  question: '#3 の E7 のテスト（config.yml がないことだけを見るので、blank_issues_enabled が true の config.yml でも落ちる）をどうしますか？'
   topic: テストの範囲
   reason: ルールが人の承認を求めている
   searched:
-  - ".flow/tests/test_issue_templates.py の E7 の行"
-  - "interpretation.yaml の E7（空の issue も開ける）と q3 の答え（config.yml は置かない）"
-  - "reviews.yaml の r8"
+  - .flow/tests/test_issue_templates.py の E7 の行
+  - interpretation.yaml の E7（空の issue も開ける）と q3 の答え（config.yml は置かない）
+  - reviews.yaml の r8
   options:
-  - label: "#3 の中でテストを直す（config.yml がないか、あっても blank_issues_enabled が false でないことを確かめる）"
+  - label: '#3 の中でテストを直す（config.yml がないか、あっても blank_issues_enabled が false でないことを確かめる）'
     recommended: true
-    why: "E7 の期待は「空の issue も開ける」で、config.yml がないことではない。直すとテストが具体例の行の意味どおりになり、あとで連絡先だけの config.yml を足しても誤って落ちない"
-    next_action: "E7 の行を直し、config.yml がない場合・blank_issues_enabled が true の場合・false の場合の表で確かめる"
-    if_wrong: "テストの数行の直しなので、戻すのも数行で済む"
+    why: E7 の期待は「空の issue も開ける」で、config.yml がないことではない。直すとテストが具体例の行の意味どおりになり、あとで連絡先だけの config.yml を足しても誤って落ちない
+    next_action: E7 の行を直し、config.yml がない場合・blank_issues_enabled が true の場合・false の場合の表で確かめる
+    if_wrong: テストの数行の直しなので、戻すのも数行で済む
   - label: このまま
-    why: "q3 で config.yml は置かないと決めたので、今は「ない」を確かめれば足りる"
-    next_action: "何もしない"
-    if_wrong: "あとで config.yml を足すときに、E7 のテストを直す必要が出る"
-  if_wrong: "どちらもテストの数行の差で、あとから直せる"
-  answer: null
+    why: q3 で config.yml は置かないと決めたので、今は「ない」を確かめれば足りる
+    next_action: 何もしない
+    if_wrong: あとで config.yml を足すときに、E7 のテストを直す必要が出る
+  if_wrong: どちらもテストの数行の差で、あとから直せる
+  answer: '#3 の中でテストを直す（config.yml がないか、あっても blank_issues_enabled が false でないことを確かめる）'
+  recommended_chosen: true
