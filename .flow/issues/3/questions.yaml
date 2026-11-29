@@ -1,68 +1,106 @@
 - id: q1
-  question: "#3 issue の型の解釈（機能と spike の2つの型を置き、見出しは今の issue と同じにする。具体例8行・受け入れ条件6つ）で進めてよいですか？"
+  question: '#3 issue の型の解釈（機能と spike の2つの型を置き、見出しは今の issue と同じにする。具体例8行・受け入れ条件6つ）で進めてよいですか？'
   topic: 解釈の確認
   reason: ルールが人の承認を求めている
   searched:
-    - "AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）"
-    - "docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）"
-    - "issue #3 の本文、#1 のやること、#4〜#90 の本文の見出し"
+  - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）
+  - 'issue #3 の本文、#1 のやること、#4〜#90 の本文の見出し'
   options:
-    - label: この解釈で進める
-      recommended: true
-      why: "依頼の「機能と spike の2つ」「受け入れ条件や具体例の表は書かない」をそのまま具体例と受け入れ条件にし、見出しは今ある #4〜#90 の本文に合わせたため"
-      next_action: 解釈を確定し、計画（作るファイル・コミットの分け方）を作って計画の確認に出す
-    - label: 解釈を直してから進める
-      next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
+  - label: この解釈で進める
+    recommended: true
+    why: '依頼の「機能と spike の2つ」「受け入れ条件や具体例の表は書かない」をそのまま具体例と受け入れ条件にし、見出しは今ある #4〜#90 の本文に合わせたため'
+    next_action: 解釈を確定し、計画（作るファイル・コミットの分け方）を作って計画の確認に出す
+  - label: 解釈を直してから進める
+    next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
   if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画と型のファイルを作り直す手間が増える
-  answer: null
+  answer: この解釈で進める
+  recommended_chosen: true
 - id: q2
-  question: "#3 の型の形式はどちらにしますか？"
+  question: '#3 の型の形式はどちらにしますか？'
   topic: issue の型の形式
   reason: ルールが人の承認を求めている
   searched:
-    - "issue #3 の本文（形式の指定はない）"
-    - "#4〜#90 の本文（どれも「##」の見出し）"
-    - ".github/pull_request_template.md（Markdown の型の前例）"
-    - "docs/development-flow/development-flow-document.md（issue の型への言及はない）"
+  - 'issue #3 の本文（形式の指定はない）'
+  - '#4〜#90 の本文（どれも「##」の見出し）'
+  - .github/pull_request_template.md（Markdown の型の前例）
+  - docs/development-flow/development-flow-document.md（issue の型への言及はない）
   options:
-    - label: Markdown の型（.md）
-      recommended: true
-      why: "今ある issue と同じ「##」の見出しが本文にそのまま入り、E1・E3・E8 を満たせる。PR の型も Markdown で、そろう"
-      next_action: .github/ISSUE_TEMPLATE/ に機能と spike の .md の型を置く計画を作る
-    - label: issue form（.yml）
-      next_action: "入力欄で組む .yml の型を置く計画を作り、本文が「###」の見出しになるので E1・E3・E8 の見出しの書き方を直す"
+  - label: Markdown の型（.md）
+    recommended: true
+    why: 今ある issue と同じ「##」の見出しが本文にそのまま入り、E1・E3・E8 を満たせる。PR の型も Markdown で、そろう
+    next_action: .github/ISSUE_TEMPLATE/ に機能と spike の .md の型を置く計画を作る
+  - label: issue form（.yml）
+    next_action: 入力欄で組む .yml の型を置く計画を作り、本文が「###」の見出しになるので E1・E3・E8 の見出しの書き方を直す
   if_wrong: 型のファイルを置き換えるだけで戻せる。ただし外れたまま issue を作ると、その issue の見出しの形が混ざる
-  answer: null
+  answer: Markdown の型（.md）
+  recommended_chosen: true
 - id: q3
-  question: "#3 で、型を使わない空の issue を開けるままにしますか？"
+  question: '#3 で、型を使わない空の issue を開けるままにしますか？'
   topic: issue の型の範囲
   reason: ルールが人の承認を求めている
   searched:
-    - "issue #3 の本文（空の issue を止めるとは書いていない）"
-    - "AGENTS.md と ~/.claude/CLAUDE.md（話し合っていないものを勝手に作らない）"
+  - 'issue #3 の本文（空の issue を止めるとは書いていない）'
+  - AGENTS.md と ~/.claude/CLAUDE.md（話し合っていないものを勝手に作らない）
   options:
-    - label: 開けるままにする
-      recommended: true
-      why: 依頼にないため。config.yml を置かず、GitHub の既定のままにする
-      next_action: config.yml は作らず、E7 のとおり空の issue も開ける形で計画を作る
-    - label: 開けなくする
-      next_action: ".github/ISSUE_TEMPLATE/config.yml に blank_issues_enabled: false を書く計画にし、E7 を「空の issue は選べない」に直す"
+  - label: 開けるままにする
+    recommended: true
+    why: 依頼にないため。config.yml を置かず、GitHub の既定のままにする
+    next_action: config.yml は作らず、E7 のとおり空の issue も開ける形で計画を作る
+  - label: 開けなくする
+    next_action: '.github/ISSUE_TEMPLATE/config.yml に blank_issues_enabled: false を書く計画にし、E7 を「空の issue は選べない」に直す'
   if_wrong: config.yml を足すか消すだけで戻せる
-  answer: null
+  answer: 開けるままにする
+  recommended_chosen: true
 - id: q4
-  question: "#3 の型に、見出しの下の書き方の説明を入れますか？"
+  question: '#3 の型に、見出しの下の書き方の説明を入れますか？'
   topic: issue の型の範囲
   reason: ルールが人の承認を求めている
   searched:
-    - "issue #3 の本文（説明を入れるとは書いていない）"
-    - ".github/pull_request_template.md（<!-- --> の説明を入れている前例）"
-    - "#4〜#90 の本文（説明の文はない）"
+  - 'issue #3 の本文（説明を入れるとは書いていない）'
+  - .github/pull_request_template.md（<!-- --> の説明を入れている前例）
+  - '#4〜#90 の本文（説明の文はない）'
   options:
-    - label: 見出しだけにする
-      recommended: true
-      why: 依頼にないため。今ある issue の本文にも説明の文はない
-      next_action: 型の本文を見出しだけにする計画を作る
-    - label: "見えない説明（<!-- -->）を入れる"
-      next_action: "見出しごとに <!-- --> の説明の文を入れる計画を作り、説明の文を計画の確認で見せる"
+  - label: 見出しだけにする
+    recommended: true
+    why: 依頼にないため。今ある issue の本文にも説明の文はない
+    next_action: 型の本文を見出しだけにする計画を作る
+  - label: 見えない説明（<!-- -->）を入れる
+    next_action: 見出しごとに <!-- --> の説明の文を入れる計画を作り、説明の文を計画の確認で見せる
   if_wrong: 型のファイルの文を足すか消すだけで戻せる
+  answer: 見出しだけにする
+  recommended_chosen: true
+- id: q5
+  question: "#3 の型のテスト（具体例の8行）をどこに置きますか？"
+  topic: テストの置き場
+  reason: ルールが人の承認を求めている
+  searched:
+  - "AGENTS.md のテスト（テーブル駆動）と、やってはいけないこと（依頼されていない範囲の作り直し）"
+  - ".flow/flow_kit/rules.py の TEST_FILE_SUFFIXES と cli.py の selftest"
+  - "追跡しているファイルの一覧（.flow と .gha の外に Python のテストはない。.github を確かめるテストの前例もない）"
+  options:
+  - label: ".flow/tests/test_issue_templates.py に置き、trace が test_*.py も数えるように直す"
+    recommended: true
+    why: "unittest の既定の名前（test*.py）のまま flow selftest で task check と CI のたびに流れる。今の trace は flow 自身のテストの名前（test_*.py）を数えないので、その食い違いも一緒になくなる。直すのは rules.py の判定とそのテストの数行"
+    next_action: "コミットの1つ目で rules.py と test_evidence.py を直し、2つ目で test_issue_templates.py を足す"
+  - label: ".flow/tests/test_issue_templates_test.py に置き、flow は直さない"
+    next_action: "名前を unittest の test*.py と trace の _test.py の両方に合わせたファイルにテストを書き、計画からコミットの1つ目と rules.py・test_evidence.py を外す"
+  if_wrong: "どちらもファイル名と数行の判定の違いで、あとから移すだけで戻せる。flow を直す方を外して後で直すと、テストの名前を付け直すコミットが1つ増える"
+  answer: null
+- id: q6
+  question: "#3 の計画（作るファイル・コミットの分け方）で進めてよいですか？"
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - "AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）"
+  - "docs/development-flow/development-flow-document.md の2章（計画の確認）"
+  - "issue #1 のやること「issue の型」（元の設計書。乖離はない）"
+  options:
+  - label: この計画で進める
+    recommended: true
+    why: "解釈の確認の答え（Markdown の型・config.yml を置かない・見出しだけ）をそのままファイルにし、具体例の8行をテストで確かめる。元の設計書との乖離はない"
+    next_action: "テストを先に書き、計画のコミットの順で型を作って AI のレビューに出す"
+  - label: 計画を直してから進める
+    next_action: "直すところを聞き、plan.yaml を直して flow show 計画 で出し直す"
+  if_wrong: "まだ何も作っていないので、計画を直すだけで戻せる"
   answer: null

@@ -28,3 +28,43 @@
   evidence:
     kind: judgment
     note: gh issue view 3 の本文を読んだ
+- claim: 元の設計書（#1 のやること「issue の型」）は型を置くことしか言っておらず、この計画との乖離はない。実装の設計書はまだないので、変わる予定もない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: gh issue view 1 のやることの「コミットの型（.commit-template）、PR の型、issue の型」を読み、開発フローの文書11章（実装の設計書の作り方は決まっていない）を見た
+- claim: 今の記録のままだと、flow check（task check と CI で流れる）が具体例の8行すべてに「テストに印 flow:#3/E… がない」と指摘し、task check が通らない。型はコードではないが、具体例の行ごとのテストが要る
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: feature/3 で uv run --locked --script .flow/flow.py check を流し、指摘8件・終了コード1を見た。コミット前の lefthook は check --fast なので、この指摘は出ない
+- claim: trace がテストとして数えるのは末尾が _test.go・.test.ts・.test.tsx・_test.py のファイルだけで、flow selftest が流す .flow/tests の test_*.py は数えない。テストを .flow/tests に置くには、名前を両方に合わせるか、trace の判定を直す必要がある
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/rules.py の TEST_FILE_SUFFIXES と evidence.tracked_test_files、cli.py の selftest（unittest の既定の discover。名前は test*.py）を読んだ
+- claim: リポジトリには .flow と .gha の外に Python のテストがなく、.github の中身を確かめるテストの前例はない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: git ls-files でテストのファイルを探した
+- claim: このリポジトリの既定の枝は develop なので、型は develop へ取り込んだあとに GitHub の新しい issue の画面に出る
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: gh repo view で既定の枝が develop だと見た
+- claim: GitHub は既定の枝にある型だけを新しい issue の画面に出すので、PR の前には画面で E1〜E8 を確かめられない。PR では型のファイルをテストで確かめ、画面は取り込んだあとに確かめる
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
+- claim: "型の front matter の書き方（name・about・title・labels。about は必須）は GitHub の Markdown の型の決まりに従う"
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
