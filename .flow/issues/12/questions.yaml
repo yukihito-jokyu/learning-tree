@@ -66,16 +66,17 @@
   - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）
   - docs/development-flow/development-flow-document.md の2章（計画の確認）
   - .agents/skills/pc-implement/SKILL.md の3章（内側から順に作る）と rules.md の 5.3・7・9
-  - 'flow precedents --topic 計画の確認（#3 q6。計画の確認はいつも人に聞いている）'
+  - flow precedents --topic 計画の確認（#3 q6。計画の確認はいつも人に聞いている）
   options:
   - label: この計画で進める
     recommended: true
-    why: 解釈の確認の3つの答え（解釈・まとめて1つのトランザクション・決まりを足してからテスト）をそのままファイルにし、E1〜E8 をテストで確かめる。足す外の部品は #7 で承認済みの1つだけ
+    why: 解釈の確認の3つの答え（解釈・まとめて1つのトランザクション・決まりを足してからテスト）をそのままファイルにし、E1〜E8 をテストで確かめる。足す外の部品は
     next_action: q5・q6 の答えに合わせて決まりの文書を直し、テストを先に書いてから、計画のコミットの順で作って AI のレビューに出す
   - label: 計画を直してから進める
     next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
   if_wrong: まだ何も作っていないので、計画を直すだけで戻せる
-  answer: null
+  answer: この計画で進める
+  recommended_chosen: true
 - id: q5
   question: '#12 では移行のファイルが0個で embed のままではビルドが通りません。移行の部品の形をどうしますか？'
   topic: 移行のファイルの置き場
@@ -94,7 +95,8 @@
   - label: 置き場の印のファイルを置いてひな形のままにする
     next_action: adapter/sqlite/migrations/ に中身のない印のファイルを置いて embed し、Migrate(ctx, db) のまま .sql 以外を飛ばす形で作る。D2 は「乖離のまま記録する」にする
   if_wrong: 戻せる。最初に表を足す issue の前なら、Migrate の引数と embed の書き方を変えるだけで済む
-  answer: null
+  answer: 置き場を引数で受け取る形にする
+  recommended_chosen: true
 - id: q6
   question: '#12 で、移行をまとめて1つのトランザクションで流すことに合わせて、pc/AGENTS.md 47行目と pc-implement のひな形を直しますか？'
   topic: 乖離の扱い
@@ -102,7 +104,7 @@
   searched:
   - pc/AGENTS.md 47行目（1つずつ1つのトランザクションで流す）
   - .agents/skills/pc-implement/references/patterns.md 115行目からの applyMigration（ファイルごとに BeginTx と Commit）
-  - 'q2 の答え（まとめて1つのトランザクションで流す）'
+  - q2 の答え（まとめて1つのトランザクションで流す）
   - docs/development-flow/development-flow-document.md 8章（乖離が出たときの扱いは人が選ぶ）
   options:
   - label: pc/AGENTS.md とひな形を直す
@@ -112,4 +114,5 @@
   - label: 直さずに乖離のまま記録する
     next_action: D1 を「乖離のまま記録する」にし、文書は変えずに PR の説明文に食い違いを残す
   if_wrong: 戻せる。文書の2か所を直すか戻すだけで済む。直さないままだと、あとの issue のレビュー役がルールとの違いを指摘する
-  answer: null
+  answer: pc/AGENTS.md とひな形を直す
+  recommended_chosen: true
