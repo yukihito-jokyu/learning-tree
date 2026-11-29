@@ -223,7 +223,7 @@
   evidence:
     kind: answer
     question_id: q8
-- claim: 前からある trace の2つの振る舞い（印を部分文字列で探す、quotePath で ASCII でない文字を含むパスを数えない）は #3 では直さず、別の issue で直す
+- claim: "前からある trace の2つの振る舞い（印を部分文字列で探す、quotePath で ASCII でない文字を含むパスを数えない）は #3 では直さず、#93 で直す"
   level: 人の承認
   stage: 受け入れ
   evidence:
