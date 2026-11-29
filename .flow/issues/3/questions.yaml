@@ -198,3 +198,20 @@
   if_wrong: どちらもテストの数行の差で、あとから直せる
   answer: '#3 の中でテストを直す（config.yml がないか、あっても blank_issues_enabled が false でないことを確かめる）'
   recommended_chosen: true
+- id: q11
+  question: '#3 の PR の説明文の案を認めて、feature/3 を push し、develop への PR を作ってよいですか？'
+  topic: PR の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の「作業の進め方」（develop への PR）
+  - .agents/skills/dev-flow/SKILL.md の手順7（PR の説明文は flow report の出力）
+  options:
+  - label: 認めて PR を作る
+    recommended: true
+    why: task check と flow の検査がすべて通り、決めることは q7〜q10 で決まった。残る見てほしいところは説明文の「見てほしいところ」に出ている
+    next_action: この答えをコミットし、flow report 3 で説明文を作り直してから push し、gh pr create で develop への PR を作る
+  - label: 直してから PR にする
+    next_action: 直す点を聞き、記録を直して flow report 3 を出し直し、もう一度見せる
+  if_wrong: 戻せる。PR は閉じられ、説明文は直せる。push した枝は消せる
+  answer: 認めて PR を作る
+  recommended_chosen: true
