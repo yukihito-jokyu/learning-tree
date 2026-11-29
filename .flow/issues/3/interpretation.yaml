@@ -74,7 +74,7 @@ quotes:
     line: 101
     text: spike（危ないところを先に試す、使い捨てのブランチ）の issue では、確認を2つに減らす。試したコードは捨てるので、確かめることのずれだけを防ぐ。計画の確認・AI のレビュー・PR は使わない。
   - file: docs/development-flow/development-flow-document.md
-    line: 724
+    line: 746
     text: 人に見せるもの・AI が決めたことは、すべて決まった形のファイルに書く。人が読む文書（PR の説明文など）は、このファイルから作る。記録は `.flow/issues/<issue番号>/` に YAML で置き、PR と一緒にコミットする。issue の番号はブランチ名（`feature/<番号>`・`spike/<番号>`）から読む。雛形は `flow new <issue番号>` で作る。
   - file: .agents/skills/dev-flow/SKILL.md
     line: 40
