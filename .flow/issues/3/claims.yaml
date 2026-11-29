@@ -158,23 +158,41 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 型の見出しは、今ある issue #20（機能）と #7（spike）の本文の見出しと一字一句同じ
-  level: AI一致
+- claim: "型の見出しは、今ある issue #20（機能）と #7（spike）の本文の見出しと一字一句同じ"
+  level: AI単独
   stage: 受け入れ
   example: E8
-  result: 仕様のレビュー役2人が gh で #20・#7 の本文を読んで型の見出しと比べ、一字一句同じだった。E8 のテストはテストに写した見出しと比べるだけで、GitHub の本文そのものは見ないので、単独では落ちない
+  result: "壊れる入力のレビュー役（r7）が gh で #20・#7 の本文の「## 」の行を取り、型の「## 」の行と sha1 が一致した。E8 のテストはテストに写した見出しと比べるだけで、GitHub の本文そのものは見ないので、単独では落ちない。issue の本文はあとで書き換わりうる"
   conditions: [C2, C3]
   no_images: 型のファイルと issue の本文の文字の比べ合わせで、画面がない
   evidence:
-    kind: reviews
-    review_ids: [r9, r10]
+    kind: judgment
+    review_id: r7
 - claim: 開発フローの記録の雛形（flow new が作るもの）は差分で変わっていない
-  level: AI一致
+  level: AI単独
   stage: 受け入れ
   conditions: [C6]
   evidence:
-    kind: reviews
-    review_ids: [r9, r10]
+    kind: judgment
+    review_id: r7
+- claim: 2つの型の front matter に name と about がある
+  level: 確定
+  stage: 受け入れ
+  scope: name と about に値があることだけ。GitHub が型として受け付けるかは確かめていない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 検証一式（task check）が通る
+  level: 確定
+  stage: 受け入れ
+  scope: fmt・lint・型の検査と flow の selftest・check だけ。GitHub の画面での動きは言っていない
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
 - claim: "trace は test_*.py のファイルもテストとして数える。flow_kit を確かめるテストには印の文字をそのまま書かない（書くとテストが落ちる）"
   level: 確定
   stage: 受け入れ
@@ -211,9 +229,9 @@
   evidence:
     kind: judgment
     review_id: r8
-- claim: GitHub の新しい issue の画面に機能と spike の型が出ること、型から作った issue にラベルが付くことは、まだ確かめていない（型は develop に入ってから画面に出る）
+- claim: GitHub の新しい issue の画面に機能と spike の型が2つ出ること、型を選んだ本文に見出しが入ること（E1・E3）、型から作った issue にラベルが付くこと（E2・E4）、空の issue も開けること（E7）は、まだ確かめていない（型は develop に入ってから画面に出る）
   level: 確かめていない
   stage: 受け入れ
-  conditions: [C1, C4]
+  conditions: [C1, C2, C3, C4]
   evidence:
     kind: none

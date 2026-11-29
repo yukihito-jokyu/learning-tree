@@ -106,3 +106,24 @@
   - どちらの型の本文にも「受け入れ条件」「具体例の表」の文字はない（C5・E5）。差分は flow new の雛形に触れていない（C6）。rules.py・evidence.py の変更は trace が test_*.py を数えるためのもので、雛形は変えない
   - .flow/tests/test_issue_templates.py:267-305 に flow:#3/E1〜E8 の印が1つずつあり、各行の入力と期待する結果をそのまま確かめている。E8 は
   - 解釈の引用（AGENTS.md:78、開発フローの文書の101行目・724行目、dev-flow スキルの40行目）と差分に食い違いはない
+- id: r11
+  role: 段階
+  about: claims.yaml 全体
+  conclusion: 問題あり
+  findings:
+  - '.flow/issues/3/claims.yaml:161,165 E8 の主張「型の見出しは、今ある issue #20（機能）と #7（spike）の本文の見出しと一字一句同じ」と result は引用符がなく、YAML が「 #20」から後ろを注釈として捨てる。読み込んだ主張は「型の見出しは、今ある issue」、result は「仕様のレビュー役2人が gh で」で切れており、PR の説明文にもこの形で出る。文字列を引用符で囲む'
+  - .flow/issues/3/claims.yaml:161-170 E8 の AI一致（r9・r10）は段階が高すぎる。r9・r10 の記録も同じ理由で「gh で見た issue」「は、issue」「E8 は」で切れており、#20・#7 の本文と一字一句同じだったという中身が記録にない（r10 はテストの行を 267-305 と書くが、ファイルは98行）。記録で残るのは結論「問題なし」の一致だけで、主張の文の全部を支えていない。本文と比べたことが記録に残るのは r7（sha1 の一致）の1人だけなので、AI単独に下げる。または gh issue view 20・7 の本文の「## 」の行と型の「## 」の行を比べるコマンドを証拠にして確定にする（issue の本文が後で書き換わりうることを scope に書く）
+  - .flow/issues/3/claims.yaml（受け入れの確かめていないの主張） GitHub の画面で確かめていないものに、画面の数（C1）とラベル（C4）しか挙がっていない。E7 の「空の issue も開ける」と、E1・E3 の「型を選んだときの本文に見出しが入る」も、各確定の scope に書いたとおり develop に入るまで確かめていない。人が取り込んだあとに見る一覧として、この主張に E1・E3・E7 の画面での確認も足す
+  - .flow/issues/3/claims.yaml（計画の front matter の主張） 推測のままだが、name と about があることは test_front_matter が確かめており selftest で確定にできる。「name・about がある」を確定（scope は値があることだけ）に分け、「GitHub の決まりに従う」だけを推測に残すと人が見る量が減る（下げすぎ）
+  - .flow/issues/3/claims.yaml（C6 の主張） AI一致でも誤りではないが、git diff --exit-code develop -- で flow new の雛形の場所を確かめるコマンドにすれば確定にできる（r7 は同じことを git diff で見ている）。任意
+  - E1〜E7 の確定、trace 3 の確定、test_*.py を数える確定は、いずれも scope がテストの確かめた範囲（型のファイルの「## 」の行・labels の値・フォルダの名前・印があること）に収まっていて、言い過ぎはない。解釈と計画の AI単独・推測の主張も、証拠の中身に合っている
+- id: r12
+  role: 段階
+  about: claims.yaml 全体（r11 の指摘の直しのあと）
+  conclusion: 問題なし
+  findings:
+  - '.flow/issues/3/claims.yaml E8 の主張と result は引用符で囲まれ、「#20（機能）と #7（spike）の本文の見出しと一字一句同じ」まで読める。段階は AI単独（review_id r7）に下がり、r7 の記録には #20・#7 の本文の「## 」の行と型の「## 」の行の sha1 が一致したことが残っている。result はテストが単独では落ちないことと、issue の本文が書き換わりうることも書いており、主張の文と証拠が合う（r11 の1つ目・2つ目の指摘は直っている）'
+  - .flow/issues/3/claims.yaml 受け入れの確かめていないの主張に、画面の型の数・E1・E3 の本文の見出し・E2・E4 のラベル・E7 の空の issue が挙がり、確定の各 scope で develop に入るまで確かめられないとした部分とそろう（r11 の3つ目の指摘は直っている）
+  - .flow/issues/3/claims.yaml front matter は、「name と about がある」を確定（selftest の test_front_matter。scope は値があることだけ）に分け、「GitHub の決まりに従う」を推測に残した。test_front_matter は name・about が空でないことだけを見ており、scope と合う（r11 の4つ目の指摘は直っている）
+  - .flow/issues/3/claims.yaml E1〜E7・test_*.py を数える主張・trace 3 の確定は、どれも scope が test_issue_templates.py・test_evidence.py（IsTestFileTest・OwnTestsMarkerTest）の確かめる範囲に収まる。E6 の「隠しファイルは数えない」もテストの iterdir の条件と同じ。selftest は37件通った
+  - '参考（直さなくてよい）: C6 の主張は AI単独のままで誤りではない。develop との差分で flow new の雛形の場所が変わっていないことを確かめるコマンドを証拠にすれば確定にでき、人が見る量が1つ減る'
