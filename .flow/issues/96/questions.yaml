@@ -54,7 +54,8 @@
   - label: 計画を直してから進める
     next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
   if_wrong: まだ何も作っておらず、記録を直すだけで戻せる
-  answer: null
+  answer: この計画で進める
+  recommended_chosen: true
 - id: q4
   question: '#96 の、.app の形を確かめるテストはどこに置きますか？'
   topic: 設定のテストの置き場所
@@ -72,4 +73,5 @@
   - label: pc/ に Go のテストで置く
     next_action: pc/ に Go のテスト（package main の _test.go）を置く計画に直す。plist は encoding/xml で、Taskfile の APP_NAME は文字の照合で読む形にして出し直す
   if_wrong: テストのファイルを1つ移して書き直すだけで戻せる
-  answer: null
+  answer: .flow/tests に Python で置く
+  recommended_chosen: true
