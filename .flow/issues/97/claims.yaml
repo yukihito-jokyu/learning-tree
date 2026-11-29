@@ -1,0 +1,36 @@
+- claim: 開発フローの文書の2章の spike の流れは、調査記録を issue に残して枝を捨てるまでで、issue を閉じることと、ほかの issue の本文に書き足すことは書いていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop から切った feature/97 で、docs/development-flow/development-flow-document.md の99〜108行目を読んだ
+- claim: 開発フローの文書の5章の「聞くとき」と9章は、問いの形と伝える順を決めているが、読む中身をどこに置くかと、選択肢の説明に URL を書くことは書いていない。文書の中の AskUserQuestion は10章の hooks の説明にだけ出る
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 5章（254〜306行目）と9章（530〜648行目）を読み、文書を AskUserQuestion・コメント・gh issue で grep した
+- claim: dev-flow スキルは、解釈と計画を人に「見せる」とだけ書き、置き場を決めていない。spike は認めてもらったあとに調査記録を gh issue comment で残すとあるが、issue を閉じることは書いていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .agents/skills/dev-flow/SKILL.md の手順1・spike のとき・手順2・手順4を読んだ
+- claim: "試した6件はどれも、解釈を issue のコメントに載せていた。#3 は計画・実装とレビューの結果・PR の説明文の案もコメントに載せた。spike の5件（#7〜#11）は試しの結果を確認待ちで載せ、認めてもらったあとに確定の調査記録を残し、issue を閉じた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view <番号> --comments で #3・#7〜#11 のコメントを読み、spike の5件が 2026-11-29 に閉じられていることを確かめた"
+- claim: "#8 では、解釈を直したとき、前のコメントを書き換えず「解釈（直した版）」を新しいコメントとして載せた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 8 --comments の2つ目のコメントを読んだ"
+- claim: "ほかの issue の本文への書き足しは、#31（#8 と #9 から）・#27（#8 から）・#73（#11 から）に「## #<番号> の spike から足すこと」の見出しで入っている"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue list --search で本文に「spike から足すこと」がある issue を探し、gh issue view で見出しを確かめた"
