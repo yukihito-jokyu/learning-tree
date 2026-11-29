@@ -7,7 +7,7 @@
   - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）・5章・9章
   - .agents/skills/dev-flow/SKILL.md の手順1・spike のとき・手順2・手順4
   - 'issue #97 の本文と、#3・#7〜#11 のコメント、#31・#27・#73 の本文の「spike から足すこと」'
-  - '.flow/issues/3/findings.yaml の f1'
+  - .flow/issues/3/findings.yaml の f1
   options:
   - label: この解釈で進める
     recommended: true
@@ -16,4 +16,5 @@
   - label: 解釈を直してから進める
     next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直し、新しいコメントとして載せる
   if_wrong: 解釈の段階なのでまだ文書もスキルも直しておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画と文の案を作り直す手間が増える
-  answer: null
+  answer: この解釈で進める
+  recommended_chosen: true
