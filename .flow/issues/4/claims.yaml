@@ -22,3 +22,21 @@
   evidence:
     kind: judgment
     note: gh issue view 4 と gh issue view 1 を読んだ（#1 にコメントはない）
+- claim: "元の設計書（#1 の「PR は自動の検査と AI の確認を通す」）は、AI の確認を GitHub の上で行うとは言っておらず、手元のレビュー役で行い CI でそろいを確かめるこの計画との乖離はない。実装の設計書はまだないので、変わる予定もない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: gh issue view 1 の本文と、開発フローの文書11章（実装の設計書の作り方は決まっていない）を読んだ
+- claim: "この計画は、#97 が直す dev-flow スキルの手順6の終わりと文書2章・5章、#93 が直す .flow/flow_kit/evidence.py と .flow/tests/test_evidence.py を触らない。テストの記録の見本（.flow/tests/helpers.py の good_data）は test_evidence.py も使うので変えず、そろったレビューは test_ci.py の中で足す"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: plan.yaml の files と、grep で good_data を使うテスト（test_ci・test_evidence・test_schema・test_report）を確かめた
+- claim: "レビューのそろいは CI の flow ci だけで確かめ、flow report や flow check（task check）では確かめない。flow check で確かめると、過去の issue の記録まで毎回見ることになり、レビュー前の作業中にも task check が落ちるため"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/cli.py の check_all が全 issue の記録を見ていることを読んだ

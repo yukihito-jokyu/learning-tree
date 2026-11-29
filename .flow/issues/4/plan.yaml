@@ -1,12 +1,80 @@
-files: []
+files:
+  - ".flow/flow_kit/rules.py（直す。PR に要るレビューの観点と数の表 PR_REVIEWS_REQUIRED を足す）"
+  - ".flow/flow_kit/review.py（直す。reviews.yaml を読んで、足りない観点と「問題あり」のままの観点・対象を返す pr_review_gaps を足す）"
+  - ".flow/flow_kit/cli.py（直す。ci_check から pr_review_gaps を呼び、指摘を足す。spike と記録のない枝は今までどおり先に返す）"
+  - ".flow/tests/test_review.py（直す。pr_review_gaps のテーブル駆動のテストを足す。具体例の E1〜E7）"
+  - ".flow/tests/test_ci.py（直す。今ある ci_check のテストの記録にそろったレビューを足し、E8 の行と、ワークフローに AI のレビューのアクションと秘密の値がないことを確かめる E9 のテストを足す）"
+  - "docs/development-flow/development-flow-document.md（直す。4章の工夫の表のあとに PR の AI の確認の形を書き、10章 部品3 の CI の行に、lint-flow がレビューのそろいを確かめることを足す。2章・5章は触らない）"
+  - ".flow/issues/4/（記録。主張・レビューの結論など）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
-skeleton: ""
+skeleton: |
+  .flow/flow_kit/rules.py
+    # 4章 PR に要るレビュー。観点ごとの結論の数の下限。判定役は PR のレビューではないので入れない
+    PR_REVIEWS_REQUIRED = {"仕様": 2, "ルール": 1, "不具合": 1, "壊れる入力": 1, "実装の設計書": 1, "段階": 1}
+
+  .flow/flow_kit/review.py
+    def pr_review_gaps(records: Records) -> list[str]:
+      """PR に要るレビューのうち、足りない観点と、最後の結論が「問題あり」のままの観点・対象を返す。"""
+      # 1. 観点ごとに結論の数を数え、PR_REVIEWS_REQUIRED に足りなければ
+      #    「仕様のレビューの結論が1つしかない（2つ要る）」「壊れる入力のレビューの結論がない」
+      # 2. （観点, 対象 about）ごとに reviews.yaml の並びで最後の結論を取り、「問題あり」なら
+      #    「壊れる入力（差分全体）の最後の結論が「問題あり」のまま」
+      #    「判断できない」は止めない
+
+  .flow/flow_kit/cli.py
+    def ci_check(root, branch, body_file, runner) -> int:
+      ...（記録のない枝・spike は今までどおり先に返す）
+      findings += [f"#{issue} {f}" for f in review.pr_review_gaps(recs)]   # 足す
+      ...（説明文と report の比べは今のまま）
+
+  .flow/tests/test_review.py
+    class PrReviewGapsTest(unittest.TestCase):
+      test_pr_review_gaps(): 表の1行ごとに subTest
+        # flow:#4/E1 そろって最後がどれも問題なし → 指摘なし
+        # flow:#4/E2 仕様が1つ → 「仕様」「2つ要る」
+        # flow:#4/E3 壊れる入力がない → 「壊れる入力」
+        # flow:#4/E4 問題ありのあと問題なし → 指摘なし
+        # flow:#4/E5 最後が問題あり → 観点と対象が出る
+        # flow:#4/E6 最後が判断できない → 指摘なし
+        # flow:#4/E7 判定の結論がない → 指摘なし
+
+  .flow/tests/test_ci.py
+    COMPLETE_REVIEWS = [...]   # 仕様2・ルール・不具合・壊れる入力・実装の設計書・段階。今ある行の記録に足す
+    CiTest.test_ci_check の表に足す
+      # flow:#4/E8 spike の枝・記録のない枝 → 0 で、レビューの指摘を出さない
+      ("レビューが足りない", ...) → 1 で「壊れる入力」
+    class WorkflowTest(unittest.TestCase):
+      # flow:#4/E9 .github/workflows/ のどのファイルにも claude-code-action・ANTHROPIC_API_KEY・CLAUDE_CODE_OAUTH_TOKEN がない
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
-flow: ""
-commits: []
+flow: |
+  sequenceDiagram
+    participant GA as CI の lint-flow のジョブ
+    participant C as cli.ci_check
+    participant R as review.pr_review_gaps
+    participant Y as reviews.yaml
+    GA->>C: flow ci --branch feature/<番号> --body-file
+    C->>C: 記録がない・spike なら 0 で返す（今のまま）
+    C->>C: 確定の主張の再実行・決定・乖離・受け入れ条件（今のまま）
+    C->>R: 記録を渡す
+    R->>Y: 結論を並びの順に読む
+    R-->>C: 足りない観点・問題ありのまま の指摘
+    C->>C: 説明文と flow report を比べる（今のまま）
+    C-->>GA: 指摘があれば 1（落ちる）、なければ 0
+commits:
+  - "🚨 PR のレビューのそろいのテストの追加 #4（test_review.py。E1〜E7）"
+  - "✨ PR のレビューのそろいを確かめる検査の追加 #4（rules.py・review.py）"
+  - "✨ flow ci でレビューのそろいを確かめる #4（cli.py・test_ci.py。今あるテストの記録にそろったレビューを足し、E8・E9 のテストを足す）"
+  - "📚 PR の AI の確認の形を開発フローの文書に書く #4（4章と10章 部品3 の CI の行）"
+  - "📚 PR の AI の確認の形の開発フローの記録を更新 #4（.flow/issues/4/ の主張・レビューの結論など）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
 design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences: []
-quotes: []
+quotes:
+  - file: .flow/flow_kit/cli.py
+    line: 260
+    text: "def ci_check(root: Path, branch: str, body_file: Path, runner: evidence.Runner = evidence.run_shell) -> int:"
+  - file: .flow/flow_kit/rules.py
+    line: 47
+    text: REVIEW_ROLES = ("仕様", "ルール", "不具合", "壊れる入力", "実装の設計書", "段階", "判定")
