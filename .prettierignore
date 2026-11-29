@@ -9,5 +9,7 @@ docs/basic-design
 docs/detailed
 .agents
 .gha
+.flow
+.yomiyasu
 pc/build
 mobile/build

@@ -17,6 +17,9 @@ pre-commit:
     lint-go:
       glob: "{pc,mobile}/**/*.go"
       run: task lint:go
+    flow-records:
+      glob: ".flow/issues/**/*.yaml"
+      run: uv run --locked --script .flow/flow.py check --fast
     lint-workflows:
       glob: ".github/**/*.{yml,yaml}"
       run: uv run --locked --script .gha/gha.py check
