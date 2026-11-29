@@ -44,10 +44,10 @@
   about: 差分全体
   conclusion: 問題あり
   findings:
-  - "is_test_file が test_*.py を数えるので .flow/tests/test_evidence.py も trace の対象に入り、その216〜220行の例の文字列 flow:#12/E1・flow:#12/E2・flow:#13/E1・flow:#13/E2 が、本物の issue #12・#13 のテストとして数えられる。仮の記録で確かめると、E1・E2 はテストがないのに通り、E3 だけが指摘された（8d96228 で、印をその場で組み立てる形に直した）"
-  - "条件どおりだったもの：flow selftest 36件・flow check 指摘0件。feature.md と spike.md は LF・UTF-8 で、front matter・見出しの順・ラベルは E1〜E8 のとおり。is_test_file の境目（test_.py、フォルダ名だけが test_、test_plan.md）も表のとおり"
-  - "動かして確かめていないもの：E6 のテストは iterdir() で隠しファイルも数えるので、macOS で .DS_Store ができると手元のテストだけが落ちる（5d65ea6 で隠しファイルを数えないように直した）"
-  note: "作業役が書き直した（q8 で人が認めた）。最初は、仕様のレビュー役 r4 と同じ中身が「仕様・問題なし」で入っていた。2人のレビュー役が同じ一時ファイル（scratchpad の review.yaml）に結論を書いてから review-add に渡したため、取り違えたと見ている。中身は、最初の壊れる入力のレビュー役が作業役に返した報告から書き起こした。原文ではない"
+  - 'is_test_file が test_*.py を数えるので .flow/tests/test_evidence.py も trace の対象に入り、その216〜220行の例の文字列 flow:#12/E1・flow:#12/E2・flow:#13/E1・flow:#13/E2 が、本物の issue #12・#13 のテストとして数えられる。仮の記録で確かめると、E1・E2 はテストがないのに通り、E3 だけが指摘された（8d96228 で、印をその場で組み立てる形に直した）'
+  - 条件どおりだったもの：flow selftest 36件・flow check 指摘0件。feature.md と spike.md は LF・UTF-8 で、front matter・見出しの順・ラベルは E1〜E8 のとおり。is_test_file の境目（test_.py、フォルダ名だけが test_、test_plan.md）も表のとおり
+  - 動かして確かめていないもの：E6 のテストは iterdir() で隠しファイルも数えるので、macOS で .DS_Store ができると手元のテストだけが落ちる（5d65ea6 で隠しファイルを数えないように直した）
+  note: 作業役が書き直した（q8 で人が認めた）。最初は、仕様のレビュー役 r4 と同じ中身が「仕様・問題なし」で入っていた。2人のレビュー役が同じ一時ファイル（scratchpad の review.yaml）に結論を書いてから review-add に渡したため、取り違えたと見ている。中身は、最初の壊れる入力のレビュー役が作業役に返した報告から書き起こした。原文ではない
 - id: r6
   role: 不具合
   about: 差分全体
@@ -125,3 +125,30 @@
   - .flow/issues/3/claims.yaml front matter は、「name と about がある」を確定（selftest の test_front_matter。scope は値があることだけ）に分け、「GitHub の決まりに従う」を推測に残した。test_front_matter は name・about が空でないことだけを見ており、scope と合う（r11 の4つ目の指摘は直っている）
   - .flow/issues/3/claims.yaml E1〜E7・test_*.py を数える主張・trace 3 の確定は、どれも scope が test_issue_templates.py・test_evidence.py（IsTestFileTest・OwnTestsMarkerTest）の確かめる範囲に収まる。E6 の「隠しファイルは数えない」もテストの iterdir の条件と同じ。selftest は37件通った
   - '参考（直さなくてよい）: C6 の主張は AI単独のままで誤りではない。develop との差分で flow new の雛形の場所が変わっていないことを確かめるコマンドを証拠にすれば確定にでき、人が見る量が1つ減る'
+- id: r13
+  role: 仕様
+  about: 差分全体（efcc77a まで）
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ の中は feature.md と spike.md の2つだけ（C1・E6）。.flow/tests/test_issue_templates.py:87-93 が隠しファイルを除いた一覧を ["feature.md", "spike.md"] と比べている
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の見出し4つ、spike.md:8-16 の見出し5つは、gh issue view 20・7 の本文の「##」見出しと一字一句・同じ順で一致した（C2・C3・E1・E3・E8）。テストは test_issue_templates.py:72-79・97-107 で見出しの並びを直接比べている
+  - feature.md:5 の labels feature、spike.md:5 の labels spike（C4・E2・E4）。GitHub に両ラベルがあることを gh label list で確かめた。テストは test_issue_templates.py:74-79 でラベルの一覧を ["feature"]・["spike"] と比べ、spike 側に feature が混じらないことも確かめている
+  - どちらの型にも「受け入れ条件」「具体例の表」の語がない（C5・E5）。test_issue_templates.py:80-86 が両方の本文で確かめている
+  - config.yml は置かれておらず、test_issue_templates.py:95-96 が blank_issues_allowed で空の issue を止める設定がないことを確かめ、その判定自体も同ファイル:49-64 の表で確かめている（E7）。解釈の alternatives の採った案とも合う
+  - flow_kit の変更は evidence.py の is_test_file と rules.py の TEST_FILE_PY_PREFIX だけで、flow new の雛形には触れていない（C6）
+  - flow selftest は 38 件すべて通った。設計書の引用（development-flow-document.md:101・724、SKILL.md:40）と食い違う変更はない
+- id: r14
+  role: 仕様
+  about: 差分全体（efcc77a まで）
+  conclusion: 問題なし
+  findings:
+  - C1・E6 .github/ISSUE_TEMPLATE/ の中は feature.md と spike.md の2つだけ（ls -a で確認）。.flow/tests/test_issue_templates.py:87-95 が隠しファイルを除いた一覧をちょうど2つと確かめている
+  - C2・E1 .github/ISSUE_TEMPLATE/feature.md:8-14 の見出しは「やりたいこと・元の設計書・範囲の外・先に要る issue」の順。test_issue_templates.py:72-73 が順まで含めて比べている
+  - C3・E3 .github/ISSUE_TEMPLATE/spike.md:8-16 の見出しは5つが期待の順。test_issue_templates.py:76-77 が順まで含めて比べている
+  - C4・E2・E4 feature.md:5 は labels feature、spike.md:5 は labels spike だけ。ラベル feature・spike は GitHub にある（gh label list）。test_issue_templates.py:74-75・78-79 がラベルの一覧をちょうど1つと比べ、spike に feature が付かないことも確かめている
+  - C5・E5 どちらの型の本文にも受け入れ条件・具体例の表の文字はない。test_issue_templates.py:80-86 が両方の本文に2つの語がないことを確かめている
+  - C6 develop から efcc77a までの差分（記録を除く）は evidence.py・rules.py・2つのテスト・2つの型だけで、flow new の雛形には触れていない
+  - E7 config.yml を置いておらず、test_issue_templates.py:96 が blank_issues_allowed（40-46 行。config.y*ml の blank_issues_enabled が false のときだけ止める）で実際の ISSUE_TEMPLATE を確かめ、49-64 行でその判定そのものも表で確かめている
+  - E8 gh issue view で
+  - 印 flow:#3/E1〜E8 は test_issue_templates.py の各行の直前にあり、trace が test_*.py を数えるよう evidence.py の is_test_file が足されている。flow selftest（unittest の既定 test*.py）で38件が通った
+  - 引用（AGENTS.md:78、開発フローの文書 101・724 行、dev-flow SKILL.md:40）と差分に食い違いはない。型は記録の場所や枝の名前の決まりを変えず、受け入れ条件を記録に書く流れのまま
