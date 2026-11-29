@@ -71,36 +71,38 @@
   answer: 見出しだけにする
   recommended_chosen: true
 - id: q5
-  question: "#3 の型のテスト（具体例の8行）をどこに置きますか？"
+  question: '#3 の型のテスト（具体例の8行）をどこに置きますか？'
   topic: テストの置き場
   reason: ルールが人の承認を求めている
   searched:
-  - "AGENTS.md のテスト（テーブル駆動）と、やってはいけないこと（依頼されていない範囲の作り直し）"
-  - ".flow/flow_kit/rules.py の TEST_FILE_SUFFIXES と cli.py の selftest"
-  - "追跡しているファイルの一覧（.flow と .gha の外に Python のテストはない。.github を確かめるテストの前例もない）"
+  - AGENTS.md のテスト（テーブル駆動）と、やってはいけないこと（依頼されていない範囲の作り直し）
+  - .flow/flow_kit/rules.py の TEST_FILE_SUFFIXES と cli.py の selftest
+  - 追跡しているファイルの一覧（.flow と .gha の外に Python のテストはない。.github を確かめるテストの前例もない）
   options:
-  - label: ".flow/tests/test_issue_templates.py に置き、trace が test_*.py も数えるように直す"
+  - label: .flow/tests/test_issue_templates.py に置き、trace が test_*.py も数えるように直す
     recommended: true
-    why: "unittest の既定の名前（test*.py）のまま flow selftest で task check と CI のたびに流れる。今の trace は flow 自身のテストの名前（test_*.py）を数えないので、その食い違いも一緒になくなる。直すのは rules.py の判定とそのテストの数行"
-    next_action: "コミットの1つ目で rules.py と test_evidence.py を直し、2つ目で test_issue_templates.py を足す"
-  - label: ".flow/tests/test_issue_templates_test.py に置き、flow は直さない"
-    next_action: "名前を unittest の test*.py と trace の _test.py の両方に合わせたファイルにテストを書き、計画からコミットの1つ目と rules.py・test_evidence.py を外す"
-  if_wrong: "どちらもファイル名と数行の判定の違いで、あとから移すだけで戻せる。flow を直す方を外して後で直すと、テストの名前を付け直すコミットが1つ増える"
-  answer: null
+    why: unittest の既定の名前（test*.py）のまま flow selftest で task check と CI のたびに流れる。今の trace は flow 自身のテストの名前（test_*.py）を数えないので、その食い違いも一緒になくなる。直すのは rules.py の判定とそのテストの数行
+    next_action: コミットの1つ目で rules.py と test_evidence.py を直し、2つ目で test_issue_templates.py を足す
+  - label: .flow/tests/test_issue_templates_test.py に置き、flow は直さない
+    next_action: 名前を unittest の test*.py と trace の _test.py の両方に合わせたファイルにテストを書き、計画からコミットの1つ目と rules.py・test_evidence.py を外す
+  if_wrong: どちらもファイル名と数行の判定の違いで、あとから移すだけで戻せる。flow を直す方を外して後で直すと、テストの名前を付け直すコミットが1つ増える
+  answer: .flow/tests/test_issue_templates.py に置き、trace が test_*.py も数えるように直す
+  recommended_chosen: true
 - id: q6
-  question: "#3 の計画（作るファイル・コミットの分け方）で進めてよいですか？"
+  question: '#3 の計画（作るファイル・コミットの分け方）で進めてよいですか？'
   topic: 計画の確認
   reason: ルールが人の承認を求めている
   searched:
-  - "AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）"
-  - "docs/development-flow/development-flow-document.md の2章（計画の確認）"
-  - "issue #1 のやること「issue の型」（元の設計書。乖離はない）"
+  - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（計画の確認）
+  - 'issue #1 のやること「issue の型」（元の設計書。乖離はない）'
   options:
   - label: この計画で進める
     recommended: true
-    why: "解釈の確認の答え（Markdown の型・config.yml を置かない・見出しだけ）をそのままファイルにし、具体例の8行をテストで確かめる。元の設計書との乖離はない"
-    next_action: "テストを先に書き、計画のコミットの順で型を作って AI のレビューに出す"
+    why: 解釈の確認の答え（Markdown の型・config.yml を置かない・見出しだけ）をそのままファイルにし、具体例の8行をテストで確かめる。元の設計書との乖離はない
+    next_action: テストを先に書き、計画のコミットの順で型を作って AI のレビューに出す
   - label: 計画を直してから進める
-    next_action: "直すところを聞き、plan.yaml を直して flow show 計画 で出し直す"
-  if_wrong: "まだ何も作っていないので、計画を直すだけで戻せる"
-  answer: null
+    next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
+  if_wrong: まだ何も作っていないので、計画を直すだけで戻せる
+  answer: この計画で進める
+  recommended_chosen: true
