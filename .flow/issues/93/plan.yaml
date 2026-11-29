@@ -1,12 +1,63 @@
-files: []
+files:
+  - ".flow/flow_kit/evidence.py（直す。tracked_test_files を git ls-files -z と NUL での分けにし、trace の照合を印の直後に英数字が続かないときだけ一致にする）"
+  - ".flow/tests/test_evidence.py（直す。TraceTest に E1〜E4 の行を足し、日本語のパスを入れた使い捨ての git で E5〜E8 を確かめる TrackedTestFilesTest を足す。OwnTestsMarkerTest を q3 の答えのとおりに直す）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
-skeleton: ""
+skeleton: |
+  .flow/flow_kit/evidence.py
+    def tracked_test_files(root) -> list[Path]:
+      out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True)
+      return [root / p for p in out.stdout.split("\0") if p and is_test_file(p)]   # is_test_file は今のまま
+
+    def has_marker(marker: str, content: str) -> bool:   # 新しく足す
+      return re.search(re.escape(marker) + r"(?![0-9A-Za-z])", content) is not None
+
+    def trace(records, test_files) -> list[str]:
+      ...（ファイルを読むところは今のまま）
+      if not any(has_marker(marker, c) for c in contents):   # marker in c を置き換える
+        findings.append(...)                                  # 指摘の文は今のまま
+
+  .flow/tests/test_evidence.py
+    TraceTest.test_trace（今の4行はそのまま。表の行を足す）
+      # 印はその場で組み立てる（mark(12, "E10") など）。印の文字はテストのデータに書かない
+      ("E10 の印だけ。E1 は数えない", ...),   # flow:#93/E1（行の終わりの注釈に書く。以下同じ）
+      ("印で行が終わる", ...),               # flow:#93/E2
+      ("印の直後が記号や空白", ...),         # flow:#93/E3（, と " と空白を subTest で分ける）
+      ("印の直後が英字", ...),               # flow:#93/E4
+    TrackedTestFilesTest.test_tracked_test_files（新しく足す）
+      使い捨ての git（tempfile の中で git init と git add）に次のファイルを入れ、
+      tracked_test_files → trace の結果を確かめる
+      ("日本語の名前のテスト pc/テスト_test.go", 数える),     # flow:#93/E5
+      ("日本語のフォルダの下の 資料/a_test.go", 数える),     # flow:#93/E6
+      ("テストでない メモ.md", 読まない),                     # flow:#93/E7
+      ("ASCII だけの pc/a_test.go", 数える),                 # flow:#93/E8
+    OwnTestsMarkerTest.test_no_literal_markers（q3 で推奨が選ばれたとき）
+      tokenize でファイルを読み、注釈（COMMENT）でない字句に印の文字があれば落とす
+      （テストのデータの文字列の印は今までどおり禁じ、表の行の注釈の印だけを許す）
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
-flow: ""
-commits: []
+flow: |
+  flowchart TD
+    cli["flow trace / flow check"] --> tf["tracked_test_files<br/>git ls-files -z を NUL で分ける"]
+    tf --> it["is_test_file（今のまま）"]
+    it --> tr["trace<br/>テストのファイルを読む"]
+    tr --> hm["has_marker<br/>印の直後に英数字が続かないか"]
+    hm -- 続かない --> ok["その行にテストがある"]
+    hm -- どのファイルにもない --> ng["紐づかない行として指摘する"]
+commits:
+  - "🚨 trace の数え違いのテストの追加 #93（test_evidence.py。E1〜E8 の表と、OwnTestsMarkerTest の直し。この時点では E1・E4・E5・E6 が落ちる）"
+  - "🐛 trace が印の後ろの英数字と日本語のパスで数え違えないようにする #93（evidence.py）"
+  - "📚 trace の数え違いの開発フローの記録を更新 #93（.flow/issues/93/ の主張・レビューの結論など）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
 design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences: []
-quotes: []
+quotes:
+  - file: .flow/tests/test_evidence.py
+    line: 262
+    text: '"""flow_kit を確かめるテストに印の文字をそのまま書くと、trace が本物の issue のテストに数える。"""'
+  - file: .flow/tests/test_evidence.py
+    line: 263
+    text: 'literal = re.compile(r"flow:#\d+/")'
+  - file: AGENTS.md
+    line: 95
+    text: "- 依頼されていない範囲の作り直し（必要なら提案して承認を待つ）"

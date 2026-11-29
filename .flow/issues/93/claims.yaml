@@ -22,3 +22,33 @@
   evidence:
     kind: judgment
     note: .flow/flow_kit/schema.py の EXAMPLE_ID（E\d+ に全体が一致すること）を読んだ
+- claim: ".flow/tests/test_evidence.py は flow_kit を読むので、OwnTestsMarkerTest が印の文字（flow:#数字/）をそのまま書くことを禁じている。今のままでは、#93 の表の行の印をこのファイルに書けず、trace が #93 の E1〜E8 を指摘し続ける"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/tests/test_evidence.py の OwnTestsMarkerTest（flow_kit の文字を含むテストのファイルに flow:#\d+/ があれば落とす）と、#3 の r8 の指摘とその直し（9c0438e）を読んだ
+- claim: OwnTestsMarkerTest が防ぎたいのは、テストのデータの文字列に書いた印（#3 の r6 の flow:#12/E1 など）が本物の issue のテストに数えられることで、表の行の注釈に書く印は防ぐ対象ではない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: '#3 の reviews.yaml の r6・r8 と、test_evidence.py の TraceTest の注釈（印はその場で組み立てる）を読んだ'
+- claim: 日本語のパスを確かめるテストは、使い捨ての git をテストの中で作る形にできる。.flow/tests/test_review.py に tempfile の中で git init して確かめる前例がある
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/tests/test_review.py の git の関数と ChangedLinesTest を読んだ
+- claim: 元の設計書（開発フローの文書10章の trace の行）は印の書式と「紐づかない行を出す」ことだけを書いていて、印の照合の仕方もファイルの一覧の取り方も決めていない。この計画との乖離はなく、実装の設計書もないので変わる予定もない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: docs/development-flow/development-flow-document.md の778行目と、10章の部品2の前後を読んだ
+- claim: "今ある issue の記録で印を持つのは #3 の E1〜E8 だけで、どれも後ろに英数字が続かない注釈の形なので、直したあとも #3 の trace の結果は変わらない見込み"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: git grep -n "flow:#" でテストのファイルを探し、.flow/tests/test_issue_templates.py の「# flow:#3/E1」〜「# flow:#3/E8」だけを見た
