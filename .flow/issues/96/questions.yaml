@@ -92,4 +92,5 @@
   - label: コミットせず画像なしにする
     next_action: E1 の主張を no_images にし、起動したプロセスと窓の題名「学習ツリー」を見たことを書いて flow report を作る
   if_wrong: 画像を消すか足すだけで戻せる。ただしコミットした画像は枝の履歴に残る
-  answer: null
+  answer: 記録のフォルダにコミットする
+  recommended_chosen: true
