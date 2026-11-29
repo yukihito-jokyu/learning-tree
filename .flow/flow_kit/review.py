@@ -16,7 +16,7 @@ import yaml
 
 from flow_kit import records as rec
 from flow_kit.records import Records
-from flow_kit.rules import JUDGE_CONCLUSIONS, NOT_COUNTED_PATHS, REVIEW_AGENTS, REVIEW_CONCLUSIONS, REVIEW_ROLES
+from flow_kit.rules import JUDGE_CONCLUSIONS, NOT_COUNTED_PATHS, PR_REVIEWS_REQUIRED, REVIEW_AGENTS, REVIEW_CONCLUSIONS, REVIEW_ROLES
 from flow_kit.schema import Checker, reviews
 
 BASE_BRANCHES = ("origin/develop", "develop")
@@ -53,6 +53,27 @@ def changed_lines(root: Path) -> int | None:
         added, deleted, _ = line.split("\t", 2)
         total += int(added) + int(deleted) if added.isdigit() and deleted.isdigit() else 0
     return total
+
+
+
+def pr_review_gaps(records: Records) -> list[str]:
+    """PR に要るレビューのうち、足りない観点と、最後の結論が「問題あり」のままの観点・対象を返す（4章）。
+
+    「判断できない」は止めない。判定役は PR のレビューではないので見ない。
+    """
+    items = [r for r in records.items("reviews.yaml") if r.get("role") in PR_REVIEWS_REQUIRED]
+    gaps = []
+    for role, need in PR_REVIEWS_REQUIRED.items():
+        count = sum(1 for r in items if r.get("role") == role)
+        if count >= need:
+            continue
+        have = "がない" if count == 0 else f"が{count}つしかない"
+        gaps.append(f"{role}のレビューの結論{have}" + (f"（{need}つ要る）" if need > 1 else ""))
+    last: dict[tuple[str, str], str] = {}
+    for r in items:
+        last[(str(r.get("role")), str(r.get("about")))] = str(r.get("conclusion"))
+    gaps += [f"{role}（{about}）の最後の結論が「問題あり」のまま" for (role, about), c in last.items() if c == "問題あり"]
+    return gaps
 
 
 def block(title: str, value: Any) -> list[str]:
