@@ -77,6 +77,6 @@
     next_action: test_evidence.py の OwnTestsMarkerTest を、注釈の印だけを許す形に直すコミットを足して続ける。#93 とぶつかるので、あとに入る方で取り込みを直す
   - label: 印を flow_kit の文字を含まない別のテストのファイルに移す
     next_action: E1〜E9 の印だけを持つテストのファイルを作り、そこから import の名前を組み立てて検査を呼ぶ形に直して続ける
-  if_wrong: どれもコミットを足すか取り込むだけで戻せる。待つ間
+  if_wrong: 'どれもコミットを足すか取り込むだけで戻せる。待つ間 #4 は止まるが、実装のコミットはもう feature/4 にあり、取り込みのあとに作り直すものはない'
   answer: '#93 が develop に入るのを待ち、取り込んでから続ける'
   recommended_chosen: true
