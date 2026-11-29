@@ -1,0 +1,93 @@
+files:
+  - ".github/ISSUE_TEMPLATE/feature.md（作る。機能の型。ラベル feature、見出し4つだけ）"
+  - ".github/ISSUE_TEMPLATE/spike.md（作る。spike の型。ラベル spike、見出し5つだけ）"
+  - ".flow/tests/test_issue_templates.py（作る。具体例の表の E1〜E8 をテーブル駆動で確かめるテスト。flow selftest で task check と CI のたびに流れる）"
+  - ".flow/flow_kit/rules.py（直す。trace がテストとして数えるファイルに test_*.py を足す。q5 の答えしだい）"
+  - ".flow/tests/test_evidence.py（直す。trace が test_*.py を数えることのテストを足す。q5 の答えしだい）"
+  - ".flow/flow_kit/evidence.py（直す。is_test_file を足し、tracked_test_files から呼ぶ。計画の確認のあとに足し、q7 で人が認めた）"
+# コードの骨組み（型・関数の名前と呼び出しの流れ）
+skeleton: |
+  .github/ISSUE_TEMPLATE/feature.md
+    ---
+    name: 機能
+    about: 機能を縦切りで作る issue（開発フロー）
+    title: ""
+    labels: feature
+    ---
+
+    ## やりたいこと
+
+    ## 元の設計書
+
+    ## 範囲の外
+
+    ## 先に要る issue
+
+  .github/ISSUE_TEMPLATE/spike.md
+    ---
+    name: spike
+    about: 危ないところを使い捨ての枝で試す issue（開発フロー）
+    title: ""
+    labels: spike
+    ---
+
+    ## 何を確かめるか
+
+    ## わかったら何を決めるか
+
+    ## 元の設計書
+
+    ## 範囲の外
+
+    ## 先に要る issue
+
+  （config.yml は置かない。q3。見出しの下に説明は入れない。q4）
+
+  .flow/tests/test_issue_templates.py
+    TEMPLATES = ROOT / ".github/ISSUE_TEMPLATE"
+    FEATURE_HEADINGS = ["やりたいこと", "元の設計書", "範囲の外", "先に要る issue"]          # #20 の見出し
+    SPIKE_HEADINGS = ["何を確かめるか", "わかったら何を決めるか", "元の設計書", "範囲の外", "先に要る issue"]  # #7 の見出し
+    read_template(name) -> (front_matter: dict, headings: list[str], body: str)
+    class IssueTemplateTest(unittest.TestCase):
+      test_templates(): 表の1行ごとに subTest で確かめる
+        # flow:#3/E1 feature.md の見出しが FEATURE_HEADINGS と同じ順
+        # flow:#3/E2 feature.md の labels が feature
+        # flow:#3/E3 spike.md の見出しが SPIKE_HEADINGS と同じ順
+        # flow:#3/E4 spike.md の labels が spike だけ（feature を含まない）
+        # flow:#3/E5 どちらの本文にも「受け入れ条件」「具体例の表」がない
+        # flow:#3/E6 ISSUE_TEMPLATE/ の中が feature.md と spike.md の2つだけ
+        # flow:#3/E7 config.yml がない（空の issue を止めない）
+        # flow:#3/E8 見出しの文字が #20・#7 の見出しと一字一句同じ
+
+  .flow/flow_kit/rules.py（q5 で推奨が選ばれたとき）
+    TEST_FILE_SUFFIXES は今のまま。trace がファイル名の先頭 test_ かつ末尾 .py のファイルも数えるようにする
+# 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
+flow: |
+  flowchart TD
+    tc["task check / CI"] --> st["flow selftest<br/>.flow/tests の test*.py を流す"]
+    st --> t["test_issue_templates.py<br/>E1〜E8 の表"]
+    t --> r["read_template<br/>front matter・見出し・本文を読む"]
+    r --> f[".github/ISSUE_TEMPLATE/feature.md"]
+    r --> s[".github/ISSUE_TEMPLATE/spike.md"]
+    tc --> ck["flow check → trace<br/>テストのファイルに flow:#3/E1〜E8 の印があるか"]
+    ck --> t
+    m["develop へ取り込む（既定の枝）"] --> gh["GitHub の新しい issue の画面に<br/>機能と spike の型が出る"]
+commits:
+  - "🔧 trace が test_*.py のテストも数えるようにする #3（rules.py と test_evidence.py。q5 で推奨が選ばれたときだけ）"
+  - "🚨 issue の型のテストの追加 #3（test_issue_templates.py。具体例の表の E1〜E8）"
+  - "🎉 機能の issue の型の作成 #3（feature.md）"
+  - "🎉 spike の issue の型の作成 #3（spike.md）"
+  - "📚 issue の型の開発フローの記録を更新 #3（.flow/issues/3/ の主張・レビューの結論など）"
+  - "🚨 trace のテストの印をその場で組み立てる形に直す #3（8d96228。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 issue の型のテストで改行の違いと隠しファイルを扱う #3（5d65ea6。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 flow の検査のテストに印の文字を書かないことを確かめる #3（9c0438e。レビューの指摘の直し。q7 で人が認めた）"
+  - "🚨 E7 のテストを空の issue を開けるかで確かめる形に直す #3（efcc77a。q10 で人が決めた）"
+# 実装の設計書の変わる予定と、実際に変えたこと
+design_changes: []
+design_actual: []
+# 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
+divergences: []
+quotes:
+  - file: Taskfile.yml
+    line: 36
+    text: "- uv run --locked --script .flow/flow.py selftest"

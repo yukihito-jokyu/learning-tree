@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from flow_kit import evidence
+from flow_kit.rules import TRACE_MARKER
 from tests.helpers import good_data, records
 
 
@@ -210,14 +212,18 @@ class QuotesTest(unittest.TestCase):
 
 class TraceTest(unittest.TestCase):
     def test_trace(self) -> None:
+        # 印はその場で組み立てる。このファイルも trace が読むので、印の文字をそのまま書くと本物の issue のテストに数えられる
+        def mark(issue: int, example: str) -> str:
+            return TRACE_MARKER.format(issue=issue, example=example)
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             both = root / "a_test.go"
-            both.write_text('{name: "1文字", in: "あ"}, // flow:#12/E1\n{name: "101文字"}, // flow:#12/E2\n', encoding="utf-8")
+            both.write_text(f'{{name: "1文字", in: "あ"}}, // {mark(12, "E1")}\n{{name: "101文字"}}, // {mark(12, "E2")}\n', encoding="utf-8")
             first = root / "b_test.go"
-            first.write_text("// flow:#12/E1\n", encoding="utf-8")
+            first.write_text(f"// {mark(12, 'E1')}\n", encoding="utf-8")
             other_issue = root / "c_test.go"
-            other_issue.write_text("// flow:#13/E1\n// flow:#13/E2\n", encoding="utf-8")
+            other_issue.write_text(f"// {mark(13, 'E1')}\n// {mark(13, 'E2')}\n", encoding="utf-8")
             cases = [
                 ("すべての行にテストがある", [both], []),
                 ("E2 のテストがない", [first], ["E2"]),
@@ -231,6 +237,36 @@ class TraceTest(unittest.TestCase):
                         self.assertEqual(findings, [])
                     for want in wants:
                         self.assertTrue(any(want in f for f in findings), findings)
+
+
+class IsTestFileTest(unittest.TestCase):
+    def test_is_test_file(self) -> None:
+        cases = [
+            ("Go のテスト", "pc/internal/domain/project_test.go", True),
+            ("TypeScript のテスト", "relay/src/index.test.ts", True),
+            ("TSX のテスト", "web/ui/src/button.test.tsx", True),
+            ("末尾が _test.py", "tools/x_test.py", True),
+            ("unittest の既定の名前 test_*.py", ".flow/tests/test_issue_templates.py", True),
+            ("test_ で始まるが .py でない", "docs/test_plan.md", False),
+            ("フォルダの名前だけが test_", "test_data/main.py", False),
+            ("テストでない Python", ".flow/flow_kit/evidence.py", False),
+            ("テストでない Go", "pc/main.go", False),
+        ]
+        for name, path, want in cases:
+            with self.subTest(name):
+                self.assertEqual(evidence.is_test_file(path), want)
+
+
+class OwnTestsMarkerTest(unittest.TestCase):
+    def test_no_literal_markers(self) -> None:
+        """flow_kit を確かめるテストに印の文字をそのまま書くと、trace が本物の issue のテストに数える。"""
+        literal = re.compile(r"flow:#\d+/")
+        tests = Path(__file__).resolve().parent
+        own = [p for p in sorted(tests.glob("*.py")) if "flow_kit" in p.read_text(encoding="utf-8")]
+        self.assertIn(Path(__file__).resolve(), own)
+        for path in own:
+            with self.subTest(path.name):
+                self.assertEqual(literal.findall(path.read_text(encoding="utf-8")), [])
 
 
 if __name__ == "__main__":

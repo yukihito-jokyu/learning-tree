@@ -1,0 +1,81 @@
+kind: feature
+# 依頼の言い直し（1〜3文）
+restatement: >-
+  GitHub で新しい issue を開くときに選べる型を、機能（feature）と spike の2つだけ .github/ISSUE_TEMPLATE/ に置く。
+  型の本文は、今ある issue #4〜#90 と同じ見出し（開発フローの入口になる依頼と根拠）だけにし、受け入れ条件や具体例の表の見出しは入れない。
+  受け入れ条件や具体例の表は、これまでどおり解釈の段階で .flow/issues/<番号>/ の記録に書く。
+# 採らなかった別の解釈
+alternatives:
+  - 型を issue form（YAML で入力欄を並べる形）で作る。入力欄を必須にできるが、GitHub が本文を「### 見出し」で組み立てるので、今ある issue の「## 見出し」とそろわない。今回は、見出しをそのまま本文に入れる Markdown の型を採った（人に確かめる分かれ目）
+  - 型を使わない空の issue を開けなくする（config.yml で blank_issues_enabled を false にする）。依頼にないので、今回は config.yml を置かず、GitHub の既定のまま空の issue も開ける形を採った（人に確かめる分かれ目）
+  - 型の本文に、受け入れ条件・具体例の表の見出しも入れる。依頼が「書かない」と言っているので採らない
+  - 機能と spike のほかに、不具合などの型も作る。依頼が「2つ」と言っているので採らない
+  - 型と一緒に、開発フローの文書や AGENTS.md に型の説明を足す。依頼にないので採らない
+# 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#3/<id> を書く
+examples:
+  - id: E1
+    input: GitHub で新しい issue を開き、機能の型を選ぶ
+    expected: 本文に「## やりたいこと」「## 元の設計書」「## 範囲の外」「## 先に要る issue」の4つの見出しが、この順で入っている
+  - id: E2
+    input: 機能の型を選んで issue を作る
+    expected: feature のラベルが付いている
+  - id: E3
+    input: GitHub で新しい issue を開き、spike の型を選ぶ
+    expected: 本文に「## 何を確かめるか」「## わかったら何を決めるか」「## 元の設計書」「## 範囲の外」「## 先に要る issue」の5つの見出しが、この順で入っている
+  - id: E4
+    input: spike の型を選んで issue を作る
+    expected: spike のラベルが付いている（feature のラベルは付かない）
+  - id: E5
+    input: 機能の型と spike の型の本文を見る
+    expected: どちらにも「受け入れ条件」「具体例の表」の見出しがない
+  - id: E6
+    input: GitHub で新しい issue を開き、型の一覧を見る
+    expected: 選べる型は機能と spike のちょうど2つで、3つ目の型はない
+  - id: E7
+    input: 型を選ばずに空の issue を開こうとする
+    expected: GitHub の既定のまま、空の issue も開ける（型を使わない issue を止める仕組みは作らない）
+  - id: E8
+    input: "型で作った issue の見出しを、今ある issue #20（機能）と #7（spike）の見出しと比べる"
+    expected: 見出しの文字が一字一句同じ
+# 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
+conditions:
+  - id: C1
+    text: .github/ISSUE_TEMPLATE/ に、機能と spike の2つの型だけがある
+  - id: C2
+    text: 機能の型の本文は、今ある機能の issue と同じ4つの見出しを同じ順で持つ
+  - id: C3
+    text: spike の型の本文は、今ある spike の issue と同じ5つの見出しを同じ順で持つ
+  - id: C4
+    text: 型を選んで作った issue に、機能なら feature、spike なら spike のラベルが付く
+  - id: C5
+    text: どちらの型の本文にも、受け入れ条件と具体例の表を書く場所を入れない
+  - id: C6
+    text: 開発フローの記録の雛形（flow new が作るもの）は変えない
+# ゴールの図（mermaid）。図が要らないほど短いときは空のまま
+diagram: |
+  flowchart LR
+    n["新しい issue を開く"] --> c{"型を選ぶ"}
+    c -- 機能 --> f["本文：やりたいこと・元の設計書・<br/>範囲の外・先に要る issue<br/>ラベル：feature"]
+    c -- spike --> s["本文：何を確かめるか・わかったら何を決めるか・<br/>元の設計書・範囲の外・先に要る issue<br/>ラベル：spike"]
+    f --> b1["feature/<番号> の枝で flow new<br/>受け入れ条件・具体例の表は記録に書く"]
+    s --> b2["spike/<番号> の枝で flow new --spike"]
+# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+current_state: >-
+  .github/ には dependabot.yml・pull_request_template.md・workflows/・actions/ があり、ISSUE_TEMPLATE/ はない。
+  ラベル feature（機能を縦切りで作る issue）と spike（危ないところを使い捨ての枝で試す issue）は GitHub にもうある。
+  issue #4〜#90 の本文は手で書かれていて、機能は「やりたいこと・元の設計書・範囲の外・先に要る issue」、spike は「何を確かめるか・わかったら何を決めるか・元の設計書・範囲の外・先に要る issue」の「##」の見出しを持つ。
+  この見出しの組を決めた文はリポジトリのファイルにはなく、開発フローの文書にも issue の型や ISSUE_TEMPLATE への言及はない。
+# 根拠の引用。file の line 行目から text と一字一句同じであること
+quotes:
+  - file: AGENTS.md
+    line: 78
+    text: "- 作業ごとに issue → 枝 `feature/<issue番号>` → develop への PR。main へ入れるのは人が確かめてから"
+  - file: docs/development-flow/development-flow-document.md
+    line: 101
+    text: spike（危ないところを先に試す、使い捨てのブランチ）の issue では、確認を2つに減らす。試したコードは捨てるので、確かめることのずれだけを防ぐ。計画の確認・AI のレビュー・PR は使わない。
+  - file: docs/development-flow/development-flow-document.md
+    line: 724
+    text: 人に見せるもの・AI が決めたことは、すべて決まった形のファイルに書く。人が読む文書（PR の説明文など）は、このファイルから作る。記録は `.flow/issues/<issue番号>/` に YAML で置き、PR と一緒にコミットする。issue の番号はブランチ名（`feature/<番号>`・`spike/<番号>`）から読む。雛形は `flow new <issue番号>` で作る。
+  - file: .agents/skills/dev-flow/SKILL.md
+    line: 40
+    text: "`verify`（何を確かめるか）と `decide_after`（わかったら何を決めるか）を書いて `flow show 解釈` で見せ、選んでもらう。計画の確認・AI のレビュー・PR は行わない。"
