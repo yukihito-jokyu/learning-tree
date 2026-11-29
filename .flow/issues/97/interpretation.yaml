@@ -81,18 +81,10 @@ current_state: >-
   dev-flow スキルも、解釈と計画は「見せる」とだけ書き、置き場を決めていない。spike は認めてもらったあとに調査記録をコメントに残すとあるが、issue を閉じることは書いていない。
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
+  # 直す前の文書の2章の図（107行目）とスキルの42行目・90行目の引用は、直したことで一致しなくなったので外した。直す前の実態は claims.yaml の解釈の主張に残している（decisions.yaml の d1）
   - file: docs/development-flow/development-flow-document.md
-    line: 107
-    text: '  b3 --> b4["わかったことを issue と調査記録に残し、<br/>ブランチは捨てる"]'
-  - file: docs/development-flow/development-flow-document.md
-    line: 273
+    line: 279
     text: 聞くときは毎回同じ形にする。
-  - file: .agents/skills/dev-flow/SKILL.md
-    line: 42
-    text: "試し終えたら、わかったことを `result` に書き、主張を `claims.yaml` に書いて `flow report` で調査記録を作る。人が読んで認めたら、`gh issue comment <issue番号> --body-file <調査記録のファイル>` で issue に残し、ブランチは捨てる。ブランチの中のものは残らないので、調査記録は必ず issue に残す。"
-  - file: .agents/skills/dev-flow/SKILL.md
-    line: 90
-    text: "3. AskUserQuestion で聞く。選択肢の `label` は記録と同じにし、推奨には末尾に ` (Recommended)` を付ける。記録がない・そろっていない質問は hooks が止める。答えは hooks が `answer`（推奨の印は外す）と `recommended_chosen` に書く"
   - file: .flow/issues/3/findings.yaml
     line: 3
     text: "summary: 解釈の確認の質問が「この解釈」とだけ書き、解釈の中身（言い直し・具体例の表）を質問の画面に出していなかった。質問の画面ではそれまでの返答が見えないので、人は何を認めるのかが分からなかった"
