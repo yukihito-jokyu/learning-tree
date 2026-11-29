@@ -106,27 +106,18 @@ divergences:
     design: "pc/AGENTS.md 47行目と .agents/skills/pc-implement/references/patterns.md の migrate.go のひな形（まだ流していないファイルを、1つずつ1つのトランザクションで流す）"
     summary: "q2 の答えで、まだ流していないファイルをまとめて1つのトランザクションで流す。元の設計書（data.md 40行目）には合うが、pc の作業ルールとひな形の書き方と違う"
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q6
   - id: D2
     design: ".agents/skills/pc-implement/references/patterns.md の migrate.go のひな形と rules.md 596・646行目（migrations/*.sql を embed し、main.go が sqlite.Migrate(ctx, db) を呼ぶ）"
     summary: "この issue では移行のファイルが0個で、合うファイルのない //go:embed はビルドが通らない。Migrate が移行のファイルの置き場（fs.FS）を受け取る形にし、embed の変数は最初の移行のファイルと一緒に足す"
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q5
   - id: D3
     design: ".agents/skills/pc-implement/references/rules.md 675行目（adapter と画面のテストは、決まりができるまで足さない）"
     summary: "q3 の答えで、adapter/sqlite と infra/database のテストの決まりを足し、テストを書く。足す文は「adapter/sqlite と infra/database は、t.TempDir() に作った本物の SQLite のファイルで確かめる（package sqlite_test・database_test から。移行のファイルはテストの中の fstest.MapFS で作る）。ほかの adapter と画面のテストは、決まりができるまで足さない」"
     when: 計画
     handling: 元の設計書を直す
     question_id: q3
-quotes:
-  - file: .agents/skills/pc-implement/references/patterns.md
-    line: 68
-    text: |-
-      //go:embed migrations/*.sql
-      var migrationFiles embed.FS
-  - file: .agents/skills/pc-implement/references/rules.md
-    line: 596
-    text: "- 今の番号は `PRAGMA user_version` に持つ。`main.go` が起動時に `sqlite.Migrate(ctx, db)` を呼ぶ"
-  - file: .agents/skills/pc-implement/references/patterns.md
-    line: 115
-    text: "tx, err := db.BeginTx(ctx, nil)"
+quotes: []

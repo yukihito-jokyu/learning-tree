@@ -85,19 +85,9 @@ quotes:
   - file: docs/detailed/app/data.md
     line: 965
     text: "| learning_tree_db | FILE | false | なし | learning-tree.db。SQLiteのアプリの記録（WALの形）。 | 参照先なし。 | 非該当 | — |"
-  - file: pc/AGENTS.md
-    line: 45
-    text: |-
-      - 起動時の移行は道具を使わずに書く
-        - `adapter/sqlite/migrations/` に `0001_<内容>.sql` の形で番号順に置き、embed でアプリに入れる
-        - 今の番号は `PRAGMA user_version` に持つ。まだ流していないファイルを、1つずつ1つのトランザクションで流す
-        - 戻す SQL は書かない。一度入れたファイルは直さず、新しい番号で足す
   - file: .agents/skills/pc-implement/references/rules.md
-    line: 639
+    line: 640
     text: "- SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）"
-  - file: .agents/skills/pc-implement/references/rules.md
-    line: 675
-    text: "- domain と usecase は必ずテストを書く。adapter と画面のテストは、決まりができるまで足さない"
   - file: .agents/skills/dev-flow/SKILL.md
     line: 97
     text: "1. 具体例の表の1行ごとに、テストを先に書く。テストのコードには印 `flow:#<issue番号>/<例のID>`（例：`// flow:#12/E2`）を書く。`flow trace` で全行にテストがあるかを確かめる"
@@ -110,6 +100,3 @@ quotes:
       gomodguard_v2:
         allowed:
           - module: github.com/wailsapp/wails/v3
-  - file: pc/go.mod
-    line: 5
-    text: require github.com/wailsapp/wails/v3 v3.1.0

@@ -64,3 +64,9 @@
   evidence:
     kind: none
   note: 確かめていない。E5 のテストで確かめる
+- claim: "解釈と計画を作った時点（develop の b2e70cd）では、pc/AGENTS.md 47行目は「まだ流していないファイルを、1つずつ1つのトランザクションで流す」、rules.md 596行目は「`main.go` が起動時に `sqlite.Migrate(ctx, db)` を呼ぶ」、rules.md 675行目は「adapter と画面のテストは、決まりができるまで足さない」、patterns.md 68行目は「//go:embed migrations/*.sql」、pc/go.mod の直接の依存は Wails v3 だけだった。この PR で直したので、引用の照合からは外した"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: git show b2e70cd:pc/AGENTS.md・.agents/skills/pc-implement/references/rules.md・patterns.md・pc/go.mod で読める。解釈と計画のコメント（issue #12）にはその時点の引用が載っている
