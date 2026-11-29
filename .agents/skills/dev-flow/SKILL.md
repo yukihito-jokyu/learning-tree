@@ -37,7 +37,9 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 
 ### spike のとき
 
-`verify`（何を確かめるか）と `decide_after`（わかったら何を決めるか）を書いて `flow show 解釈` の文を issue のコメントに載せ、選んでもらう。計画の確認・AI のレビュー・PR は行わない。
+`verify`（何を確かめるか）と `decide_after`（わかったら何を決めるか）を書いて `flow show 解釈` で見せ、選んでもらう。計画の確認・AI のレビュー・PR は行わない。
+
+`flow show 解釈` の文は、手順1と同じく issue のコメントに載せる。
 
 試し終えたら、わかったことを `result` に書き、主張を `claims.yaml` に書いて `flow report` で調査記録を作る。調査記録は、確認待ちとして `gh issue comment <issue番号> --body-file <調査記録のファイル>` で issue のコメントに載せ、結果を認めるかを手順4の聞き方で聞く。認めてもらえなければ、直した調査記録を新しいコメントとして載せ直す。issue は閉じず、ブランチも捨てない。認めてもらったら、確定の調査記録を issue のコメントに残し、`gh issue close <issue番号>` で issue を閉じ、ブランチは捨てる。ブランチの中のものは残らないので、調査記録は必ず issue に残す。
 
