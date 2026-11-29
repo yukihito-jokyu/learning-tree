@@ -6,3 +6,19 @@
   reversible: true
   intent: false
   decided_by: AI
+- id: k2
+  summary: 印の直後に続いてはいけない「英数字」は ASCII の英数字（0-9・A-Z・a-z）だけにし、全角の英数字が続くときは数える（壊れる入力のレビュー r6 の指摘）。直さずに PR の説明文で知らせる
+  topic: 印の照合の範囲
+  step: 影響の表
+  basis: 'issue #93 の直し方の例が [0-9A-Za-z] で、解釈の採らなかった別の解釈にも「issue の直し方の例（英数字）に合わせた」と書いて人に認めてもらった。全角の数字を印のすぐ後ろに書く書き方は今のテストにない。人の意図に関わるが、正規表現の1文字の組を直すだけで戻せる'
+  reversible: true
+  intent: true
+  decided_by: AI
+- id: k3
+  summary: git ls-files の出力を文字コードを指定せずに読む（text=True のまま）ところは直さずに、PR にしてよいかの質問で直すかを選んでもらう（不具合のレビュー r5・仕様のレビュー r4 の気づき）
+  topic: 文字コードの扱い
+  step: 影響の表
+  basis: 開発の環境（macOS）と CI（ubuntu）は UTF-8 で、LC_ALL=C でも selftest が通る（r6）。UTF-8 でないロケールでだけ日本語のパスを読み違える。受け入れ条件の外で、encoding を1つ渡すだけで戻せる
+  reversible: true
+  intent: false
+  decided_by: AI

@@ -52,3 +52,146 @@
   evidence:
     kind: judgment
     note: git grep -n "flow:#" でテストのファイルを探し、.flow/tests/test_issue_templates.py の「# flow:#3/E1」〜「# flow:#3/E8」だけを見た
+- claim: 具体例の表に E1 と E10 があり、テストに E10 の印だけがあるとき、trace は E1 だけを指摘する
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: E1 だけが指摘され、E10 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  conditions: [C1]
+  scope: TraceTest の表の行だけ。テストのファイルは使い捨てのフォルダに作ったもの
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: E1 の印で内容が終わるとき、trace は E1 のテストがあると数える
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: E1 は指摘されない（テストが通る）
+  conditions: [C1]
+  scope: TraceTest の表の行だけ。改行のない内容の終わりで確かめた
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: E1 の印の直後が「,」「"」空白のとき、trace は E1 のテストがあると数える
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: 3つのどれでも E1 は指摘されない（テストが通る）
+  conditions: [C1]
+  scope: 「,」「"」空白の3つだけ。全角の英数字が続くときも数える（決定 k2。r6 の指摘）
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: E1 の印の直後に英字が続くとき（E1a）、trace は E1 のテストがないと指摘する
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: E1 が指摘される（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  conditions: [C1]
+  scope: ASCII の英字 a だけ。全角の英数字が続くときは数える（決定 k2）
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 日本語の名前のテストのファイル（pc/テスト_test.go）を git に入れると、trace がそのファイルを読んで印を数える
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: tracked_test_files が pc/テスト_test.go を選び、E1・E2 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  conditions: [C2]
+  scope: テストの中で作った使い捨ての git だけ。UTF-8 でないロケールでは確かめていない（決定 k3）
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 日本語の名前のフォルダの下のテストのファイル（資料/a_test.go）も、trace が読んで印を数える
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: tracked_test_files が 資料/a_test.go を選び、E1・E2 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  conditions: [C2]
+  scope: テストの中で作った使い捨ての git だけ。UTF-8 でないロケールでは確かめていない（決定 k3）
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 日本語の名前だがテストの名前でないファイル（メモ.md）は、印があっても trace が読まない
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: tracked_test_files は メモ.md を選ばず、E1・E2 が指摘される（テストが通る）
+  conditions: [C3]
+  scope: テストの中で作った使い捨ての git の メモ.md だけ
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: ASCII だけのパスのテストのファイル（pc/a_test.go）は、これまでどおり trace が読んで印を数える
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: tracked_test_files が pc/a_test.go を選び、E1・E2 は指摘されない（テストが通る）
+  conditions: [C2]
+  scope: テストの中で作った使い捨ての git だけ
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: テストとして数えるファイルの判定（is_test_file）は差分で変わっていない
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C3]
+  evidence:
+    kind: reviews
+    review_ids: [r3, r4]
+- claim: 直したあと、今ある issue の記録に flow check を流すと指摘は 0 件
+  level: 確定
+  stage: 受け入れ
+  conditions: [C4]
+  scope: 直したあとの結果だけ。直す前の版の flow check と並べては流していない。新しい照合は前の部分文字列の照合より狭く、差が出るのは印の直後に ASCII の英数字が続く場合だけで、今あるテストにはその書き方がない（r6）
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py check
+    exit_code: 0
+    output_sha256: 6290c49f027fa351352e066ca07796a5f5f55fb7fdc08a87a82187556c8968d5
+- claim: 差分が受け入れ条件と元の設計書を満たし、テストが具体例の表の行を表している
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C1, C2, C3]
+  evidence:
+    kind: reviews
+    review_ids: [r3, r4]
+- claim: flow_kit を確かめるテストのデータの文字列に印の文字を書くと、これまでどおりテストが落ちる。注釈の中の印だけを許す
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: tokenize で、注釈・文字列・f 文字列・三重引用符の文字列に印を書いた4つの入力を開発の環境の Python（3.14）で分け、注釈だけが外れるのを見た。不具合のレビュー（r5）も Python 3.12 以降の f 文字列で同じことを確かめた
+- claim: 検証一式（task check）が通る
+  level: 確定
+  stage: 受け入れ
+  scope: fmt・lint・型の検査と flow の selftest・check だけ
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
