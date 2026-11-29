@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,33 @@ def labels(front: dict[str, Any]) -> list[str]:
     return list(value or [])
 
 
+def blank_issues_allowed(folder: Path) -> bool:
+    """空の issue を開けるか。config.yml（config.yaml）がないか、あっても blank_issues_enabled が false でなければ開ける。"""
+    for path in sorted(folder.glob("config.y*ml")):
+        config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if config.get("blank_issues_enabled") is False:
+            return False
+    return True
+
+
+class BlankIssuesAllowedTest(unittest.TestCase):
+    def test_blank_issues_allowed(self) -> None:
+        cases = [
+            ("config.yml がない", {}, True),
+            ("blank_issues_enabled が true", {"config.yml": "blank_issues_enabled: true\n"}, True),
+            ("連絡先だけの config.yml", {"config.yml": "contact_links: []\n"}, True),
+            ("空の config.yml", {"config.yml": ""}, True),
+            ("blank_issues_enabled が false", {"config.yml": "blank_issues_enabled: false\n"}, False),
+            ("config.yaml で false", {"config.yaml": "blank_issues_enabled: false\n"}, False),
+        ]
+        for name, files, want in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                for file_name, text in files.items():
+                    (folder / file_name).write_text(text, encoding="utf-8")
+                self.assertEqual(blank_issues_allowed(folder), want)
+
+
 class IssueTemplateTest(unittest.TestCase):
     def test_templates(self) -> None:
         feature_front, feature_headings, feature_body = read_template("feature.md")
@@ -65,10 +93,7 @@ class IssueTemplateTest(unittest.TestCase):
                 ),
             ),
             # flow:#3/E7
-            (
-                "E7 空の issue を止める config.yml を置かない",
-                lambda: self.assertEqual([p.name for p in TEMPLATES.glob("config.y*ml")], []),
-            ),
+            ("E7 型を選ばずに空の issue も開ける", lambda: self.assertTrue(blank_issues_allowed(TEMPLATES))),
             # flow:#3/E8
             (
                 "E8 見出しの文字が #20・#7 の見出しと一字一句同じ",
