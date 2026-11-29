@@ -34,3 +34,21 @@
   evidence:
     kind: judgment
     note: gh issue view 96 の題と本文を読んだ
+- claim: "元の設計書はなく（issue #96 の「元の設計書」は #8 でわかったことだけ）、.app の作り方を書いた実装の設計書もないので、設計書の変わる予定も乖離もない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "gh issue view 96 の「元の設計書」を読み、docs/ の中で CFBundleExecutable・APP_NAME・create:app:bundle を探して当たりがないことを見た"
+- claim: ".flow/tests の test*.py は flow selftest で流れ、flow selftest は task check（lint）に入っているので、作るテストは task check と CI の lint のジョブのたびに流れる。#3 でも、コードでない設定（issue の型）のテストを同じ場所に置いた"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".flow/flow_kit/cli.py の selftest（.flow/tests を discover する）、Taskfile.yml の lint、.github/workflows/ci.yml の lint のジョブ（task check）、.flow/issues/3/plan.yaml と .flow/tests/test_issue_templates.py を読んだ"
+- claim: CI は Ubuntu で動くので、本物の .app を作って open で開くことは task check にも CI にも入れられない。E1 の本物は、受け入れの前にこの Mac で1回確かめ、スクリーンショットを付ける
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".github/workflows/ci.yml の runs-on（ubuntu-24.04）と、pc/build/darwin/Taskfile.yml の create:app:bundle・codesign:adhoc（macOS でだけ署名する）を読んだ"
