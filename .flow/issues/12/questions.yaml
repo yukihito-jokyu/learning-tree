@@ -1,1 +1,57 @@
-[]
+- id: q1
+  question: '#12 記録の土台の解釈（記録を開く部品と、移行のファイルを番号順に流して版を上げる部品だけを作り、表は作らず起動にもつながない。具体例8行・受け入れ条件7つ）で進めてよいですか？'
+  topic: 解釈の確認
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+    - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）
+    - "issue #12 の本文（範囲の外は各機能が使う表の中身）、#7 のコメント（部品の決定と gomodguard の承認）、#13・#18 の本文"
+    - docs/detailed/app/data.md の移行手順と app_data_folder、features.md の起動の流れの3番目
+  options:
+    - label: この解釈で進める
+      recommended: true
+      why: "題の「表を作る・版を上げる」の仕組みだけを作り、範囲の外の「表の中身」と、#13 が受け持つ起動へのつなぎ込みを入れていないため"
+      next_action: 解釈を確定し、計画（作るファイル・骨組み・コミットの分け方）を作って計画の確認に出す
+    - label: 解釈を直してから進める
+      next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
+  if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画と骨組みを作り直す手間が増える
+  answer: null
+- id: q2
+  question: '#12 で、まだ流していない移行のファイルが複数あるとき、トランザクションはどう分けますか？'
+  topic: 移行のトランザクション
+  reason: 根拠どうしが食い違う
+  searched:
+    - docs/detailed/app/data.md 40行目（起動時に1つのトランザクションで順に移行する。失敗したらロールバック）
+    - pc/AGENTS.md 47行目（まだ流していないファイルを、1つずつ1つのトランザクションで流す）
+    - .agents/skills/pc-implement/references/patterns.md の migrate.go のひな形（ファイルごとに BeginTx と Commit）
+    - flow precedents（移行のトランザクションの前例はない）
+  options:
+    - label: まとめて1つのトランザクションで流す
+      recommended: true
+      why: 元の設計書（data.md）の文に合う。失敗しても記録は起動前の版のまま残り、前の版のアプリでそのまま開ける
+      next_action: "E5 の期待を「版0のまま、0001 の表も残らない」に決め、pc/AGENTS.md 47行目と pc-implement のひな形との乖離を計画に挙げて扱いを聞く"
+    - label: ファイルごとに1つのトランザクションで流す
+      next_action: "E5 の期待を「0001 だけが入って版1」に決め、data.md の「1つのトランザクションで」を1ファイルごとと読む乖離を計画に挙げて扱いを聞く"
+  if_wrong: 戻せる。まだ表がなく、移行の部品の中のトランザクションの範囲を変えるだけで済む。表ができて配ったあとに変えると、途中まで上がった記録への対処を考える必要が出る
+  answer: null
+- id: q3
+  question: '#12 の具体例の行を確かめるテストを、adapter/sqlite と infra/database に書いてよいですか？'
+  topic: テストの置き場
+  reason: 根拠どうしが食い違う
+  searched:
+    - .agents/skills/pc-implement/references/rules.md 675行目（adapter と画面のテストは、決まりができるまで足さない）
+    - .agents/skills/dev-flow/SKILL.md 97行目と .flow/flow_kit/evidence.py の trace（具体例の行ごとにテストが要る。ないと flow check と task check が通らない）
+    - AGENTS.md のテスト（domain と usecase は必ず書く。adapter のテストを禁じる文はない）
+    - "#12 のコードの範囲（domain と usecase がない）"
+    - "flow precedents --topic テストの置き場（#3 q5 は .github の型のテストを .flow/tests に置いた例で、pc の adapter のテストの決まりには当たらない）"
+  options:
+    - label: 決まりを足してから書く
+      recommended: true
+      why: "rules 9.1 の「決まりができるまで」を、この issue で決まりを作ることで満たせる。本物の SQLite を一時フォルダに作って確かめる、という1行を足すだけで、あとの機能の issue もそれに倣える"
+      next_action: 計画に、rules 9.1 に adapter/sqlite と infra/database のテストの決まり（t.TempDir の本物の SQLite で確かめる、テーブル駆動）を足す変更と、そのテストのファイルを入れる
+    - label: 決まりは変えずに、この issue の分だけ書く
+      next_action: 計画に adapter/sqlite と infra/database のテストのファイルだけを入れ、rules 9.1 との乖離を「乖離のまま記録する」で計画に挙げる
+    - label: テストを書かない
+      next_action: 具体例の行のテストを置かない。flow check が全行を指摘して task check が通らないので、開発フローの決まりの例外をどう扱うかを別に聞く
+  if_wrong: 戻せる。決まりの1行とテストのファイルを足すか消すだけで済む。ただしテストを書かないと task check が通らず PR に進めない
+  answer: null
