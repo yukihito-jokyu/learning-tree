@@ -17,3 +17,39 @@
   if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画とテストを作り直す手間が増える
   answer: この解釈で進める
   recommended_chosen: true
+- id: q2
+  question: '#93 の計画（evidence.py の2か所を直し、test_evidence.py に E1〜E8 のテストを足す。コミットは3つ）で進めてよいですか？'
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方も含めて示して承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（計画の確認）と10章の trace の行
+  - .flow/flow_kit/evidence.py・.flow/tests/test_evidence.py・.flow/tests/test_review.py
+  - '#3 の plan.yaml（テストを先に足し、そのあとに直すコミットの分け方）'
+  options:
+  - label: この計画で進める
+    recommended: true
+    why: 直すのは issue に書かれた2つの関数だけで、テストは今ある TraceTest に行を足し、日本語のパスは使い捨ての git の前例（test_review.py）にならって確かめるため
+    next_action: テストを先に足してコミットし、evidence.py を直してコミットし、AI のレビューに進む
+  - label: 計画を直してから進める
+    next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
+  if_wrong: まだ何も作っておらず、計画の記録を直すだけで戻せる
+  answer: null
+- id: q3
+  question: '#93 のテストの印を test_evidence.py に書くため、印の文字を禁じる今のテストを、注釈の中の印だけ許す形に直してよいですか？'
+  topic: 検査のテストの範囲
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md のやってはいけないこと（依頼されていない範囲の作り直しは提案して承認を待つ）
+  - .flow/tests/test_evidence.py の OwnTestsMarkerTest と TraceTest の注釈
+  - '#3 の reviews.yaml の r6・r8 と、その直しのコミット 9c0438e'
+  - 'issue #93 の本文（範囲の外は is_test_file だけで、このテストには触れていない）'
+  options:
+  - label: 注釈の中の印だけ許す
+    recommended: true
+    why: '防ぎたいのはテストのデータの文字列の印が別の issue のテストに数えられることで、表の行の注釈の印は #3 の test_issue_templates.py と同じ書き方になる。データの文字列の印は今までどおり禁じたまま残る'
+    next_action: OwnTestsMarkerTest を tokenize で注釈とそれ以外を分ける形に直し、E1〜E8 の印を表の行の注釈に書く
+  - label: 今のテストは変えず、#93 の印は別のファイルに書く
+    next_action: flow_kit の文字を含まない別のテストのファイルを作れるかを調べ直し、計画を出し直す（evidence.py を読むテストは flow_kit を読むので、同じ制限に当たる見込み）
+  if_wrong: テストのファイル1つの直しなので、コミットを戻せば元に戻せる。外したまま進むと、#93 の印を書く場所がなく trace が通らない
+  answer: null
