@@ -1,1 +1,108 @@
-[]
+- id: r1
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ には feature.md と spike.md の2つだけがあり config.yml はない（C1・E6・E7）
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の見出し4つ、spike.md:8-16 の見出し5つが、gh で見た issue
+  - feature.md:5 は labels feature、spike.md:5 は labels spike で、どちらのラベルも GitHub にある（C4・E2・E4）
+  - どちらの本文にも受け入れ条件・具体例の表の見出しはない（C5・E5）。flow new の雛形は差分で触れていない（C6）。evidence.py・rules.py の変更は trace の対象に test_*.py を足すだけ
+  - .flow/tests/test_issue_templates.py:44-82 に flow:#3/E1〜E8 の印があり、各行の期待をそのまま assert している。flow selftest は36件すべて通る
+  - quotes（AGENTS.md:78、開発フローの文書:101・724、SKILL.md:40）と差分に食い違いはない
+- id: r2
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow/・.github/ だけで、pc・mobile・relay・web/ui・web/public に触れていないため、領域ごとの AGENTS.md の決まりは当たらない。直下の AGENTS.md の決まりだけを確かめた
+  - .flow/tests/test_evidence.py:236-252・.flow/tests/test_issue_templates.py:219-259 のテストは cases の表を subTest で回すテーブル駆動で、既存の test_evidence.py の書き方に倣っている（AGENTS.md「テスト」）
+  - .flow/tests/test_issue_templates.py:10 の import yaml は、.flow/flow.py:4 で固定済みの pyyaml==6.0.3 で、既存の test_review.py も使っている。新しい部品は足していない（AGENTS.md「部品は版を固定」「承認を得る」）
+  - 4つのコミットは plan.yaml の commits の分け方どおりで、.commit-template の絵文字（ツール・テスト・作成）、日本語、末尾の
+  - .flow/flow_kit/evidence.py:111-129 の変更は plan.yaml の files に名前がない。ただし plan の skeleton が rules.py の項で「trace が test_*.py も数えるようにする」と動きを示しており、その動きを実装する関数が evidence.py にあるため、示した範囲の外の作り直しではないと判断した（AGENTS.md「示していないものは作らない」）
+  - go.mod・flake.lock・package.json の版、lint の設定、nolint・oxlint-disable には触れていない（AGENTS.md「やってはいけないこと」）
+- id: r3
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .github/ISSUE_TEMPLATE/（feature.md・spike.md）と .flow/ の道具とテストだけ。docs/requirement・docs/basic-design・docs/detailed には issue の型・.flow・trace の対象のファイルについての記述がなく（.github への言及は docs/detailed/ops の ci.yml だけで、今回は触れていない）、元の設計書と違うところはない。divergences が空なのは差分と合っている
+  - 実装の設計書（文書8章の表で「まだない」、作り方は11章で未定）はリポジトリにまだなく、design_changes・design_actual がどちらも空なのは差分と合っている
+  - 参考（設計書との乖離ではない）として、.flow/flow_kit/evidence.py:126 の is_test_file の追加が plan.yaml の files に挙がっていない（files には rules.py と test_evidence.py だけが書かれている）。計画のファイル一覧と差分の食い違いで、設計書との乖離ではない
+- id: r4
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ に feature.md と spike.md の2つだけがあり、config.yml はない（C1・E6・E7）。.flow/tests/test_issue_templates.py:59-67 が中身の一覧と config.y*ml がないことを確かめている
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の4つの見出しと spike.md:8-16 の5つの見出しは、gh issue view で取った
+  - feature.md:5 は labels feature、spike.md:5 は labels spike だけで、どちらのラベルもリポジトリのラベルにある（C4）。test_issue_templates.py:46-51 が front matter のラベルをそのまま比べている（E2・E4）
+  - 両方の型に「受け入れ条件」「具体例の表」の文字がなく、test_issue_templates.py:52-58 が本文に含まれないことを確かめている（C5・E5）
+  - flow new の雛形を作る部分は差分にない。.flow/flow_kit/ の変更は evidence.py（is_test_file）と rules.py（TEST_FILE_PY_PREFIX）だけで、trace が test_*.py を数えるための計画どおりの変更（C6）
+  - flow selftest は36件すべて通った
+- id: r5
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ に feature.md と spike.md の2つだけがあり、config.yml はない（C1・E6・E7）。.flow/tests/test_issue_templates.py:59-67 が中身の一覧と config.y*ml がないことを確かめている
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の4つの見出しと spike.md:8-16 の5つの見出しは、gh issue view で取った
+  - feature.md:5 は labels feature、spike.md:5 は labels spike だけで、どちらのラベルもリポジトリのラベルにある（C4）。test_issue_templates.py:46-51 が front matter のラベルをそのまま比べている（E2・E4）
+  - 両方の型に「受け入れ条件」「具体例の表」の文字がなく、test_issue_templates.py:52-58 が本文に含まれないことを確かめている（C5・E5）
+  - flow new の雛形を作る部分は差分にない。.flow/flow_kit/ の変更は evidence.py（is_test_file）と rules.py（TEST_FILE_PY_PREFIX）だけで、trace が test_*.py を数えるための計画どおりの変更（C6）
+  - flow selftest は36件すべて通った
+- id: r6
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - 'important: is_test_file が test_*.py を数えるので、.flow/tests/test_evidence.py の例の文字列（flow:#12/E1・E2、flow:#13/E1・E2）が本物の issue #12・#13 のテストに数えられ、trace が見逃す（8d96228 で印をその場で組み立てる形に直した）'
+  - 'pre_existing: trace は印を部分文字列で探すので、flow:#N/E10 があると E1 もあると数える（この差分より前からある。直していない）'
+  - 'nit: E8 のテストは E1・E3 と同じ写しの文字列と比べていて、#20・#7 の本文そのものとは比べていない（直していない。E8 の確かさは主張で下げる）'
+  - 'nit: 計画の files に evidence.py がないのに、is_test_file を evidence.py に足した（直していない。主張で見てほしいところに出す）'
+  - 'nit: read_template が CRLF と閉じの --- のあとの改行なしを読めない（5d65ea6 で直した）'
+- id: r7
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - '.github/ISSUE_TEMPLATE/feature.md・spike.md: GitHub の #20・#7 の本文の「## 」の行（CR を除く）と型の「## 」の行の sha1 が一致した（feature 83ea72…・spike 6a2ca4…）。全角や空白の違いはない（C2・C3・E8）'
+  - gh で既定の枝が develop、ラベル feature と spike が GitHub にあることを確かめた（C4 の前提）。ISSUE_TEMPLATE/ の中は feature.md と spike.md だけで隠しファイルも config.yml もない（C1・E6・E7）
+  - git diff develop で .flow/templates に変更がない（C6）。flow selftest 36 件 OK、test_issue_templates 単独 2 件 OK、flow check 指摘 0 件
+  - '.flow/flow_kit/evidence.py is_test_file: test_.py・tests/test_x.py・test_data/test_a.py は True、Test_x.py・test_x.PY・test_x.pyi・test x.py は False。trace の対象が広がって新たに読む tracked の test_*.py 8 件のうち、印を持つのは test_issue_templates.py の flow:#3/E1〜E8 だけで、他の issue の印の誤検出はない'
+  - '条件に反しないが気づいたこと: selftest は unittest の既定 test*.py（testx.py も含む）を流すが、is_test_file は test_ で始まるものだけを数える。rules.py のコメント「flow selftest が流すのはこの名前」と少しずれる。印の取りこぼし側に倒れるだけで誤って通ることはない。trace の部分一致（flow:#3/E1 が flow:#3/E10 にも一致）は差分の前からの振る舞いで、この issue は E8 までなので影響しない'
+  - '動かせなかったもの: BOM 付き・labels を一覧で書く・コードの囲みの中の ## ・全角空白の ## を型に入れたときの read_template の振る舞いは、使い捨ての試しのコマンドが作業場所の制限で拒まれて実行できなかった。読んだ限りでは、BOM と全角空白は見出しや front matter を読めずテストが落ち、一覧の labels は E2・E4 の等しさの比較で落ちる。コードの囲みの中の ## は見出しに数えるが、今の型にはない'
+- id: r8
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - 'important: trace が test_*.py を読むので、flow の検査のテストに印の文字をそのまま書くと、また本物の issue のテストに数えられる（9c0438e で、flow_kit を確かめるテストに印の文字がないことを確かめるテストを足した）'
+  - 'important: E8 のテストは、テストに写した見出しと比べるだけで #20・#7 の本文を見ないので、単独では落ちない（直していない。E8 の主張の段階を下げ、r7 が GitHub の本文と照らした結果を根拠にする）'
+  - 'pre_existing: trace は印を部分文字列で探すので、flow:#N/E10 があると E1 もあると数える（直していない）'
+  - 'pre_existing: git ls-files の既定の quotePath で、ASCII でない文字を含むパスのテストを数えない（直していない）'
+  - 'nit: rules.py の注釈が selftest の流す名前（test*.py）と食い違う（9c0438e で直した）'
+  - 'nit: reviews.yaml の一部の結論の文が途中で切れ、行番号が合わず、r4 と r5 が同じ中身になっている（作業役は結論を書き直さない。人に伝える）'
+  - 'nit: 計画の files に evidence.py がなく、commits に 8d96228・5d65ea6（と 9c0438e）がない（直していない。人に伝える）'
+  - 'nit: E7 のテストは config.yml がないことだけを見る。blank_issues_enabled が true の config.yml でも E7 は満たすが、テストは落ちる（直していない）'
+- id: r9
+  role: 仕様
+  about: 差分全体（9c0438e まで）
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ の追跡されたファイルは feature.md と spike.md の2つだけで config.yml はない（C1・E6・E7）
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の見出し4つと labels feature（5行目）は、gh で見た issue
+  - .github/ISSUE_TEMPLATE/spike.md:8-16 の見出し5つと labels spike（5行目）は、issue
+  - どちらの型にも「受け入れ条件」「具体例の表」の文字はない（C5・E5）。flow new の雛形を作るコードは差分で変わっていない（C6。差分は evidence.py の is_test_file と rules.py の TEST_FILE_PY_PREFIX だけ）
+  - .flow/tests/test_issue_templates.py:44-82 に flow:#3/E1〜E8 の印があり、各行が表の入力と期待をそのまま確かめている。flow selftest は unittest の discover（flow_kit/cli.py:300）で流れ、37件すべて通った
+  - 引用（AGENTS.md:78、development-flow-document.md:101・724、SKILL.md:40）と差分に食い違いはない。記録は .flow/issues/<番号>/ に置いたままで、型には入れていない
+- id: r10
+  role: 仕様
+  about: 差分全体（9c0438e まで）
+  conclusion: 問題なし
+  findings:
+  - .github/ISSUE_TEMPLATE/ には feature.md と spike.md の2つだけがあり、config.yml はない（C1・E6・E7）。flow selftest は37件すべて通る
+  - .github/ISSUE_TEMPLATE/feature.md:8-14 の見出し4つと、spike.md:8-16 の見出し5つは、gh で読んだ issue
+  - feature.md:5 は labels feature、spike.md:5 は labels spike だけで、GitHub の feature・spike のラベルの名前と一致する（C4・E2・E4）。テストは型の front matter の labels を見ており、issue を作ったときに付くラベルを確かめる中身として足りる
+  - どちらの型の本文にも「受け入れ条件」「具体例の表」の文字はない（C5・E5）。差分は flow new の雛形に触れていない（C6）。rules.py・evidence.py の変更は trace が test_*.py を数えるためのもので、雛形は変えない
+  - .flow/tests/test_issue_templates.py:267-305 に flow:#3/E1〜E8 の印が1つずつあり、各行の入力と期待する結果をそのまま確かめている。E8 は
+  - 解釈の引用（AGENTS.md:78、開発フローの文書の101行目・724行目、dev-flow スキルの40行目）と差分に食い違いはない

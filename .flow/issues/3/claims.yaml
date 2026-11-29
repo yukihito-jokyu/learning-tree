@@ -68,3 +68,152 @@
   stage: 計画
   evidence:
     kind: none
+- claim: 機能の型（feature.md）の本文は「やりたいこと・元の設計書・範囲の外・先に要る issue」の4つの見出しをこの順で持つ
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: feature.md の見出しは4つで、順もこのとおり（テストが通る）
+  conditions: [C2]
+  scope: 型のファイルの「## 」の行だけ。GitHub の画面で型を選んだときの本文は、develop に入るまで確かめられない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 機能の型の front matter の labels は feature だけ
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: feature.md の labels は feature（テストが通る）
+  conditions: [C4]
+  scope: 型のファイルの labels の値だけ。issue を作ったときに GitHub が本当にラベルを付けるかは確かめていない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: spike の型（spike.md）の本文は「何を確かめるか・わかったら何を決めるか・元の設計書・範囲の外・先に要る issue」の5つの見出しをこの順で持つ
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: spike.md の見出しは5つで、順もこのとおり（テストが通る）
+  conditions: [C3]
+  scope: 型のファイルの「## 」の行だけ。GitHub の画面で型を選んだときの本文は、develop に入るまで確かめられない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: spike の型の front matter の labels は spike だけで、feature を含まない
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: spike.md の labels は spike だけ（テストが通る）
+  conditions: [C4]
+  scope: 型のファイルの labels の値だけ。issue を作ったときに GitHub が本当にラベルを付けるかは確かめていない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: どちらの型の本文にも「受け入れ条件」「具体例の表」の文字がない
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: feature.md・spike.md の本文にどちらの文字もない（テストが通る）
+  conditions: [C5]
+  scope: 2つの型のファイルの本文の文字だけ
+  no_images: 型のファイルで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: .github/ISSUE_TEMPLATE/ にあるのは feature.md と spike.md の2つだけ（隠しファイルは数えない）
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: 型のフォルダの中は feature.md と spike.md だけ（テストが通る）
+  conditions: [C1]
+  scope: 型のフォルダの中のファイルの名前だけ。GitHub の画面に型が2つ並ぶかは、develop に入るまで確かめられない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 空の issue を止める config.yml を置いていない
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: 型のフォルダに config.yml・config.yaml がない（テストが通る）
+  scope: config.yml がないことだけ。GitHub の画面で空の issue を開けるかは、develop に入るまで確かめられない
+  no_images: 型のファイルで、PR の枝では GitHub の新しい issue の画面に出ない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 型の見出しは、今ある issue #20（機能）と #7（spike）の本文の見出しと一字一句同じ
+  level: AI一致
+  stage: 受け入れ
+  example: E8
+  result: 仕様のレビュー役2人が gh で #20・#7 の本文を読んで型の見出しと比べ、一字一句同じだった。E8 のテストはテストに写した見出しと比べるだけで、GitHub の本文そのものは見ないので、単独では落ちない
+  conditions: [C2, C3]
+  no_images: 型のファイルと issue の本文の文字の比べ合わせで、画面がない
+  evidence:
+    kind: reviews
+    review_ids: [r9, r10]
+- claim: 開発フローの記録の雛形（flow new が作るもの）は差分で変わっていない
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C6]
+  evidence:
+    kind: reviews
+    review_ids: [r9, r10]
+- claim: "trace は test_*.py のファイルもテストとして数える。flow_kit を確かめるテストには印の文字をそのまま書かない（書くとテストが落ちる）"
+  level: 確定
+  stage: 受け入れ
+  scope: is_test_file の表の9行と、.flow/tests の中の flow_kit を確かめるテストに印の文字がないことだけ。trace が印を部分文字列で探す振る舞い（E10 があると E1 も数える）は前からのままで、直していない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 具体例の表の8行すべてに、印の付いたテストがある
+  level: 確定
+  stage: 受け入れ
+  scope: 印がテストのファイルにあることだけ。テストの中身が行を表しているかは仕様のレビュー役が見た
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py trace 3
+    exit_code: 0
+    output_sha256: 03d0de342aaa4c1940e9ec0e05c1436e39acf501acecab303b52f9c92783b002
+- claim: 計画の確認で示した files にない .flow/flow_kit/evidence.py を直した（is_test_file を足した）。計画の commits にないコミットも3つある（8d96228・5d65ea6・9c0438e。どれもレビューの指摘の直し）
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: git log と plan.yaml を比べた。ルールのレビュー役（r2）・実装の設計書のレビュー役（r3）・不具合のレビュー（r6・r8）も同じことを挙げた
+- claim: 壊れる入力の最初のレビュー役の結論は、記録では r5 に、仕様のレビュー役 r4 と同じ中身で入っている。本人の報告では「問題あり」（test_evidence.py の印の文字を trace が数える）で、その指摘は 8d96228 で直し、呼び直した r7 は「問題なし」。r5 は作業役が書き直していない
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: レビュー役の報告と reviews.yaml の r4・r5 を比べた。2人が同じ一時ファイルの名前に結論を書いたためと見ている
+- claim: 不具合のレビュー（r8）は「問題あり」のまま。残る指摘は、前からある trace の振る舞い2つ、E8 のテストが単独では落ちないこと、計画にないファイルとコミット、E7 のテストの狭さで、どれも直していない
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r8
+- claim: GitHub の新しい issue の画面に機能と spike の型が出ること、型から作った issue にラベルが付くことは、まだ確かめていない（型は develop に入ってから画面に出る）
+  level: 確かめていない
+  stage: 受け入れ
+  conditions: [C1, C4]
+  evidence:
+    kind: none
