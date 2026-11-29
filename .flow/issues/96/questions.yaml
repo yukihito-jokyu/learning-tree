@@ -75,3 +75,21 @@
   if_wrong: テストのファイルを1つ移して書き直すだけで戻せる
   answer: .flow/tests に Python で置く
   recommended_chosen: true
+- id: q5
+  question: '#96 で、.app を開いた窓のスクリーンショットはどう残しますか？'
+  topic: 証拠の画像の置き場所
+  reason: ルールが人の承認を求めている
+  searched:
+  - ~/.claude/CLAUDE.md と AGENTS.md（話し合っていないファイルの種類を勝手に入れない）
+  - docs/development-flow/development-flow-document.md の7章（具体例の表の結果に、画面を起動したスクリーンショットを付ける）
+  - .flow/flow_kit/report.py（images は説明文に ![例](パス) で入る）と .github/workflows/ci.yml（説明文が flow report の出力と同じかを確かめる）
+  - '#3 の記録（画像を付けた前例はない）'
+  options:
+  - label: 記録のフォルダにコミットする
+    recommended: true
+    why: 説明文は flow report の出力と同じでなければならず、手で画像を貼れない。記録と一緒に枝に入れれば、説明文から GitHub のファイルの URL で引け、あとからも残る
+    next_action: .flow/issues/96/e1-app-window.png としてコミットし、E1 の主張の images に GitHub のファイルの URL を書いて flow report を作る
+  - label: コミットせず画像なしにする
+    next_action: E1 の主張を no_images にし、起動したプロセスと窓の題名「学習ツリー」を見たことを書いて flow report を作る
+  if_wrong: 画像を消すか足すだけで戻せる。ただしコミットした画像は枝の履歴に残る
+  answer: null
