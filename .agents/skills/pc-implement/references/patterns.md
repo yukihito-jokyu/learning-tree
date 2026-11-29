@@ -20,7 +20,7 @@
 10. `cd pc && wails3 generate bindings -ts` で bindings を作り直す
 11. 画面から使うなら、9 節（画面を足す）に進む
 
-初めての集約のときは、`db.go`・`tx.go`・`migrate.go`（下）と `infra/database`・`infra/config` も作る。
+初めての集約のときは、`db.go`・`tx.go`（下）と `infra/config` も作る。`migrate.go` と `infra/database` はもうある（下の `migrate.go` はその全文）。最初の移行のファイルを足すときは、同じ変更で `migrations.go`（下）を足す。
 
 ```go
 // adapter/sqlite/tx.go
@@ -65,16 +65,22 @@ func (m *TxManager) Do(ctx context.Context, fn func(ctx context.Context) error) 
 
 ```go
 // adapter/sqlite/migrate.go
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
+// ErrMigrationGap は、移行のファイルの番号が 0001 から1ずつ続いていないこと（飛び・重なり）を表す。
+var ErrMigrationGap = errors.New("sqlite: migration numbers are not continuous")
 
-var errMigrationGap = errors.New("sqlite: migration numbers are not continuous")
+type migration struct {
+	number int
+	name   string
+	body   string
+}
 
-// Migrate は、まだ流していない移行を番号の順に1つずつ、1つのトランザクションで流す。
-func Migrate(ctx context.Context, db *sql.DB) error {
-	entries, err := fs.ReadDir(migrationFiles, "migrations")
+// Migrate は、files の直下の移行のファイル（NNNN_<内容>.sql）のうち、記録の版（PRAGMA user_version）より
+// 大きい番号のものを、番号の順にまとめて1つのトランザクションで流し、記録の版を最後の番号にする。
+// 失敗したらロールバックし、記録を移行の前の版と表のまま残す。
+func Migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
+	migrations, err := readMigrations(files)
 	if err != nil {
-		return fmt.Errorf("read migrations: %w", err)
+		return err
 	}
 
 	var current int
@@ -82,56 +88,93 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("read user_version: %w", err)
 	}
 
-	for _, entry := range entries {
-		number, err := strconv.Atoi(strings.SplitN(entry.Name(), "_", 2)[0])
+	// 番号は 0001 から続いているので、版 n の記録では先頭の n 個が流し済みである
+	pending := migrations[min(max(current, 0), len(migrations)):]
+	if len(pending) == 0 {
+		return nil
+	}
+
+	return applyMigrations(ctx, db, pending)
+}
+
+// readMigrations は、移行のファイルを読んで番号の順に並べ、番号が 0001 から1ずつ続いているかを確かめる。
+func readMigrations(files fs.FS) ([]migration, error) {
+	names, err := fs.Glob(files, "*.sql")
+	if err != nil {
+		return nil, fmt.Errorf("list migrations: %w", err)
+	}
+
+	migrations := make([]migration, 0, len(names))
+
+	for _, name := range names {
+		prefix, _, _ := strings.Cut(name, "_")
+
+		number, err := strconv.Atoi(prefix)
 		if err != nil {
-			return fmt.Errorf("parse migration number %s: %w", entry.Name(), err)
+			return nil, fmt.Errorf("parse migration number %s: %w", name, err)
 		}
 
-		if number <= current {
-			continue
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
 
-		if number != current+1 {
-			return fmt.Errorf("%s: %w", entry.Name(), errMigrationGap)
-		}
+		migrations = append(migrations, migration{number: number, name: name, body: string(body)})
+	}
 
-		if err := applyMigration(ctx, db, entry.Name(), number); err != nil {
-			return err
-		}
+	slices.SortFunc(migrations, func(a, b migration) int { return cmp.Compare(a.number, b.number) })
 
-		current = number
+	for i, m := range migrations {
+		if m.number != i+1 {
+			return nil, fmt.Errorf("%s: %w", m.name, ErrMigrationGap)
+		}
+	}
+
+	return migrations, nil
+}
+
+// applyMigrations は、pending を1つのトランザクションで流し、記録の版を最後の番号にする。
+func applyMigrations(ctx context.Context, db *sql.DB, pending []migration) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration: %w", err)
+	}
+
+	for _, m := range pending {
+		if _, err := tx.ExecContext(ctx, m.body); err != nil {
+			return errors.Join(fmt.Errorf("apply %s: %w", m.name, err), tx.Rollback())
+		}
+	}
+
+	// PRAGMA は値をプレースホルダで渡せない。番号は移行のファイル名から作った整数である
+	last := pending[len(pending)-1].number
+	setVersion := "PRAGMA user_version = " + strconv.Itoa(last) //nolint:gosec // 外から来た値ではなく、ファイル名から作った整数
+
+	if _, err := tx.ExecContext(ctx, setVersion); err != nil {
+		return errors.Join(fmt.Errorf("set version %d: %w", last, err), tx.Rollback())
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
 	}
 
 	return nil
 }
+```
 
-func applyMigration(ctx context.Context, db *sql.DB, name string, number int) error {
-	body, err := migrationFiles.ReadFile("migrations/" + name)
+```go
+// adapter/sqlite/migrations.go（最初の移行のファイルと同じ変更で足す。合うファイルのない embed はビルドが通らない）
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// Migrations は、アプリに入れた移行のファイルの置き場を返す。main.go が Migrate に渡す。
+func Migrations() (fs.FS, error) {
+	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
-		return fmt.Errorf("read %s: %w", name, err)
+		return nil, fmt.Errorf("open migrations: %w", err)
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin %s: %w", name, err)
-	}
-
-	if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-		return errors.Join(fmt.Errorf("apply %s: %w", name, err), tx.Rollback())
-	}
-
-	// PRAGMA は値をプレースホルダで渡せない。number は移行のファイル名から作った整数である
-	setVersion := "PRAGMA user_version = " + strconv.Itoa(number)
-	if _, err := tx.ExecContext(ctx, setVersion); err != nil { //nolint:gosec // 外から来た値ではなく、ファイル名から作った整数
-		return errors.Join(fmt.Errorf("set version %d: %w", number, err), tx.Rollback())
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit %s: %w", name, err)
-	}
-
-	return nil
+	return files, nil
 }
 ```
 

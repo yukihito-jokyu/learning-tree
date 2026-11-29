@@ -593,7 +593,8 @@ func isUniqueViolation(err error) bool {
 
 - 移行のファイルは `migrations/0001_<内容>.sql` の形で、番号を1ずつ増やす。内容は `create_<表>`・`add_<列>_to_<表>` のように英語のスネークケースにする
 - 1つのファイルに1つの表の変更を書く。戻す SQL は書かない。入れたファイルは直さず、新しい番号で足す
-- 今の番号は `PRAGMA user_version` に持つ。`main.go` が起動時に `sqlite.Migrate(ctx, db)` を呼ぶ
+- 今の番号は `PRAGMA user_version` に持つ。`main.go` が起動時に `sqlite.Migrate(ctx, db, files)` を呼ぶ。`files` は `sqlite.Migrations()` が返す、embed した移行のファイルの置き場。embed の変数は、最初の移行のファイルと同じ変更で足す（合うファイルのない embed はビルドが通らない）
+- まだ流していないファイルは、まとめて1つのトランザクションで流す。失敗したらロールバックし、記録を移行の前の版と表のまま残す
 - 参照の制約（`REFERENCES`）には `ON DELETE` を必ず書く。参照する列には、同じファイルで索引を作る
 
 ```sql
@@ -641,9 +642,11 @@ CREATE TABLE projects (
 - Wails のサービスは `application.NewService(service)` で `Services` に並べる。順は集約の名前の順にする
 
 ```go
-db, err := database.Open(cfg.DatabasePath)
+db, err := database.Open(ctx, cfg.DatabasePath)
 // …
-if err := sqlite.Migrate(ctx, db); err != nil { /* … */ }
+migrations, err := sqlite.Migrations()
+// …
+if err := sqlite.Migrate(ctx, db, migrations); err != nil { /* … */ }
 
 app := application.New(application.Options{ /* … */ })
 notifier := wails.NewNotifier(app.Event)
