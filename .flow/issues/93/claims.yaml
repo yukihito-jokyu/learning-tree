@@ -1,0 +1,24 @@
+- claim: trace は印を部分文字列で探すので、E10 の印があると E1 もあると数える
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/evidence.py の trace（`marker in c`）を読み、python3 で 'flow:#12/E1' in 'flow:#12/E10' が True になるのを確かめた
+- claim: git ls-files の既定の出力では、日本語の名前のファイルが引用符と8進の表記で返り、-z では名前のまま返る
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 使い捨ての git に テスト_test.go と a_test.go を入れ、git ls-files が "\343\203\206\343\202\271\343\203\210_test.go" を、git ls-files -z が テスト_test.go を返すのを見た
+- claim: trace の呼び出し元は flow trace と flow check だけで、今の develop の git に入っているファイルに ASCII でない文字を含むパスはない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/cli.py で tracked_test_files と trace の呼び出しを探し、develop（b2e70cd）から切った feature/93 で git ls-files の出力に ASCII でない文字がないのを見た
+- claim: 例の ID は E と数字だけ（E1・E2…）に決まっているので、印の後ろに続いてはいけない文字を英数字にしても数字だけにしても、数え方は同じになる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/schema.py の EXAMPLE_ID（E\d+ に全体が一致すること）を読んだ

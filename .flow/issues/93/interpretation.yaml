@@ -1,0 +1,76 @@
+kind: feature
+# 依頼の言い直し（1〜3文）
+restatement: >-
+  開発フローの trace（具体例の表の行ごとに、印の付いたテストがあるかを確かめる検査）が数え違える2つの振る舞いを直す。
+  1つ目は、印の後ろに英数字が続くときは、その印として数えないようにする（E10 の印があっても E1 があることにしない）。
+  2つ目は、ASCII でない文字（日本語など）を含むパスのテストのファイルも、ほかのファイルと同じように読んで印を数えるようにする。
+# 採らなかった別の解釈
+alternatives:
+  - 印の後ろに続いてはいけない文字を数字だけにする。例の ID は E と数字なので結果は同じだが、issue の直し方の例（英数字）に合わせて英数字を採った
+  - 印の後ろに英数字に加えて「_」「-」も続いてはいけないことにする。依頼の例にないので採らない（`flow:#93/E1_x` のような書き方は E1 の印として数える）
+  - ASCII でない文字のパスを、`git -c core.quotePath=false ls-files` で取る。改行を含むパスは分けられないので、依頼の例どおり `git ls-files -z` で取り NUL で分ける形を採った
+  - テストとして数えるファイルの判定（is_test_file）も見直す。issue の範囲の外なので採らない
+  - 開発フローの文書の trace の説明（10章の表）に「印の後ろに英数字が続くときは数えない」と書き足す。依頼にないので採らない（計画の確認で、元の設計書との乖離として挙げるかを決める）
+# 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#93/<id> を書く
+examples:
+  - id: E1
+    input: 具体例の表に E1 と E10 がある issue で、テストには E10 の印だけがある
+    expected: E1 にテストがないと指摘する（E10 は指摘しない）
+  - id: E2
+    input: テストに E1 の印が行の終わりにある（`// flow:#<番号>/E1` で行が終わる）
+    expected: E1 にテストがあると数える
+  - id: E3
+    input: テストに E1 の印の直後に記号や空白が続く（`flow:#<番号>/E1,`・`flow:#<番号>/E1"`・`flow:#<番号>/E1 `）
+    expected: E1 にテストがあると数える
+  - id: E4
+    input: テストに E1 の印の直後に英字が続く（`flow:#<番号>/E1a`）
+    expected: E1 にテストがないと指摘する
+  - id: E5
+    input: 日本語の名前のテストのファイル（例：`pc/テスト_test.go`）が git に入っていて、E1 の印がある
+    expected: そのファイルを読み、E1 にテストがあると数える
+  - id: E6
+    input: 日本語の名前のフォルダの下のテストのファイル（例：`資料/a_test.go`）に E1 の印がある
+    expected: そのファイルを読み、E1 にテストがあると数える
+  - id: E7
+    input: 日本語の名前だがテストの名前でないファイル（例：`メモ.md`）に E1 の印がある
+    expected: そのファイルは読まず、E1 にテストがないと指摘する（テストとして数えるファイルの判定は今のまま）
+  - id: E8
+    input: ASCII だけのパスのテストのファイル（例：`pc/a_test.go`）に E1 の印がある
+    expected: これまでどおり E1 にテストがあると数える
+# 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
+conditions:
+  - id: C1
+    text: 印の直後に英数字が続くときは、その印として数えない。直後が行の終わり・記号・空白のときは数える
+  - id: C2
+    text: ASCII でない文字を含むパスのテストのファイルも、trace が読んで印を数える
+  - id: C3
+    text: テストとして数えるファイルの判定（is_test_file）は変えない
+  - id: C4
+    text: 今ある issue の記録に flow check を流した結果が、直す前と変わらない
+# ゴールの図（mermaid）。図が要らないほど短いときは空のまま
+diagram: |
+  flowchart LR
+    g["git に入っているファイルの一覧<br/>（日本語のパスもそのまま）"] --> t{"テストとして<br/>数えるファイルか<br/>（判定は今のまま）"}
+    t -- はい --> r["ファイルを読む"]
+    t -- いいえ --> x["読まない"]
+    r --> m{"印 flow:#番号/E1 の直後に<br/>英数字が続くか"}
+    m -- 続かない --> ok["E1 のテストがあると数える"]
+    m -- 続く（E10・E1a） --> ng["E1 の印としては数えない"]
+# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+current_state: >-
+  trace は .flow/flow_kit/evidence.py にある。tracked_test_files が `git ls-files` を既定の設定で呼び、出力を行で分けて is_test_file でテストのファイルを選ぶ。
+  既定の設定（core.quotePath が true）では、ASCII でない文字を含むパスは引用符と8進の表記（例："\343\203\206…_test.go"）で返るので、名前の末尾が引用符になって is_test_file に通らず、読まれない。
+  trace は印 `flow:#<番号>/<例のID>` を `marker in c` の部分文字列で探すので、E10 の印があると E1 もあると数える。
+  呼び出し元は flow trace と flow check（task check と CI で流れる）。今の develop の git に入っているファイルに、ASCII でない文字を含むパスはない。
+  どちらも #3 のレビュー（不具合 r6・r8、壊れる入力 r7）で、#3 の差分より前からある振る舞いとして見つかった。
+# 根拠の引用。file の line 行目から text と一字一句同じであること
+quotes:
+  - file: docs/development-flow/development-flow-document.md
+    line: 778
+    text: "| `trace` | 具体例の表のすべての行に、印 `flow:#<issue番号>/<例のID>` の付いたテストがあるか | 紐づかない行を出す |"
+  - file: .flow/flow_kit/evidence.py
+    line: 165
+    text: 'out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True)'
+  - file: .flow/flow_kit/evidence.py
+    line: 190
+    text: "if not any(marker in c for c in contents):"
