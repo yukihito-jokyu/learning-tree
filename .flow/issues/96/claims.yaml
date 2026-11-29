@@ -52,3 +52,77 @@
   evidence:
     kind: judgment
     note: ".github/workflows/ci.yml の runs-on（ubuntu-24.04）と、pc/build/darwin/Taskfile.yml の create:app:bundle・codesign:adhoc（macOS でだけ署名する）を読んだ"
+- claim: Taskfile の create:app:bundle と同じ写し方で組んだ .app に、Contents/MacOS/<CFBundleExecutable> の実行ファイルがある
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: 組んだ learning-tree.app の Contents/MacOS に、CFBundleExecutable と同じ名前 learning-tree のファイルがある（テストが通る。直す前は落ちた。名前が pc・大文字と小文字が違う・空のときに「ない」と見分ける表でも確かめた）
+  conditions: [C1, C3]
+  scope: .app の形だけ。本物の .app を作って開くことはテストに入っていない（CI は Ubuntu のため）
+  no_images: 一時フォルダに組んだ .app の形を確かめるテストで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 作った .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: .app の名前は learning-tree.app、CFBundleExecutable は learning-tree、Contents/MacOS の中は learning-tree だけ（テストが通る）
+  conditions: [C1]
+  scope: Taskfile と同じ写し方で一時フォルダに組んだ .app。この Mac で wails3 task darwin:package で作った本物の .app でも、plutil と ls で同じ名前を見た
+  no_images: plist の値とファイルの名前を比べるもので、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 開発用の .dev.app に入る Info.dev.plist の CFBundleExecutable も learning-tree で、Contents/MacOS に同じ名前の実行ファイルがある
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: run の写し方で組んだ .dev.app でも、CFBundleExecutable は learning-tree で実行ファイルが見つかる（テストが通る。直す前は落ちた）
+  conditions: [C2]
+  scope: .dev.app の形だけ。open で .dev.app を開いては確かめていない
+  no_images: plist の値とファイルの名前を比べるもので、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 2つの plist の CFBundleExecutable のほかの値は、直す前と同じ
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: CFBundleName（学習ツリー）・版（0.1.0）・CFBundleIdentifier など10の値と、Info.dev.plist の NSAppTransportSecurity.NSAllowsLocalNetworking（true）が、直す前の値を写した表と同じ（テストが通る）
+  conditions: [C4]
+  scope: plist の中の値。plist の差分は CFBundleExecutable の1行ずつだけ（git diff で見た）
+  no_images: plist の値を比べるもので、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: pc/build/windows/ の中のファイルと pc/Taskfile.yml に、develop からの差分がない
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: 差分は空。APP_NAME も learning-tree のまま（テストが通る）
+  conditions: [C4]
+  scope: 2つの場所のファイルの差分だけ
+  no_images: ファイルの差分で、画面がない
+  evidence:
+    kind: command
+    run: git diff --stat origin/develop -- pc/build/windows pc/Taskfile.yml
+    exit_code: 0
+    output_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- claim: task check が通る
+  level: 確定
+  stage: 受け入れ
+  scope: 整形・lint・型の検査・flow selftest・flow check の全部
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code

@@ -41,3 +41,13 @@
   - C3・E1 はこの Mac で確かめた。pc/ で wails3 task darwin:package を流すと bin/learning-tree.app/Contents/MacOS/learning-tree ができ、Contents/Info.plist の CFBundleExecutable も learning-tree。open bin/learning-tree.app は終了コード 0 で、そのプロセスが起動し、画面に出ている 1279x827 の窓があった（CGWindowList で確認。確認後にプロセスは閉じた）
   - .flow/tests/test_darwin_app_bundle.py に flow:#96/E1〜E5 の印があり、pc/build/darwin/Taskfile.yml:175-176（create:app:bundle）と 205（run）の cp と同じ写し方で .app の形を組んで確かめている。E2〜E5 は行の期待する結果をそのまま比べている。E1 のテストは「窓が開く」ではなく Contents/MacOS/<CFBundleExecutable> があるかの代わりの確認（CI では .app を作れないため。計画どおり）で、本物の確認は上の手での実行で補った。flow selftest は 40 件とも通る
   - 解釈の引用（pc/Taskfile.yml:4、pc/build/darwin/Taskfile.yml:175、pc/build/Taskfile.yml:237）は今の行と一致し、差分と食い違わない
+- id: r6
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist・Info.dev.plist：plutil -lint はどちらも OK。CFBundleExecutable は learning-tree で、変わったのはこの1行だけ（git diff develop）
+  - pc/build/darwin/Taskfile.yml：実行ファイルを作るところ（build の DEFAULT_OUTPUT、docker でのクロスビルドの mv、universal の lipo -output）はどれも bin/{{.APP_NAME}}（= learning-tree）に出す。create:app:bundle と run はその名前のまま Contents/MacOS に写すので、どの作り方でも CFBundleExecutable と一致する
+  - pc/build/windows・pc/Taskfile.yml：git diff origin/develop --stat は空。msix・nsis に残る pc はこの issue の範囲外で、手を付けていない
+  - .flow/tests/test_darwin_app_bundle.py：一時フォルダに pc の設定を写して壊し、DarwinAppBundleTest を流した。Info.plist を pc・"learning-tree "（後ろに空白）・Learning-tree にする、CFBundleExecutable の行を消す、版を 0.0.1 にする、余分なキーを足す、Info.dev.plist を pc にする、NSAllowsLocalNetworking を false にする、create:app:bundle が Info.dev.plist を写すように入れ替える、APP_NAME を pc にする、の10通りはすべて落ちた（失敗かエラー）。直したあとのままなら flow selftest は 40件とも通る
+  - 確かめられなかったこと：E1 の本物（wails3 task darwin:package で .app を作り、open で窓が開くこと）は、このレビューでは .app を作って開いていない
