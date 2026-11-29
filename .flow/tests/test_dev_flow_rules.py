@@ -15,6 +15,7 @@ SKILL = ROOT / ".agents" / "skills" / "dev-flow" / "SKILL.md"
 
 DOC_SPIKE = "### spike の issue の流れ"
 DOC_PLACE = "### 読む中身の置き場と聞き方"
+DOC_FLOW = "## 2. 1つの issue の流れ"
 SKILL_INTERPRET = "## 1. 解釈を作り、解釈の確認を受ける"
 SKILL_SPIKE = "### spike のとき"
 SKILL_PLAN = "## 2. 計画を作り、計画の確認を受ける"
@@ -90,6 +91,7 @@ class SectionTest(unittest.TestCase):
 
 class DevFlowRulesTest(unittest.TestCase):
     def test_rules(self) -> None:
+        doc_flow = section(DOC, DOC_FLOW)
         doc_spike = section(DOC, DOC_SPIKE)
         doc_place = section(DOC, DOC_PLACE)
         skill_interpret = section(SKILL, SKILL_INTERPRET)
@@ -125,6 +127,7 @@ class DevFlowRulesTest(unittest.TestCase):
                 "E3 文書：人に決めてもらうことがあるときは結果を載せる",
                 has(row(doc_place, "実装とレビューの結果"), "人に決めてもらうことがあるときだけ"),
             ),
+            ("E3 文書2章：受け入れの確認の前に聞く", has(doc_flow, "人に決めてもらうことがあるときは、受け入れの確認の前に聞く")),
             ("E3 スキル：結果をコメントに載せて聞く", has(skill_review, "実装とレビューの結果を issue のコメントに載せ")),
             # flow:#97/E4
             (
@@ -137,6 +140,7 @@ class DevFlowRulesTest(unittest.TestCase):
                 "E5 文書：PR の説明文の案は認めてもらってから PR にする",
                 has(row(doc_place, "PR の説明文の案"), "認めてもらうまで push と PR はしない"),
             ),
+            ("E5 文書2章：受け入れの確認で説明文の案を見る", has(doc_flow, "PR の説明文の案を issue のコメントで見る")),
             (
                 "E5 スキル：説明文の案をコメントに載せて聞く",
                 has(skill_report, "PR の説明文の案として issue のコメントに載せ", "認めてもらうまで push と PR はしない"),
@@ -171,7 +175,11 @@ class DevFlowRulesTest(unittest.TestCase):
                 "E11 文書：直した版は新しいコメントで出す",
                 has(doc_place, "前のコメントを書き換えず、直した版を新しいコメントとして載せ、質問には新しいコメントの URL を書く"),
             ),
-            ("E11 スキル：直した版は新しいコメントで出す", has(skill_interpret, "前のコメントを書き換えず")),
+            (
+                "E11 スキル：直した版は新しいコメントで出す（解釈と計画）",
+                has(skill_interpret, "前のコメントを書き換えず、新しいコメントとして載せ、質問には新しいコメントの URL を書く"),
+            ),
+            ("E11 スキル：計画も新しいコメントで出す", has(skill_plan, "前のコメントを書き換えず、新しいコメントとして載せ、質問には新しいコメントの URL を書く")),
             # flow:#97/E12
             (
                 "E12 文書：会話の返答にだけ書いて聞かない",
