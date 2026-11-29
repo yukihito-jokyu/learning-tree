@@ -57,4 +57,5 @@
   - label: 計画を直してから進める
     next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
   if_wrong: 実装の前なので、計画の記録を直すだけで戻せる。実装のあとで外れが分かると、検査とテストを作り直す手間が増える
-  answer: null
+  answer: この計画で進める
+  recommended_chosen: true
