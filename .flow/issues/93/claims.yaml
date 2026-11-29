@@ -56,7 +56,7 @@
   level: 確定
   stage: 受け入れ
   example: E1
-  result: E1 だけが指摘され、E10 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  result: E1 だけが指摘され、E10 は指摘されない（テストが通る）
   conditions: [C1]
   scope: TraceTest の表の行だけ。テストのファイルは使い捨てのフォルダに作ったもの
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -95,7 +95,7 @@
   level: 確定
   stage: 受け入れ
   example: E4
-  result: E1 が指摘される（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  result: E1 が指摘される（テストが通る）
   conditions: [C1]
   scope: ASCII の英字 a だけ。全角の英数字が続くときは数える（決定 k2）
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -108,7 +108,7 @@
   level: 確定
   stage: 受け入れ
   example: E5
-  result: tracked_test_files が pc/テスト_test.go を選び、E1・E2 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  result: tracked_test_files が pc/テスト_test.go を選び、E1・E2 は指摘されない（テストが通る）
   conditions: [C2]
   scope: テストの中で作った使い捨ての git だけ。UTF-8 でないロケールでは確かめていない（決定 k3）
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -121,7 +121,7 @@
   level: 確定
   stage: 受け入れ
   example: E6
-  result: tracked_test_files が 資料/a_test.go を選び、E1・E2 は指摘されない（テストが通る。直す前の evidence.py ではこのテストが落ちた）
+  result: tracked_test_files が 資料/a_test.go を選び、E1・E2 は指摘されない（テストが通る）
   conditions: [C2]
   scope: テストの中で作った使い捨ての git だけ。UTF-8 でないロケールでは確かめていない（決定 k3）
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -166,13 +166,36 @@
 - claim: 直したあと、今ある issue の記録に flow check を流すと指摘は 0 件
   level: 確定
   stage: 受け入れ
-  conditions: [C4]
-  scope: 直したあとの結果だけ。直す前の版の flow check と並べては流していない。新しい照合は前の部分文字列の照合より狭く、差が出るのは印の直後に ASCII の英数字が続く場合だけで、今あるテストにはその書き方がない（r6）
+  scope: 直したあとの結果だけ。直す前の版の flow check と並べては流していない
   evidence:
     kind: command
     run: uv run --locked --script .flow/flow.py check
     exit_code: 0
     output_sha256: 6290c49f027fa351352e066ca07796a5f5f55fb7fdc08a87a82187556c8968d5
+- claim: 今ある issue の記録に flow check を流した結果は、直す前と変わらない。照合が狭くなって差が出るのは印の直後に ASCII の英数字が続く場合だけで、今あるテストにその書き方はない。ファイルの一覧を -z で取るようにして読むファイルが増えるのは ASCII でない文字を含むパスだけで、今の git にそのパスはない
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C4]
+  evidence:
+    kind: reviews
+    review_ids: [r3, r4]
+- claim: 直す前の evidence.py では、E1・E4・E5・E6 のテストが落ち、E2・E3・E7・E8 のテストは通った
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: テストを先に足したコミット（c316530。evidence.py は develop のまま）で flow selftest を流し、E10 の印だけ・印の直後が英字・日本語の名前のテスト・日本語のフォルダの下のテストの4件だけが落ちるのを見た（39件中4件の失敗）。r5 もコードを読んで同じ判断をした
+- claim: UTF-8 でないロケール（LC_ALL=en_US.ISO8859-1 や Windows の cp932）では、日本語のパスのテストのファイルを読み違え、印を数えない
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r5
+- claim: 改行・タブ・引用符・絵文字を含むパスのテストのファイルを trace が読めるかは確かめていない（NUL で分けるので読める見込み）
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
 - claim: 差分が受け入れ条件と元の設計書を満たし、テストが具体例の表の行を表している
   level: AI一致
   stage: 受け入れ
