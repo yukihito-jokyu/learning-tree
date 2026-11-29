@@ -233,5 +233,23 @@ class TraceTest(unittest.TestCase):
                         self.assertTrue(any(want in f for f in findings), findings)
 
 
+class IsTestFileTest(unittest.TestCase):
+    def test_is_test_file(self) -> None:
+        cases = [
+            ("Go のテスト", "pc/internal/domain/project_test.go", True),
+            ("TypeScript のテスト", "relay/src/index.test.ts", True),
+            ("TSX のテスト", "web/ui/src/button.test.tsx", True),
+            ("末尾が _test.py", "tools/x_test.py", True),
+            ("unittest の既定の名前 test_*.py", ".flow/tests/test_issue_templates.py", True),
+            ("test_ で始まるが .py でない", "docs/test_plan.md", False),
+            ("フォルダの名前だけが test_", "test_data/main.py", False),
+            ("テストでない Python", ".flow/flow_kit/evidence.py", False),
+            ("テストでない Go", "pc/main.go", False),
+        ]
+        for name, path, want in cases:
+            with self.subTest(name):
+                self.assertEqual(evidence.is_test_file(path), want)
+
+
 if __name__ == "__main__":
     unittest.main()

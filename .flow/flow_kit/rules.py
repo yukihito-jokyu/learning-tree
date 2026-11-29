@@ -119,3 +119,5 @@ TRACE_MARKER = "flow:#{issue}/{example}"
 
 # trace がテストを探すファイル
 TEST_FILE_SUFFIXES = ("_test.go", ".test.ts", ".test.tsx", "_test.py")
+# Python は unittest の既定の名前（test_*.py）のテストも数える。flow selftest が流すのはこの名前
+TEST_FILE_PY_PREFIX = "test_"

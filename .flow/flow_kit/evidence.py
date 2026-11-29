@@ -8,10 +8,10 @@ from __future__ import annotations
 import hashlib
 import subprocess
 from collections.abc import Callable, Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from flow_kit.records import Records
-from flow_kit.rules import CONCLUSIONS_NOT_AGREEMENT, TEST_FILE_SUFFIXES, TRACE_MARKER
+from flow_kit.rules import CONCLUSIONS_NOT_AGREEMENT, TEST_FILE_PY_PREFIX, TEST_FILE_SUFFIXES, TRACE_MARKER
 
 Runner = Callable[[str, Path], tuple[int, str]]
 
@@ -163,7 +163,13 @@ def quotes(records: Records, root: Path) -> list[str]:
 
 def tracked_test_files(root: Path) -> list[Path]:
     out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True)
-    return [root / p for p in out.stdout.splitlines() if p.endswith(TEST_FILE_SUFFIXES)]
+    return [root / p for p in out.stdout.splitlines() if is_test_file(p)]
+
+
+def is_test_file(path: str) -> bool:
+    """trace がテストとして数えるファイルか。"""
+    name = PurePosixPath(path).name
+    return name.endswith(TEST_FILE_SUFFIXES) or (name.startswith(TEST_FILE_PY_PREFIX) and name.endswith(".py"))
 
 
 def trace(records: Records, test_files: Iterable[Path]) -> list[str]:
