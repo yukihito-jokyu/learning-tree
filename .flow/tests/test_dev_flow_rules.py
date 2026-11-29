@@ -111,7 +111,11 @@ class DevFlowRulesTest(unittest.TestCase):
             # flow:#97/E1
             ("E1 文書：解釈は解釈の確認の前に載せる", has(row(doc_place, "解釈"), "解釈の確認の前")),
             ("E1 文書：選択肢の説明に URL を書く", has(doc_place, "AskUserQuestion", url_rule)),
-            ("E1 スキル：解釈をコメントに載せる", has(skill_interpret, "issue のコメントに載せる")),
+            (
+                "E1 スキル：解釈をコメントに載せる",
+                # 下の「spike のとき」にも「issue のコメントに載せる」があるので、手順1の文にしかない語で確かめる
+                has(skill_interpret, "`gh issue comment <issue番号> --body-file <ファイル>` で issue のコメントに載せる"),
+            ),
             ("E1 スキル：選択肢の説明に URL を書く", has(skill_ask, "選択肢の説明（description）に、読むコメントの URL を書く")),
             # flow:#97/E2
             ("E2 文書：計画は計画の確認の前に載せる", has(row(doc_place, "計画"), "計画の確認の前")),
@@ -152,7 +156,10 @@ class DevFlowRulesTest(unittest.TestCase):
                 "E8 文書：認めなければ載せ直し、閉じない",
                 has(doc_spike, "b3 -- 直す --> b2", "新しいコメントとして載せ直し", "issue は閉じず、ブランチも捨てない"),
             ),
-            ("E8 スキル：認めなければ載せ直し、閉じない", has(skill_spike, "新しいコメントとして載せ直す", "issue は閉じず、ブランチも捨てない")),
+            (
+                "E8 スキル：認めなければ載せ直し、閉じない",
+                has(skill_spike, "新しいコメントとして載せ直し、もう一度聞く", "issue は閉じず、ブランチも捨てない"),
+            ),
             # flow:#97/E9
             ("E9 文書：ほかの issue の本文に書き足す", has(doc_spike, "「## #<spike の番号> の spike から足すこと」")),
             ("E9 スキル：ほかの issue の本文に書き足す", has(skill_spike, "「## #<spike の番号> の spike から足すこと」")),
