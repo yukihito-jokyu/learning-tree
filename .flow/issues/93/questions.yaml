@@ -34,7 +34,8 @@
   - label: 計画を直してから進める
     next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
   if_wrong: まだ何も作っておらず、計画の記録を直すだけで戻せる
-  answer: null
+  answer: この計画で進める
+  recommended_chosen: true
 - id: q3
   question: '#93 のテストの印を test_evidence.py に書くため、印の文字を禁じる今のテストを、注釈の中の印だけ許す形に直してよいですか？'
   topic: 検査のテストの範囲
@@ -52,4 +53,5 @@
   - label: 今のテストは変えず、#93 の印は別のファイルに書く
     next_action: flow_kit の文字を含まない別のテストのファイルを作れるかを調べ直し、計画を出し直す（evidence.py を読むテストは flow_kit を読むので、同じ制限に当たる見込み）
   if_wrong: テストのファイル1つの直しなので、コミットを戻せば元に戻せる。外したまま進むと、#93 の印を書く場所がなく trace が通らない
-  answer: null
+  answer: 注釈の中の印だけ許す
+  recommended_chosen: true
