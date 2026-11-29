@@ -91,7 +91,8 @@ divergences:
     design: docs/detailed/app/evidence.md の未決「品質の目標と確認方法をどう決めるか」（2203・2204行目。verification.md の1032・2285行目に写し）
     summary: 詳細設計（app）は「試作を使い、各項目の目標の値と測り方を学習者に決めてもらう」として測り方も試作のあとに決めるが、この issue では確かめ方を試作の前に要件定義と基本設計へ書いた。詳細設計は生成した文書（先頭に generated-by と本文の SHA-256）で、この差分では直していない。実装の設計書のレビュー r4 の指摘で見つかった
     when: 実装
-    handling: null
+    handling: 乖離のまま記録する
+    question_id: q7
 quotes:
   - file: Taskfile.yml
     line: 36
