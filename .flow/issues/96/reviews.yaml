@@ -1,1 +1,43 @@
-[]
+- id: r1
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 'note: 範囲の外。pc/build/windows の msix・nsis の設定に実行ファイルの名前 pc が残る（darwin だけの変更なので別の issue で扱う）'
+- id: r2
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 は CFBundleExecutable の値の1行だけを変えており、pc/AGENTS.md の「build/ は Wails の設定で macOS と Windows のものだけを置く」に沿う。pc/build/windows と pc/Taskfile.yml は develop から変わっていない
+  - .flow/tests/test_darwin_app_bundle.py は直下の AGENTS.md の「テーブル駆動で書く」に沿う（ExecutableFoundTest は cases の表、DarwinAppBundleTest は E1〜E5 の表を subTest で回す）。置き場所は .flow/tests/test_issue_templates.py（#3）という前例と同じく、flow selftest で流れる場所
+  - 新しい外の部品は足していない（plistlib は標準、yaml は flow.py の宣言にある pyyaml==6.0.3）。承認の要る変更（go.mod・flake.lock・package.json の版、lint の設定、nolint）は差分にない
+  - コミットは .agents/skills/commit/SKILL.md に沿い、日本語・絵文字の型・末尾の
+- id: r3
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 CFBundleExecutable を learning-tree にする1行ずつの変更。元の設計書（requirement・basic-design・detailed）には CFBundleExecutable・.app の実行ファイルの名前・APP_NAME を決めた記述がなく（Info.plist は app/research.md と voice/evidence.md がマイクの許可の文脈で触れるだけ）、乖離は生まれない。divergences が空なのは差分と合う
+  - .flow/tests/test_darwin_app_bundle.py は開発フローの検査のテストで、元の設計書が扱う範囲の外。design_changes・design_actual が空なのも、差分に設計書の変更がないことと合う
+  - 実装の設計書（文書の8章・11章）はまだ作り方が決まっておらず無いので、照らし合わせる対象がない
+  - 参考：ops/interfaces.md の IF001 は命令を「pc deploy」と書いているが、今回の差分は実行ファイルの名前（APP_NAME の learning-tree）を変えないので、この差分による新しい乖離ではない
+- id: r4
+  role: 仕様
+  about: 差分全体
+  conclusion: 判断できない
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 CFBundleExecutable が learning-tree になり、pc/Taskfile.yml:4 の APP_NAME と同じ。C1・C2 は満たす
+  - develop の Info.plist・Info.dev.plist と見比べると、変わったのは CFBundleExecutable の1行ずつだけ。git diff develop --stat -- pc/build/windows pc/Taskfile.yml は空。C4・E4・E5 は満たし、テストの EXPECTED_INFO・EXPECTED_DEV_EXTRA も元の値と一致する
+  - .flow/tests/test_darwin_app_bundle.py の E2〜E5 は、pc/build/darwin/Taskfile.yml:175-176（create:app:bundle）と run の cp をそのまま読んで .app の形を組み、行の入力と期待をそのまま確かめている。flow selftest で 40 件すべて通った
+  - .flow/tests/test_darwin_app_bundle.py:139 の E1 は、組んだ形に Contents/MacOS/<CFBundleExecutable> があることだけを見ており、表の期待する結果「学習ツリーの窓が開く」は確かめていない（計画で手の確認に回すとしたもの）。C3 も同じ
+  - C3 を確かめるため pc/bin/learning-tree.app を open で開こうとしたが、この環境で止められて開けなかった。pc/bin/learning-tree.app（11/30 08:49 作成）の Contents/Info.plist の CFBundleExecutable は learning-tree、Contents/MacOS に learning-tree があり形は正しい。ただし窓が開いたことは、渡された材料からは確かめられない（主張は読まない決まり）
+- id: r5
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9 と pc/build/darwin/Info.dev.plist:9 の CFBundleExecutable が learning-tree で、pc/Taskfile.yml:4 の APP_NAME と同じ（C1・C2）。develop との差分は両ファイルともこの1行だけで、pc/build/windows と pc/Taskfile.yml の差分は空（C4・E4・E5）
+  - C3・E1 はこの Mac で確かめた。pc/ で wails3 task darwin:package を流すと bin/learning-tree.app/Contents/MacOS/learning-tree ができ、Contents/Info.plist の CFBundleExecutable も learning-tree。open bin/learning-tree.app は終了コード 0 で、そのプロセスが起動し、画面に出ている 1279x827 の窓があった（CGWindowList で確認。確認後にプロセスは閉じた）
+  - .flow/tests/test_darwin_app_bundle.py に flow:#96/E1〜E5 の印があり、pc/build/darwin/Taskfile.yml:175-176（create:app:bundle）と 205（run）の cp と同じ写し方で .app の形を組んで確かめている。E2〜E5 は行の期待する結果をそのまま比べている。E1 のテストは「窓が開く」ではなく Contents/MacOS/<CFBundleExecutable> があるかの代わりの確認（CI では .app を作れないため。計画どおり）で、本物の確認は上の手での実行で補った。flow selftest は 40 件とも通る
+  - 解釈の引用（pc/Taskfile.yml:4、pc/build/darwin/Taskfile.yml:175、pc/build/Taskfile.yml:237）は今の行と一致し、差分と食い違わない
