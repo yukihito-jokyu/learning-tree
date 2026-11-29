@@ -34,3 +34,21 @@
   evidence:
     kind: judgment
     note: "gh issue list --search で本文に「spike から足すこと」がある issue を探し、gh issue view で見出しを確かめた"
+- claim: "元の設計書は、直す対象そのもの（開発フローの文書の2章・5章と dev-flow スキル）で、計画はその本文の箇条書きのとおりに直すので、元の設計書との乖離はない。実装の設計書はまだないので、変わる予定もない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "gh issue view 97 の「元の設計書」と、開発フローの文書の11章（実装の設計書の作り方は決まっていない）を読んだ"
+- claim: "flow check（task check と CI で流れる）は、具体例の12行すべてに印 flow:#97/E… の付いたテストを求める。文書とスキルの直しだけでもテストが要るので、#3 の型のテストと同じく .flow/tests に Python のテストを置き、flow selftest で流す"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".flow/flow_kit/evidence.py の trace と is_test_file、cli.py の selftest（.flow/tests を unittest で流す）、#3 の plan.yaml と .flow/tests/test_issue_templates.py を読んだ"
+- claim: "このテストで確かめられるのは、決まりの文が文書とスキルの決まった節にあることだけで、AI が実際にその決まりどおりに動くかは確かめない（文書の9章と同じく心がけになる）"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "C5（flow.py の検査と hooks は変えない）と、questions.yaml に選択肢の説明の欄がないことから判断した"

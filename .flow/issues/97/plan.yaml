@@ -1,12 +1,67 @@
-files: []
+files:
+  - "docs/development-flow/development-flow-document.md（直す。2章の「spike の issue の流れ」の図と文、5章の「聞くとき」のあとに「読む中身の置き場と聞き方」を足す）"
+  - ".agents/skills/dev-flow/SKILL.md（直す。手順1・spike のとき・手順2・手順4・手順6・手順7を、文書の決まりと同じことを言う形にする）"
+  - ".flow/tests/test_dev_flow_rules.py（作る。具体例の表の E1〜E12 の決まりの文が、文書とスキルの決まった節にあるかをテーブル駆動で確かめる。flow selftest で task check と CI のたびに流れる）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
-skeleton: ""
+skeleton: |
+  docs/development-flow/development-flow-document.md
+    2章「spike の issue の流れ」の図
+      b3{"結果の確認<br/>人：issue のコメントの調査記録を読む"}
+      b3 -- 直す --> b2                                   （E8）
+      b3 -- 認める --> b4["確定の調査記録を issue のコメントに残し、<br/>issue を閉じ、ブランチは捨てる"]   （E7）
+    図のあとに足す文
+      - 結果の確認では、調査記録を確認待ちとして issue のコメントに載せる（E6）
+      - 認めてもらえなければ、直した版を新しいコメントとして載せ直す。issue は閉じず、ブランチも残す（E8）
+      - 認めてもらったら、確定の調査記録をコメントに残し、issue を閉じ、ブランチを捨てる（E7）
+      - ほかの issue で行うことは、その issue の本文の終わりに「## #<spike の番号> の spike から足すこと」の見出しで書き足す。なければほかの issue の本文は変えない（E9・E10）
+    5章「聞くとき」のあとに足す節「### 読む中身の置き場と聞き方」
+      - 人が読む中身は issue のコメントに載せ、質問は会話で選択式に出す。理由：質問の画面には前の返答が見えない（#3 で試してわかった）
+      - 表：載せるもの｜いつ
+          解釈｜解釈の確認の前（E1）
+          計画｜計画の確認の前（E2）
+          実装とレビューの結果｜人に決めてもらうことがあるときだけ。ないときは載せず、PR の説明文の案に進む（E3・E4）
+          PR の説明文の案｜push と PR の前。認めてもらうまで push と PR はしない（E5）
+          spike の調査記録｜結果の確認の前（確認待ち）と、認めてもらったあと（確定）（E6・E7）
+      - 質問は AskUserQuestion で出し、選択肢の説明に読むコメントの URL を書く（E1〜E3・E5・E6）
+      - 会話の返答には、コメントの URL と短い要約だけを書く。読む中身を会話の返答にだけ書いて聞かない（E12）
+      - 直して出し直すときは、前のコメントを書き換えず、新しいコメントとして載せ、質問には新しいコメントの URL を書く（E8・E11）
+
+  .agents/skills/dev-flow/SKILL.md
+    手順1：「前後を足して見せる」→「前後を足し、gh issue comment <issue番号> --body-file <ファイル> で issue のコメントに載せる」。直した版は新しいコメントで載せる
+    spike のとき：「flow show 解釈 で見せ」→「コメントに載せ」。調査記録は確認待ちで載せ、認めてもらったら確定を残して gh issue close で閉じ、ブランチを捨てる。ほかの issue で行うことは、その issue の本文に「## #<番号> の spike から足すこと」で書き足す
+    手順2：flow show 計画 の文に前後を足して issue のコメントに載せる
+    手順4の3：選択肢の説明（description）に、読むコメントの URL を書く
+    手順6の終わり：直さずに残した指摘など人に決めてもらうことがあれば、実装とレビューの結果をコメントに載せ、手順4の聞き方で聞く。なければ載せない
+    手順7の3：flow report の出力を説明文の案としてコメントに載せ、PR にしてよいかを手順4の聞き方で聞く。認めてもらってから push と PR
+
+  .flow/tests/test_dev_flow_rules.py
+    ROOT・DOC・SKILL のパス
+    section(path, heading) -> str        見出しから次の同じ深さの見出しまでの文を返す
+    CASES = [(例のID, ファイル, 節の見出し, 含むべき語の並び), ...]
+      # flow:#97/E1 〜 flow:#97/E12 の印を、表の行ごとにコメントで付ける
+    class DevFlowRulesTest(unittest.TestCase):
+      test_rules(): 表の1行ごとに subTest で、その節に語がすべてあるかを確かめる
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
-flow: ""
-commits: []
+flow: |
+  flowchart TD
+    tc["task check / CI"] --> st["flow selftest<br/>.flow/tests の test*.py を流す"]
+    st --> t["test_dev_flow_rules.py<br/>E1〜E12 の表"]
+    t --> s["section<br/>見出しから節の文を切り出す"]
+    s --> d["開発フローの文書<br/>2章の spike の流れ・5章の読む中身の置き場と聞き方"]
+    s --> k["dev-flow スキル<br/>手順1・spike・手順2・手順4・手順6・手順7"]
+    tc --> ck["flow check → trace<br/>テストに flow:#97/E1〜E12 の印があるか"]
+    ck --> t
+commits:
+  - "🚨 読む中身の置き場の決まりのテストの追加 #97（test_dev_flow_rules.py。具体例の表の E1〜E12）"
+  - "📚 開発フローの文書に読む中身の置き場と spike の閉じ方の決まりを追加 #97（2章と5章）"
+  - "📚 dev-flow スキルを読む中身の置き場の決まりに合わせる #97"
+  - "📚 読む中身の置き場の決まりの開発フローの記録を更新 #97（.flow/issues/97/ の主張・レビューの結論など）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
 design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences: []
-quotes: []
+quotes:
+  - file: Taskfile.yml
+    line: 36
+    text: "- uv run --locked --script .flow/flow.py selftest"
