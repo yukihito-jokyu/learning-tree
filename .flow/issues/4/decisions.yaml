@@ -1,1 +1,9 @@
-[]
+- id: d1
+  summary: "PR の AI の確認の形は、計画の「4章の工夫の表のあと」と「10章の CI の行を直す」ではなく、10章 部品3 の CI の表のすぐあとに段落と表で書き、CI の行（835行目）と4章は変えない。4章に行を足すと、#3 の引用（724行目）と #4 の引用（835行目）の行がずれ、CI の行を直すと #4 の引用の文が変わって、flow check が落ちるため"
+  topic: 文書の書き場所
+  step: 影響の表
+  basis: 文書の4章に9行を足した下書きで flow check を流し、「#3 interpretation.yaml quotes[2]：724 と一致しない」と「#4 interpretation.yaml quotes[2]：835 と一致しない」の指摘が出た。書き場所は文書の1か所を動かすだけで戻せる
+  reversible: true
+  intent: true
+  decided_by: AI
+  overturned: null
