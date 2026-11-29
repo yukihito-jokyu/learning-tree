@@ -1,0 +1,36 @@
+- claim: pc/Taskfile.yml の APP_NAME は learning-tree で、.app を作る create:app:bundle は bin/learning-tree を Contents/MacOS にそのままの名前で写す。Info.plist と Info.dev.plist の CFBundleExecutable はどちらも pc
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop（b2e70cd）から切った feature/96 で pc/Taskfile.yml・pc/build/darwin/Taskfile.yml・Info.plist・Info.dev.plist を読んだ
+- claim: "#8 の試しで、この食い違いのため .app が「実行ファイルがない」で開けず、Contents/MacOS に pc の名前で写すと開けた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 8 --comments の調査記録（Wails のアプリからの起動の段と、結果の確認で決まったこと q10）を読んだ。今回は .app を作って確かめ直していない"
+- claim: 開発用の task darwin:run は .dev.app の中の実行ファイルを直に起動するので、Info.dev.plist の食い違いでは止まらない。open で .dev.app を開いたときだけ止まる見込み
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: pc/build/darwin/Taskfile.yml の run の最後の行が "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}" を直に起動していることを読んだ。open で .dev.app を開いては試していない
+- claim: pc/build を一時フォルダに写して wails3 update build-assets（Taskfile と同じ引数）を流すと、Info.plist と Info.dev.plist の CFBundleExecutable は learning-tree になる。ただし版が 0.0.1 に、コピーライトが既定の文に変わるなど、手で入れた値も書き換わる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: wails3 v3.1.0 で、worktree の外の一時フォルダに写した pc/build に対して流し、diff で見比べた。リポジトリのファイルは変えていない
+- claim: pc/build/windows/ の msix の設定（app_manifest.xml・template.xml）と nsis の設定（wails_tools.nsh）にも実行ファイルの名前 pc が残っている。Windows のパッケージは範囲の外なので触らない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: pc/build の中で pc の名前を grep で探した
+- claim: "issue #96 の題は「実行ファイルの名前を Info.plist に合わせる」（実行ファイルを pc にする向き）と読めるが、本文は「2つの名前をそろえ」で、どちらに合わせるかは決めていない"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh issue view 96 の題と本文を読んだ
