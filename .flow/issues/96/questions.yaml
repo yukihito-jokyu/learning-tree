@@ -37,3 +37,39 @@
   if_wrong: どちらも1〜2行の書き換えなので戻せる。ただし APP_NAME を変えると .app・.dmg・Windows の実行ファイルの名前まで変わるので、あとで戻すと名前が2度変わる
   answer: Info.plist を learning-tree に直す
   recommended_chosen: true
+- id: q3
+  question: '#96 の計画（2つの plist の CFBundleExecutable を1行ずつ直し、E1〜E5 のテストを足し、本物の .app はこの Mac で open して確かめる。コミットは4つ）で進めてよいですか？'
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方も含めて示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（計画の確認）
+  - '#3 の計画（コードでない設定のテストを .flow/tests に置いた前例）'
+  - .github/workflows/ci.yml（CI は Ubuntu で、.app を作れない）
+  options:
+  - label: この計画で進める
+    recommended: true
+    why: 直すのは q2 で選ばれた2行だけで、具体例の5行すべてに task check と CI で流れるテストが付き、テストで見られない本物の起動は Mac で1回確かめるため
+    next_action: テストを先に書いて落ちることを見てから、2つの plist を直し、この Mac で .app を作って open で確かめる
+  - label: 計画を直してから進める
+    next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
+  if_wrong: まだ何も作っておらず、記録を直すだけで戻せる
+  answer: null
+- id: q4
+  question: '#96 の、.app の形を確かめるテストはどこに置きますか？'
+  topic: 設定のテストの置き場所
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md（作る前に、どこに作るかを示して承認を得る。テストの道具は TypeScript は Vitest。Go はテーブル駆動）
+  - pc/AGENTS.md（pc/ の構造に設定のテストの置き場所は書いていない）
+  - '#3 の計画と .flow/tests/test_issue_templates.py（コードでない設定のテストを .flow/tests に置いた前例）'
+  - .golangci.yml の gomodguard（Go で YAML を読む部品は許されていない）
+  options:
+  - label: .flow/tests に Python で置く
+    recommended: true
+    why: '#3 と同じ場所で、flow selftest から task check と CI で流れる。標準の plistlib と、もう使っている pyyaml で plist と Taskfile を読める'
+    next_action: .flow/tests/test_darwin_app_bundle.py を作る計画のまま進める
+  - label: pc/ に Go のテストで置く
+    next_action: pc/ に Go のテスト（package main の _test.go）を置く計画に直す。plist は encoding/xml で、Taskfile の APP_NAME は文字の照合で読む形にして出し直す
+  if_wrong: テストのファイルを1つ移して書き直すだけで戻せる
+  answer: null
