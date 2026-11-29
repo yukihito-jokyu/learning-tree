@@ -110,3 +110,21 @@
   if_wrong: 表とテストを直すだけで戻せる。Taskfile を確かめるテストを置くと、あとで task check に段を足すたびにこのテストも直す手間が出る
   answer: E10 を表から外し、確定の主張で示す
   recommended_chosen: true
+- id: q7
+  question: '#6 で、詳細設計（app）の未決「品質の目標と確認方法をどう決めるか」が測り方も試作のあとに決めるとしている違いは、どう扱いますか？'
+  topic: 乖離の扱い
+  reason: ルールが人の承認を求めている
+  searched:
+    - docs/development-flow/development-flow-document.md の8章（乖離ごとの扱いは人が選ぶ）
+    - docs/detailed/app/evidence.md の2198〜2207行目（未決 U001）と verification.md の1032・2285行目（その写し）
+    - docs/detailed/app/evidence.md の1行目（generated-by write-detailed-design-document と本文の SHA-256。生成した文書）
+    - 実装の設計書のレビュー r4 の指摘
+  options:
+    - label: 乖離のまま記録する
+      recommended: true
+      why: 詳細設計は生成した文書で、手で直すと本文の SHA-256 と生成元がずれるため。目標の値は未決のままなので、未決 U001 自体はまだ正しい
+      next_action: D2 の扱いを「乖離のまま記録する」にし、PR の説明文の乖離の欄に出す。仕様のレビューを呼び直してから主張と PR の説明文を作る
+    - label: 元の設計書を直す
+      next_action: 詳細設計（app）の evidence.md と verification.md の未決 U001 の「検証内容・状態」「採用できる結果」を、測り方は要件定義の品質の節に書き、値は試作のあとで決める形に手で直す。生成元のスキルで作り直すかも計画に足して計画の確認に出し直す
+  if_wrong: どちらも文を直すだけで戻せる。乖離のまま残すと、詳細設計を次に作り直すときに、測り方が決まったことを反映し忘れるおそれがある
+  answer: null
