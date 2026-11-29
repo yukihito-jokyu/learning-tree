@@ -1,0 +1,50 @@
+version: "3"
+
+tasks:
+  fmt:
+    desc: 整形する（Prettier・Nix・Go）
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - pnpm exec prettier --write .
+      - nix fmt
+      - cd pc && golangci-lint fmt
+      - cd mobile && golangci-lint fmt
+
+  fmt:check:
+    desc: 整形の崩れがないか確かめる
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - pnpm exec prettier --check .
+      - nix fmt -- --ci
+      - cd pc && golangci-lint fmt --diff
+      - cd mobile && golangci-lint fmt --diff
+
+  build:frontend:
+    desc: 画面をビルドする（Go の embed と TypeScript の型の検査を兼ねる）
+    cmds:
+      - pnpm --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/public build
+
+  lint:
+    desc: lint を動かす（TypeScript・ワークフロー・Go）
+    deps: [lint:go]
+    cmds:
+      - pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error --no-error-on-unmatched-pattern
+      - pnpm --filter @learning-tree/relay typecheck
+      - uv run --locked --script .gha/gha.py check
+      - uv run --locked --script .flow/flow.py selftest
+      - uv run --locked --script .flow/flow.py check
+
+  lint:go:
+    desc: Go の lint（画面をビルドしてから）
+    deps: [build:frontend]
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - cd pc && golangci-lint run ./...
+      - cd mobile && golangci-lint run ./...
+
+  check:
+    desc: 検証一式（完了前に必須）
+    deps: [fmt:check, lint]

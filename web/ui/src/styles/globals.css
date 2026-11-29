@@ -1,0 +1,254 @@
+/*
+ * 晴天 デザインシステム — shadcn/ui + Tailwind CSS v4 用テーマ（晴天 3.5 の shadcn/globals.css の写し）
+ *
+ * 写しから変えたところ：書体の住所を、このパッケージの fonts/ を指す相対の住所にした。
+ * web/ui の中のクラスを、読み込んだ各画面の Tailwind に拾わせる @source を足した。
+ * 色・角丸・余白などの値を変えるときは、先に晴天を直してから写し直す。
+ */
+
+@import "tailwindcss";
+@import "shadcn/tailwind.css";
+
+@source "../";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* ---------- 書体 ---------- */
+@font-face {
+  font-family: "PlemolJP";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/PlemolJPHS-Regular.woff") format("woff");
+}
+@font-face {
+  font-family: "PlemolJP";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/PlemolJPHS-Medium.woff") format("woff");
+}
+@font-face {
+  font-family: "PlemolJP";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/PlemolJPHS-Bold.woff") format("woff");
+}
+
+/* ---------- 明(晴天) ---------- */
+:root {
+  --radius: 16px;
+
+  /* shadcn の標準の名前 ← 晴天のトークン */
+  --background: #f1f7ff; /* ground */
+  --foreground: #0b1215; /* ink */
+  --card: #ffffff; /* surface */
+  --card-foreground: #0b1215;
+  --popover: #ffffff; /* surface(Menu、Select の一覧) */
+  --popover-foreground: #0b1215;
+  --primary: #0e96ff; /* brand */
+  --primary-foreground: #ffffff; /* on-brand:3.08:1。主ボタンは 19px 太字以上で使う */
+  --secondary: #ffffff; /* 控えめなボタンの地(surface) */
+  --secondary-foreground: #0b1215;
+  --muted: #e1edff; /* tint */
+  --muted-foreground: #56626f; /* muted */
+  --accent: #e1edff; /* tint(ホバー、選択中のメニュー) */
+  --accent-foreground: #0b1215;
+  --destructive: #c21e5a; /* danger */
+  --border: #d6e4f5; /* hairline */
+  --input: #56626f; /* 入力欄の枠は muted(hairline では薄すぎる) */
+  --ring: #0a6ade; /* link(フォーカスの輪) */
+
+  /* グラフの色:まだ決めていない。仮の値 */
+  --chart-1: #0e96ff;
+  --chart-2: #00786a;
+  --chart-3: #8f5b00;
+  --chart-4: #c21e5a;
+  --chart-5: #56626f;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0b1215;
+  --sidebar-primary: #0e96ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e1edff;
+  --sidebar-accent-foreground: #0b1215;
+  --sidebar-border: #d6e4f5;
+  --sidebar-ring: #0a6ade;
+
+  /* 晴天で追加した名前 */
+  --brand-edge: #0a72cc;
+  --link: #0a6ade;
+  --destructive-foreground: #ffffff; /* on-danger */
+  --destructive-soft: #fce9f0; /* danger-soft */
+  --success: #00786a;
+  --success-soft: #dff5f1;
+  --warning: #8f5b00;
+  --warning-soft: #fff3d6;
+  --toast-mark: #35d6be;
+  --scrim: rgba(11, 18, 21, 0.45);
+  --elevation-card: 0 6px 16px -8px rgba(14, 150, 255, 0.28);
+  --elevation-press: 0 3px 0 #0a72cc;
+}
+
+/* ---------- 暗(空) ---------- */
+[data-theme="dark"] {
+  --background: #08121a;
+  --foreground: #eaf2fa;
+  --card: #101c27;
+  --card-foreground: #eaf2fa;
+  --popover: #101c27;
+  --popover-foreground: #eaf2fa;
+  --primary: #35b4ff;
+  --primary-foreground: #07110f;
+  --secondary: #101c27;
+  --secondary-foreground: #eaf2fa;
+  --muted: #0f2a3d;
+  --muted-foreground: #9aadbd;
+  --accent: #0f2a3d;
+  --accent-foreground: #eaf2fa;
+  --destructive: #ff7ea6;
+  --border: #22364a;
+  --input: #9aadbd;
+  --ring: #6cc8ff;
+
+  --chart-1: #35b4ff;
+  --chart-2: #35d6be;
+  --chart-3: #ffc94d;
+  --chart-4: #ff7ea6;
+  --chart-5: #9aadbd;
+
+  --sidebar: #101c27;
+  --sidebar-foreground: #eaf2fa;
+  --sidebar-primary: #35b4ff;
+  --sidebar-primary-foreground: #07110f;
+  --sidebar-accent: #0f2a3d;
+  --sidebar-accent-foreground: #eaf2fa;
+  --sidebar-border: #22364a;
+  --sidebar-ring: #6cc8ff;
+
+  --brand-edge: #0f7fc4;
+  --link: #6cc8ff;
+  --destructive-foreground: #07110f;
+  --destructive-soft: #3a1424;
+  --success: #35d6be;
+  --success-soft: #0b2d29;
+  --warning: #ffc94d;
+  --warning-soft: #33270a;
+  --toast-mark: #00786a;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --elevation-card: none; /* 暗では影を使わない */
+  --elevation-press: 0 3px 0 #0f7fc4;
+}
+
+/* ---------- Tailwind のクラスにつなぐ ---------- */
+@theme inline {
+  --font-sans: "PlemolJP", "Hiragino Sans", "Yu Gothic", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* 晴天で追加した色:bg-success、text-warning、bg-destructive-soft などで使う */
+  --color-brand-edge: var(--brand-edge);
+  --color-link: var(--link);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-toast-mark: var(--toast-mark);
+  --color-scrim: var(--scrim);
+
+  /* 角丸:shadcn の計算式ではなく、晴天の4段をそのまま使う */
+  --radius-sm: 8px; /* ロゴの印、切り替えの選択部分 */
+  --radius-md: 12px; /* ボタン、入力欄、メニュー項目 */
+  --radius-lg: 16px; /* 検索欄、PC のパネル、Menu */
+  --radius-xl: 20px; /* カード */
+  --radius-2xl: 24px; /* ダイアログ、シート */
+
+  /* 影:shadow-card、shadow-press */
+  --shadow-card: var(--elevation-card);
+  --shadow-press: var(--elevation-press);
+}
+
+@theme {
+  /* 画面幅:tablet:(600px〜)、desktop:(1024px〜) */
+  --breakpoint-tablet: 37.5rem;
+  --breakpoint-desktop: 64rem;
+
+  /* 動きの緩急:ease-standard、ease-exit。長さは duration-120 / duration-200 / duration-320 */
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* 文字:text-title など。大きさ・行の高さ・太さを1つの名前で決める */
+  --text-title: 28px; /* 画面の題(1画面に1つ) */
+  --text-title--line-height: 1.3;
+  --text-title--font-weight: 700;
+  --text-heading: 22px; /* カードの題 */
+  --text-heading--line-height: 1.3;
+  --text-heading--font-weight: 700;
+  --text-subheading: 17px; /* 区画の見出し */
+  --text-subheading--line-height: 1.4;
+  --text-subheading--font-weight: 700;
+  --text-button: 19px; /* 主ボタン */
+  --text-button--line-height: 1;
+  --text-button--font-weight: 700;
+  --text-body: 16px; /* 本文、入力、項目名(項目名は font-bold) */
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 500;
+  --text-label: 14px; /* リンク、切り替え、説明 */
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 500;
+  --text-caption: 13px; /* 補足、入力欄のラベル(ラベルは font-bold) */
+  --text-caption--line-height: 1.4;
+  --text-caption--font-weight: 500;
+  --text-micro: 11px; /* タブバーだけ */
+  --text-micro--line-height: 1.3;
+  --text-micro--font-weight: 500;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-medium; /* 本文の太さは 500 */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

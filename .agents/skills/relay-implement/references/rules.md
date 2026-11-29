@@ -1,0 +1,527 @@
+# relay のルール
+
+relay（取り次ぎ役。Cloudflare Workers と Durable Objects、TypeScript）のコードが守るルールの全文である。このファイルだけで判断できるように、ルールと、ルールが「この形で書く」と決めているコードのひな形を載せる。
+
+- 例は、窓口「コードでスマホをつなぐ」（`POST /api/pair`）と、表 `relay_pairing_codes` で示す
+- 「lint で止まる」と書いたルールは、`task check` の oxlint か tsc が検出する
+- 値（経路・項目・上限・検査順・エラーのコード・表）は、設計書 `docs/detailed/app/interfaces.md`・`data.md` と `docs/detailed/publish/interfaces.md` が正である。設計書とこのファイルが食い違ったら、作る前にユーザーに聞く
+
+---
+
+## 1 構成
+
+### 1.1 ディレクトリ
+
+```
+relay/
+  wrangler.jsonc               Worker の設定（10 章）
+  worker-configuration.d.ts    wrangler types が作る（手で直さない）
+  vitest.config.ts             テストの設定（初めてのテストで作る。11 章）
+  src/
+    index.ts                   入口。経路の先頭で api・pc・pub に振り分けるだけ
+    api.ts                     /api/ の窓口（スマホアプリ）
+    pc.ts                      /pc/ の窓口（PC）
+    pub.ts                     /pub/ の窓口（公開ページ）
+    hub.ts                     PcRelay（Durable Object）。保管を渡すのはここだけ
+    store/<表>.ts               表ごとの読み書きの関数（4.2）。呼ぶのは hub.ts だけ
+    migrations.ts              表を作る SQL の並び（データだけ）
+    http.ts                    JSON の答え・エラーの答え・本文の読み取り
+    auth.ts                    鍵の確かめ
+    log.ts                     ログ（console を使うのはここだけ）
+    schemas/api.ts・pc.ts・pub.ts   zod の形（窓口ごとに1つ）
+  test/
+    tsconfig.json
+    api.test.ts・pc.test.ts・pub.test.ts
+```
+
+- ファイルは、中身を入れるときに作る
+- 上の表にないファイルとフォルダを作らない。処理が長くなったら、同じファイルの中で関数に分ける（1ファイル 300 行まで。lint で止まる）
+- ファイル名は kebab-case（lint で止まる）
+
+### 1.2 依存の向き
+
+- `index.ts` → `api.ts`・`pc.ts`・`pub.ts` → `hub.ts`・`http.ts`・`auth.ts`・`log.ts`・`schemas/` の一方向。逆向きの import をしない
+- `hub.ts` は `store/`・`migrations.ts`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
+- `store/` は何も import しない（`SqlStorage` は Workers の型）
+- `ctx.storage` を触るのは `hub.ts` の中だけ。表の読み書きは `store/` の関数に `ctx.storage.sql` を渡して行う。窓口は Durable Object のメソッドを呼ぶ
+- import は循環させない（lint で止まる）
+
+### 1.3 コマンド
+
+| 目的 | コマンド |
+|---|---|
+| 検証一式（完了前に必須） | `task check`（リポジトリの直下で） |
+| テスト | `pnpm --filter @learning-tree/relay test` |
+| 型を作り直す（`wrangler.jsonc` を直したら必ず） | `pnpm --filter @learning-tree/relay types` |
+| 手元で動かす | `cd relay && pnpm dev` |
+| 配備の確かめ（送らない） | `cd relay && pnpm exec wrangler deploy --dry-run` |
+
+---
+
+## 2 入口（`index.ts`）
+
+- 経路の先頭（`/api/`・`/pc/`・`/pub/`）で窓口の関数に渡すだけにする。ほかの判断を書かない
+- 当たらない経路は `404` と `NOT_FOUND` を返す
+- `PcRelay` をここから書き出す（wrangler の決まり）
+
+```ts
+import { handleApi } from "./api";
+import { errorResponse } from "./http";
+import { handlePc } from "./pc";
+import { handlePub } from "./pub";
+
+export { PcRelay } from "./hub";
+
+export default {
+  fetch(request, env): Response | Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/")) {
+      return handleApi(request, env);
+    }
+    if (pathname.startsWith("/pc/")) {
+      return handlePc(request, env);
+    }
+    if (pathname.startsWith("/pub/")) {
+      return handlePub(request, env);
+    }
+    return errorResponse("NOT_FOUND");
+  },
+} satisfies ExportedHandler<Env>;
+```
+
+---
+
+## 3 窓口（`api.ts`・`pc.ts`・`pub.ts`）
+
+### 3.1 形
+
+- 書き出すのは `handle<窓口>(request: Request, env: Env): Response | Promise<Response>` の1つだけ。`await` のない関数に `async` を付けない（lint で止まる）
+- ファイルの中は、使われる関数を先に、書き出す `handle<窓口>` を最後に書く（定義より前に使うと lint で止まる）
+- 中で `` `${request.method} ${pathname}` `` を `switch` で分け、経路ごとの関数 `handle<動詞><名詞>`（例：`handlePair`）を呼ぶ。当たらなければ `NOT_FOUND`
+- 住所の中の値（`/pub/maps/{slug}`）は、`switch` の前に `URLPattern` で取り出す
+- 経路ごとの関数は、**設計書の「検査順」の順に**検査を書く。順を入れ替えない
+- Durable Object は `env.RELAY.getByName(env.PC_ID)` で取り、メソッドを直接呼ぶ（RPC）。`fetch` を使うのは WebSocket の受け渡し（5.3）だけ
+- Durable Object の答え（`HubResult`。4.3）が `ok: false` なら `errorResponse(result.code)` を返す
+
+### 3.2 外から来た値の検査
+
+- 本文は `readJson(request, <上限>)` で読む。上限は設計書の「最大サイズ」の値を、ファイルの先頭に `max<名前>Bytes` の定数で書く
+- 読んだ値は `schemas/<窓口>.ts` の形で `safeParse` する。失敗したら `invalidInput(parsed.error)` を返す（400 と `{code: "INVALID_INPUT", field}`）
+- 住所の中の値・ヘッダーも、使う前に zod の形で確かめる
+- 確かめていない値（`unknown`）を Durable Object に渡さない。`as` で型を決めつけない
+
+```ts
+// api.ts
+import { errorResponse, invalidInput, jsonResponse, readJson } from "./http";
+import { pairRequestSchema } from "./schemas/api";
+
+const maxPairBytes = 1024;
+
+async function handlePair(request: Request, env: Env): Promise<Response> {
+  const parsed = pairRequestSchema.safeParse(await readJson(request, maxPairBytes));
+  if (!parsed.success) {
+    return invalidInput(parsed.error);
+  }
+  const result = await env.RELAY.getByName(env.PC_ID).pair(parsed.data, Date.now());
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
+  return jsonResponse(result.value);
+}
+
+export function handleApi(request: Request, env: Env): Response | Promise<Response> {
+  const { pathname } = new URL(request.url);
+  switch (`${request.method} ${pathname}`) {
+    case "POST /api/pair": {
+      return handlePair(request, env);
+    }
+    default: {
+      return errorResponse("NOT_FOUND");
+    }
+  }
+}
+```
+
+---
+
+## 4 Durable Object（`hub.ts`）
+
+### 4.1 形
+
+- クラスは `PcRelay` の1つだけ。名前は `pc_id` の1つ（`env.PC_ID`）から作る（設計書の決まり）
+- 窓口から呼ぶメソッドは公開にし、名前は設計書の窓口の英語の動詞にする（`pair`・`registerPush`・`sendOp`）。返す型は `Promise<HubResult<T>>`
+- 現在時刻は窓口で `Date.now()` を取り、メソッドの最後の引数 `now: number` で渡す。期限の判定は `now >= expiresAt` を期限切れとする（設計書の「等しいときは期限切れ」）
+- ID は `crypto.randomUUID()`、コードと鍵の乱数は `crypto.getRandomValues` で作る。`Math.random` を使わない
+- 接続ごとの値（hello を受けたかなど）は `ws.serializeAttachment` に置き、クラスのフィールドに置かない（休止で消えるため）。フィールドに置いてよいのは、答えを待っている操作（`pending`。patterns 3）だけ
+
+### 4.2 保管（SQLite。`store/<表>.ts`）
+
+- 表を読み書きする関数は、表ごとに `src/store/<表の名前から relay_ を除いて kebab-case にしたもの>.ts` に置く（`relay_pairing_codes` → `store/pairing-codes.ts`）。`hub.ts` が大きくなって 300 行を超えないようにするため
+- `store/` の関数は、第1引数に `sql: SqlStorage` を受け、`sql.exec<行の型>(q, ...値)` で読み書きする。KV の保管（`storage.get`・`put`）は使わない
+- `store/` の関数を呼ぶのは `hub.ts` だけ。`hub.ts` は `this.ctx.storage.sql` を渡す
+- 関数の名前は `<動詞><表の単数形の PascalCase>`。動詞は `find`（1行を取る）・`list`（何行か取る）・`insert`・`update`・`delete` から選ぶ（`findPairingCode`）
+- 行の型は `export type <表の単数形の PascalCase>Row = { 列: string | number | null }` の形で、同じ `store/` のファイルに書く。列の名前は表と同じ snake_case
+- SQL は関数の中に `const q = ...` で書く。キーワードは大文字、値は `?` で渡す。テンプレートリテラルで SQL を組み立てない
+- 書き込みが2つ以上あるときは、`hub.ts` が `this.ctx.storage.transactionSync(() => { … })` で囲んで `store/` の関数を呼ぶ（`store/` の関数の中でトランザクションを始めない）
+- 1行を取るのは `.toArray()` の `[0]` で受け、`undefined` を「無い」として扱う（`.one()` は無いときに例外を投げるので使わない）
+
+```ts
+// store/pairing-codes.ts
+export type PairingCodeRow = {
+  code: string;
+  pc_id: string;
+  state: string;
+  expires_at: number;
+  failed_attempts: number;
+};
+
+export function findPairingCode(sql: SqlStorage, code: string): PairingCodeRow | undefined {
+  const q = `
+    SELECT
+      code,
+      pc_id,
+      state,
+      expires_at,
+      failed_attempts
+    FROM relay_pairing_codes
+    WHERE code = ?
+  `;
+  return sql.exec<PairingCodeRow>(q, code).toArray()[0];
+}
+```
+
+```ts
+// hub.ts の中
+const row = findPairingCode(this.ctx.storage.sql, input.code);
+if (row === undefined) {
+  return { ok: false, code: "CODE_INVALID" };
+}
+```
+
+### 4.3 答えの型
+
+- メソッドは例外を投げず、`HubResult<T>` で返す。RPC を越えると例外の型が消えるため
+- `code` は `http.ts` の `ErrorCode` の1つにする
+
+```ts
+export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode };
+```
+
+### 4.4 表を作る（`migrations.ts`）
+
+- 表を作る SQL は `migrations.ts` の `migrations` の並びに、1つに1文で足す。足した文は直さず、新しい文を最後に足す
+- `hub.ts` のコンストラクタが、`schema_migrations` の表で何番まで流したかを見て、残りを番号の順に `transactionSync` の中で流す。作れなければ、例外のまま起動を止める（設計書の「作れなければ要求を断る」）
+- 表と列の名前・制約は `docs/detailed/app/data.md` の `relay_` の表どおりにする。表には `STRICT` を付ける
+- 型の対応は pc と同じ：ID は `TEXT`、日時は `INTEGER`（UTC のミリ秒）、状態は `TEXT` と `CHECK (x IN (…))`
+
+```ts
+// migrations.ts
+export const migrations: readonly string[] = [
+  `CREATE TABLE relay_pairing_codes (
+    code            TEXT    NOT NULL,
+    pc_id           TEXT    NOT NULL,
+    state           TEXT    NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'used', 'invalid')),
+    expires_at      INTEGER NOT NULL,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (code, pc_id)
+  ) STRICT`,
+];
+```
+
+```ts
+// hub.ts（migrate はクラスより前に置く）
+function migrate(storage: DurableObjectStorage): void {
+  storage.sql.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER NOT NULL PRIMARY KEY) STRICT");
+  const [latest] = storage.sql
+    .exec<{ version: number }>("SELECT coalesce(max(version), 0) AS version FROM schema_migrations")
+    .toArray();
+  for (const [index, statement] of migrations.entries()) {
+    const version = index + 1;
+    if (latest !== undefined && version <= latest.version) {
+      continue;
+    }
+    storage.transactionSync(() => {
+      storage.sql.exec(statement);
+      storage.sql.exec("INSERT INTO schema_migrations (version) VALUES (?)", version);
+    });
+  }
+}
+
+export class PcRelay extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    migrate(ctx.storage);
+  }
+}
+```
+
+---
+
+## 5 PC との常時の接続（WebSocket）
+
+### 5.1 受け渡し
+
+- `pc.ts` の `GET /pc/connect` が、**WebSocket にする前に** PC の鍵を確かめる（`authorizePc`。7 章）。合わなければ 401 と `UNAUTHORIZED`
+- 鍵が合ったら `env.RELAY.getByName(env.PC_ID).fetch(request)` で Durable Object に渡す
+- Durable Object の `fetch` は `new WebSocketPair()` を作り、`this.ctx.acceptWebSocket(server)`（休止できる受け方）で受け、`new Response(null, { status: 101, webSocket: client })` を返す。`server.accept()` は使わない
+
+### 5.2 1通
+
+- 1通は `type` の付いた JSON。名前は設計書どおり snake_case
+- 受けた1通は `webSocketMessage(ws, message)` で受け、`schemas/pc.ts` の `pcMessageSchema`（`type` で分ける `z.discriminatedUnion`）で `safeParse` する
+- 形が合わない1通と未知の `type` は、設計書の「要求の欠落と未知項目」に従う（記録して無視する、または閉じる）
+- `hello` の前に来たほかの1通では接続を閉じる。`hello` を受けたかは `ws.serializeAttachment` に置く
+- 新しい接続の `hello` が通ったら、前の接続を `1012` で閉じる（設計書の決まり）。閉じる理由の番号は名前の付いた定数にする
+- 1通の大きさの上限（設計書は 1MiB）は定数にし、超えたら設計書の扱いに従う
+
+### 5.3 ping と pong
+
+- `ping` は Durable Object を起こさずに答える。コンストラクタで `this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'))` を設定する
+- この仕組みは文字列がぴったり同じときだけ答えるので、PC は `{"type":"ping"}` を空白なしで送る（pc の `adapter/relay` と合わせる）
+
+---
+
+## 6 形（`schemas/<窓口>.ts`）
+
+- zod（4.6.7）で書く。`import { z } from "zod";`
+- 名前は `<名前>Schema`（例：`pairRequestSchema`）、型は `export type PairRequest = z.infer<typeof pairRequestSchema>;`
+- 項目の名前は、設計書の1通どおり snake_case にする（変換しない）
+- 設計書の「要求の欠落と未知項目」が「断る」なら `z.strictObject`、それ以外は `z.object`
+- 制約（6けたの数字・UUID・文字数の上限）は、設計書の値で書く。上限は名前の付いた定数にする
+- 答えの形は書かない（取り次ぎ役が作る値なので、型で足りる）。答えの型は `hub.ts` のメソッドの戻り値の型にする
+
+```ts
+// schemas/api.ts
+import { z } from "zod";
+
+const pairingCodePattern = /^\d{6}$/;
+const maxDeviceNameLength = 100;
+
+export const pairRequestSchema = z.object({
+  code: z.string().regex(pairingCodePattern),
+  name: z.string().trim().min(1).max(maxDeviceNameLength),
+});
+
+export type PairRequest = z.infer<typeof pairRequestSchema>;
+```
+
+---
+
+## 7 鍵（`auth.ts`）
+
+- PC の鍵は、`Authorization: Bearer <鍵>` の鍵の SHA-256（16進の小文字）を、秘密の値 `PC_KEY_SHA256` と `crypto.subtle.timingSafeEqual` で比べる（設計書の「定数時間で比べる」）。`===` で比べない
+- スマホの鍵も同じく、SHA-256 にしてから表の値と比べる。鍵そのものを保管しない
+- 書き出す関数は `authorizePc(request, env): Promise<boolean>` と `deviceKeyHash(request): Promise<string | undefined>`（鍵がなければ `undefined`）の2つにする
+
+```ts
+const encoder = new TextEncoder();
+const hexRadix = 16;
+const hexDigitsPerByte = 2;
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(hexRadix).padStart(hexDigitsPerByte, "0")).join("");
+}
+
+function bearerToken(request: Request): string | undefined {
+  const header = request.headers.get("Authorization");
+  if (header === null || !header.startsWith("Bearer ")) {
+    return undefined;
+  }
+  return header.slice("Bearer ".length);
+}
+
+export async function authorizePc(request: Request, env: Env): Promise<boolean> {
+  const token = bearerToken(request);
+  if (token === undefined) {
+    return false;
+  }
+  const actual = encoder.encode(await sha256Hex(token));
+  const expected = encoder.encode(env.PC_KEY_SHA256);
+  return actual.byteLength === expected.byteLength && crypto.subtle.timingSafeEqual(actual, expected);
+}
+```
+
+---
+
+## 8 答えとエラー（`http.ts`）
+
+- 答えは JSON だけ。`jsonResponse(body)` と `errorResponse(code, extra?)` と `invalidInput(error)` の3つで作り、窓口で `new Response` を書かない（WebSocket の 101 を除く）
+- エラーの答えは `{"code": "<コード>"}` に、設計書が決めた項目（`field`・`detail`）だけを足す
+- コードは大文字のスネークケース。`ErrorCode` の型と、コードから HTTP の状態値への表 `statusByCode` を `http.ts` に1つだけ置く。表の値は設計書の「エラーと終了値」と同じにする
+- 本文の読み取り `readJson(request, maxBytes)` は、上限を超えたときと JSON でないときに `undefined` を返す（その後の `safeParse` で `INVALID_INPUT` になる）
+
+```ts
+// http.ts
+import type { z } from "zod";
+
+const statusByCode = {
+  INVALID_INPUT: 400,
+  UNAUTHORIZED: 401,
+  NOT_FOUND: 404,
+  CODE_INVALID: 409,
+  DEVICE_LIMIT: 409,
+  PC_OFFLINE: 503,
+  RESULT_UNKNOWN: 504,
+} as const;
+
+export type ErrorCode = keyof typeof statusByCode;
+
+const jsonHeaders = { "Content-Type": "application/json; charset=utf-8" };
+
+export function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), { headers: jsonHeaders });
+}
+
+export function errorResponse(code: ErrorCode, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify({ code, ...extra }), { status: statusByCode[code], headers: jsonHeaders });
+}
+
+export function invalidInput(error: z.ZodError): Response {
+  const field = error.issues[0]?.path.map(String).join(".") ?? "";
+  return errorResponse("INVALID_INPUT", { field });
+}
+
+export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+  const body = await request.arrayBuffer();
+  if (body.byteLength > maxBytes) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return undefined;
+  }
+}
+```
+
+---
+
+## 9 ログ（`log.ts`）
+
+- ログは `logEvent({ type, id, code })` の1つだけで出す。残すのは1通の `type`・`id`・`code` だけで、鍵・トークン・本文・合言葉を残さない（設計書の決まり）
+- `console` を使うのはこのファイルだけ。lint の `eslint/no-console` は、この1か所だけ理由を書いて外す
+
+```ts
+type LogEntry = { type: string; id?: string; code?: string };
+
+export function logEvent(entry: LogEntry): void {
+  // oxlint-disable-next-line eslint/no-console -- Workers のログは console でしか出せない。ここだけで出す
+  console.log(JSON.stringify(entry));
+}
+```
+
+---
+
+## 10 設定（`wrangler.jsonc`）と秘密の値
+
+- 秘密の値は `env` から読み、コードと `wrangler.jsonc` の `vars` に書かない
+- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。初めて使うときに `wrangler.jsonc` に `"secrets": { "required": ["PC_ID", "PC_KEY_SHA256", "FCM_SERVICE_ACCOUNT"] }` を足し、`pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
+- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。用意していない間は配備の命令が空の文字列を入れ、コードは空の文字列を「無い」として扱う
+- 手元で動かすときの秘密の値は `relay/.dev.vars` に置く。初めて作るときに `.gitignore` に `.dev.vars` を足す
+- 住所（`routes`）は `wrangler.jsonc` に書かない。配備のときに入れる（`relay/AGENTS.md`）
+- `wrangler.jsonc` を直したら、必ず型を作り直す。`worker-configuration.d.ts` は手で直さない
+- Durable Object のクラスを足す・名前を変えるときは、`migrations` に新しい `tag` を足す。入れた `tag` は直さない
+
+---
+
+## 11 テスト
+
+### 11.1 何をテストするか
+
+- 窓口ごとに `test/<窓口>.test.ts` を1つ作り、`exports.default.fetch` で Worker の外から呼ぶ（取り次ぎ役の外から見える動きを確かめる）
+- ケースは、正常・設計書の「エラーと終了値」のコードごと・上限ちょうどと上限 + 1・「検査順」が入れ替わっていないこと（2つ同時に違うときに、先の検査のコードが返る）を網羅する
+- テストの名前は日本語。表で書けるものは `it.each` の表にする
+
+```ts
+// test/api.test.ts
+import { exports } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+describe("POST /api/pair", () => {
+  it.each([
+    {
+      name: "コードが6けたでない",
+      body: { code: "12345", name: "スマホ" },
+      wantStatus: 400,
+      wantBody: { code: "INVALID_INPUT", field: "code" },
+    },
+    {
+      name: "コードが無い",
+      body: { code: "000000", name: "スマホ" },
+      wantStatus: 409,
+      wantBody: { code: "CODE_INVALID" },
+    },
+  ])("$name", async ({ body, wantStatus, wantBody }) => {
+    const response = await exports.default.fetch("https://relay.test/api/pair", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(wantStatus);
+    expect(await response.json()).toStrictEqual(wantBody);
+  });
+});
+```
+
+### 11.2 初めてテストを書くときの用意
+
+次をそのとおりに行う。2・5 は lint の設定を変えるので、行う前にユーザーに示して承認を得る。
+
+1. 部品を入れる：`pnpm --filter @learning-tree/relay add --save-exact --save-dev vitest@5.1.0 @cloudflare/vitest-plugin@1.6.0`
+2. `.oxlintrc.json` の `overrides` の、`no-default-export` を外す組の `files` に `relay/vitest.config.ts` を足す
+3. `relay/vitest.config.ts` を作る
+
+   ```ts
+   import { cloudflareTest } from "@cloudflare/vitest-plugin";
+   import { defineConfig } from "vitest/config";
+
+   export default defineConfig({
+     plugins: [
+       cloudflareTest({
+         wrangler: { configPath: "./wrangler.jsonc" },
+         miniflare: { bindings: { PC_ID: "<テスト用の UUID>", PC_KEY_SHA256: "<テスト用の鍵の SHA-256>", FCM_SERVICE_ACCOUNT: "" } },
+       }),
+     ],
+   });
+   ```
+
+4. `relay/test/tsconfig.json` を作る
+
+   ```json
+   {
+     "extends": "../tsconfig.json",
+     "compilerOptions": { "types": ["@cloudflare/vitest-plugin/types"] },
+     "include": ["./**/*.ts", "../worker-configuration.d.ts"]
+   }
+   ```
+
+5. `.oxlintrc.json` の `overrides` に、`relay/test/**` で `eslint/no-magic-numbers` を off にする1組を足す（理由のコメント：期待する状態値と上限の値を、表にそのまま書くため）
+6. `relay/package.json` の `scripts` に `"test": "vitest run"` を足し、`typecheck` を `"tsc && tsc -p test"` にする
+
+---
+
+## 12 部品と lint
+
+- 使ってよい npm の部品は wrangler・zod・vitest・@cloudflare/vitest-plugin だけ。足すときはユーザーの承認を得て、`pnpm add --save-exact` で公開から7日以上たった版を入れる
+- zod は初めて使うときに `pnpm --filter @learning-tree/relay add --save-exact zod@4.6.7` で入れる
+- `.oxlintrc.json` を変えて lint を黙らせない。変えてよいのは 11.2 の手順だけ
+- `oxlint-disable` は、ルールの名前と理由を書いたときだけ使う（9 章の1か所と、決まった場面だけ）
+
+---
+
+## 13 配備の命令
+
+配備の命令（初めての配備と鍵の作り直し）は、運用の設計書 `docs/detailed/ops/` が正である。このスキルの手順では作らない。作るときは、置き場所（`relay/` の中）・言語・名前をユーザーに示して承認を得る。
+
+---
+
+## 14 完了前チェックリスト
+
+1. `task check` と `pnpm --filter @learning-tree/relay test` が通る
+2. 窓口を足したら、`index.ts` の振り分け・窓口の `switch`・`schemas/<窓口>.ts`・`test/<窓口>.test.ts` の4か所に足した
+3. 検査は、設計書の「検査順」と同じ順に書いた
+4. エラーのコードを足したら、`http.ts` の `statusByCode` に設計書と同じ状態値で足した
+5. 表を変えたら、`migrations.ts` の最後に新しい文を足し、`store/<表>.ts` の行の型を合わせた（入れた文は直していない）
+6. `wrangler.jsonc` を直したら、`pnpm --filter @learning-tree/relay types` で型を作り直した
+7. ログに鍵・トークン・本文・合言葉を残していない
+8. 1通の名前は設計書どおり snake_case で、PC・スマホ・公開ページの側と同じ名前になっている

@@ -1,0 +1,12 @@
+packages:
+  - pc/frontend
+  - mobile/frontend
+  - web/*
+  - relay
+# 公開から7日未満の版を取り込まない（出たばかりの乗っ取られた版を避ける）
+minimumReleaseAge: 10080
+# 依存のビルドスクリプト（postinstall など）は実行しない。pnpm 12 は許可も拒否もしていないものがあると install を止める（strictDepBuilds の既定値）
+# esbuild と workerd は、実行ファイルを OS ごとの optionalDependencies で受け取るので、スクリプトを動かさなくても使える
+allowBuilds:
+  esbuild: false
+  workerd: false

@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "学習ツリー",
+			"FileDescription": "学ぶ内容をマップで整理し、解説動画を作って管理するアプリ",
+			"LegalCopyright": " ",
+			"ProductName": "学習ツリー",
+			"Comments": " "
+		}
+	}
+}
