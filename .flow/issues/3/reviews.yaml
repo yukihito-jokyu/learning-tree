@@ -40,16 +40,14 @@
   - flow new の雛形を作る部分は差分にない。.flow/flow_kit/ の変更は evidence.py（is_test_file）と rules.py（TEST_FILE_PY_PREFIX）だけで、trace が test_*.py を数えるための計画どおりの変更（C6）
   - flow selftest は36件すべて通った
 - id: r5
-  role: 仕様
+  role: 壊れる入力
   about: 差分全体
-  conclusion: 問題なし
+  conclusion: 問題あり
   findings:
-  - .github/ISSUE_TEMPLATE/ に feature.md と spike.md の2つだけがあり、config.yml はない（C1・E6・E7）。.flow/tests/test_issue_templates.py:59-67 が中身の一覧と config.y*ml がないことを確かめている
-  - .github/ISSUE_TEMPLATE/feature.md:8-14 の4つの見出しと spike.md:8-16 の5つの見出しは、gh issue view で取った
-  - feature.md:5 は labels feature、spike.md:5 は labels spike だけで、どちらのラベルもリポジトリのラベルにある（C4）。test_issue_templates.py:46-51 が front matter のラベルをそのまま比べている（E2・E4）
-  - 両方の型に「受け入れ条件」「具体例の表」の文字がなく、test_issue_templates.py:52-58 が本文に含まれないことを確かめている（C5・E5）
-  - flow new の雛形を作る部分は差分にない。.flow/flow_kit/ の変更は evidence.py（is_test_file）と rules.py（TEST_FILE_PY_PREFIX）だけで、trace が test_*.py を数えるための計画どおりの変更（C6）
-  - flow selftest は36件すべて通った
+  - "is_test_file が test_*.py を数えるので .flow/tests/test_evidence.py も trace の対象に入り、その216〜220行の例の文字列 flow:#12/E1・flow:#12/E2・flow:#13/E1・flow:#13/E2 が、本物の issue #12・#13 のテストとして数えられる。仮の記録で確かめると、E1・E2 はテストがないのに通り、E3 だけが指摘された（8d96228 で、印をその場で組み立てる形に直した）"
+  - "条件どおりだったもの：flow selftest 36件・flow check 指摘0件。feature.md と spike.md は LF・UTF-8 で、front matter・見出しの順・ラベルは E1〜E8 のとおり。is_test_file の境目（test_.py、フォルダ名だけが test_、test_plan.md）も表のとおり"
+  - "動かして確かめていないもの：E6 のテストは iterdir() で隠しファイルも数えるので、macOS で .DS_Store ができると手元のテストだけが落ちる（5d65ea6 で隠しファイルを数えないように直した）"
+  note: "作業役が書き直した（q8 で人が認めた）。最初は、仕様のレビュー役 r4 と同じ中身が「仕様・問題なし」で入っていた。2人のレビュー役が同じ一時ファイル（scratchpad の review.yaml）に結論を書いてから review-add に渡したため、取り違えたと見ている。中身は、最初の壊れる入力のレビュー役が作業役に返した報告から書き起こした。原文ではない"
 - id: r6
   role: 不具合
   about: 差分全体
