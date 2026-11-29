@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -254,6 +255,18 @@ class IsTestFileTest(unittest.TestCase):
         for name, path, want in cases:
             with self.subTest(name):
                 self.assertEqual(evidence.is_test_file(path), want)
+
+
+class OwnTestsMarkerTest(unittest.TestCase):
+    def test_no_literal_markers(self) -> None:
+        """flow_kit を確かめるテストに印の文字をそのまま書くと、trace が本物の issue のテストに数える。"""
+        literal = re.compile(r"flow:#\d+/")
+        tests = Path(__file__).resolve().parent
+        own = [p for p in sorted(tests.glob("*.py")) if "flow_kit" in p.read_text(encoding="utf-8")]
+        self.assertIn(Path(__file__).resolve(), own)
+        for path in own:
+            with self.subTest(path.name):
+                self.assertEqual(literal.findall(path.read_text(encoding="utf-8")), [])
 
 
 if __name__ == "__main__":
