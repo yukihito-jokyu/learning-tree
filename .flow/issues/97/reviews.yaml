@@ -55,3 +55,34 @@
   findings:
   - .flow/tests/test_dev_flow_rules.py の「E1 スキル：解釈をコメントに載せる」は、section が手順1の節として下の「### spike のとき」まで含めて返すため、SKILL.md:34 から「issue のコメントに載せる」を消しても、spike のときの「`flow show 解釈` の文は、手順1と同じく issue のコメントに載せる。」に当たって落ちない。34行目にしかない語で確かめる
   - ほかは問題なし。section・row が誤った範囲を返す入力はなく、文書とスキルの食い違いもなく、mermaid の図も壊れていない（general-purpose のサブエージェントが git diff origin/develop...HEAD を読んで確かめた）
+- id: r7
+  role: 仕様
+  about: 直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 C1・C2 を満たす。5章の「読む中身の置き場と聞き方」に、コメントに載せる決まり、載せるもの5つの表（解釈・計画・実装とレビューの結果・PR の説明文の案・spike の調査記録）、AskUserQuestion の選択肢の説明に URL を書く決まり（304行）、質問の画面から前の返答が見えないという理由がある
+  - docs/development-flow/development-flow-document.md:99-114 C3 を満たす。図に「直す --> b2」と「確定の調査記録を issue のコメントに残し、issue を閉じ、ブランチは捨てる」があり、文に確認待ちで載せる・載せ直す・閉じて捨てる・「##
+  - .agents/skills/dev-flow/SKILL.md:34,42-46,57,94,99,124,144 C4 を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書の決まりと同じことを言い、食い違いは見つからなかった
+  - C5 を満たす。develop からの差分のファイルは SKILL.md・文書・.flow/tests/test_dev_flow_rules.py と記録だけで、flow.py と hooks は変わっていない
+  - .flow/tests/test_dev_flow_rules.py:287-356 E1〜E12 の各行に印 flow:#97/E<n> があり、各行の決まりの文が文書とスキルの決まった節にあるかを確かめている。flow selftest は 41件すべて通った。E12 は「決まりに反する」の判定をテストできないので、決まりの文があることを確かめる形にとどまる（テストの冒頭の説明に範囲が書いてある）
+  - docs/development-flow/development-flow-document.md:279 解釈の引用「聞くときは毎回同じ形にする。」は今も279行にあり、差分と食い違わない
+  - 軽微：E7 のスキルの確かめ（test_dev_flow_rules.py:329）は「確定の調査記録」の語を見ていない。SKILL.md:44 にその文はあり、文書側の確かめ（326-328行）では見ているので、問題にはしない
+- id: r8
+  role: 仕様
+  about: 直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 C1・C2 を満たす。載せるもの5つの表、AskUserQuestion で選択肢の説明に URL を書く決まり、理由（質問の画面には前の返答が見えない）がある
+  - docs/development-flow/development-flow-document.md:99-114 C3 を満たす。図に「直す」「認める」の分かれ、確定の調査記録・issue を閉じる・ブランチを捨てる・「##
+  - .agents/skills/dev-flow/SKILL.md:18-47,48-62,90-99,107-125,126-146 C4 を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書5章と2章の決まりと同じことを言い、食い違いは見つからない
+  - develop からの差分は SKILL.md・test_dev_flow_rules.py・開発フローの文書の3つだけで、flow.py と hooks は変わっていない（C5）
+  - .flow/tests/test_dev_flow_rules.py:287-356 E1〜E12 の各行に flow:#97/<ID> の印があり、それぞれ行の期待する決まりの文が決まった節にあるかを確かめている。単体で流して3件とも通った
+  - 引用の docs/development-flow/development-flow-document.md:279「聞くときは毎回同じ形にする。」と .flow/issues/3/findings.yaml:3 は今の行と一致し、差分（聞くときの節のあとに置き場の節を足す）と食い違わない
+  - 小さな点（問題にはしない）：SKILL.md の手順1は直した版を新しいコメントで載せるとだけ書き、「質問には新しいコメントの URL を書く」は手順4の「読むコメントの URL を書く」で読み取る形になっている
+- id: r9
+  role: 不具合
+  about: 直しのあとの差分全体
+  conclusion: 問題あり
+  findings:
+  - docs/development-flow/development-flow-document.md の2章の「人が判断するのは、解釈の確認・計画の確認・受け入れの確認の3か所だけ」と流れの図が、5章の新しい表の「実装とレビューの結果（人に決めてもらうことがあるときに聞く）」「PR の説明文の案（PR の前に認めてもらう）」と食い違う
+  - .agents/skills/dev-flow/SKILL.md の手順2に、直して出し直すときは新しいコメントで載せ、質問に新しいコメントの URL を書くことがない（手順1と文書5章にはある）
