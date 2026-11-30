@@ -26,7 +26,7 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 | `examples` | 具体例の表。`id`（E1・E2…）・`input`・`expected`。境目（上限ちょうど・1つ超え・空）を入れる |
 | `conditions` | 受け入れ条件。`id`（C1・C2…）と `text`。満たしたと言える主張に `conditions: [C1]` を付ける（手順7） |
 | `diagram` | ゴールの図（mermaid）。図が要らないほど短いときは空のまま |
-| `current_state` | 触る範囲の今の実態（実装の設計書ができるまではコードを読んで書く） |
+| `current_state` | 触る範囲の今の実態。実装の設計書（`docs/implementation/<領域>/<名前>.md`）がある範囲は、そのパスを `design_docs` の一覧に書けば `flow show 解釈` に節が入るので、ない範囲だけコードを読んで書く |
 | `quotes` | 根拠の引用。`file`・`line`・`text`。`text` はそのファイルの `line` 行目からと一字一句同じにする |
 
 今の実態など、AI が読んで書いたことは `claims.yaml` に主張として書き、`stage: 解釈` と段階を付ける（例：今の実態をコードから読んだなら AI単独）。設計書から引いたことは `quotes` に書けば、照合されて ① 確定 として出る。
@@ -55,7 +55,7 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 | `skeleton` | コードの骨組み（型・関数の名前と呼び出しの流れ） |
 | `flow` | 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く |
 | `commits` | コミットの分け方 |
-| `design_changes` | 実装の設計書の変わる予定 |
+| `design_changes` | 実装の設計書の変わる予定（文で書く。`flow show 計画` には `design_docs` の文書の今の「層と依存・公開の名前・処理の流れ」が入る） |
 | `divergences` | 元の設計書との乖離の予定。`id`・`design`（どの設計書のどこか）・`summary`・`when: 計画`・`handling: null` |
 
 `flow show 計画` で人に見せる文を作る（骨組みと処理の流れの図が入る）。出た文に前後を足し、issue のコメントに載せる。直して出し直すときは、前のコメントを書き換えず、新しいコメントとして載せ、質問には新しいコメントの URL を書く。計画で言う主張（どの設計書のどこに当たるか、など）は `claims.yaml` に `stage: 計画` で書く。人には作り方と、乖離ごとの扱い（元の設計書を直す／実装を直す／乖離のまま記録する）を、手順4の聞き方で選んでもらう。選ばれた扱いは `handling` に、答えた質問は `question_id` に書く。
@@ -102,7 +102,7 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 
 1. 具体例の表の1行ごとに、テストを先に書く。テストのコードには印 `flow:#<issue番号>/<例のID>`（例：`// flow:#12/E2`）を書く。`flow trace` で全行にテストがあるかを確かめる
 2. 実装は領域のスキル（pc-implement など）に従う。コミットは commit スキルに従う。`.flow/issues/<issue番号>/` の記録も、同じ枝でコミットし、PR に入れる
-3. 実装の設計書ができたら、同じ PR の中で更新し、実際に変えたことを `design_actual` に書く
+3. コードを変えたら `flow design gen` で実装の設計書の作る部分を作り直し、AI が書く部分（処理の流れ・乖離）も同じ PR の中で直して `flow design check` を通す。`flow design diff` の名前の差を見て、実際に変えたことを `design_actual` に書く
 
 ## 6. AI のレビュー
 
@@ -114,7 +114,7 @@ description: 学習ツリーの issue を開発フロー（docs/development-flow
 | ルール（AGENTS.md と領域のルール） | `flow-rules-reviewer` | 1人 |
 | 不具合 | `/code-review` | 1人。結論は作業役が `flow review-add` に `role: 不具合` で渡す |
 | 壊れる入力を探す | `flow-breaker` | 1人 |
-| 実装の設計書（設計書の予定と実際、乖離が漏れなく挙がっているか） | `flow-design-reviewer` | 1人 |
+| 実装の設計書（設計書の予定と実際、流れの図の順と意味がコードと合うか、乖離が漏れなく挙がっているか） | `flow-design-reviewer` | 1人 |
 | 段階（主張の段階が証拠に合っているか、範囲が言い過ぎていないか） | `flow-level-reviewer` | 1人。手順7で主張を書いたあとに呼ぶ |
 
 呼び出しの文には、issue の番号と対象（`about`。「差分全体」「E2 のテスト」など）だけを書く。仕様の2人には同じ対象を渡す。
