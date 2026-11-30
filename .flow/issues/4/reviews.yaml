@@ -1,1 +1,51 @@
-[]
+- id: r1
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow/ と docs/ だけで、pc・mobile・relay・web/ui・web/public は触っていないので、当てはまるのは直下の AGENTS.md だけ
+  - .flow/tests/test_review.py と .flow/tests/test_ci.py の足したテストはテーブル駆動で、ci_check には手書きのフェイク（runner）を使っており、AGENTS.md「テスト」に従う
+  - 新しい部品・アクション・秘密の値はない（flow.py.lock・.github/workflows・.gha/zizmor.yml・go.mod・package.json・flake.lock は変わらない）。nolint や oxlint-disable もない
+  - util・common・helper・shared などの新しい置き場は作っていない（tests.helpers は前からあるもの）
+  - .claude/agents/ と dev-flow スキルは触っておらず、変更は計画の files とコミットの分け方の範囲に収まる
+  - 参考（決まりの違反ではない）：.flow/flow_kit/review.py の pr_review_gaps の前と .flow/tests/test_review.py の complete_reviews の前に空行が3つある。Python の整形を決めた決まりも検査もないので指摘にしない
+- id: r2
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:837-845 C1 を満たす。手元のレビュー役で確かめ GitHub の上で AI に見させないこと、lint-flow の ci が結論のそろいと「問題あり」のままを確かめることと観点ごとの数の表がある。引用の 150 行「別のモデルには見せない」とも食い違わない
+  - .flow/flow_kit/review.py:59-76・.flow/flow_kit/rules.py:56・.flow/flow_kit/cli.py:273 C2・C3 を満たす。仕様2・ほか1ずつの下限を数え、(観点, 対象) ごとに並びの最後の結論が「問題あり」なら指摘し、ci_check の findings に入るので 1 で落ちる
+  - git diff develop...HEAD の範囲は .flow/flow_kit・.flow/tests・開発フローの文書だけで、.github・.gha・.claude/agents・.agents/skills は変わっていない。C4・C5 を満たす
+  - .flow/tests/test_review.py:89-110 E1〜E7 の印付きの行が、表の入力（そろい・仕様1つ・壊れる入力なし・問題ありのあと問題なし・最後が問題あり・判断できない・判定なし）と期待（指摘なし／観点の名前・2つ要る／観点と対象）をそのまま確かめている。E7 の入力は complete_reviews に判定がもともとないため E1 と同じ中身になるが、行の入力と期待とは合っている
+  - .flow/tests/test_ci.py:28-33 E8 は記録のない枝と spike の枝で 0 を返し、spike ではレビューの指摘が出ないことを確かめる。:77 E9 は .github/workflows のどのファイルにも claude-code-action・ANTHROPIC_API_KEY・CLAUDE_CODE_OAUTH_TOKEN がないことを確かめる（ジョブの組が lint・lint-flow・report のままかはテストでは見ていないが、差分で ci.yml が変わっていないことで確かめた）
+  - uv run --locked --script .flow/flow.py selftest で 41 件すべて通った
+- id: r3
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:8章・11章 実装の設計書はまだ無い（作り方が決まっていない）ので、差分と照らす対象はない。計画の design_changes・design_actual がどちらも空なのはこれと合う
+  - docs/requirement・docs/basic-design・docs/detailed 差分は .flow/ の検査とテストと開発フローの文書だけで、.github/workflows/ci.yml のジョブの組も秘密の値も変えていない。元の設計書の CI の記述（docs/detailed/ops/interfaces.md:84 の IF002、common.md:358 の検査と配備の決まり）と違うところはなく、divergences が空なのと合う
+  - plan.yaml の files（観点の外の気づき） 文書は「4章の工夫の表のあと」と「10章 部品3 の CI の行に足す」の予定だが、差分は 10章 部品3 の表のあと（docs/development-flow/development-flow-document.md:837 付近）に段落と表を足しただけで、4章と CI の行そのものは変えていない。実装の設計書・元の設計書との乖離ではないので結論には入れない
+- id: r4
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/review.py:72 仕様のレビュー役は2人いて、どちらも about が「差分全体」になる。1人が「問題あり」、もう1人が「問題なし」を出すと、reviews.yaml に後から入った方だけで決まる。[仕様 問題あり, 仕様 問題なし] の順では指摘なし（[] が返る）、[仕様 問題なし, 仕様 問題あり] の順では「仕様（差分全体）の最後の結論が「問題あり」のまま」が返る（pr_review_gaps を直接動かして確かめた）。何も直していないのに、並びを入れ替えるだけで「問題あり」が消えるので、C3 の「直して問題なしになったものは通す」より広く通してしまう。2人の仕様の結論を (観点, 対象) 1つにまとめて最後だけ見ているのが原因
+  - 試して条件どおりだったもの：同じ仕様のレビュー役が同じ about で「問題なし」を2回出すと仕様の数2を満たして通る（C2 は結論の数で数えるので文面どおり）。about の末尾に空白があると別の対象になり、先の「問題あり」が残って落ちる（落とす側なので安全）。全部が「判断できない」なら通る（E6 のとおり）。role は schema で REVIEW_ROLES に限られるので、表にない観点の名前は入らない
+  - 確かめたコマンド：uv run --no-project --with pyyaml==6.0.3 python -m unittest で test_review.py・test_ci.py の19件が通る。CI の lint-flow そのもの（GitHub の上）は動かしていない
+- id: r5
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題なし
+- id: r6
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_ci.py:71-81 具体例 E9 の期待する結果は「GitHub の上で AI がコメントすることはなく、ci.yml のジョブは lint・lint-flow・report のまま。新しいアクションと秘密の値はない」だが、印 flow:#4/E9 のテストは .github/workflows/ に3つの語（claude-code-action・ANTHROPIC_API_KEY・CLAUDE_CODE_OAUTH_TOKEN）が含まれないことしか見ていない。ci.yml のジョブの組が lint・lint-flow・report であることも、uses の外部アクションが許可表（.gha/zizmor.yml）の外のものを足していないことも、ほかの secrets を使っていないことも確かめておらず、行の期待する結果をそのまま確かめていない（例えば別の AI レビューのアクションや別の名前の秘密の値を足しても通る）
+  - .flow/tests/test_review.py:110 E7 の入力は complete_reviews() から判定を除いたものだが、complete_reviews() にはもともと判定がないので E1 と同じ入力になっている。入力と期待する結果は行と合っているので問題ありの理由にはしないが、E1 との違いを確かめていない（参考）
+  - docs/development-flow/development-flow-document.md:837-846 C1 の中身（手元のレビュー役で行う・GitHub の上では AI に見させない・CI がそろいを確かめる）は書かれていて満たす。ただし計画の「4章の工夫の表のあとに書き、10章 部品3 の CI の行に足す」と違い、4章には何も足さず、CI の行（835行）も変えずに表の下に段落を足している（参考。計画との違いは実装の設計書の観点）
+  - 満たしていること：C2・C3 は .flow/flow_kit/review.py の pr_review_gaps（観点ごとの数の下限と、（観点, 対象）ごとの最後の結論）と .flow/flow_kit/cli.py:273 の呼び出しで満たす。C4 は .github/ の差分がなく ci.yml のジョブは lint・lint-flow・report のまま、C5 は .claude/agents/・.agents/ の差分がない。E1〜E6・E8 のテストは行の入力と期待をそのまま確かめている。selftest 41 件は通る
