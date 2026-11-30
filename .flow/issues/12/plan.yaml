@@ -120,4 +120,19 @@ divergences:
     when: 計画
     handling: 元の設計書を直す
     question_id: q3
+  - id: D4
+    design: ".agents/skills/pc-implement/references/rules.md 9.1（計画の D3 で q3 に示した文は「package sqlite_test・database_test から」）"
+    summary: "adapter/sqlite のテストを package sqlite_test から書くと、depguard の「adapter 同士は依存しない」で lint が止まる。テストは package sqlite から書き、9.1 に足した文も「adapter/sqlite は package sqlite から、infra/database は package database_test から」にした（decisions.yaml の d1）"
+    when: 実装
+    handling: null
+  - id: D5
+    design: ".agents/skills/pc-implement/references/rules.md 7 の DI の例（database.Open(cfg.DatabasePath)）"
+    summary: "Open は PingContext でつなぐので ctx を受け取る形（Open(ctx, path)）にし、rules.md 7 の例も database.Open(ctx, cfg.DatabasePath) に直した"
+    when: 実装
+    handling: null
+  - id: D6
+    design: ".agents/skills/pc-implement/references/rules.md 7（SQLite は infra/database でだけ開く）"
+    summary: "adapter/sqlite のテストは、adapter から infra を import できない（depguard）ので、テストの中で sql.Open を使って SQLite を直に開いている。rules.md にはこの例外が書かれていない"
+    when: 実装
+    handling: null
 quotes: []
