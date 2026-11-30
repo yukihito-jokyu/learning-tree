@@ -1,1 +1,65 @@
-[]
+- id: r1
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 触った領域は web/ui とリポジトリ直下（Taskfile.yml・.agents/skills/ui-implement/references/rules.md）だけで、pc・mobile・relay・web/public は触っていない。globals.css・.oxlintrc.json・.prettierrc.json・tsconfig.base.json・pnpm-workspace.yaml も変えていない（AGENTS.md の lint の設定で黙らせない・web/ui/AGENTS.md 31行目）
+  - 足した部品（radix-ui・class-variance-authority・cn・lucide-react・sonner・react 系・vitest 系）は web/ui/package.json でどれもぴったりの版。next-themes は残っていない。版は計画（plan.yaml）が q2・q7・q9 の答えとして持ち、質問と答えの記録のコミットが先にあるので、承認の後に入れたと読める（AGENTS.md 67行目・rules.md 6）
+  - 置き場所と名前は rules.md 3.1 の表どおり（button.tsx・field-error.tsx・banner.tsx・skeleton.tsx・error-state.tsx・toast.tsx、土台の alert.tsx・sonner.tsx）。印は patterns.md 3 の形で src/icons/<Lucide の kebab-case>.tsx に線 1.8 で包み、exports に icons の行を足した。晴天の13種に当たる印はない（rules.md 4）
+  - cn の import はすべて @learning-tree/ui/lib/utils（rules.md 6 の2）。部品は bindings・fetch を使わず、文は props（「もう一度読み込む」は晴天の決めた文）（web/ui/AGENTS.md 25行目）
+  - web/ui/src/components/button.tsx の oxlint-disable-next-line はルールの名前と理由を書いている（AGENTS.md やってはいけないこと）
+  - テストは Vitest で、各部品の <部品>.test.tsx に it.each のテーブルで書き、vitest から import・afterEach(cleanup) を使う（AGENTS.md テスト・rules.md 3.6）。ただし web/ui/src/components/error-state.test.tsx は具体例が1つなので it 1つで書いている。行が1つしかないため決まりを破るとまではしない
+  - Taskfile.yml の check に test を足したのは計画のとおり。rules.md の直し（1.1・1.3・3.6・6・9）は計画の D4〜D7 で「元の設計書を直す」としたもの
+  - 材料（pack）の終わりの YAML の見本は role が「実装の設計書」になっていたが、この記録はルールの役として role を「ルール」にした
+- id: r2
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/src/components/error-state.test.tsx:28-34 E11 の行の入力は「ボタンをキーボード（Enter）で押す」だが、テストは focus のあと fireEvent.click で押しており、Enter を一度も送っていない。標準の button 要素であることと focus できることを見て代わりにしているが、行の入力をそのまま確かめていない（Enter から click を起こすには @testing-library/user-event などが要る。足すなら版の承認が要る）。E11 の行を直すか、Enter で押すテストにする必要がある
+  - web/ui/src/components/toast.tsx:14 Toaster の重なりを z-50! と重要度の印付きで書いている。rules.md 2.2 の表の書き方は z-50 だけで、C3 の「rules 2 の書き方だけで書く」から形が外れる。decisions.yaml の d2 で理由（sonner の CSS が層の外で z-index 999999999 を付ける）は記録されており値は同じなので、それ自体を誤りとはしないが、E12 の期待「z-50」とテストの toContain("z-50!") の差は人の確認が要る
+  - .flow/issues/109/ C6 と計画の files は明と暗のスクリーンショットをここに置くとしているが、フォルダにスクリーンショットがない。未確認と報告されたかは、この役が読めない記録にしかないので確かめていない
+  - 満たしているもの：C1 は web/ui/src/components/ に6つのファイル（button.tsx・field-error.tsx・banner.tsx・skeleton.tsx・error-state.tsx・toast.tsx）があり、button.tsx:9-23 が rules 3.2 の3種類、error-state.tsx が rules 3.4 のひな形と同じ。C2 は web/ui/package.json の依存がすべて幅のない版で next-themes がなく、alert.tsx・button.tsx などの cn は @learning-tree/ui/lib/utils から import している。C5 は src/icons/ の4つが patterns.md 3 の形（strokeWidth 1.8）で、package.json の exports に ./icons/* がある。C7 は
+  - FieldError が border-destructive・aria-invalid を持たないこと（rules 167行目との差）と、Skeleton の明滅が2秒のままなこと（187行目との差）は、計画の D3・D1 に乖離として記録されている
+- id: r3
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/src/components/error-state.test.tsx:28-34 E11 の行の入力は「ボタンをキーボード（Enter）で押す」だが、テストは focus のあと fireEvent.click で押しており、Enter を送っていない。標準の button 要素であることと focus できることを見て代わりにしているが、行の入力をそのまま確かめていない（@testing-library/user-event の keyboard('{Enter}') なら jsdom でも Enter から click が起きる）。印 flow:#109/E11 の中身が行と違う
+  - 参考（問題には数えない）：ほかの具体例 E1〜E10・E12・E13 は、各テスト（button.test.tsx・field-error.test.tsx・banner.test.tsx・skeleton.test.tsx・toast.test.tsx）が行の入力と期待をそのまま確かめており、pnpm --filter @learning-tree/ui test で 7 ファイル 22 件が通った。C1・C2（next-themes なし、cn の import は lib/utils、版はぴったり）・C4・C5（src/icons/ の4つが線 1.8、package.json の exports に icons）・C7 は差分で満たす
+  - 参考（問題には数えない）：web/ui/src/components/toast.tsx:14 は z-50 ではなく z-50!（important 付き）。値は rules 2.2 の z-50 のままで、理由のコメントもあるので C3 の外とは見ない
+  - 参考（判断できない）：C6 の明と暗の見え方の確認は、plan.yaml がスクリーンショットを置くとした .flow/issues/109/ に画像がなく、差分からは確かめられない（未確認の報告の有無は claims を読まないので見ていない）
+- id: r4
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 元の設計書（docs/requirement・docs/basic-design・docs/detailed）には6つの部品の名前・秒数・位置の記述がなく、basic-design 594行目の「緑は完了、赤は失敗、黄は注意」は Banner の success・destructive・warning の色と合う。docs との乖離は見つからない
+  - rules.md との違いは D1（Skeleton の animate-pulse 2秒、skeleton.tsx にコメントあり）・D2（Toast は PC 右下だけ、toast.tsx にコメントあり）・D3（FieldError は文と印と id だけ、field-error.tsx にコメントあり）として挙がっており、D4〜D7 は rules.md の差分（1.1 の vite.config.ts とテスト、1.3 の cn・sonner、3.6、6 の2と6、9 の8）で直されている。clsx・tailwind-merge への言及はリポジトリに残っていない
+  - design_changes と design_actual は空で、実装の設計書（8章・11章）はまだないので差分と食い違わない
+  - 参考（問題とはしない）：D7 の summary は rules.md 6 に「足された cn の版をぴったりに直す（1 と同じ）」を足すとするが、差分では足しておらず、既存の手順1で覆われている。また手順6（足りない部品を足す）が手順5（task check）の後に並んでいる
+  - 参考（問題とはしない）：web/ui/src/components/toast.tsx の className="z-50!" は rules.md 2.2 の書き方 z-50 に重要度の印を付けたもの。値は z-50 のままで、理由がコメントにある
+  - 参考（問題とはしない）：web/ui/src/lib/utils.test.ts は rules.md 1.1 の構成と 3.6 に書かれた置き場（components/<部品>.test.tsx）の外にあるテスト
+- id: r5
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/src/components/button.tsx:41-52 Button に asChild と disabled（と pending）を一緒に渡すと、disabled と pending を分割代入で取り出したまま Slot.Root に渡していないので、子の button に disabled も aria-busy も付かず押せてしまう。vite の ssrLoadModule と renderToStaticMarkup で <Button asChild disabled pending><button type="button">x</button></Button> を描くと <button type="button" data-slot="button" ...>x</button> となり disabled がない（asChild なしの <Button disabled> では disabled="" が付く）。shadcn の土台は props をそのまま Slot に渡すので disabled は届いていた。計画は asChild で回転の印を出さないとしているが、disabled まで落ちるのは E4 の「押せない」と食い違う
+  - web/ui/src/components/button.tsx:28-37 VariantProps の型は variant に null を許すので <Button variant={null}> が型検査を通り、既定値（= "default"）は undefined のときしか効かないため、bg-primary・shadow-press などの種類のクラスが1つも付かず data-variant もないボタンになる（同じ方法で描いて確かめた）。E1 の「種類を指定しなければ主」は undefined では守られるが、null では地のないボタンになる。型から null を外すか null を default に寄せるのがよい
+  - web/ui/src/components/field-error.tsx:10 message が空白だけ（" "）のときは空でないとみなし、印と空白の行を出す（描いて確かめた）。E6 は空文字だけを決めているので条件違反とまでは言えないが、使う側が trim し忘れると印だけの行が残る
+  - web/ui/src/lib/utils.ts:8-12 cn に教えたのは文字の8段だけで、晴天の影 shadow-press・shadow-card は影の色の組とみなされる。node で cn("shadow-press","shadow-destructive") は shadow-destructive だけになり、cn("shadow-press","shadow-none") は両方残る。今の部品の中では重ならないので、いまの具体例は壊れない（使う側が className で影を重ねたときに起きうる）
+  - 試して条件を満たしたもの：pnpm test（7ファイル22件）は通る。cn("text-button","text-primary-foreground")・cn("text-label text-destructive","text-body")・cn("text-toast-mark","text-background") は文字の段と色が正しく分かれる。<Button disabled> には disabled が付く
+  - 確かめられなかったもの：Toast の同じ文を2回・4つ以上を続けて出したとき、ホバーやタブを隠したときの消えるまでの時間は、ファイルを作らずに jsdom とにせの時計で動かす手段がなく試していない。明と暗の見え方も見ていない
+- id: r6
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/src/components/button.tsx:46 asChild のとき disabled と pending を取り出したまま Slot.Root に渡さないので、<Button asChild disabled><a href="/next">次へ</a></Button> が押せるリンクのまま出る（important）
+  - web/ui/src/components/button.tsx:62 pending の間は標準の disabled を付けるので、キーボードで押したあとフォーカスがボタンから外れて body に移る（nit）
+  - web/ui/src/components/alert.tsx:8 Alert が role=alert を決め打ちし、完了の Banner まで読み上げに割り込む（nit）
+  - web/ui/src/components/toast.tsx:15 Toast が className を渡すと、sonner.tsx の toaster group のクラスが上書きされて消える（nit）
+  - Taskfile.yml:53 task check は web/ui を tsc で型の検査をしないので、部品やテストの型の誤りが CI を通る（pre_existing）
+  - web/ui/package.json:23 peerDependencies の react・react-dom をぴったりの版にしているので、画面が React のパッチの版を上げると peer の警告が出る（nit）

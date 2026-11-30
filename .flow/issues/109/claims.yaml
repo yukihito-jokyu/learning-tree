@@ -171,7 +171,7 @@
   example: E6
   result: "id の要素も印もない（テストが通る）"
   conditions: [C1]
-  scope: "空白だけの文（\" \"）は空として扱わず、そのまま出す"
+  scope: "空白だけの文（\" \"）も何も出さない（壊れる入力のレビュー r5 の指摘で直し、テストの行を足した）"
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
@@ -184,7 +184,7 @@
   example: E7
   result: "クラスと role が合う（テストが通る）"
   conditions: [C1]
-  scope: "左端の線がないことは border-l で始まるクラスがないことで見た"
+  scope: "左端の線がないことは border-l で始まるクラスがないことで見た。role は要対応だけ alert、完了と注意は status（不具合のレビュー r6 の指摘で直した）"
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
@@ -289,11 +289,11 @@
     run: "! grep -rln 'from \"cn\"' web/ui/src/components"
     exit_code: 0
     compare: exit_code
-- claim: "lib/utils の cn は、晴天の文字の8段を教えたので、text-label と text-destructive を重ねても両方残る。教えない cn 0.5.2 の既定では text-label が消える"
+- claim: "lib/utils の cn は、晴天の文字の8段と影の2つを教えたので、text-label と text-destructive、shadow-press と shadow-destructive を重ねても両方残る。教えない cn 0.5.2 の既定では text-label が消える"
   level: 確定
   stage: 受け入れ
   conditions: [C3]
-  scope: lib/utils.test.ts の5行。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
+  scope: lib/utils.test.ts の7行。影は壊れる入力のレビュー r5 の指摘で足した。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
   evidence:
     kind: command
     run: "cd web/ui && pnpm exec vitest run src/lib/utils.test.ts | grep -q ' passed'"
