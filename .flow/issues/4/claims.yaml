@@ -215,3 +215,9 @@
   evidence:
     kind: reviews
     review_ids: [r11, r12]
+- claim: この検査が develop に入ると、そのあとに出す PR（作業中のほかの issue を含む）は、reviews.yaml に6つの観点の結論（仕様は2つ）がそろい「問題あり」が残っていないと、lint-flow で落ちる
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r15

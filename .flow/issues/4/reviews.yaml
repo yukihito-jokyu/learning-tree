@@ -121,3 +121,13 @@
   - .flow/issues/4/claims.yaml 「E9 のテストは ci.yml のジョブの組と許可表をそのまま確かめるので、ほかの issue（#72 の配備など）が…このテストも直すことになる」（確かめていない） 差分にある WorkflowTest の「secrets. を読まない」は ci.yml だけでなく .github/workflows のすべてのファイルに掛かる。配備（#72）のように秘密の値を使うワークフローを足すと、ジョブや許可表を変えなくても落ちる。人が見るべきことが主張から抜けているので、この場合を足す。テストのコード（assertEqual でそのまま比べる）を読めば分かることなので、AI単独に上げられる
   - .flow/issues/4/claims.yaml 「仕様の結論には誰が出したかがないので…CI は通す…（r13）」（確かめていない） r13 が pr_review_gaps に「差分全体に1つ・E2 のテストに1つ」を渡して通ることを動かして確かめており、test_review.py の「仕様の最後の2つが問題なしなら通る」の行も1人2回と見分けられない形を表している。確かめていないより高い AI単独（証拠 r13）にできる
   - 確かめて合っていたもの：E1〜E8 の確定の主張は selftest（tests のフォルダ全体を discover する）で、scope を表の行に限っており、結果の文もテストの期待と合う。.github・.gha・.claude/agents・dev-flow を変えていない2つの主張は git diff --quiet の範囲と合う。C1〜C5 と E1〜E9 の AI一致は r11・r12 の2人の仕様のレビューが同じ結論。解釈・計画の段階の AI単独の主張は読んだものに見合う
+- id: r15
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題なし
+  findings:
+  - .flow/issues/4/claims.yaml r14 の5つの指摘はどれも直っている。文書の主張は「文が1か所ある」に縮み、grep -c の出力の sha256 は "1\n" のものと一致する。E9 の主張は「secrets.」の文字と3つの語に縮み、scope に secrets inherit・ほかの名前のアクション・画面で確かめていないことが書かれている。仕様の数え方の限界は AI単独（r13）に上がり、E9 のテストがほかの issue の秘密の値を使うワークフローでも落ちることが足されている
+  - .flow/issues/4/claims.yaml 「task check が通る」 scope の 090e063 と今の HEAD（1076807）の差は claims.yaml の1行だけで、コードと文書は同じなので範囲は合う
+  - .flow/issues/4/claims.yaml 「差分全体は C1〜C5 を満たし…」（AI一致） a905be4 から HEAD までのコードと文書の差は develop（#97）の取り込みで入った SKILL.md・test_dev_flow_rules.py・文書の別の節だけで、この issue の差分は変わっていないので scope は合う（r11・r12 の行番号は取り込みでずれて今は 887〜895 行）
+  - .flow/flow_kit/cli.py:263-269 E8 の主張 記録のない枝と spike の枝は claims の再実行と pr_review_gaps の前に 0 で返るので、「レビューのそろいを見ずに」は scope（CiTest の行）の中で支えられる。E1〜E7 は PrReviewGapsTest の行で、結果の文はテストの期待と合う
+  - 参考（止めない） .flow/flow_kit/cli.py:273 この検査が develop に入ると、作業中のほかの issue の PR（#93・#72 など）も、reviews.yaml に6つの観点（仕様は2つ）と段階の結論がそろうまで lint-flow で落ちる。C2 の意図どおりだが、主張には挙がっていないので、人が PR の説明文で知っておくとよい
