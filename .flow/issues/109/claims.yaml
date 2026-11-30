@@ -76,3 +76,9 @@
   evidence:
     kind: judgment
     note: git show 3ee4d9f:.agents/skills/ui-implement/references/rules.md で読める。解釈と計画のコメント（issue #109）にはその時点の行番号の引用が載っている
+- claim: shadcn 4.23.0 の `pnpm exec shadcn add button --yes` は、button.tsx を `import { cn } from "cn"` のまま入れ、package.json に表にない cn（^0.5.2）を足した。表の radix-ui と class-variance-authority は足さなかった
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: web/ui で動かして、git status と package.json と pnpm-lock.yaml の差分を見た。変更は取り消して、入れる前の状態に戻した
