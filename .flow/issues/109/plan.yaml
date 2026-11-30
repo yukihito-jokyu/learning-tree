@@ -169,12 +169,14 @@ divergences:
     design: ".agents/skills/ui-implement/references/rules.md 1.1（構成）と 9（完了前チェックリスト）。テストの置き場と道具の決まりがない"
     summary: q3 の答えで、web/ui に Vitest のテスト（src/components/<部品>.test.tsx）と vitest.config.ts を置き、task check で流す。決まりの文書にはまだ書かれていない
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q6
   - id: D5
     design: ".agents/skills/ui-implement/references/rules.md 48行目（web/ui が使う部品の一覧に sonner がない）"
     summary: Toast の土台の sonner を dependencies に入れる。部品の表（3.1）は sonner を土台にしているが、1.3 の一覧には入っていない
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q6
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
     line: 48

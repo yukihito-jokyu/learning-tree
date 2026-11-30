@@ -86,37 +86,39 @@
   topic: 計画の確認
   reason: ルールが人の承認を求めている
   searched:
-    - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）
-    - docs/development-flow/development-flow-document.md の2章（計画の確認）
-    - .agents/skills/ui-implement/SKILL.md の3章と、rules.md の 1・2・3.1・3.2・3.4・3.5・6・9、patterns.md の 1〜3
-    - shadcn の registry の radix-nova の button・alert・skeleton・sonner の中身
-    - "q1〜q4 の答え（解釈・部品と版・Vitest・Skeleton は2秒）"
-    - flow precedents --topic 計画の確認（計画の確認はいつも人に聞いている）
+  - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（計画の確認）
+  - .agents/skills/ui-implement/SKILL.md の3章と、rules.md の 1・2・3.1・3.2・3.4・3.5・6・9、patterns.md の 1〜3
+  - shadcn の registry の radix-nova の button・alert・skeleton・sonner の中身
+  - q1〜q4 の答え（解釈・部品と版・Vitest・Skeleton は2秒）
+  - flow precedents --topic 計画の確認（計画の確認はいつも人に聞いている）
   options:
-    - label: この計画で進める
-      recommended: true
-      why: 解釈の確認の4つの答えをそのままファイルにし、E1〜E13 をテストで確かめる。足す外の部品は q2・q3 で認めてもらったものだけで、部品ごとにコミットを分けるので1つずつ見られる
-      next_action: q6 の答えに合わせて rules.md を直し、テストの道具と印を入れてから、部品ごとにテストを先に書いて作り、明と暗を確かめて AI のレビューに出す
-    - label: 計画を直してから進める
-      next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
+  - label: この計画で進める
+    recommended: true
+    why: 解釈の確認の4つの答えをそのままファイルにし、E1〜E13 をテストで確かめる。足す外の部品は q2・q3 で認めてもらったものだけで、部品ごとにコミットを分けるので1つずつ見られる
+    next_action: q6 の答えに合わせて rules.md を直し、テストの道具と印を入れてから、部品ごとにテストを先に書いて作り、明と暗を確かめて AI のレビューに出す
+  - label: 計画を直してから進める
+    next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
   if_wrong: まだ何も作っていないので、計画を直すだけで戻せる
-  answer: null
+  answer: この計画で進める
+  recommended_chosen: true
 - id: q6
   question: '#109 で、ui-implement の決まり（rules.md）にテストの決まりと sonner がないこと（D4・D5）を、決まりの文書を直して埋めますか？'
   topic: 乖離の扱い
   reason: ルールが人の承認を求めている
   searched:
-    - .agents/skills/ui-implement/references/rules.md の 1.1（構成）・1.3（48行目。使う部品の一覧）・9（完了前チェックリスト）
-    - AGENTS.md の「テストの道具は Vitest にそろえる」
-    - q3 の答え（Vitest で部品を出して確かめる）と q2 の答え（sonner を入れる）
-    - docs/development-flow/development-flow-document.md 8章（乖離が出たときの扱いは人が選ぶ）
-    - "flow precedents --topic 乖離の扱い（#12 q6・q7。決まりの文書を直す形を人が選んだ）"
+  - .agents/skills/ui-implement/references/rules.md の 1.1（構成）・1.3（48行目。使う部品の一覧）・9（完了前チェックリスト）
+  - AGENTS.md の「テストの道具は Vitest にそろえる」
+  - q3 の答え（Vitest で部品を出して確かめる）と q2 の答え（sonner を入れる）
+  - docs/development-flow/development-flow-document.md 8章（乖離が出たときの扱いは人が選ぶ）
+  - flow precedents --topic 乖離の扱い（#12 q6・q7。決まりの文書を直す形を人が選んだ）
   options:
-    - label: 決まりの文書を直す
-      recommended: true
-      why: あとの部品の issue の作業役とレビュー役は rules.md を読んで作り、確かめる。直さないと、次の人がテストを書かなかったり、sonner を決まりの違反と指摘したりする
-      next_action: D4・D5 を「元の設計書を直す」にし、rules.md の 1.1 にテストのファイルと vitest.config.ts、1.3 に sonner、新しい節にテストの書き方、9 にテストの項目を足すコミットを最初に入れる
-    - label: 乖離のまま記録する
-      next_action: D4・D5 を「乖離のまま記録する」にし、rules.md は変えずに PR の説明文に違いを残す。最初のコミット（rules.md の直し）は計画から外す
+  - label: 決まりの文書を直す
+    recommended: true
+    why: あとの部品の issue の作業役とレビュー役は rules.md を読んで作り、確かめる。直さないと、次の人がテストを書かなかったり、sonner を決まりの違反と指摘したりする
+    next_action: D4・D5 を「元の設計書を直す」にし、rules.md の 1.1 にテストのファイルと vitest.config.ts、1.3 に sonner、新しい節にテストの書き方、9 にテストの項目を足すコミットを最初に入れる
+  - label: 乖離のまま記録する
+    next_action: D4・D5 を「乖離のまま記録する」にし、rules.md は変えずに PR の説明文に違いを残す。最初のコミット（rules.md の直し）は計画から外す
   if_wrong: 戻せる。rules.md の数行を足すか消すだけで済む。直さないままだと、あとの部品の issue のルールのレビュー役が、テストのファイルや sonner をルールとの違いとして指摘する
-  answer: null
+  answer: 決まりの文書を直す
+  recommended_chosen: true
