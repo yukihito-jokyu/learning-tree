@@ -58,12 +58,32 @@ GO_FILES = {
 }
 
 TS_FILES = {
+    "tsconfig.json": '{"compilerOptions": {"module": "ESNext", "moduleResolution": "Bundler", "allowImportingTsExtensions": true, "noEmit": true}, "include": ["src"]}\n',
     "src/hub.ts": 'import { DurableObject } from "cloudflare:workers";\n\nexport class PcRelay extends DurableObject<Env> {}\n',
     "src/kind.ts": "export const enum Kind {\n  A,\n}\n",
     "src/routes.ts": 'export * as kinds from "./kind";\n',
     "src/a-b.ts": "export const one = 1;\n",
     "src/c.ts": "const y = 1;\nconst w = 2;\n\nexport {\n  y, // the y | value\n  w,\n};\n\nexport namespace Api {}\n",
     "src/a_b.ts": 'import { one } from "./a-b";\n\nexport const two = one + 1;\n',
+    "src/fake.ts": (
+        "// export function fake() {}\n"
+        "/* export const Old = 1; */\n"
+        "const re = /'/;\n"
+        "const msg = \"import x from './ghost'\";\n"
+        "export const real = String(re) + msg;\n"
+    ),
+    "src/def.ts": "export const a = 1,\n  b = 2;\n\nexport default function foo(): void {}\n",
+    "src/dir/index.ts": "export const inner = 1;\n",
+    "src/svc.ts": (
+        'import { one } from "./a-b.ts";\n'
+        'import { inner } from "./dir";\n\n'
+        "export class Svc {\n"
+        "  run(): number {\n    return one + inner;\n  }\n\n"
+        "  static make(): Svc {\n    return new Svc();\n  }\n\n"
+        "  private hide(): void {}\n\n"
+        "  #sec(): void {}\n"
+        "}\n"
+    ),
     "src/index.ts": 'const route = "/api/*"; // 道\nexport { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n\n/** 終わり */\n',
 }
 
@@ -216,6 +236,8 @@ class DesignTest(unittest.TestCase):
             ("乖離の引用を番号の箇条で書く", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "1. 元の設計書：docs/detailed/app.md:2"), ["乖離の引用の形が違う"]),
             ("乖離の引用を短くして行をずらす", edit(FEATURE, "docs/detailed/app.md:3「1. 作るときは、名前が1文字以上で100文字以下」", "docs/detailed/app.md:1「1.」"), ["乖離の引用 docs/detailed/app.md:1 が元の設計書の行と合わない"]),
             ("乖離の引用の形が違う", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "- 元の設計書: `docs/detailed/app.md:2`"), ["乖離の引用の形が違う"]),
+            # flow:#98/E14 解けない相対の import は止まる
+            ("TypeScript の解けない相対の import", lambda root: write(root, {"relay/src/bad.ts": 'import { x } from "./missing";\n\nexport const y = x;\n'}), ["./missing を解けない"]),
             ("知らない kind", edit(FEATURE, 'kind="api"', 'kind="apis"'), ["kind"]),
         ]
         for name, change, wants in cases:
@@ -250,6 +272,12 @@ class DesignTest(unittest.TestCase):
              ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
               "| src/kind.ts | kind.ts | Kind |", "| src/routes.ts | routes.ts | kinds |", "| src/c.ts | c.ts | Api・w・y |",
               'src_a_b_ts["src/a-b.ts"]', 'src_a_b_ts_2["src/a_b.ts"]', "src_a_b_ts_2 --> src_a_b_ts"], ["cloudflare", "| enum"]),
+            # flow:#98/E13 コメントや文字列の中の export・import の形の文は、表にも図にも出ない
+            ("TypeScript のコメントと文字列の中の export・import", relay, ["| src/fake.ts | fake.ts | real |"], ["fake()", "Old", "ghost", "src_fake_ts -->"]),
+            # flow:#98/E14 複数行の export・クラスの公開のメソッド・拡張子つきと index への import
+            ("TypeScript の複数行の export とクラスのメソッドと import の解き方", relay,
+             ["| src/def.ts | def.ts | a・b・default |", "| src/svc.ts | svc.ts | Svc・Svc.make・Svc.run |",
+              "src_svc_ts --> src_a_b_ts", "src_svc_ts --> src_dir_index_ts"], ["foo", "hide", "sec", "Svc.constructor"]),
         ]
         for name, text, wants, not_wants in cases:
             with self.subTest(name):
