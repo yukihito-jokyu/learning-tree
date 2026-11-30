@@ -36,3 +36,39 @@
   if_wrong: 作る部分は道具が作り直せるので、あとから足すのも消すのも1コミットで戻せる。作らない場合は、文書のない状態で確かめるが何もせず通るので、道具が実際の文書で動くかは最初の機能の issue までわからない
   answer: pc と relay の layers.md を作る
   recommended_chosen: true
+- id: q3
+  question: "#98 の計画（flow design のサブコマンドを足し、flow check・show・report・レビュー役・文書・スキルにつなぐ。ファイル14か所・コミット11個）で実装に進めてよいですか？"
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（コミットの分け方も含めて示し、人の承認を得る）
+    - docs/development-flow/development-flow-document.md の2章（計画の確認）と8章・10章
+    - .flow/flow_kit/cli.py の check_all・ci_check、report.py の show・build、schema.py の interpretation、review.py の pack・diff
+    - Taskfile.yml の lint と lefthook.yml の flow-records
+  options:
+    - label: この計画で進める
+      recommended: true
+      why: 解釈の具体例 E1〜E12 と受け入れ条件 C1〜C8 を、flow check から呼ぶ1つの部品（design.py）にまとめて満たし、Taskfile・ワークフロー・flow pack を触らずに済むため
+      next_action: 具体例の行ごとにテストを先に書き、計画のコミットの順で実装する
+    - label: 計画を直してから進める
+      next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直し、新しいコメントとして載せる
+  if_wrong: 実装の前なので、計画の記録を直すだけで戻せる。実装のあとで外れが分かると、道具とテストを作り直す手間が増える
+  answer: null
+- id: q4
+  question: "#98 で、Go の import と公開の名前を読む小さな Go の道具（go/parser を使う）をどこに置きますか？"
+  topic: 道具の置き場所
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（何を・どこに作るかを示して人の承認を得る）とディレクトリと置き場所（フォルダは中身を入れるときに初めて作る）
+    - "issue 98 の本文（Go は標準の go/parser で読む）と #5 の確定の調査記録（spike では spike/design/goapi に go.mod と main.go を置いた）"
+    - Taskfile.yml の lint:go と lefthook.yml の format-go（golangci-lint は pc と mobile だけを見る）
+    - 一時フォルダで、go.mod のない1つのファイルを go run で動かした結果
+  options:
+    - label: .flow/flow_kit/goapi.go に1つのファイルで置く
+      recommended: true
+      why: 新しいフォルダも Go のモジュールも増えず、開発の環境の Go 1.27.3 で go.mod なしの1つのファイルが go run で動くことを試した。標準ライブラリだけなので、モジュールを分ける理由がない
+      next_action: 計画のまま、.flow/flow_kit/goapi.go を作る
+    - label: .flow/goapi/ に go.mod と一緒に置く
+      next_action: 計画の files・骨組み・コミットの goapi.go の置き場所を .flow/goapi/（go.mod と main.go）に直し、ほかは計画のまま実装する
+  if_wrong: どちらも design.py から go run で呼ぶだけなので、あとで置き場所を変えても、ファイルの移動と呼び出しの1行の直しで戻せる
+  answer: null
