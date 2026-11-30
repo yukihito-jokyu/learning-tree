@@ -70,3 +70,202 @@
   evidence:
     kind: judgment
     note: plan.yaml の files の行と、gh issue view 107・108 の本文（#108 は2章・7章・10章・12章と手順6・7、#107 は flow pack・文字の数え方・文字コード）を比べた
+- claim: "同じコードで作るを2回流すと、実装の設計書は2回とも一字一句同じで、確かめるの指摘は0件"
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: "2回とも同じで指摘0件（テストが通る）"
+  conditions: [C1, C3]
+  scope: "DesignTest.test_check の表の行だけ。文書と見本のコードはテストの中で作ったもの"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "作った部分の表を手で1行直すと、sha256 の不一致と今のコードとの差の行で止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: "2つの指摘が出る（テストが通る）"
+  conditions: [C3]
+  scope: "区切りの中の表の行を直したときだけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "Go の公開の名前を変えて作り直さないと、表の差と流れの図の古い名前で止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: "表の差と「Create」の指摘が出る（テストが通る）"
+  conditions: [C3]
+  scope: "メソッドの名前（Create→Make）と型の名前（ProjectUsecase→ProjectService）を変えたときだけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "流れの図にコードにない名前を書くと、名前の照合で止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: "「Delete」の指摘が出る（テストが通る）"
+  conditions: [C3]
+  scope: "Go の領域で、矢印の文に半角の「名前(」で書いた名前だけ。TypeScript の領域の流れの図は照合しない（文書の8章）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "流れの図の矢印の順を入れ替えても、名前がすべてコードにあれば止めない"
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: "指摘0件（テストが通る）"
+  conditions: [C3]
+  scope: "矢印の順の入れ替えの1つだけ。順と意味は実装の設計書のレビュー役が見る（④）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "TypeScript の領域を、エラーにせず依存の図と export の表にする"
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: "矢印 index.ts→hub.ts と、PcRelay・default などの表ができる（テストが通る）"
+  conditions: [C1]
+  scope: "見本の hub.ts・index.ts に5つのファイルを足した領域。.tsx と export * from は読まない（q6）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "作る時点で Prettier を通すので、作ったあとに Prettier を通しても変わらず、確かめるも通る"
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: "本物の Prettier で変わらず、指摘0件（テストが通る）"
+  conditions: [C2]
+  scope: "テストの見本の2つの文書だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "乖離の節の引用の行がずれると、元の設計書の行と合わないことで止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: "引用の指摘が出る（テストが通る）"
+  conditions: [C3]
+  scope: "乖離の節の「- 元の設計書：<ファイル>:<行>「<文>」」の行だけ。形の違う引用も止める"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "作った部分の終わりの区切りを消す・壊すと、区切りが閉じていないことで止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E9
+  result: "「区切りが閉じていない」が出る（テストが通る）"
+  conditions: [C3]
+  scope: "行の頭にある区切りの注釈だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "design_docs で実装の設計書を指した issue の flow show 解釈・計画に、場面ごとの節が主張の前に入る"
+  level: 確定
+  stage: 受け入れ
+  example: E10
+  result: "解釈に今の実態・層と依存・処理の流れ・乖離、計画に層と依存・公開の名前・処理の流れが入る（テストが通る）"
+  conditions: [C4]
+  scope: "一時のリポジトリで cli.main を流したときだけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "実装の設計書を変えた PR の flow report の4節に、develop との名前の差と処理の流れ・乖離が入る"
+  level: 確定
+  stage: 受け入れ
+  example: E11
+  result: "名前の差の行と、処理の流れ・乖離の節が入る（テストが通る）"
+  conditions: [C4]
+  scope: "一時のリポジトリで、枝の issue の report を流したときだけ。CI の合わせた版での動きは試していない"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "実装の設計書を指さない issue では、show は今までどおり、report の4節は「実装の設計書は変えていない」（枝の issue でない記録では今までの文）になり、check の指摘は増えない"
+  level: 確定
+  stage: 受け入れ
+  example: E12
+  result: "そのとおりの出力で、design check と missing_docs の指摘は0件（テストが通る）"
+  conditions: [C4]
+  scope: "一時のリポジトリで流したときだけ（q5）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "今のコードから作った docs/implementation/pc/layers.md と docs/implementation/relay/layers.md は、確かめるの指摘が0件"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C7, C3]
+  scope: "今の pc（main.go・adapter/sqlite・infra/database）と relay/src の2つのファイルについてだけ"
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py design check
+    exit_code: 0
+    output_sha256: 1e92cd5a3151c84afdf11f590ae8787bc2b7ce85aadf0fd3826a2a0aefae9375
+- claim: task check が通る（flow check の中で design check と全 issue の記録の検査が流れる）
+  level: 確定
+  stage: 受け入れ
+  conditions: [C3]
+  scope: "fmt・lint・型の検査・flow selftest・flow check。CI の lint ジョブは同じ task check を流す"
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: "アプリのコード（pc・mobile・relay・web）は develop から変えていない"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C8]
+  scope: "コードのフォルダだけ。docs/implementation に機能ごとの文書がないことは AI一致の主張で言う"
+  evidence:
+    kind: command
+    run: git diff --name-only origin/develop... -- pc mobile relay web
+    exit_code: 0
+    output_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- claim: "実装の設計書を変えていない PR の4節の1行は「実装の設計書は変えていない」にし、E12 の期待する結果もこの文に直した"
+  level: 人の承認
+  stage: 受け入れ
+  conditions: [C4]
+  evidence:
+    kind: answer
+    question_id: q5
+- claim: "領域の直下の Go のファイルがファイルごとに別の箱になること、同じ名前のパッケージの名前をまとめて照合すること、TypeScript の .tsx と export * from を読まないことは、制限として残す"
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q6

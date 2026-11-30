@@ -206,3 +206,47 @@
   - .flow/flow_kit/design.py:408 見出しの後ろの空白や CRLF で節を拾わない
   - .flow/flow_kit/report.py:80 ~~~ の囲みを見ず、6段より深い見出しを作る
   - .flow/flow_kit/design.py:121 .tsx と export * from を読まない
+- id: r19
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_design.py:436 印 flow:#98/E12 の付いた test_without_design は、枝の issue（feature/12 の issue 12）で report の4節が「実装の設計書は変えていない」になることしか確かめていない。E12 の期待する結果のもう一方「枝の issue でない記録では今までどおりの『実装の設計書はまだない（作り方は決まっていない）』」は、印のない test_report_of_other_issue（.flow/tests/test_design.py:403-414）だけが確かめている。印の付いたテストが E12 の期待する結果をすべては確かめていないので、test_report_of_other_issue にも印を付けるか、E12 のテストに入れる必要がある
+  - .flow/tests/test_design.py:446-449 E12 の「show は今までどおりの出力」を、「## 実装の設計書（」が無いことと、計画に「- 実装の設計書はまだない」があることでだけ確かめている。今までの出力と同じであること（design_text なしの report.show と一致すること）は比べていない（軽い指摘）
+  - 確かめたこと（問題なし）：E1〜E5・E8・E9 は .flow/tests/test_design.py:181-193 の表の行が入力と期待する結果をそのまま確かめる。E6 は :244（見本は relay の2つより多い7つのファイルだが hub.ts・index.ts を含み、本物の docs/implementation/relay/layers.md は flow design check が指摘0件で通る）。E7 は :272 で本物の Prettier を使う。E10 は :385、E11 は :417。C1〜C8 は差分（cli.py の design サブコマンド・check_all の design.check、Taskfile.yml:37 の flow check と ci.yml:31 の task check、flow-design-reviewer.md の2つの観点、開発フローの文書の8章・10章・11章、SKILL.md、docs/implementation/pc・relay の layers.md）で満たす。flow selftest は62件通る。解釈の引用 AGENTS.md:77 と差分の食い違いはない
+- id: r20
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:181-193 E1〜E5・E8・E9 は test_check の表の行で、行の入力（2回作る・表の1行の手直し・Create を Make に変えて作り直さない・Delete を書く・矢印の入れ替え・引用の行を3から2へ・design:end を消す）を当て、期待（同じ文書と指摘0件・sha256 と今のコードとの差・表の差と流れの図の Create・Delete・指摘0件・引用の行の不一致・区切りが閉じていない）をそのまま比べている
+  - .flow/tests/test_design.py:244 E6 は TypeScript の領域で例外なく依存の矢印 src_index_ts --> src_hub_ts と export の表（hub.ts の PcRelay、index.ts の PcRelay・default）ができることを確かめる。見本は今の relay/src の2つを写したファイルに5つ足したもので、2つだけの形はリポジトリの docs/implementation/relay/layers.md が flow design check（指摘0件、手元で流した）で確かめられている
+  - .flow/tests/test_design.py:272 E7 は本物の Prettier（design.run_prettier）で作り、作った文書をもう一度 Prettier に通しても変わらないこと（prettier --check と同じ）と check の指摘0件を確かめる
+  - .flow/tests/test_design.py:385・417・436 E10〜E12 は cli.main で show 解釈・計画・report を一時のリポジトリ（develop と feature/12）で流して節と4節の文を比べる。E12 の「枝の issue でない記録ではまだない」の半分は印のない test_report_of_other_issue（.flow/tests/test_design.py:403）と test_report.py の「4節は今までどおり」が確かめている
+  - C3：.flow/flow_kit/cli.py:353 で check_all（--fast でないとき）が design.check を呼び、Taskfile.yml:37 の flow check と CI（.github/workflows/ci.yml:31 の task check、その前に pnpm install）で流れる。flow design check は手元で指摘0件、selftest 62件が通った
+  - C5・C6：.claude/agents/flow-design-reviewer.md に順と意味・乖離の漏れの観点があり1人のまま。開発フローの文書の1行目・7章・8章（作り方と置き場所）・10章（部品7・表・段階5）・11章・12章と dev-flow スキルの手順1・2・5・6が直っている
+  - 気づき（条件の外）：.flow/flow_kit/cli.py:63 の flow new の雛形の注釈「実装の設計書（できるまではコード）から読んだ」が古い書き方のまま残る。C6 の対象（文書とスキル）ではないので問題ありにはしない
+- id: r21
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - '.flow/flow_kit/design.py:343・374 E3 に反する入力がある。領域に別の型の同じ名前のメソッド（例：internal/usecase/folder.go の FolderUsecase.Create）があるとき、ProjectUsecase.Create を Make に変え flow design gen を流すと、流れの図に残った古い「U->>U: Create(name)」を check が指摘せず0件で通る（作り直す前も表の差1件だけで、流れの図の古い名前は出ない）。名前だけの呼び出しは known_names で全部の型のメソッド名と照合するため。port.go のインターフェースに Create があるときも同じ（表の差だけ）。集約ごとに Create を持つ形はよくあるので、E3 の期待（流れの図に残った古い名前を指摘して止まる）が名前だけの書き方では保てない。一時フォルダに test_design.make_repo の見本を作って design.gen・design.check を直に呼んで確かめた'
+  - .flow/flow_kit/design.py:360・446 乖離の節の見出しを「## 元の設計書との乖離（1件）」や「##  元の設計書との乖離」（空白2つ）にすると、section が節を見つけず、引用の行を docs/detailed/app.md:3 から :2 にずらしても check は0件で通る（E8 が黙って素通りする）。見出しの形を決まりとして書くか、見つからないときに指摘するのがよい
+  - 区切り（design:gen と design:end）を両方消して表を手で直すと、check は0件で通る（作る部分がなくなっても止まらない）。E9 は片方を壊す場合で、両方を消す場合は決まりにない
+  - .flow/flow_kit/design.py:58 TypeScript で export const 名前 = 1 のように ASCII でない名前は表から落ち、export default function helper() は helper も公開の名前として表に出る（実際の export は default だけ）。今の relay には当たらない
+  - Go の非公開の型の公開のメソッド（type store struct{} の Load）を流れの図に Load() と書くと、コードにあるのに「流れの図の「Load」がコードの公開の名前にない」で止まる（誤って止まる側）
+  - 指摘のなかった入力：文書を CRLF にする（read_text が改行をそろえるので0件）、引用の行 0 と 99999999999999999999（どちらも合わないと指摘）、囲みの中に design:gen の書き方を書く（閉じていないと指摘）、区切りを1つ足して作り直さない（sha256 と差を指摘）、files を空にする（全ファイルの表との差を指摘）、全角の Ｎew(（照合しない決まりどおり）。本物のリポジトリでの flow design check は0件、flow selftest は62件とも通った
+- id: r22
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:113 領域の直下の Go のファイルがファイルごとに別の箱になる（q6 で制限として残したもの）
+  - .flow/flow_kit/cli.py:296 手元と CI で4節の名前の差の元の版が違い、説明文が合わないことがある（d6 で残したもの）
+  - .flow/flow_kit/design.py:296 gen が途中の文書で失敗すると、前の文書だけ書き換わる
+  - .flow/flow_kit/design.py:437 design_docs が一覧でないと、1文字ごとに指摘を出す
+  - .flow/flow_kit/design.py:464 excerpt が節の中の見出しを下げないので、節の題と同じ段になる
+  - .flow/flow_kit/report.py:164 変わる予定があって設計書を変えていないとき「実装の設計書は変えていない」が出ない
+  - .flow/flow_kit/design.py:129 export * from と export const a = 1, b = 2 の2つ目以降を読まない（export * from は q6 で残したもの）
+  - .flow/flow_kit/design.py:367 UTF-8 でない引用先で check が例外で止まる
