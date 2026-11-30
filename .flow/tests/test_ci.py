@@ -6,12 +6,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from flow_kit import cli, records, report
 from flow_kit.records import dump
 from tests.helpers import good_data
 from tests.test_review import complete_reviews, without_role
 
-WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 def runner(code: int, output: str):
@@ -74,11 +77,27 @@ class WorkflowTest(unittest.TestCase):
         words = ["claude-code-action", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
         files = sorted(WORKFLOWS.glob("*.y*ml"))
         self.assertNotEqual(files, [])
-        # flow:#4/E9
+        zizmor = yaml.safe_load((ROOT / ".gha" / "zizmor.yml").read_text(encoding="utf-8"))
+        ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+        cases = [
+            # flow:#4/E9
+            ("ci.yml のジョブは lint・lint-flow・report のまま", lambda: self.assertEqual(sorted(ci["jobs"]), ["lint", "lint-flow", "report"])),
+            # 外部アクションは許可表にあるものだけ使える（gha check の zizmor が確かめる）。表に AI のアクションを足していない
+            (
+                "外部アクションの許可表は今の4つのまま",
+                lambda: self.assertEqual(
+                    zizmor["rules"]["forbidden-uses"]["config"]["allow"],
+                    ["actions/*", "github/*", "astral-sh/setup-uv", "cachix/install-nix-action"],
+                ),
+            ),
+        ]
         for path in files:
-            with self.subTest(path.name):
-                text = path.read_text(encoding="utf-8")
-                self.assertEqual([w for w in words if w in text], [])
+            text = path.read_text(encoding="utf-8")
+            cases.append((f"{path.name} に AI のレビューのアクションの名前がない", lambda t=text: self.assertEqual([w for w in words if w in t], [])))
+            cases.append((f"{path.name} は秘密の値（secrets）を読まない", lambda t=text: self.assertNotIn("secrets.", t)))
+        for name, check in cases:
+            with self.subTest(name):
+                check()
 
 
 class ReportGateTest(unittest.TestCase):
