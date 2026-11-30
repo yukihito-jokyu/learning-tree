@@ -144,24 +144,24 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: "ci.yml のジョブは lint・lint-flow・report で、許可表は今の4つ、ワークフローは AI のレビューのアクションの名前も secrets も持たない"
+- claim: "ci.yml のジョブは lint・lint-flow・report で、許可表は今の4つ、ワークフローに claude-code-action・ANTHROPIC_API_KEY・CLAUDE_CODE_OAUTH_TOKEN の語と「secrets.」の文字がない"
   level: 確定
   stage: 受け入れ
   example: E9
   result: "どれも満たす（テストが通る）"
   conditions: [C4]
-  scope: "WorkflowTest が見るこのリポジトリの .github/workflows と .gha/zizmor.yml だけ。GitHub の上で AI がコメントしないことは画面で確かめていない"
+  scope: "WorkflowTest が見るこのリポジトリの .github/workflows と .gha/zizmor.yml の文字だけ。secrets: inherit やほかの名前の AI のアクションは見ていない。GitHub の上で AI がコメントしないことは画面で確かめていない"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 開発フローの文書の10章 部品3 に、PR の AI の確認は手元のレビュー役で行い GitHub の上では AI に見させないことと、CI がレビューのそろいを確かめることを書いた
+- claim: 開発フローの文書に「GitHub の上では AI に PR を見させない」の文が1か所ある
   level: 確定
   stage: 受け入れ
   conditions: [C1]
-  scope: 「GitHub の上では AI に PR を見させない」の文が文書に1か所あることだけ。段落の中身の読みやすさは確かめていない
+  scope: その文があることだけ。場所と、CI がそろいを確かめる段落の中身は、仕様のレビューの一致（r11・r12）に任せる
   evidence:
     kind: command
     run: grep -c "GitHub の上では AI に PR を見させない" docs/development-flow/development-flow-document.md
@@ -190,22 +190,24 @@
 - claim: task check が通る
   level: 確定
   stage: 受け入れ
-  scope: 手元の Nix の環境で、develop（34b3048）を取り込んだ feature/4
+  scope: 手元の Nix の環境で、develop（6149dfa）を取り込み、E4 のテストを直したあとの feature/4（2eff049）
   evidence:
     kind: command
     run: task check
     exit_code: 0
     compare: exit_code
 - claim: "仕様の結論には誰が出したかがないので、1人の仕様のレビュー役を2回呼んで「問題なし」が2つそろっても、仕様の結論が別々の対象に1つずつでも、CI は通す。2人目を呼び忘れたことと、同じ対象を2人が見たかは見分けられない（r13）"
-  level: 確かめていない
+  level: AI単独
   stage: 受け入れ
   evidence:
-    kind: none
-- claim: "E9 のテストは ci.yml のジョブの組と許可表をそのまま確かめるので、ほかの issue（#72 の配備など）が ci.yml にジョブを足したり許可表を変えたりするときは、このテストも直すことになる（決定 d3）"
-  level: 確かめていない
+    kind: judgment
+    review_id: r13
+- claim: "E9 のテストは ci.yml のジョブの組と許可表をそのまま確かめ、.github/workflows のどのファイルにも「secrets.」がないことを確かめる。そのため、ほかの issue（#72 の配備など）が ci.yml にジョブを足す、許可表を変える、または秘密の値を使うワークフローを足すときは、このテストも直すことになる（決定 d3）"
+  level: AI単独
   stage: 受け入れ
   evidence:
-    kind: none
+    kind: judgment
+    note: .flow/tests/test_ci.py の WorkflowTest を読んだ（r14 の指摘）
 - claim: 差分全体は受け入れ条件 C1〜C5 を満たし、テストは具体例の表の E1〜E9 の行をそのまま確かめている
   level: AI一致
   stage: 受け入れ
