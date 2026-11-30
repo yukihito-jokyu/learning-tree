@@ -109,34 +109,34 @@ current_state: >-
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 161
+    line: 163
     text: "| Button | `button.tsx` | button | 3.2 |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 165
+    line: 167
     text: "| FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 174
+    line: 176
     text: "| Toast | `toast.tsx` | sonner | 地 `bg-foreground`、文字 `text-background`、完了の印 `text-toast-mark`。4秒（操作付きは6秒）。スマホは TabBar の上、PC は右下。`z-50` |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 175
+    line: 177
     text: "| Banner | `banner.tsx` | alert | 種類ごとに `-soft` の地と同じ色の印、文字は `text-foreground`。**左端に色の線を付けない**。1行目は太字の要点、2行目は次にすること |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 185
+    line: 187
     text: "| Skeleton | `skeleton.tsx` | skeleton | 地 `bg-muted`、1.6秒の周期でゆっくり明滅。0.3秒以内に終わる読み込みでは出さない |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 187
+    line: 189
     text: "| ErrorState | `error-state.tsx` | なし | 3.4 |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 197
+    line: 199
     text: "| 主 | `default` | 高さ `h-12`、`text-button`、`rounded-md`、`shadow-press`、押すと `active:translate-y-0.75 active:shadow-none`（`duration-120`）。1画面に1つ |"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 202
+    line: 204
     text: "- ボタンを押した後の待ちには、ボタンの中に小さな回転の印を出す"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 321
+    line: 330
     text: "3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 338
+    line: 347
     text: "- 晴天にない値（色・大きさ・文字のスタイル）が要るときは、ここに足さず、作るのを止めてユーザーに聞く（晴天を直してから写し直すため）"
   - file: .agents/skills/ui-implement/references/patterns.md
     line: 69

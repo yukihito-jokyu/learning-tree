@@ -148,19 +148,19 @@ design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences:
   - id: D1
-    design: ".agents/skills/ui-implement/references/rules.md 185行目（Skeleton は1.6秒の周期でゆっくり明滅）"
+    design: ".agents/skills/ui-implement/references/rules.md 187行目（Skeleton は1.6秒の周期でゆっくり明滅）"
     summary: Skeleton の明滅は shadcn の animate-pulse（2秒）のまま作る。晴天のテーマに1.6秒の値がなく、rules 8 が globals.css に足すことを止めているため
     when: 計画
     handling: 乖離のまま記録する
     question_id: q4
   - id: D2
-    design: ".agents/skills/ui-implement/references/rules.md 174行目（Toast はスマホは TabBar の上、PC は右下）"
+    design: ".agents/skills/ui-implement/references/rules.md 176行目（Toast はスマホは TabBar の上、PC は右下）"
     summary: この issue の Toast は PC の右下だけにする。スマホの位置は、TabBar とスマホの画面を作る issue で足す
     when: 計画
     handling: 乖離のまま記録する
     question_id: q1
   - id: D3
-    design: ".agents/skills/ui-implement/references/rules.md 165行目（FieldError は枠を border-destructive にし、aria-invalid と aria-describedby で結ぶ）"
+    design: ".agents/skills/ui-implement/references/rules.md 167行目（FieldError は枠を border-destructive にし、aria-invalid と aria-describedby で結ぶ）"
     summary: FieldError は文と印と id だけを出し、入力欄の枠と aria-invalid・aria-describedby は入力欄の側（まだない TextField か画面）が付ける
     when: 計画
     handling: 乖離のまま記録する
@@ -172,23 +172,23 @@ divergences:
     handling: 元の設計書を直す
     question_id: q6
   - id: D5
-    design: ".agents/skills/ui-implement/references/rules.md 48行目（web/ui が使う部品の一覧に sonner がない）"
+    design: ".agents/skills/ui-implement/references/rules.md 50行目（1.3。web/ui が使う部品の一覧。直す前は sonner がなかった）"
     summary: Toast の土台の sonner を dependencies に入れる。部品の表（3.1）は sonner を土台にしているが、1.3 の一覧には入っていない
     when: 計画
     handling: 元の設計書を直す
     question_id: q6
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 48
-    text: "- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う"
+    line: 50
+    text: "- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react`・`sonner`（Toast の土台）だけを使う"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 30
+    line: 32
     text: "- フォルダは、中身を入れるときに作る。上の表にないフォルダ（`hooks`・`utils`・`common` など）を作らない"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 346
+    line: 355
     text: "3. 色・大きさ・角丸・影・重なり・動きを、2 章の書き方だけで書いた（`#` の色、表にない `[...]` の値、`style` がない）"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 350
+    line: 359
     text: "7. 明と暗の両方で見え方を確かめた（PC の `wails3 dev` か `web/public` の `pnpm dev` で、`data-theme` を切り替える）。確かめられなかったら、未確認と報告する"
   - file: .agents/skills/ui-implement/references/patterns.md
     line: 70

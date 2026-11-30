@@ -70,3 +70,9 @@
   evidence:
     kind: judgment
     note: Taskfile.yml の build:frontend・lint と、pc/frontend・web/public の package.json の build（tsc && vite build）を読んだ。この issue では型の検査のタスクを足さない
+- claim: "解釈と計画を作った時点（develop の 3ee4d9f）では、ui-implement の rules.md 48行目は「web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う」で sonner がなく、テストの節（3.6）もなかった。q6 の答えでこの PR で直したので、引用は直したあとの行（50行目）に替え、ほかの引用は行の番号だけを直した"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: git show 3ee4d9f:.agents/skills/ui-implement/references/rules.md で読める。解釈と計画のコメント（issue #109）にはその時点の行番号の引用が載っている

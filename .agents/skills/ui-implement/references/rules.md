@@ -15,12 +15,14 @@ web/ui（`@learning-tree/ui`。晴天のデザインシステムを実装した�
 web/ui/
   components.json                 shadcn の設定（style は radix-nova）
   package.json                    exports で書き出す場所を決める（1.2）
+  vitest.config.ts                部品のテストの設定（3.6）
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
     lib/utils.ts                  cn
     lib/format.ts                 日付と時刻の整え方（2.5）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
+    components/<部品>.test.tsx     部品のテスト（3.6）
     icons/<名前>.tsx               アイコン（4 章）
     icons/app-icon.svg            アプリのアイコンの原本（形と色を変えない）
     map/<部品>.tsx                 帯のマップの部品
@@ -45,7 +47,7 @@ web/ui/
 
 ### 1.3 依存の向き
 
-- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う
+- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react`・`sonner`（Toast の土台）だけを使う
 - データは props で受け取る。bindings・`fetch`・TanStack Query・TanStack Router を import しない
 - 画面のフォルダ（`pc/frontend` など）を import しない
 
@@ -250,6 +252,13 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 - 文は部品の中に書かない（「もう一度読み込む」「やめる」「クリア」のように晴天が決めた文を除く）。使う側が props で渡す
 - すべての操作をキーボードだけでできるようにする。`div` に `onClick` を付けない
 
+### 3.6 部品のテスト
+
+- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vitest.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
+- テーブル駆動で書き、クラス・role・属性・呼ばれた回数を見る。時間で変わるもの（待ってから見せる・消える）は `vi.useFakeTimers` で時計を進める
+- `describe`・`it`・`expect`・`vi` は `vitest` から import する（globals は使わない）。各ファイルで `afterEach(cleanup)` を呼ぶ
+- テストは `task check` の中の `task test`（`pnpm --filter @learning-tree/ui test`）で流れる
+
 ---
 
 ## 4 アイコン
@@ -348,3 +357,4 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 5. shadcn で入れた部品の版が、幅のない版になっている
 6. データの取得（bindings・`fetch`）を書いていない
 7. 明と暗の両方で見え方を確かめた（PC の `wails3 dev` か `web/public` の `pnpm dev` で、`data-theme` を切り替える）。確かめられなかったら、未確認と報告する
+8. 部品を足したら、3.6 のテストを足した
