@@ -1,0 +1,102 @@
+kind: feature
+# 依頼の言い直し（1〜3文）
+restatement: >-
+  PC アプリの記録（SQLite のファイル learning-tree.db）を、#7 で決めた純 Go の部品 modernc.org/sqlite（v1.62.0）で開く部品と、
+  表の形を変える SQL のファイル（移行のファイル）を番号の順に流して記録の版（PRAGMA user_version）を上げる部品を、pc/ の Go に作る。
+  表そのもの（projects や app_settings など）は作らず、移行のファイルは0個のままにする。起動のときに呼ぶつなぎ込みと、失敗を画面に示すところは #13 に任せる。
+# 採らなかった別の解釈
+alternatives:
+  - "data.md の表をこの issue でまとめて作る（「範囲の外」が「各機能が使う表の中身（それぞれの機能の issue で足す）」と言っているので採らない）"
+  - "最初の表を1つだけ（たとえば app_settings）作り、仕組みが動くことを本物の表で示す（どの表もいずれかの機能の issue の中身なので採らない。仕組みはテストの中だけの移行のファイルで確かめる）"
+  - "作った部品を main.go の起動の流れにつなぐ（起動の順番と、失敗したら画面に理由を示して処理役と受付を始めないところは #13 の「PCアプリを起動し、初めての起動で作業フォルダを選ぶ」が受け持つので採らない）"
+  - "トランザクションの部品（TxManager）と、記録を触る共通の入口（conn）も入れる（題が「表を作る・版を上げる」だけで、使う機能がまだなく、使わない関数は lint で止まるので採らない。最初に使う機能の issue で入れる）"
+  - "アプリのデータのフォルダの場所を決める部品（infra/config）も入れる（フォルダを作るのは起動の流れの2番目で、#13 の中身なので採らない）"
+  - "記録の版がアプリの持つ最後の番号より大きいとき（新しい版のアプリで開いた記録を、古い版のアプリで開いたとき）に止める（設計書に書かれておらず、pc-implement のひな形は流さずに進む形なので、ひな形に合わせて採らない）"
+# 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#12/<id> を書く
+examples:
+  - id: E1
+    input: まだファイルのない場所を指して、記録を開く
+    expected: learning-tree.db ができ、書き込みの方式が WAL、外部キーの検査が有効、待ちの時間が 5000 ミリ秒、同時に使う接続が1本になっている
+  - id: E2
+    input: 版0（新しい記録）に、移行のファイル 0001・0002・0003 で移行する
+    expected: 3つを番号の順に流し、版が3になる
+  - id: E3
+    input: 版2の記録に、移行のファイル 0001・0002・0003 で移行する
+    expected: 0003 だけを流し、版が3になる。0001・0002 はもう一度流さない
+  - id: E4
+    input: 版3の記録に、同じ 0001・0002・0003 で移行する（2回目の起動）
+    expected: 何も流さず、版は3のまま。エラーにならない
+  - id: E5
+    input: 版0の記録に移行し、0002 の SQL が失敗する
+    expected: 移行はエラーを返し、0003 は流さない。まとめて1つのトランザクションで流すので、版は0のままで、0001 で作った表も残らない（q2 の答え）
+  - id: E6
+    input: 移行のファイルの番号が飛んでいる（0001 と 0003）
+    expected: 移行はエラーを返し、番号が続いていないことがわかる。流す前に確かめるので、0001 も流さず版は0のまま
+  - id: E7
+    input: 版5の記録に、移行のファイル 0001〜0003 で移行する（古い版のアプリで開いた）
+    expected: 何も流さず、版は5のまま。エラーにならない
+  - id: E8
+    input: 移行のファイルが1つもない（この issue を終えた時点のアプリ）で、版0の記録を移行する
+    expected: 何も流さず、版は0のまま。エラーにならず、アプリのビルドも通る
+# 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
+conditions:
+  - id: C1
+    text: 記録を開く部品が、modernc.org/sqlite で learning-tree.db を WAL の形・外部キーの検査あり・待ち 5000 ミリ秒・接続1本で開く
+  - id: C2
+    text: 移行の部品が、まだ流していない移行のファイルだけを番号の順に流し、記録の版（PRAGMA user_version）を最後に流した番号にする
+  - id: C3
+    text: まだ流していない移行のファイルをまとめて1つのトランザクションで流し、失敗したらロールバックしてエラーを返す（記録は移行の前の版と表のまま）
+  - id: C4
+    text: 番号の飛びをエラーにし、流し済みのものは二度流さない
+  - id: C5
+    text: 表は1つも作らない（移行のファイルは0個）。main.go の起動の流れは変えない
+  - id: C6
+    text: modernc.org/sqlite を pc/go.mod と .golangci.yml の gomodguard の許可に足す（#7 で承認済み）。ほかの外の部品は足さない
+  - id: C7
+    text: 依存の向き（adapter → usecase → domain、infra は内側を import しない）を守り、task check が通る
+# ゴールの図（mermaid）。図が要らないほど短いときは空のまま
+diagram: |
+  flowchart TD
+    subgraph now12["この issue（#12）で作る"]
+      open["記録を開く（infra/database）<br/>learning-tree.db を WAL・外部キーあり・接続1本で開く"]
+      mig["移行（adapter/sqlite）<br/>版を読む → まだのファイルだけ番号順に流す → 版を上げる"]
+      files["移行のファイルの置き場（adapter/sqlite/migrations/）<br/>この issue では0個"]
+      files --> mig
+    end
+    subgraph later["あとの issue"]
+      boot["#13 起動の流れにつなぐ<br/>失敗したら画面に理由を出し、処理役と受付を始めない"]
+      tables["#18 など 各機能が表を足す<br/>0001_create_projects.sql …"]
+    end
+    boot --> open --> mig
+    tables -.-> files
+# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+current_state: >-
+  pc の Go のコードは pc/main.go だけで、internal/（domain・usecase・adapter・infra）はまだない。
+  pc/go.mod の直接の依存は Wails v3（v3.1.0）だけで、.golangci.yml の gomodguard の許可も Wails v3 だけ。
+  #7 の調査で SQLite の部品は modernc.org/sqlite v1.62.0 に決まり、gomodguard の許可へはこの #12 の中で足すことが承認済み。
+  記録を開いて移行するのは起動の流れの3番目で、起動の流れは #13 が受け持ち、#13 は #12 を先に要る issue にしている。
+  移行を何回のトランザクションで流すかは、設計書（data.md）と pc の作業ルール（pc/AGENTS.md）で書き方が違う。
+  pc-implement の決まりは adapter のテストを「決まりができるまで足さない」とし、開発フローは具体例の行ごとのテストを求める。
+# 根拠の引用。file の line 行目から text と一字一句同じであること
+quotes:
+  - file: docs/detailed/app/data.md
+    line: 40
+    text: "| 移行手順 | アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。 |"
+  - file: docs/detailed/app/data.md
+    line: 965
+    text: "| learning_tree_db | FILE | false | なし | learning-tree.db。SQLiteのアプリの記録（WALの形）。 | 参照先なし。 | 非該当 | — |"
+  - file: .agents/skills/pc-implement/references/rules.md
+    line: 640
+    text: "- SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）"
+  - file: .agents/skills/dev-flow/SKILL.md
+    line: 103
+    text: "1. 具体例の表の1行ごとに、テストを先に書く。テストのコードには印 `flow:#<issue番号>/<例のID>`（例：`// flow:#12/E2`）を書く。`flow trace` で全行にテストがあるかを確かめる"
+  - file: docs/detailed/app/features.md
+    line: 1739
+    text: "3. SQLiteのアプリの記録を開いて移行し（表app_settingsの移行の規則。声の表もこの版の並びに入れ、版の番号は本体の並びで続ける）、起動時の回復（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」・回復「画面での手直しの保存で、ファイルを書いている途中に止まった」と、声の詳細設計の声の登録の回復）を、処理役と画面の受付より前に行う。移行に失敗したら処理役と受付を始めない。"
+  - file: .golangci.yml
+    line: 249
+    text: |-
+      gomodguard_v2:
+        allowed:
+          - module: github.com/wailsapp/wails/v3
