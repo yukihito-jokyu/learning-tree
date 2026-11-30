@@ -38,11 +38,14 @@ KINDS = ("layers", "api")
 API_HEADER = ("層", "ファイル", "公開の名前")
 NO_NAMES = "（なし）"
 
-# 流れの図の「名前(」。大文字で始まる英数字の名前と、型.メソッド の形
-CALL = re.compile(r"(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)?)\(")
-SEQUENCE = re.compile(r"```mermaid\n(sequenceDiagram\n.*?)```", re.S)
+# 流れの図の矢印の文の中の「名前(」。前に パッケージ. や 受け手. が付いてもよく、括弧の前の空白1つと全角の括弧も拾う
+CALL = re.compile(r"(?<![A-Za-z0-9_$.])((?:[A-Za-z_$][A-Za-z0-9_$]*\.)*[A-Za-z_$][A-Za-z0-9_$]*)\s?[(（]")
+# sequenceDiagram の矢印の行（A->>B: 文）。文は最初の : のあと
+ARROW = re.compile(r"^\s*[^:\n]*?(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[^:\n]*:(?P<text>.*)$", re.M)
+MERMAID = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 # 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
-QUOTE = re.compile(r"^- 元の設計書：(?P<file>[^:：\s]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
+QUOTE = re.compile(r"^- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
+QUOTE_LIKE = re.compile(r"^-\s*元の設計書.*$", re.M)
 
 # 場面ごとに出す節（#5 で決めた形）
 SCENES = {
@@ -52,7 +55,7 @@ SCENES = {
 }
 
 TS_EXPORT = re.compile(
-    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:class|function\*?|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)",
+    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|class|function\*?|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)",
     re.M,
 )
 TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
@@ -107,7 +110,7 @@ def read_go(base: Path) -> list[dict[str, Any]]:
         path = f["path"]
         pkg = str(PurePosixPath(path).parent) if "/" in path else path
         deps = sorted({i[len(module) + 1 :] for i in f["imports"] if module and i.startswith(module + "/")})
-        files.append({"path": path, "pkg": pkg, "names": sorted(f["names"]), "deps": deps})
+        files.append({"path": path, "pkg": pkg, "names": sorted(f["names"]), "deps": deps, "lang": "go"})
     return files
 
 
@@ -130,7 +133,7 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
         if any(not TS_EXPORT.match(text, m.start()) for m in TS_EXPORT_DEFAULT.finditer(text)):
             names.add("default")
         deps = {resolve_ts(rel, spec, known) for spec in TS_RELATIVE.findall(text)}
-        files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps)})
+        files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps), "lang": "ts"})
     return files
 
 
@@ -251,6 +254,45 @@ def ai_parts(text: str) -> str:
     return GEN.sub("", text)
 
 
+def flow_names(ai: str, typescript: bool) -> list[str]:
+    """AI が書く部分の sequenceDiagram の矢印の文から、呼んでいる名前を出す。
+
+    パッケージ名・受け手の付いた名前（project.New・u.Create）は、型.メソッド の形でなければ最後の名前だけを見る。
+    Go は公開の名前（大文字で始まる）だけ、TypeScript は小文字で始まる名前も見る。
+    """
+    found = set()
+    for block in MERMAID.findall(ai):
+        if not any(line.strip().startswith("sequenceDiagram") for line in block.splitlines()):
+            continue
+        for m in ARROW.finditer(block):
+            for full in CALL.findall(m["text"]):
+                parts = full.split(".")
+                if len(parts) >= 2 and parts[-2][:1].isupper():
+                    name = ".".join(parts[-2:])
+                else:
+                    name = parts[-1]
+                if name[:1].isupper() or (typescript and name[:1].islower()):
+                    found.add(name)
+    return sorted(found)
+
+
+def quote_problems(root: Path, rel: str, ai: str) -> list[str]:
+    """乖離の節の引用が、元の設計書のその行と一字一句同じか（前後の空白は見ない）。形の違う引用も止める。"""
+    problems = []
+    for line in QUOTE_LIKE.findall(ai):
+        q = QUOTE.fullmatch(line)
+        if q is None:
+            problems.append(f"{rel} 乖離の引用の形が違う（- 元の設計書：<ファイル>:<行>「<文>」にする）：{line.strip()}")
+            continue
+        src = root / q["file"]
+        number = int(q["line"])
+        lines = src.read_text(encoding="utf-8").splitlines() if src.is_file() else []
+        got = lines[number - 1].strip() if 0 < number <= len(lines) else None
+        if got is None or got != q["text"].strip():
+            problems.append(f"{rel} 乖離の引用 {q['file']}:{q['line']} が元の設計書の行と合わない")
+    return problems
+
+
 def known_names(files: list[dict[str, Any]]) -> set[str]:
     names = set()
     for f in files:
@@ -284,7 +326,11 @@ def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
                 problems.append(f"{rel}:{line} 作った部分が手で直されている（sha256 が合わない）。flow design gen で作り直す")
             for missing in sorted((only_of(args_of(m)) or set()) - paths):
                 problems.append(f"{rel}:{line - 1} 区切りの files に書いた {missing} がコードにない")
-        fresh = list(GEN.finditer(render(rel, text, files, prettier)))
+        try:
+            fresh = list(GEN.finditer(render(rel, text, files, prettier)))
+        except ValueError as exc:
+            problems.append(f"{rel} 作る部分を作り直せない：{exc}")
+            continue
         for m, f in zip(GEN.finditer(text), fresh, strict=True):
             if m["body"] == f["body"]:
                 continue
@@ -298,17 +344,11 @@ def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
                     break
         names = known_names(files)
         ai = ai_parts(text)
-        for block in SEQUENCE.findall(ai):
-            for n in sorted(set(CALL.findall(block))):
-                if n not in names:
-                    problems.append(f"{rel} 流れの図の「{n}」がコードの公開の名前にない")
-        for q in QUOTE.finditer(ai):
-            src = root / q["file"]
-            number = int(q["line"])
-            lines = src.read_text(encoding="utf-8").splitlines() if src.is_file() else []
-            got = lines[number - 1].strip() if 0 < number <= len(lines) else None
-            if got is None or not q["text"].strip() or not got.startswith(q["text"].strip()):
-                problems.append(f"{rel} 乖離の引用 {q['file']}:{q['line']} が元の設計書の行と合わない")
+        typescript = any(f.get("lang") == "ts" for f in files)
+        for n in flow_names(ai, typescript):
+            if n not in names:
+                problems.append(f"{rel} 流れの図の「{n}」がコードの公開の名前にない")
+        problems += quote_problems(root, rel, ai)
     return problems
 
 
@@ -333,6 +373,8 @@ def excerpt(root: Path, doc: str, scene: str) -> str:
     """場面（解釈・計画・PR）に貼る節を出す。区切りの注釈は外す。貼る節がなければ空。"""
     if scene not in SCENES:
         raise ValueError(f"場面は {'・'.join(SCENES)} のどれか（{scene}）")
+    if not (root / doc).is_file():
+        raise ValueError(f"{doc} がない")
     text = GEN.sub(lambda m: m["body"].strip("\n") + "\n", (root / doc).read_text(encoding="utf-8"))
     parts = [(title, section(text, title)) for title in SCENES[scene]]
     parts = [(t, b) for t, b in parts if b]
@@ -368,6 +410,8 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def versions(root: Path, base: str) -> list[tuple[str, str, str]]:
     """base の版から変わった実装の設計書の (パス, base の文書, 今の文書)。ないほうは空。"""
+    if git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        raise ValueError(f"版 {base} が見つからない")
     listed = git(root, "ls-tree", "-r", "--name-only", base, "--", str(DOCS_DIR))
     before = {p for p in listed.stdout.splitlines() if re.fullmatch(rf"{DOCS_DIR}/[^/]+/[^/]+\.md", p)}
     now = {d.relative_to(root).as_posix() for d in docs(root)}
