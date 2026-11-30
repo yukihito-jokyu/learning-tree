@@ -1,1 +1,12 @@
-[]
+- id: d1
+  summary: テストの設定のファイルは、計画の vitest.config.ts ではなく vite.config.ts にした（Vitest は vitest.config.ts がなければ vite.config.ts の test を読む）。vitest.config.ts は default export が lint（import/no-default-export）で止まり、例外は vite.config.ts にしかないため。rules.md 1.1・3.6 の文も vite.config.ts に直した
+  topic: テストの道具
+  step: ルール
+  basis: AGENTS.md は lint の指摘を設定の変更で黙らせないとしている。.oxlintrc.json は default export の例外を vite.config.ts と relay の入口だけに認めている
+  reversible: true
+  intent: false
+  decided_by: AI
+  quotes:
+    - file: .oxlintrc.json
+      line: 129
+      text: '      "files": ["**/vite.config.ts", "relay/src/index.ts"],'

@@ -15,7 +15,7 @@ web/ui（`@learning-tree/ui`。晴天のデザインシステムを実装した�
 web/ui/
   components.json                 shadcn の設定（style は radix-nova）
   package.json                    exports で書き出す場所を決める（1.2）
-  vitest.config.ts                部品のテストの設定（3.6）
+  vite.config.ts                  部品のテストの設定（Vitest が読む。3.6）
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
@@ -254,7 +254,7 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 
 ### 3.6 部品のテスト
 
-- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vitest.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
+- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vite.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
 - テーブル駆動で書き、クラス・role・属性・呼ばれた回数を見る。時間で変わるもの（待ってから見せる・消える）は `vi.useFakeTimers` で時計を進める
 - `describe`・`it`・`expect`・`vi` は `vitest` から import する（globals は使わない）。各ファイルで `afterEach(cleanup)` を呼ぶ
 - テストは `task check` の中の `task test`（`pnpm --filter @learning-tree/ui test`）で流れる
