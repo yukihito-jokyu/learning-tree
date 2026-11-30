@@ -1,0 +1,272 @@
+- claim: 開発フローの文書の2章の spike の流れは、調査記録を issue に残して枝を捨てるまでで、issue を閉じることと、ほかの issue の本文に書き足すことは書いていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop から切った feature/97 で、docs/development-flow/development-flow-document.md の99〜108行目を読んだ
+- claim: 開発フローの文書の5章の「聞くとき」と9章は、問いの形と伝える順を決めているが、読む中身をどこに置くかと、選択肢の説明に URL を書くことは書いていない。文書の中の AskUserQuestion は10章の hooks の説明にだけ出る
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 5章（254〜306行目）と9章（530〜648行目）を読み、文書を AskUserQuestion・コメント・gh issue で grep した
+- claim: dev-flow スキルは、解釈と計画を人に「見せる」とだけ書き、置き場を決めていない。spike は認めてもらったあとに調査記録を gh issue comment で残すとあるが、issue を閉じることは書いていない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .agents/skills/dev-flow/SKILL.md の手順1・spike のとき・手順2・手順4を読んだ
+- claim: "試した6件はどれも、解釈を issue のコメントに載せていた。#3 は計画・実装とレビューの結果・PR の説明文の案もコメントに載せた。spike の5件（#7〜#11）は試しの結果を確認待ちで載せ、認めてもらったあとに確定の調査記録を残し、issue を閉じた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view <番号> --comments で #3・#7〜#11 のコメントを読み、spike の5件が 2026-11-29 に閉じられていることを確かめた"
+- claim: "#8 では、解釈を直したとき、前のコメントを書き換えず「解釈（直した版）」を新しいコメントとして載せた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 8 --comments の2つ目のコメントを読んだ"
+- claim: "ほかの issue の本文への書き足しは、#31（#8 と #9 から）・#27（#8 から）・#73（#11 から）に「## #<番号> の spike から足すこと」の見出しで入っている"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue list --search で本文に「spike から足すこと」がある issue を探し、gh issue view で見出しを確かめた"
+- claim: "元の設計書は、直す対象そのもの（開発フローの文書の2章・5章と dev-flow スキル）で、計画はその本文の箇条書きのとおりに直すので、元の設計書との乖離はない。実装の設計書はまだないので、変わる予定もない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "gh issue view 97 の「元の設計書」と、開発フローの文書の11章（実装の設計書の作り方は決まっていない）を読んだ"
+- claim: "flow check（task check と CI で流れる）は、具体例の12行すべてに印 flow:#97/E… の付いたテストを求める。文書とスキルの直しだけでもテストが要るので、#3 の型のテストと同じく .flow/tests に Python のテストを置き、flow selftest で流す"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".flow/flow_kit/evidence.py の trace と is_test_file、cli.py の selftest（.flow/tests を unittest で流す）、#3 の plan.yaml と .flow/tests/test_issue_templates.py を読んだ"
+- claim: "このテストで確かめられるのは、決まりの文が文書とスキルの決まった節にあることだけで、AI が実際にその決まりどおりに動くかは確かめない（文書の9章と同じく心がけになる）"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "C5（flow.py の検査と hooks は変えない）と、questions.yaml に選択肢の説明の欄がないことから判断した"
+- claim: "解釈ができたら issue のコメントに載せ、解釈の確認の選択肢の説明にそのコメントの URL を書く、という決まりが文書5章とスキル手順1・手順4にある"
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C2, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "計画を issue のコメントに載せる決まりが文書5章の表とスキル手順2にある"
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "人に決めてもらうことが残ったときに実装とレビューの結果をコメントに載せる決まりが文書5章とスキル手順6にあり、受け入れの確認の前に聞く決まりが文書2章にある"
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。スキル手順6は「実装とレビューの結果を issue のコメントに載せ」の語だけを確かめ、「人に決めてもらうことがあれば」の条件と「手順4の聞き方で聞く」は確かめていない。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "人に決めてもらうことがなければ、実装とレビューの結果は載せずに PR の説明文の案に進む決まりが文書5章とスキル手順6にある"
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。スキル手順6は「結果のコメントは載せず」の語だけを確かめ、「PR の説明文の案に進む」は文書5章の表でだけ確かめた。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "PR の説明文の案をコメントに載せ、認めてもらうまで push と PR をしない決まりが文書5章とスキル手順7にあり、受け入れの確認で案を issue のコメントで見ることが文書2章の図にある"
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "spike の調査記録を確認待ちとしてコメントに載せる決まりが文書2章・5章とスキルの spike のときにある"
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C3, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "spike の結果を認めてもらったら、確定の調査記録を残して issue を閉じ、ブランチを捨てる決まりが文書2章（文と図）とスキルにある"
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C3, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。「確定の調査記録を残す」は文書でだけ確かめ、スキルでは「gh issue close」と「ブランチは捨てる」だけを確かめた。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "spike の結果を認めてもらえなければ、新しいコメントで載せ直してもう一度聞き、issue は閉じずブランチも捨てない決まりが文書2章（文と図）とスキルにある"
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C3, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "ほかの issue で行うことは、その issue の本文に「## #<spike の番号> の spike から足すこと」の見出しで書き足す決まりが文書2章とスキルにある"
+  level: 確定
+  stage: 受け入れ
+  example: E9
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C3, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "ほかの issue で行うことがなければ、ほかの issue の本文は変えない決まりが文書2章とスキルにある"
+  level: 確定
+  stage: 受け入れ
+  example: E10
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C3, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "直して出し直すときは前のコメントを書き換えず、新しいコメントで載せて新しい URL を書く決まりが文書5章とスキル手順1・手順2にある"
+  level: 確定
+  stage: 受け入れ
+  example: E11
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C1, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "読む中身を会話の返答にだけ書いて聞かない決まりが文書5章とスキル手順4にあり、その理由（質問の画面には前の返答が見えない）が文書5章にある"
+  level: 確定
+  stage: 受け入れ
+  example: E12
+  result: 決まりの文が決まった節にある（テストが通る）
+  conditions: [C2, C4]
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  no_images: 文書とスキルの直しで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "dev-flow スキルの手順のうち、解釈・spike・計画・聞くとき・PR の説明文が、文書2章・5章の決まりと同じことを言い、食い違わない（レビューのあとの手順6は、r16 だけが見た下の主張に分けた）"
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C4]
+  evidence:
+    kind: reviews
+    review_ids: [r13, r14]
+- claim: "flow.py の検査と hooks は変えていない。develop からの差分（記録を除く）は、開発フローの文書・dev-flow スキル・.flow/tests/test_dev_flow_rules.py の3つだけ"
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C5]
+  evidence:
+    kind: reviews
+    review_ids: [r13, r14]
+- claim: 具体例の表の12行すべてに、印の付いたテストがある
+  level: 確定
+  stage: 受け入れ
+  scope: 印がテストのファイルにあることだけ。テストの中身が行を表しているかは仕様のレビュー役が見た
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py trace 97
+    exit_code: 0
+    output_sha256: 03d0de342aaa4c1940e9ec0e05c1436e39acf501acecab303b52f9c92783b002
+- claim: 検証一式（task check）が通る
+  level: 確定
+  stage: 受け入れ
+  scope: fmt・lint・型の検査と flow の selftest・check だけ。AI が決まりどおりに動くかは言っていない
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: "不具合のレビューは5回呼んだ。r6（E1 のテストの穴）・r9（2章と手順2の食い違い）・r12（5章の聞くときと図のラベル）・r15（図の分かれ道と手順6）の指摘を直し、5回目の r16 は問題なし。r16 の気づき（図に人が直すを選んだときに戻る線がない、手順6・7に新しいコメントで出し直すことを書いていない、7章・10章・12章の言葉が新しい決まりを映していない）は直していない"
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r16
+- claim: "計画にない直しが3つある。文書に行を足したので #3 の記録の引用の行の番号を 724 から 746 に直した（d2）。#3 が引いているスキルの spike のときの最初の文は変えずに残した（d2）。直した行の引用を、#97 の解釈から外した（d1）。行を足すとほかの issue の記録の引用がずれるので、レビューのあとの直しは行を増やさずにその行の中で直し、develop にある記録すべての flow check が通ることを確かめた"
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: "decisions.yaml の d1・d2 と、uv run --locked --script .flow/flow.py check の指摘0件"
+- claim: "表の5つにない質問（手順3の割り込みの質問、手順8の捕まえる手の提案など）では、載せるコメントが決まっていないのに、選択肢の説明に URL を書くと書いてある。依頼の文のままにして直していない（d3。壊れる入力のレビュー r5 が挙げた）"
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r5
+- claim: "develop にない、ほかの issue の枝（#4・#5 など）の記録が、開発フローの文書の2章より後ろの行を引いていると、この PR を入れたあとにその引用がずれる。ほかの枝の記録は確かめていない"
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
+- claim: "r15 の直し（2章の図のレビューの分かれ道を「直す指摘あり／直す指摘なし」にしたこと、スキル手順6に直さずに残す指摘は人に聞くと足したこと）のあとも、文書とスキルが食い違わない。この直しのあとの差分を見たのは不具合の役の r16 だけで、仕様の2人は見ていない"
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C4]
+  evidence:
+    kind: judgment
+    review_id: r16
