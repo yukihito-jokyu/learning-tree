@@ -55,10 +55,10 @@ def changed_lines(root: Path) -> int | None:
     return total
 
 
-
 def pr_review_gaps(records: Records) -> list[str]:
     """PR に要るレビューのうち、足りない観点と、最後の結論が「問題あり」のままの観点・対象を返す（4章）。
 
+    「問題あり」は、観点と対象ごとの最後の一巡（その観点に要る数の結論）で見る。
     「判断できない」は止めない。判定役は PR のレビューではないので見ない。
     """
     items = [r for r in records.items("reviews.yaml") if r.get("role") in PR_REVIEWS_REQUIRED]
@@ -69,10 +69,16 @@ def pr_review_gaps(records: Records) -> list[str]:
             continue
         have = "がない" if count == 0 else f"が{count}つしかない"
         gaps.append(f"{role}のレビューの結論{have}" + (f"（{need}つ要る）" if need > 1 else ""))
-    last: dict[tuple[str, str], str] = {}
+    # 観点と対象ごとに、最後の一巡（要る数だけの結論。仕様は2人を同時に呼ぶので最後の2つ）を見る。
+    # 仕様の2人のうち1人が「問題あり」なら、並びの順によらず落とす。直したら2人とも呼び直す
+    by_target: dict[tuple[str, str], list[str]] = {}
     for r in items:
-        last[(str(r.get("role")), str(r.get("about")))] = str(r.get("conclusion"))
-    gaps += [f"{role}（{about}）の最後の結論が「問題あり」のまま" for (role, about), c in last.items() if c == "問題あり"]
+        by_target.setdefault((str(r.get("role")), str(r.get("about"))), []).append(str(r.get("conclusion")))
+    gaps += [
+        f"{role}（{about}）の最後の結論が「問題あり」のまま"
+        for (role, about), conclusions in by_target.items()
+        if "問題あり" in conclusions[-PR_REVIEWS_REQUIRED[role]:]
+    ]
     return gaps
 
 
