@@ -190,7 +190,7 @@
 - claim: task check が通る
   level: 確定
   stage: 受け入れ
-  scope: 手元の Nix の環境で、develop（6149dfa）を取り込み、E4 のテストを直したあとの feature/4（2eff049）
+  scope: 手元の Nix の環境で、develop（ea4bfb6）を取り込んで引用の行番号を直したあとの feature/4（090e063）
   evidence:
     kind: command
     run: task check
