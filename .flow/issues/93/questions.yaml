@@ -55,3 +55,22 @@
   if_wrong: テストのファイル1つの直しなので、コミットを戻せば元に戻せる。外したまま進むと、#93 の印を書く場所がなく trace が通らない
   answer: 注釈の中の印だけ許す
   recommended_chosen: true
+- id: q4
+  question: '#93 trace の数え違いの直し（PR の説明文の案は issue のコメント）を、この内容で develop への PR にしてよいですか？'
+  topic: PR にしてよいか
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（作業ごとに issue → 枝 → develop への PR）と完了前チェックリスト
+  - .flow/issues/3/questions.yaml の PR にしてよいかの質問（前例）
+  - '#93 の reviews.yaml（r1〜r8）と decisions.yaml（k1〜k3）'
+  options:
+  - label: この内容で PR にする
+    recommended: true
+    why: task check と flow claims --run が通り、仕様の2人が問題なしで一致した。残る2つ（全角の英数字・UTF-8 でないロケール）はどちらも受け入れ条件の外で、あとで1行の直しで戻せる
+    next_action: feature/93 を push し、flow report の出力をそのまま説明文にして develop への PR を作る
+  - label: 文字コードを UTF-8 に決めてから PR にする
+    next_action: tracked_test_files の subprocess.run に encoding="utf-8" を渡すコミットを足し、仕様のレビューを呼び直してから PR を作る
+  - label: 全角の英数字も数えないようにしてから PR にする
+    next_action: has_marker の先読みに全角の英数字を足し、E4 の表に全角の行を足して、決定 k2 を直し、レビューを呼び直してから PR を作る
+  if_wrong: push の前なので、どれを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
+  answer: null
