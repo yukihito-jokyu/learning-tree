@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from flow_kit import design
+from tests.helpers import good_data, records
 
 GO_MOD = "module example.com/pc\n\ngo 1.27\n"
 
@@ -235,6 +236,25 @@ class DesignTest(unittest.TestCase):
                         self.assertIn(want, text)
                     for nw in not_wants:
                         self.assertNotIn(nw, text)
+
+    def test_missing_docs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_repo(root)
+            cases = [
+                ("指さない", None, []),
+                ("ある文書を指す", [FEATURE], []),
+                ("ない文書を指す", ["docs/implementation/pc/none.md"], ["docs/implementation/pc/none.md がない"]),
+            ]
+            for name, paths, wants in cases:
+                with self.subTest(name):
+                    data = good_data()
+                    if paths is not None:
+                        data["interpretation.yaml"]["design_docs"] = paths
+                    got = design.missing_docs(records(data), root)
+                    self.assertEqual(len(got), len(wants), got)
+                    for want in wants:
+                        self.assertTrue(any(want in g for g in got), got)
 
     def test_diff(self) -> None:
         def git(root: Path, *args: str) -> None:

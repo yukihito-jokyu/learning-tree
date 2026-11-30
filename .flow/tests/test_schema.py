@@ -114,8 +114,16 @@ class SchemaTest(unittest.TestCase):
         def unknown_finding_kind(d):
             d["findings.yaml"] = [{"id": "f1", "kind": "気づき", "summary": "上限", "topic": "入力の検査"}]
 
+        def design_docs(*paths):
+            def change(d):
+                d["interpretation.yaml"]["design_docs"] = list(paths)
+            return change
+
         cases = [
             ("正しい記録", lambda d: None, []),
+            ("実装の設計書を指す", design_docs("docs/implementation/pc/project.md"), []),
+            ("実装の設計書の置き場所の外", design_docs("docs/detailed/app/features.md"), ["design_docs"]),
+            ("実装の設計書の指し方が文字列でない", lambda d: d["interpretation.yaml"].update(design_docs="docs/implementation/pc/project.md"), ["design_docs"]),
             ("終了コードだけを比べる確定", exit_code_only, []),
             ("知らない比べ方", unknown_compare, ["compare"]),
             ("決定に種類がない", decision_no_topic, ["topic"]),
