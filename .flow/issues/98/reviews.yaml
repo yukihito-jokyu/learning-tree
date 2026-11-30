@@ -66,3 +66,40 @@
   - .flow/flow_kit/design.py:55 export const enum Color で名前を enum として読み、Color を落とす
   - .flow/flow_kit/design.py:108 領域の直下の Go のファイルが、同じ main パッケージでもファイルごとに別の箱になる
   - .flow/flow_kit/design.py:287 check の中で Prettier や知らない kind で render が失敗すると、ほかの文書と記録の指摘を出さずに止まる
+- id: r7
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:177-190 E1・E2・E3・E4・E5・E8・E9 の行は、gen を2回流して同じかを確かめたうえで、行の入力どおりの変更（表の1行の手直し、Create→Make、Delete、矢印の入れ替え、引用の行 3→2、design:end の削除）を加え、design.check の指摘（sha256・今のコードとの差・流れの図の名前・引用・区切り）を確かめている。E5 は指摘0件を確かめている
+  - .flow/tests/test_design.py:228 E6 は見本の TypeScript（hub.ts・index.ts に kind.ts を足した3つ）で依存の矢印と export の表を確かめる。今の relay/src の2つのファイルそのものは、docs/implementation/relay/layers.md に対する flow design check（指摘0件を確かめた）が見ている
+  - .flow/tests/test_design.py:255 E7 は本物の Prettier で gen したあと、run_prettier の出力が文書と同じで、check が0件であることを確かめている。docs/implementation は .prettierignore に無く、pnpm exec prettier --check docs/implementation も通った
+  - .flow/tests/test_design.py:371・390・409 E10・E11・E12 は一時のリポジトリで cli.main の show・report を流し、場面ごとの節、4節の名前の差と流れ・乖離、指さない issue での今までの出力を確かめている。E12 の check は cli の flow check ではなく design.check と missing_docs を直接呼んでいる（指摘の増える元はこの2つだけなので、行の意図は満たす）
+  - C1〜C3 は .flow/flow_kit/design.py・goapi.go・cli.py:242・287・344・348 と Taskfile.yml:37（flow check）・ci.yml:31（task check）で満たす。C4 は report.py の show・build と cli.py の design_for_show・design_for_report。C5 は .claude/agents/flow-design-reviewer.md の2つの観点。C6 は開発フローの文書の1行目・7章・8章・10章・11章・12章と dev-flow スキルの手順1・2・5・6。C7 は docs/implementation/pc/layers.md・relay/layers.md があり design check が0件。C8 は pc・relay・mobile・web のコードに差が無く、機能ごとの文書も無い
+  - 解釈の引用 AGENTS.md:77 と計画の引用 cli.py:329・report.py:163 は今のファイルの行と一字一句同じで、差分と食い違わない
+  - 気づき（結論は変えない）.flow/tests/test_design.py:329 の if __name__ == "__main__" が DesignFlowTest（344行）より前にあり、ファイルを直接流すと E10〜E12 のテストが動かない。flow selftest（61件通った）では動く
+- id: r8
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:399（QUOTE_LIKE = ^-\s*元の設計書）乖離の引用を字下げした入れ子の箇条書き（「- 乖離1：…」の下に「  - 元の設計書：docs/basic-design/b.md:2「全く違う文」」）で書くと、行頭が - でないため照合も形の指摘もされず、design check は指摘0件で通った（一時フォルダで gen と check を流して確かめた）。E8・C3（乖離の引用で止まる）に反し、黙って素通りする。同じ文書の字下げしない引用は照合される
+  - .flow/flow_kit/design.py:512（node は英数字以外を _ に置き換える）src/a-b.ts と src/a_b.ts、src/日本.ts と src/英語.ts のように英数字以外だけが違うファイル（Go ならフォルダ）があると、mermaid の箱の ID が src_a_b_ts・src____ts に重なり、2つの箱が1つになり、a_b.ts→a-b.ts・英語.ts→日本.ts の矢印が自分への矢印になる。gen はエラーにせず、check も指摘0件で通る（一時フォルダで確かめた）。C2・E6 の「依存の図ができる」が、間違った図のまま確かな部分として通る
+  - 試して条件を満たしたもの：本物の docs/implementation（pc・relay）で design check は指摘0件。sha256= を空にした区切りは gen で埋まる。流れの図の Ghost(x) はコードにない名前として止まる
+  - 決まりどおりで問題にしなかったもの：矢印の文に括弧なしで「Delete を呼ぶ」と書くと照合されない。8章（development-flow-document.md:518）が「名前(」の形だけを照合すると決めているため
+  - 確かめていないもの：E7 の本物の Prettier を通した2回目の gen の一字一句の一致（一時フォルダでは Prettier を恒等の関数に差し替えた）、flow report・flow ci の4節（E11・E12）の実際の出力
+- id: r9
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/flow_kit/cli.py:236 C1 flow design gen・check・show・diff がある。Go は .flow/flow_kit/goapi.go:88 の parser.ParseFile で import と公開の名前を、TypeScript は .flow/flow_kit/design.py:117 read_ts で export と相対の import を読む
+  - .flow/flow_kit/design.py:212 C2 render が区切りの中を作り直し、文書全体を Prettier に通してから sha256 を書く。pnpm exec prettier --check で docs/implementation は整形どおり
+  - .flow/flow_kit/cli.py:348 C3 flow check（--fast でないとき）が design.check を流し、Taskfile.yml:37 の task check と ci.yml:31 の lint ジョブ（nix develop .#ci に go_1_27・nodejs・pnpm・uv、pnpm install 済み）で動く。design.py:306 の check が sha256・コードとの差・区切りの壊れ・流れの図の名前・乖離の引用を見る
+  - .flow/flow_kit/cli.py:291 C4 show は design_docs の文書から節を貼り、report は develop との差がある文書だけを4節に入れる。どちらもなければ report.py の今までの1行のまま
+  - .claude/agents/flow-design-reviewer.md:17 C5 流れの図の順と意味・乖離の漏れの観点があり、dev-flow スキルの表も1人のまま
+  - docs/development-flow/development-flow-document.md:501 C6 8章に作り方と置き場所、967行の部品7、1040行の11章が決めた形に直り、.agents/skills/dev-flow/SKILL.md の手順1・2・5・6も直っている
+  - docs/implementation/pc/layers.md:1 C7 pc と relay の layers.md があり、この枝で flow design check は指摘0件。C8 機能ごとの文書・mobile と web の文書・コンパイラでの TS の読み・予定と実際の機械の比べは差分にない
+  - .flow/tests/test_design.py:177 E1〜E5・E8・E9 は test_check の表の行で、入力（2回作る・表の1行を手で直す・Create を Make に変える・Delete を書く・矢印を入れ替える・引用の行を3から2にする・design:end を消す）と期待（指摘0件・sha256 とコードとの差・表の差と古い名前 Create・Delete・指摘0件・引用の行の不一致・区切りが閉じていない）をそのまま確かめる。E6 は228行、E7 は255行（本物の Prettier）、E10〜E12 は371・390・409行で、selftest（61件）の中で通る。flow trace 98 も指摘0件
+  - interpretation の引用 AGENTS.md:77 と食い違わない。差分のファイルはすべて計画の files にある。flow quotes 98 は指摘0件
+  - .flow/tests/test_design.py:329 止めない気づき：if __name__ == "__main__" がファイルの途中にあり、ファイルを直接動かすと DesignFlowTest（E10〜E12）が流れない。selftest の discover では流れる。また計画は E10〜E12 を test_report.py に足すと書いたが、印は test_design.py にある。E6 のテストは relay の見本に kind.ts を足した3ファイルで、今の2ファイルそのものは本物の relay/layers.md の design check で確かめられている
