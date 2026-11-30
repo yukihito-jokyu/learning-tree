@@ -30,9 +30,9 @@ func TestMigrate(t *testing.T) {
 		startVersion int
 		files        fstest.MapFS
 		wantVersion  int
-		wantTables   []string
-		wantFail     bool  // エラーが返ること（種類は問わない）
-		wantErr      error // errors.Is で確かめるエラー
+		wantTables   []string // 表と索引の名前
+		wantFail     bool     // エラーが返ること（種類は問わない）
+		wantErr      error    // errors.Is で確かめるエラー
 	}{
 		{
 			// flow:#12/E2
@@ -40,7 +40,7 @@ func TestMigrate(t *testing.T) {
 			startVersion: 0,
 			files:        threeMigrations,
 			wantVersion:  3,
-			wantTables:   []string{"a", "b", "c"},
+			wantTables:   []string{"a", "b", "c", "idx_a_id"},
 		},
 		{
 			// flow:#12/E3
@@ -171,7 +171,7 @@ func userVersion(t *testing.T, db *sql.DB) int {
 	return version
 }
 
-// tableNames は、記録にある表の名前を名前の順に返す。
+// tableNames は、記録にある表と索引の名前を名前の順に返す。
 func tableNames(t *testing.T, db *sql.DB) []string {
 	t.Helper()
 
@@ -179,7 +179,7 @@ func tableNames(t *testing.T, db *sql.DB) []string {
 		SELECT
 			name
 		FROM sqlite_master
-		WHERE type = 'table'
+		WHERE type IN ('table', 'index')
 		ORDER BY name
 	`
 
