@@ -232,3 +232,5 @@
   - label: TypeScript の読み手を正規表現に戻す
     next_action: q7 の前の形（design.py の正規表現の読み手）に戻し、TypeScript の端は制限として残す。q7 の答えを取り消すことになる
   if_wrong: どれも .flow の中と直下の devDependencies の変更で、1つのコミットで戻せる。@types/node は型だけの部品で、動くコードは変わらない
+  answer: 直下に @types/node 26.6.6 を足し、読み手を型を付けた TypeScript にする
+  recommended_chosen: true
