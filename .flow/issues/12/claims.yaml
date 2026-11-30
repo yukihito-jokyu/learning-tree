@@ -70,3 +70,168 @@
   evidence:
     kind: judgment
     note: git show b2e70cd:pc/AGENTS.md・.agents/skills/pc-implement/references/rules.md・patterns.md・pc/go.mod で読める。解釈と計画のコメント（issue #12）にはその時点の引用が載っている
+- claim: まだファイルのない場所を指して記録を開くと、learning-tree.db ができ、書き込みの方式が WAL、外部キーの検査が有効、待ちが 5000 ミリ秒、接続の上限が1本になる
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: ファイルができ、PRAGMA journal_mode = wal・foreign_keys = 1・busy_timeout = 5000、接続の上限 1（テストが通る）
+  conditions: [C1]
+  scope: macOS（arm64）の一時フォルダで、infra/database の Open を直接呼んだときだけ。起動の流れにはまだつないでいない。Windows のパスでは試していない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestOpen/まだファイル' ./internal/infra/database/
+    exit_code: 0
+    compare: exit_code
+- claim: 版0の記録に移行のファイル 0001・0002・0003 を流すと、3つを番号の順に流して版が3になる
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: 版3になり、表 a・b・c ができる。0001 の2つの文（表と索引）も流れる（テストが通る）
+  conditions: [C2]
+  scope: テストの中だけの移行のファイル（fstest.MapFS）で確かめた。アプリに入る移行のファイルはまだない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版0の記録に' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版2の記録には 0003 だけを流して版3にし、0001・0002 はもう一度流さない
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: 版3になり、できた表は c だけ（テストが通る）
+  conditions: [C2, C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版2の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版3の記録に同じ 0001〜0003 で移行しても、何も流さず版3のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: 版3のままで、表はできない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版3の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版0の記録で 0002 の SQL が失敗すると、エラーを返し、0003 は流さず、版0のまま 0001 の表も残らない
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: エラーが返り、版0のままで、表は1つもない（テストが通る）
+  conditions: [C3]
+  scope: テストの中だけの移行のファイルで、SQL の文の誤りで失敗させたときだけ。ディスクがいっぱいなど、ほかの失敗では試していない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/0002_の_SQL' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルの番号が飛んでいる（0001 と 0003）と、何も流さずに ErrMigrationGap を返す
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: ErrMigrationGap が返り、版0のままで、表は1つもない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/番号が飛んで' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルの番号が重なっている（0002 が2つ）ときも、何も流さずに ErrMigrationGap を返す
+  level: 確定
+  stage: 受け入れ
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた。具体例の表にはない行
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/番号が重なって' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版5の記録（アプリより新しい版）に 0001〜0003 で移行しても、何も流さず版5のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: 版5のままで、表はできない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版5の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルが1つもないとき、版0の記録を移行しても何も流さず版0のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: 版0のままで、表はできない（テストが通る）
+  conditions: [C5]
+  scope: 空の fstest.MapFS を渡したときだけ。アプリの中の embed はまだない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/移行のファイルが1つも' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: この PR は表を1つも作らず、pc/main.go を変えていない。adapter/sqlite/migrations/ のフォルダも作っていない
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C5]
+  evidence:
+    kind: judgment
+    note: git diff --stat origin/develop...HEAD で、pc/ の中の変更が go.mod・go.sum と internal/infra/database・internal/adapter/sqlite の4つのファイルだけで、.sql のファイルがないことを見た
+- claim: modernc.org/sqlite v1.62.0 を pc/go.mod の直接の依存と .golangci.yml の gomodguard の許可に足した。ほかの直接の依存は足していない（間接の依存は modernc の分が増え、golang.org/x/sys が v0.49.0 に上がった）
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C6]
+  evidence:
+    kind: judgment
+    note: pc/go.mod の require の1つ目の塊が wailsapp/wails/v3 と modernc.org/sqlite の2つだけであることと、.golangci.yml の gomodguard_v2 の allowed を見た
+- claim: task check（整形・lint・依存の向きの検査・flow check を含む）が通る
+  level: 確定
+  stage: 受け入れ
+  conditions: [C7]
+  scope: macOS の開発の環境（Nix）で動かした結果。CI の Ubuntu の上では PR を作るまで動かない
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: 記録を開く部品は、空のパスと「?」を含むパスを、何も開かずに ErrInvalidPath で断る（SQLite の部品が最初の「?」から後ろを設定として読み、別のファイルを開いてしまうのを防ぐ）
+  level: 確定
+  stage: 受け入れ
+  conditions: [C1]
+  scope: 具体例の表にはない行で、壊れる入力を探すレビュー（r6）の指摘を受けて足した。「file:」で始まるパスや「:memory:」は断っていない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestOpen/(空のパス|「\?」を含む)' ./internal/infra/database/
+    exit_code: 0
+    compare: exit_code
+- claim: 受け入れ条件と具体例の表の E1〜E8 を、差分とテストが満たしている（仕様のレビュー役2人が、レビューの指摘の直しのあとの差分全体で「問題なし」に一致した）
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C1, C2, C3, C4, C5, C6]
+  evidence:
+    kind: reviews
+    review_ids: [r7, r8]
+- claim: 移行のファイルに COMMIT や END を書くとトランザクションが途中で閉じ、トランザクションの中の PRAGMA foreign_keys=OFF は SQLite が無視する。表を作り直す移行を書くときの注意は、決まりの文書にまだ書いていない
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
+- claim: 本物の Windows の上と CI の Ubuntu の上では、記録を開く部品と移行の部品を動かしていない
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
