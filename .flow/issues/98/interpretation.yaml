@@ -1,0 +1,108 @@
+kind: feature
+# 依頼の言い直し（1〜3文）
+restatement: >-
+  #5 の spike で決めた形のとおり、flow に実装の設計書のサブコマンド（作る・確かめる・場面ごとに出す・名前の差を出す）を足す。
+  作る部分（層と依存の図・公開の名前の表）は Go を go/parser、TypeScript を正規表現で読んで作り、作る時点で Prettier を通す。確かめるは task check と CI で流し、手の直し・コードとの差・流れの図の名前・乖離の引用で止める。
+  flow show 解釈・計画と flow report の4節に実装の設計書から出した分を入れ、実装の設計書のレビュー役（1人のまま）に観点を2つ足し、開発フローの文書の8章・10章・11章と dev-flow スキルを決めた形に直す。
+  領域の全体の文書は、今コードのある pc と relay の2つ（layers.md）を作り、機能ごとの文書は書かない。
+# 採らなかった別の解釈
+alternatives:
+  - spike の道具（spike/design/design.py）を flow とは別の道具として置く。issue は「flow に実装の設計書のサブコマンドを足す」と言っているので採らない
+  - 流れの図の矢印の順と意味も機械で確かめる。#5 で名前の照合では止まらないとわかり、レビュー役が見る（④ AI 単独）と q5 で決まったので採らない
+  - 実装の設計書のレビュー役を2人にして ③ AI 一致 にする。#5 の q5 で「1人のまま」が選ばれたので採らない
+  - 領域の全体の文書（docs/implementation/pc/layers.md・docs/implementation/relay/layers.md）をこの issue では作らず、道具とテストだけにする（人に確かめる分かれ目）
+  - 計画の「変わる予定」を名前で書き、実際と機械で比べる。issue の範囲の外なので採らない
+# 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#98/<id> を書く
+examples:
+  - id: E1
+    input: 同じコードのまま、作るを2回流す
+    expected: 実装の設計書が2回とも一字一句同じになり、確かめるの指摘は0件
+  - id: E2
+    input: 作った部分（design:gen と design:end の区切りの中）の表を手で1行直す
+    expected: 確かめるが、sha256 の不一致と、今のコードから作り直したものとの差の行を指摘して止まる（task check が落ちる）
+  - id: E3
+    input: Go の公開の名前（例：usecase の Create）を変え、実装の設計書を作り直さない
+    expected: 確かめるが、表の差と、流れの図に残った古い名前を指摘して止まる
+  - id: E4
+    input: AI が書く流れの図に、コードにない名前（例：Delete）を書く
+    expected: 確かめるが、名前の照合で止まる
+  - id: E5
+    input: 流れの図の矢印の順を入れ替える（名前はすべてコードにある）
+    expected: 確かめるは止めない。順と意味は実装の設計書のレビュー役が見る（④ AI 単独）
+  - id: E6
+    input: TypeScript の領域（今の relay/src の2つのファイル）で作る
+    expected: エラーにせず、ファイルの依存の図と export の表ができる
+  - id: E7
+    input: 作ったあとに Prettier の整形（コミット前の検査）を通す
+    expected: 作る時点で Prettier を通しているので、prettier --check と確かめるがどちらも通る
+  - id: E8
+    input: 乖離の節の、元の設計書の引用の行がずれる
+    expected: 確かめるが、元の設計書の行と合わないことを指摘して止まる
+  - id: E9
+    input: 作った部分の終わりの区切り（design:end）を消す・壊す
+    expected: 確かめるが、区切りが閉じていないことを指摘して止まる（黙って素通りしない）
+  - id: E10
+    input: 実装の設計書を指した issue で flow show 解釈・flow show 計画を流す
+    expected: 解釈には「今の実態・層と依存・処理の流れ・乖離」、計画には「層と依存・公開の名前・処理の流れ」が、実装の設計書から出て入る
+  - id: E11
+    input: 実装の設計書を変えた PR で flow report を流す
+    expected: 4節に、変える前の版（develop）との名前の差（足した名前・消した名前・流れの図が変わったか）と、処理の流れ・乖離が入る
+  - id: E12
+    input: 実装の設計書を指さない issue（今までの記録）で show・report・check を流す
+    expected: 今までどおりの出力（「実装の設計書はまだない」など）で、指摘は増えない
+# 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
+conditions:
+  - id: C1
+    text: flow に実装の設計書のサブコマンド（作る・確かめる・場面ごとに出す・名前の差を出す）があり、Go は標準の go/parser で import と公開の名前を、TypeScript は export と相対の import を読む
+  - id: C2
+    text: 作る部分は design:gen と design:end sha256= の区切りの中に置き、作る時点で Prettier を通す
+  - id: C3
+    text: 確かめるが task check と CI で流れ、作った部分の手の直し・今のコードとの差・流れの図の名前・乖離の引用・区切りの壊れで止まる
+  - id: C4
+    text: flow show 解釈・計画と flow report の4節に実装の設計書から出した分が入り、実装の設計書を指さない issue では今までどおりに出る
+  - id: C5
+    text: 実装の設計書のレビュー役（flow-design-reviewer）は1人のままで、「流れの図の順と意味がコードと合うか」「乖離に漏れがないか」の観点がある
+  - id: C6
+    text: 開発フローの文書の8章・10章（部品7・作ったもの ほか）・11章と dev-flow スキルが、決めた形（作り方・置き場所・確かさ）になっている
+  - id: C7
+    text: docs/implementation/pc/layers.md と docs/implementation/relay/layers.md があり、今のコードから作った部分が確かめるを通る
+  - id: C8
+    text: 機能ごとの実装の設計書は書かず、mobile・web の道具、TypeScript をコンパイラで読む形、予定と実際の機械の比べは足さない
+# ゴールの図（mermaid）。図が要らないほど短いときは空のまま
+diagram: |
+  flowchart LR
+    code["コード<br/>pc（Go）・relay（TypeScript）"] -- "作る（読んで Prettier を通す）" --> gen["実装の設計書の作る部分<br/>層と依存の図・公開の名前の表"]
+    ai["AI が書く部分<br/>処理の流れの図・乖離"] --- doc["docs/implementation/&lt;領域&gt;/&lt;機能&gt;.md<br/>docs/implementation/&lt;領域&gt;/layers.md"]
+    gen --- doc
+    doc -- "確かめる（task check・CI）" --> chk{"手の直し・コードとの差<br/>流れの図の名前・乖離の引用"}
+    chk -- 合わない --> ng["止まる"]
+    doc -- "場面ごとに出す" --> show["flow show 解釈・計画"]
+    doc -- "名前の差を出す" --> rep["flow report の4節"]
+    doc -. "流れの順と意味・乖離の漏れ" .-> rv["実装の設計書のレビュー役（1人）"]
+# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+current_state: >-
+  flow に実装の設計書のサブコマンドはなく、計画の design_changes・design_actual を文の一覧として受けるだけ。flow report の4節は「実装の設計書はまだない（作り方は決まっていない）」、flow show 計画は「実装の設計書はまだない」と出す。
+  docs/implementation はまだない。コードは、pc が main.go・internal/adapter/sqlite（migrate.go）・internal/infra/database（database.go）とそのテスト、relay/src が hub.ts・index.ts だけ。
+  Prettier は docs/implementation を除外しておらず、コミット前の検査（lefthook の format）が Markdown を prettier --check する。CI の lint ジョブは nix develop .#ci の中で task check を流し、その環境に Go・Node・pnpm・uv がある。
+  実装の設計書のレビュー役は、実装の設計書を「作り方が決まるまでは無い」として扱っている。開発フローの文書の8章・10章・11章は、作り方と見せ方を「決まっていない」と書いている。
+# 根拠の引用。file の line 行目から text と一字一句同じであること
+quotes:
+  - file: docs/development-flow/development-flow-document.md
+    line: 470
+    text: 今ある設計書（元の設計書）はそのまま残し、実装と紐づく設計書（実装の設計書。名前は仮）を別に作る。この章では、実装の設計書をフローのどこで使い、どこで更新し、どこで確かめるかを書く。どう作り、どう見せるかは決まっていない（11章）。
+  - file: docs/development-flow/development-flow-document.md
+    line: 955
+    text: "| 検査のスクリプトの「コードと合うか」 | 作り方が決まってからサブコマンドを足す                           |"
+  - file: docs/development-flow/development-flow-document.md
+    line: 1006
+    text: "| 段階5 | なし | 実装の設計書の作り方が決まってから作る |"
+  - file: docs/development-flow/development-flow-document.md
+    line: 1018
+    text: 実装の設計書については、次の3つを別の議論で決める。
+  - file: .claude/agents/flow-design-reviewer.md
+    line: 16
+    text: "   - 実装の設計書（文書の8章と11章。作り方が決まるまでは無い）があれば、差分と合っているか"
+  - file: AGENTS.md
+    line: 77
+    text: "- 作る前に、何を・どこに・どう作るか（コミットの分け方も含む）を示して人の承認を得る。示していないものは作らない"
+# 今の実態などの主張は claims.yaml に stage: 解釈 を付けて書き、flow show 解釈 で見せる

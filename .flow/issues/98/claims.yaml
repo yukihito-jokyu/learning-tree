@@ -1,0 +1,36 @@
+- claim: "flow に実装の設計書のサブコマンドはなく、計画の design_changes・design_actual を文の一覧として受けるだけ。flow report の4節は「実装の設計書はまだない（作り方は決まっていない）」、flow show 計画は「実装の設計書はまだない」と出す"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop（3ee4d9f）から切った feature/98 で、.flow/flow_kit/cli.py のサブコマンドの一覧と、schema.py・report.py の design_changes・design_actual の扱いを読んだ
+- claim: "docs/implementation はまだなく、コードは pc が main.go・internal/adapter/sqlite/migrate.go・internal/infra/database/database.go とそのテスト、relay/src が hub.ts・index.ts だけ"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: feature/98 で git ls-files の .go・.ts・.tsx を数え、docs の下を一覧した
+- claim: "Prettier は docs/implementation を除外しておらず（.prettierignore は docs/requirement・docs/basic-design・docs/detailed など）、コミット前の検査（lefthook の format）が Markdown を prettier --check する。#5 では、作る時点で Prettier を通さないと作った部分が毎回「手で直された」になった"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .prettierignore と lefthook.yml を読み、#5 の確定の調査記録（issue 5 のコメント 7264861595）の「試して初めてわかったこと」を読んだ
+- claim: "CI の lint ジョブは nix develop .#ci の中で task check を流し、その環境（flake.nix の checkTools）に Go・Node・pnpm・uv があるので、確かめるを task check に入れれば CI でも流れる"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .github/workflows/ci.yml の lint ジョブの run と flake.nix の checkTools・ci の devShell を読んだ。CI の上では試していない
+- claim: "#5 で決まったのは、作る部分と AI が書く部分を1つの文書に並べること（q2）、置き場所を機能ごとと領域の全体にすること（q3）、作った部分・流れの図の名前・乖離の引用は ① 確定で、流れの順と意味はレビュー役1人の ④ AI 単独にすること（q5）。領域の全体の文書をどの issue で作るかは決めていない"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "#5 の確定の調査記録と issue 98 の本文（範囲の外は機能ごとの文書・mobile と web の道具・TypeScript のコンパイラ・予定の機械の比べ）を読んだ"
+- claim: "#107 は flow pack（.flow/flow_kit/review.py）を、#108 は開発フローの文書の2章・7章・10章・12章と dev-flow スキルの手順6・7を直す。この issue も、文書の10章、dev-flow スキル、flow pack の実装の設計書の役の材料を触る見込みで、同じファイルが重なる"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh issue view 107・108 の本文を読み、この issue の受け入れ条件 C4・C5・C6 で触るファイルと比べた。どの行が重なるかは計画で確かめる
