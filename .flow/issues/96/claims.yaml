@@ -65,13 +65,13 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 作った .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree
+- claim: Taskfile と同じ写し方で組んだ .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree
   level: 確定
   stage: 受け入れ
   example: E2
   result: .app の名前は learning-tree.app、CFBundleExecutable は learning-tree、Contents/MacOS の中は learning-tree だけ（テストが通る）
   conditions: [C1]
-  scope: Taskfile と同じ写し方で一時フォルダに組んだ .app。この Mac で wails3 task darwin:package で作った本物の .app でも、plutil と ls で同じ名前を見た
+  scope: Taskfile と同じ写し方で一時フォルダに組んだ .app だけ。本物の .app は別の主張に書く
   no_images: plist の値とファイルの名前を比べるもので、画面がない
   evidence:
     kind: command
@@ -91,19 +91,30 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 2つの plist の CFBundleExecutable のほかの値は、直す前と同じ
+- claim: 2つの plist の develop からの差分は、CFBundleExecutable の値を pc から learning-tree にした1行ずつだけで、ほかの値は直す前と同じ
   level: 確定
   stage: 受け入れ
   example: E4
-  result: CFBundleName（学習ツリー）・版（0.1.0）・CFBundleIdentifier など10の値と、Info.dev.plist の NSAppTransportSecurity.NSAllowsLocalNetworking（true）が、直す前の値を写した表と同じ（テストが通る）
+  result: 差分は Info.plist と Info.dev.plist の「<string>pc</string>」を「<string>learning-tree</string>」にした1行ずつだけ。CFBundleName（学習ツリー）・版（0.1.0）・CFBundleIdentifier・NSAppTransportSecurity などは変わっていない。テストでも、今の値が直す前の値を写した表と同じことを確かめている
   conditions: [C4]
-  scope: plist の中の値。plist の差分は CFBundleExecutable の1行ずつだけ（git diff で見た）
-  no_images: plist の値を比べるもので、画面がない
+  scope: 2つの plist の develop からの差分だけ
+  no_images: plist の差分で、画面がない
   evidence:
     kind: command
-    run: uv run --locked --script .flow/flow.py selftest
+    run: git diff origin/develop -- pc/build/darwin/Info.plist pc/build/darwin/Info.dev.plist
     exit_code: 0
-    compare: exit_code
+    output_sha256: 4bea6650b7cd5e8e6bc7774a0bc9f8b6f9c01135ccb1d086f27fa36d7b2ca3da
+- claim: この Mac で wails3 task darwin:package で作った本物の .app でも、CFBundleExecutable と Contents/MacOS のファイルの名前はどちらも learning-tree
+  level: AI単独
+  stage: 受け入れ
+  example: E2
+  result: plutil -extract CFBundleExecutable raw の出力が learning-tree、ls pc/bin/learning-tree.app/Contents/MacOS の出力が learning-tree だけ
+  conditions: [C1]
+  scope: 2026-11-30 にこの Mac で1回作った .app。pc/bin は git が無視するので CI では見直せない
+  no_images: plist の値とファイルの名前を見るもので、画面がない
+  evidence:
+    kind: judgment
+    note: plutil と ls の出力を見た
 - claim: pc/build/windows/ の中のファイルと pc/Taskfile.yml に、develop からの差分がない
   level: 確定
   stage: 受け入れ

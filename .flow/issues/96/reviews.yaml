@@ -51,3 +51,13 @@
   - pc/build/windows・pc/Taskfile.yml：git diff origin/develop --stat は空。msix・nsis に残る pc はこの issue の範囲外で、手を付けていない
   - .flow/tests/test_darwin_app_bundle.py：一時フォルダに pc の設定を写して壊し、DarwinAppBundleTest を流した。Info.plist を pc・"learning-tree "（後ろに空白）・Learning-tree にする、CFBundleExecutable の行を消す、版を 0.0.1 にする、余分なキーを足す、Info.dev.plist を pc にする、NSAllowsLocalNetworking を false にする、create:app:bundle が Info.dev.plist を写すように入れ替える、APP_NAME を pc にする、の10通りはすべて落ちた（失敗かエラー）。直したあとのままなら flow selftest は 40件とも通る
   - 確かめられなかったこと：E1 の本物（wails3 task darwin:package で .app を作り、open で窓が開くこと）は、このレビューでは .app を作って開いていない
+- id: r7
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/96/claims.yaml E2「作った .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree」（確定）：scope に「この Mac で wails3 task darwin:package で作った本物の .app でも、plutil と ls で同じ名前を見た」とあるが、付いたコマンドは flow selftest だけで、一時フォルダに組んだ形しか確かめていない。確定の範囲がコマンドより広い。直し方：確定の scope は「Taskfile と同じ写し方で一時フォルダに組んだ .app」だけにし、本物の .app を plutil と ls で見たことは AI単独 の別の主張に分ける（または plutil -extract と ls のコマンドと出力を証拠にして別の確定の主張にする）。主張の文の「作った .app」も「組んだ .app」にして、本物と読めないようにする
+  - .flow/issues/96/claims.yaml E4「2つの plist の CFBundleExecutable のほかの値は、直す前と同じ」（確定）：flow selftest が確かめるのは「今の値がテストの EXPECTED_INFO・EXPECTED_DEV_EXTRA の表と同じ」ことまでで、その表が直す前の値を正しく写しているかはコマンドで確かめていない（r4 が見比べただけ）。scope の「差分は CFBundleExecutable の1行ずつだけ（git diff で見た）」もコマンドが付いていない。直し方：証拠を git diff origin/develop -- pc/build/darwin/Info.plist pc/build/darwin/Info.dev.plist の出力（output_sha256）に替えれば「直す前と同じ」を確定にできる（今の差分は pc→learning-tree の2行ずつだけで、そう確かめられる）。selftest のままなら、主張の文を「テストの表の値と同じ」に狭めるか、「直す前と同じ」の部分を AI単独 に下げる
+  - 'note: E1・E3 の result にある「直す前は落ちた」は、付いたコマンド（今の selftest）では確かめられない過去の観察。主張の文には入っていないので段階は変えなくてよいが、確定の根拠ではないと読めるようにするとよい'
+  - 'note: 下げすぎの候補。解釈の主張1（APP_NAME は learning-tree、2つの plist の CFBundleExecutable は pc）と主張5（pc/build/windows の msix・nsis に pc が残る）は、git show origin/develop:… や grep の出力を証拠にすれば確定にできる。人が見る候補から外せる'
+  - 'note: そのほかの主張は段階と範囲が証拠に合う。E5 は git diff --stat の空の出力（e3b0…）で支えられ、task check の scope は Taskfile.yml の check（fmt:check と lint の oxlint・relay の型・gha check・golangci-lint・flow selftest・flow check）と合う。本物の .app を開いた主張は作業の AI と r5 の2つの観察だが、作業の AI は文脈を持つのでAI一致にはならず、AI単独・scope（ターミナルの open で1回、Finder とほかの Mac は未確認）は正しい'
