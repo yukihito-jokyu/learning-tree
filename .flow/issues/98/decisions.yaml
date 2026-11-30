@@ -6,3 +6,11 @@
   reversible: true
   intent: false
   decided_by: AI
+- id: d2
+  summary: "解釈の根拠の引用のうち、今回直した行（.claude/agents/flow-design-reviewer.md の「作り方が決まるまでは無い」の行）は、直したあとは照合できないので外す。直す前の実態は、解釈の今の実態（current_state）と主張に残っている"
+  topic: 記録の引用の扱い
+  step: 影響の表
+  basis: "引用は作業の木の今のファイルと照合される（.flow/flow_kit/evidence.py）。#97 の d1 と同じ扱い。直す前の文は develop の履歴に残り、人に見える PR の中身は変わらない"
+  reversible: true
+  intent: false
+  decided_by: AI

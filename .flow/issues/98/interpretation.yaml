@@ -99,9 +99,6 @@ quotes:
   - file: docs/development-flow/development-flow-document.md
     line: 1018
     text: 実装の設計書については、次の3つを別の議論で決める。
-  - file: .claude/agents/flow-design-reviewer.md
-    line: 16
-    text: "   - 実装の設計書（文書の8章と11章。作り方が決まるまでは無い）があれば、差分と合っているか"
   - file: AGENTS.md
     line: 77
     text: "- 作る前に、何を・どこに・どう作るか（コミットの分け方も含む）を示して人の承認を得る。示していないものは作らない"
