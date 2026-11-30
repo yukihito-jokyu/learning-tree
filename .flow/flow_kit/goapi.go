@@ -1,7 +1,7 @@
 // 開発フローの実装の設計書（design.py）が使う、Go の読み手。
 //
 // 引数に受けた領域のフォルダ（pc など）の .go のファイル（_test.go を除く）を読み、
-// ファイルごとの import と公開の名前（型・関数・変数・定数。メソッドは 型.メソッド）を JSON で出す。
+// ファイルごとの import と公開の名前（型・関数・変数・定数。メソッドとインターフェースのメソッドは 型.メソッド）を JSON で出す。
 // 標準ライブラリだけを使い、go.mod を置かずに `go run goapi.go <フォルダ>` で動かす。
 package main
 
@@ -25,8 +25,11 @@ type fileAPI struct {
 	Names   []string `json:"names"`
 }
 
-// 読まないフォルダ。画面・作ったもの・外の部品
-var skipDirs = map[string]bool{"frontend": true, "build": true, "node_modules": true, "testdata": true, "vendor": true}
+// 領域の直下で読まないフォルダ（画面と、作ったもの）
+var skipTopDirs = map[string]bool{"frontend": true, "build": true}
+
+// どの深さでも読まないフォルダ（外の部品と、go のツールも読まないもの）
+var skipDirs = map[string]bool{"node_modules": true, "testdata": true, "vendor": true}
 
 func main() {
 	if len(os.Args) != 2 {
@@ -53,7 +56,11 @@ func readRegion(root string) ([]fileAPI, error) {
 			return err
 		}
 		if d.IsDir() {
-			if p != root && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+			if p == root {
+				return nil
+			}
+			top := filepath.Dir(p) == filepath.Clean(root)
+			if skipDirs[d.Name()] || (top && skipTopDirs[d.Name()]) || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -109,6 +116,7 @@ func readFile(path string) (fileAPI, error) {
 				case *ast.TypeSpec:
 					if s.Name.IsExported() {
 						x.Names = append(x.Names, s.Name.Name)
+						x.Names = append(x.Names, interfaceMethods(s)...)
 					}
 				case *ast.ValueSpec:
 					for _, n := range s.Names {
@@ -123,6 +131,26 @@ func readFile(path string) (fileAPI, error) {
 	sort.Strings(x.Imports)
 	sort.Strings(x.Names)
 	return x, nil
+}
+
+// interfaceMethods は、公開のインターフェースの公開のメソッドを 型.メソッド で返す。
+func interfaceMethods(s *ast.TypeSpec) []string {
+	it, ok := s.Type.(*ast.InterfaceType)
+	if !ok || it.Methods == nil {
+		return nil
+	}
+	var out []string
+	for _, f := range it.Methods.List {
+		if _, isFunc := f.Type.(*ast.FuncType); !isFunc {
+			continue
+		}
+		for _, n := range f.Names {
+			if n.IsExported() {
+				out = append(out, s.Name.Name+"."+n.Name)
+			}
+		}
+	}
+	return out
 }
 
 // receiver は、メソッドの受け手の型の名前を返す（*T・T[P] も T にする）。
