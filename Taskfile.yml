@@ -45,6 +45,11 @@ tasks:
       - cd pc && golangci-lint run ./...
       - cd mobile && golangci-lint run ./...
 
+  test:
+    desc: 共通の部品（web/ui）のテストを流す
+    cmds:
+      - pnpm --filter @learning-tree/ui test
+
   check:
     desc: 検証一式（完了前に必須）
-    deps: [fmt:check, lint]
+    deps: [fmt:check, lint, test]

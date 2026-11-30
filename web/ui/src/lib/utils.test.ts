@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { cn } from "@learning-tree/ui/lib/utils";
+
+describe("cn", () => {
+  it.each([
+    {
+      name: "文字の段と色を重ねると両方残る",
+      inputs: ["text-label", "text-destructive"],
+      want: "text-label text-destructive",
+    },
+    {
+      name: "色と文字の段の順でも両方残る",
+      inputs: ["text-foreground", "text-body"],
+      want: "text-foreground text-body",
+    },
+    { name: "文字の段どうしは後ろが勝つ", inputs: ["text-label", "text-body"], want: "text-body" },
+    { name: "色どうしは後ろが勝つ", inputs: ["text-foreground", "text-destructive"], want: "text-destructive" },
+    { name: "条件の付いたクラスを外す", inputs: ["bg-muted", false, undefined], want: "bg-muted" },
+  ])("$name", ({ inputs, want }) => {
+    expect(cn(...inputs)).toBe(want);
+  });
+});
