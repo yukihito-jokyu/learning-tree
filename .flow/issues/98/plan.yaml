@@ -100,7 +100,7 @@ quotes:
     line: 329
     text: "def check_all(root: Path, fast: bool = False) -> int:"
   - file: .flow/flow_kit/report.py
-    line: 156
+    line: 163
     text: "        out.append(\"- 実装の設計書はまだない（作り方は決まっていない）\")"
   - file: .flow/flow_kit/schema.py
     line: 153

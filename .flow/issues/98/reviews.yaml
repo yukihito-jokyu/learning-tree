@@ -1,1 +1,68 @@
-[]
+- id: r1
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow・.claude/agents・.agents/skills・docs だけで、pc・mobile・relay・web/ui・web/public の領域のファイルを触っていないので、当たる決まりは直下の AGENTS.md だけ
+  - 外の部品を足していない。.flow/flow_kit/goapi.go は標準ライブラリ（go/ast・go/parser ほか）だけ、design.py とテストは標準ライブラリと flow_kit だけ。flow.py の依存宣言・flow.py.lock・go.mod・package.json・flake.lock・.golangci.yml・.oxlintrc.json・.prettierrc.json・.prettierignore は変えていない（lint を設定で黙らせていない）
+  - テストは既存に倣ったテーブル駆動（.flow/tests/test_design.py の cases と subTest、test_report.py の test_design、test_schema.py の表に行を足す）で、例の印 flow:#98/E1〜E12 がある。モックの道具は使っていない
+  - util・common・pkg・helper・shared の名前のものを作っていない。新しいフォルダは docs/implementation/pc と relay だけで、中身を入れるときに作っている
+  - 作ったもの・直したものは plan.yaml の files に挙がった範囲に収まる。計画のコミットにない3つ（8f74bb4・a0b70e3・d3b0516）は、flow の行が動いて合わなくなった引用（.flow/issues/3・4・93 の interpretation.yaml と 4/plan.yaml）の行番号を直す記録の手直しで、decisions.yaml に残してある。他の issue の記録に触れているが、flow check を通すための機械的な直しなので決まりを破るとは見なかった
+  - コミット文は日本語・テンプレートの絵文字・末尾に
+- id: r2
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_report.py:125 E10 の印の付いたテストは、作り物の文字列（### 処理の流れ だけ）を report.show に直接渡し、それが主張の前に入ることしか見ていない。行の入力（design_docs で実装の設計書を指した issue で flow show を流す）も、期待（解釈には今の実態・層と依存・処理の流れ・乖離、計画には層と依存・公開の名前・処理の流れ）も確かめていない。場面ごとの節は印のない test_design.py:221 の test_excerpt にあり、design_docs から節を出す cli.design_for_show（cli.py の design_for_show）はどのテストも通っていない
+  - .flow/tests/test_report.py:128 E11 の印の付いたテストは、名前の差の行と処理の流れだけの作り物の文字列を report.build に直接渡している。期待にある「乖離」が4節に入ることを確かめておらず、develop との差から名前の差を作るところ（design.diff・design_for_report）も通っていない。design.diff は印のない test_design.py:259 の test_diff でしか確かめていない
+  - .flow/tests/test_report.py:132 E12 の行の入力は「show・report・check を流す」で、期待は「指摘は増えない」だが、印の付いたテストは show と report の出力しか見ておらず、check（flow check・design.check）で指摘が増えないことを確かめていない
+  - ほかは満たしている：C1 から C8 は差分で満たしていると読める（.flow/flow_kit/design.py・goapi.go・cli.py の design_command と check_all の追加・Taskfile.yml:37 の flow check と .github/workflows/ci.yml:31 の task check・docs/implementation の2つの layers.md・flow-design-reviewer.md・開発フローの文書の8章・10章・11章）。手元で flow design check は指摘0件、selftest は57件通った。E1 から E9 の印のテスト（test_design.py:155〜167・198・210）は行の入力と期待をそのまま確かめている。解釈の引用 AGENTS.md:77 と差分は食い違わない
+- id: r3
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_report.py:125 E10 の印の付いたテストは、処理の流れの節だけの決め打ちの文（111行）を report.show に渡して貼られることしか見ておらず、行の入力（design_docs で実装の設計書を指した issue で flow show を流す）も、期待する結果（解釈に「今の実態・層と依存・処理の流れ・乖離」、計画に「層と依存・公開の名前・処理の流れ」が出る）も確かめていない。節の選び方は印のない test_design.py:221 の test_excerpt が見ており、design_docs から読む cli.py の design_for_show はどのテストも通らない
+  - .flow/tests/test_report.py:128 E11 の印の付いたテストは、名前の差の行（112行）を手で作って report.build に渡しており、develop との差を実際に出すところ（design.diff・design_for_report）を通らない。期待する結果のうち「乖離」が4節に入ることも、渡す文に乖離の節がないので確かめていない。名前の差の計算は印のない test_design.py:259 の test_diff が見ている
+  - .flow/tests/test_report.py:132 E12 の行の入力は「show・report・check を流す」で、期待する結果に「指摘は増えない」があるが、印の付いたテストは show と report の出力だけを見ており、check を流していない
+  - 受け入れ条件 C1〜C8 は差分で満たされている（cli.py の design サブコマンドと check_all の fast でないときの design.check、design.py の区切り・Prettier・確かめる5種、goapi.go の go/parser、docs/implementation/pc・relay の layers.md で flow design check が指摘0件、flow-design-reviewer.md の2つの観点、開発フローの文書の8・10・11章と dev-flow スキル）。E1〜E9 の印の付いたテスト（test_design.py:155〜210）は行の入力と期待する結果をそのまま確かめている。selftest は57件すべて通る
+- id: r4
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は開発フローの道具（.flow）・開発フローの文書・スキル・レビュー役の定義と docs/implementation の2文書だけで、アプリの振る舞いを変えない。docs/requirement・docs/basic-design・docs/detailed には開発の道具や docs/implementation への記述がなく、元の設計書と違うところはない。divergences が空なのは合っている
+  - design_changes と design_actual は同じ2行で、docs/implementation/pc/layers.md（3つの箱・矢印なし、ErrMigrationGap・Migrate／ErrInvalidPath・Open／main.go は（なし））と docs/implementation/relay/layers.md（src_index_ts --> src_hub_ts、PcRelay／PcRelay・default）の差分と一致する
+  - flow design check は指摘0件（終了コード0）。2つの layers.md の「今の実態」の文は、pc/main.go が内部のパッケージを import していないこと、relay/src/index.ts が PcRelay を出し直して 404 を返すだけであることと合う。2文書には処理の流れの図と乖離の節がないので、順と意味を比べる対象はない
+  - 計画の処理の流れの図（gen→goapi→build→Prettier→sha256、check の確かめる順、show の excerpt、report の diff と excerpt(PR)）は、design.py と cli.py の呼び出しの順と合う
+  - 気づき（止めるほどではない）：計画の skeleton の関数の形が実際と少し違う。gen は list[Path] ではなく list[str]、render は (root, doc, prettier) ではなく (rel, text, files, prettier)、run_prettier は (root, path, text) ではなく (path, text)、read_region は SourceFile ではなく dict を返す。また計画の files は schema.py が design_docs の「ファイルがあること」を確かめると書くが、実際は schema.py は置き場所の形だけを見て、あるかは design.missing_docs（record_problems の中）が見る。どちらも実装の設計書の予定（design_changes）ではない
+- id: r5
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:42 流れの図の名前の照合（C3・E4）が、表の Delete(name) の形以外では止まらない。一時フォルダに test_design の見本を作り gen したあと、流れの図の New(name) を次に書き換えて design.check を流すと、どれも指摘0件だった：project.Delete(name)（パッケージ名付き。Go で自然な書き方。CALL の後読み (?<![A-Za-z0-9_.]) で丸ごと外れる）・u.Delete(name)（受け手付き）・Delete (name)（括弧の前に空白）・Delete（name）（全角の括弧）・Delete を呼ぶ（括弧なし）
+  - '.flow/flow_kit/design.py:42 TypeScript の領域では小文字で始まる名前を照合しない。relay の見本の文書に sequenceDiagram で I->>I: deleteRoom(id) を足して design.check を流すと指摘0件。TS の関数は camelCase がふつうなので、E6 の TS の領域では流れの図の名前の照合がほぼ効かない'
+  - .flow/flow_kit/design.py:43 SEQUENCE が ```mermaid の次の行がちょうど sequenceDiagram のときだけ図を拾う。図の頭に %% の注釈を1行入れたうえで Delete(name) を書くと指摘0件。行頭を字下げした sequenceDiagram も同じく拾わない（mermaid としては正しい図）
+  - '.flow/flow_kit/design.py:45 乖離の引用（C3・E8）は「- 元の設計書：<file>:<line>「…」」のぴったりの形のときだけ確かめる。パスを `docs/detailed/app.md:2` と逆引用符で囲む、または「元の設計書: 」と半角のコロンにしたうえで行をずらすと指摘0件（形が違うことも指摘しない）。また 310行目は前方一致なので、引用の文を「1.」のように短くすると、同じ書き出しの行ならずれても通る'
+  - .flow/flow_kit/design.py:371 flow design diff に存在しない版（nosuchref）を渡すと、git ls-tree の失敗を見ずに rc=0 で、すべての文書の名前を「足した名前」として出す（この木で実行して確かめた）。打ち間違いの版の出力を design_actual の元にすると誤った実際が書かれる
+  - .flow/flow_kit/design.py:336 flow design show にない文書（docs/implementation/pc/none.md 解釈）を渡すと、ValueError ではなく FileNotFoundError のトレースバックで rc=1 になる（この木で実行して確かめた）。flow show 経由は missing_docs が先に止めるので影響は直接の design show だけ
+  - '区切りに知らない kind（kind="apis"）や kind なしを書くと design.check が ValueError を投げ、その文書以外の指摘も出さずに止まる（cli の main が拾ってエラー: で rc=2 なので task check は落ちる。止まる点は満たす）。作る部分の区切りを開きと閉じごと消すと指摘0件（区切りの壊れではないので条件の外と見た）'
+  - 通ったもの：CRLF の文書（read_text で \n になる）・sha256 を大文字にする（区切りが閉じていないで止まる）・今の木の flow design check（指摘0件）・flow design diff HEAD（差なし）
+  - .flow/flow_kit/goapi.go:56 skipDirs をどの深さのフォルダ名にも当てるので、internal/domain/build や testdata という名前のパッケージは黙って読まれない（コードを読んだだけ。一時フォルダでの実行は道具の制限で流せず未確認）
+- id: r6
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:254 goapi.go がインターフェースのメソッドを出さないので、流れの図に ProjectRepository.Save( のように port の interface のメソッドを書くと、正しい図でも「コードの公開の名前にない」で task check が止まる
+  - .flow/flow_kit/report.py:202 実装の設計書ができたあとも、設計書を変えない PR の4節に「実装の設計書はまだない（作り方は決まっていない）」が出る
+  - .flow/flow_kit/cli.py:343 check_all が design.missing_docs を流さないので、design_docs が無い文書を指していても task check と CI が通る
+  - .flow/flow_kit/cli.py:113 flow design show に無い文書を渡すと FileNotFoundError のトレースバックになる
+  - .flow/flow_kit/design.py:43 SEQUENCE が mermaid の次の行がちょうど sequenceDiagram のときだけ図を拾い、%% の注釈や字下げのある図の名前を照合しない
+  - .flow/flow_kit/design.py:42 CALL がパッケージ名付き（usecase.NewProject(）や小文字の名前を拾わず、矢印の文の外の大文字の語も名前として拾う
+  - .flow/flow_kit/report.py:189 demote がコードの囲みの中の
+  - .flow/flow_kit/design.py:55 export const enum Color で名前を enum として読み、Color を落とす
+  - .flow/flow_kit/design.py:108 領域の直下の Go のファイルが、同じ main パッケージでもファイルごとに別の箱になる
+  - .flow/flow_kit/design.py:287 check の中で Prettier や知らない kind で render が失敗すると、ほかの文書と記録の指摘を出さずに止まる
