@@ -62,6 +62,7 @@ TS_FILES = {
     "src/kind.ts": "export const enum Kind {\n  A,\n}\n",
     "src/routes.ts": 'export * as kinds from "./kind";\n',
     "src/a-b.ts": "export const one = 1;\n",
+    "src/c.ts": "const y = 1;\nconst w = 2;\n\nexport {\n  y, // the y | value\n  w,\n};\n\nexport namespace Api {}\n",
     "src/a_b.ts": 'import { one } from "./a-b";\n\nexport const two = one + 1;\n',
     "src/index.ts": 'export { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n',
 }
@@ -199,7 +200,11 @@ class DesignTest(unittest.TestCase):
             ("字下げした乖離の引用もずれで止まる", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "  - 元の設計書：docs/detailed/app.md:2"), ["乖離の引用 docs/detailed/app.md:2 が元の設計書の行と合わない"]),
             ("流れの図の頭に注釈がある", edit(FEATURE, "```mermaid\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: New(name)", "```mermaid\n%% 作る流れ\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: Delete(name)"), ["流れの図の「Delete」"]),
             ("TypeScript の流れの図の小文字の名前と、ある export", append(RELAY, RELAY_FLOW.format("PcRelay(req)")), []),
-            ("TypeScript の流れの図に無い export を書く", append(RELAY, RELAY_FLOW.format("PcRoom(req)")), ["流れの図の「PcRoom」"]),
+            ("TypeScript の流れの図の大文字の名前と 型.メソッド は照合しない", append(RELAY, RELAY_FLOW.format("JSON.stringify(x) と Response(body) と PcRelay.fetch(req) と Date.now()")), []),
+            ("Go の流れの図の領域の外の型の呼び出し", edit(FEATURE, "U->>D: New(name)", "U->>D: DB.ExecContext(ctx) と New(name)"), []),
+            ("領域の型の無いメソッド", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectUsecase.Delete(name)"), ["流れの図の「ProjectUsecase.Delete」"]),
+            ("乖離の引用を * の箇条で書く", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "* 元の設計書：docs/detailed/app.md:2"), ["乖離の引用の形が違う"]),
+            ("乖離の引用を番号の箇条で書く", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "1. 元の設計書：docs/detailed/app.md:2"), ["乖離の引用の形が違う"]),
             ("乖離の引用を短くして行をずらす", edit(FEATURE, "docs/detailed/app.md:3「1. 作るときは、名前が1文字以上で100文字以下」", "docs/detailed/app.md:1「1.」"), ["乖離の引用 docs/detailed/app.md:1 が元の設計書の行と合わない"]),
             ("乖離の引用の形が違う", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "- 元の設計書: `docs/detailed/app.md:2`"), ["乖離の引用の形が違う"]),
             ("知らない kind", edit(FEATURE, 'kind="api"', 'kind="apis"'), ["kind"]),
@@ -234,7 +239,7 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E6 TypeScript の領域は、エラーにせず依存の図と export の表を作る
             ("TypeScript の依存の矢印と export", relay,
              ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
-              "| src/kind.ts | kind.ts | Kind |", "| src/routes.ts | routes.ts | kinds |",
+              "| src/kind.ts | kind.ts | Kind |", "| src/routes.ts | routes.ts | kinds |", "| src/c.ts | c.ts | Api・w・y |",
               'src_a_b_ts["src/a-b.ts"]', 'src_a_b_ts_2["src/a_b.ts"]', "src_a_b_ts_2 --> src_a_b_ts"], ["cloudflare", "| enum"]),
         ]
         for name, text, wants, not_wants in cases:
@@ -390,6 +395,19 @@ class DesignFlowTest(unittest.TestCase):
                     for nw in not_wants:
                         self.assertNotIn(nw, section)
 
+    def test_report_of_other_issue(self) -> None:
+        # 今の枝の issue でない記録の説明文には、今の枝の実装の設計書の差を入れない
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.repo(root, [FEATURE], change_code=True)
+            other = root / ".flow" / "issues" / "13"
+            other.mkdir(parents=True)
+            for name, value in good_data().items():
+                dump(other / name, value)
+            code, text = flow(root, "report", "13")
+        self.assertEqual(code, 0, text)
+        self.assertIn("## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n", text)
+
     def test_report(self) -> None:
         # flow:#98/E11 実装の設計書を変えた PR では、4節に develop との名前の差と、処理の流れ・乖離が入る
         with tempfile.TemporaryDirectory() as tmp:
@@ -422,7 +440,7 @@ class DesignFlowTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(code, 0, text)
                 self.assertNotIn("## 実装の設計書（", text)
-        self.assertIn("## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n", outputs["report"][1])
+        self.assertIn("## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書は変えていない\n", outputs["report"][1])
         self.assertIn("- 実装の設計書はまだない", outputs["計画"][1])
         self.assertEqual(checked, [])
         self.assertEqual(missing, [])

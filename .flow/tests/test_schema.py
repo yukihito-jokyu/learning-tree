@@ -123,6 +123,7 @@ class SchemaTest(unittest.TestCase):
             ("正しい記録", lambda d: None, []),
             ("実装の設計書を指す", design_docs("docs/implementation/pc/project.md"), []),
             ("実装の設計書の置き場所の外", design_docs("docs/detailed/app/features.md"), ["design_docs"]),
+            ("実装の設計書の置き場所から .. で出る", design_docs("docs/implementation/../detailed/app.md"), ["design_docs"]),
             ("実装の設計書の指し方が文字列でない", lambda d: d["interpretation.yaml"].update(design_docs="docs/implementation/pc/project.md"), ["design_docs"]),
             ("終了コードだけを比べる確定", exit_code_only, []),
             ("知らない比べ方", unknown_compare, ["compare"]),
