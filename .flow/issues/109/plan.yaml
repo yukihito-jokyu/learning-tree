@@ -201,7 +201,8 @@ divergences:
     design: ".agents/skills/ui-implement/references/rules.md 326〜334行目（6。shadcn add のあとにすること）"
     summary: shadcn 4.23.0 の shadcn add は、表にない cn を幅のある版で足し、土台が import する radix-ui・class-variance-authority を足さなかった。6 の手順に「足された cn の版をぴったりに直す（1 と同じ）」「土台が import するのに足されなかった部品は、承認を得た版で pnpm add --save-exact で足す」を足す
     when: 計画
-    handling: null
+    handling: 元の設計書を直す
+    question_id: q8
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
     line: 50
