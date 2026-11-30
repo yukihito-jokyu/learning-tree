@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
@@ -162,14 +163,20 @@ def quotes(records: Records, root: Path) -> list[str]:
 
 
 def tracked_test_files(root: Path) -> list[Path]:
-    out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True)
-    return [root / p for p in out.stdout.splitlines() if is_test_file(p)]
+    # -z で取ると、ASCII でない文字を含むパスも引用符と8進の表記にならず、名前のまま返る
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True)
+    return [root / p for p in out.stdout.split("\0") if p and is_test_file(p)]
 
 
 def is_test_file(path: str) -> bool:
     """trace がテストとして数えるファイルか。"""
     name = PurePosixPath(path).name
     return name.endswith(TEST_FILE_SUFFIXES) or (name.startswith(TEST_FILE_PY_PREFIX) and name.endswith(".py"))
+
+
+def has_marker(marker: str, content: str) -> bool:
+    """印の直後に英数字が続かないときだけ一致にする（E10 の印を E1 の印と数えない）。"""
+    return re.search(re.escape(marker) + r"(?![0-9A-Za-z])", content) is not None
 
 
 def trace(records: Records, test_files: Iterable[Path]) -> list[str]:
@@ -187,6 +194,6 @@ def trace(records: Records, test_files: Iterable[Path]) -> list[str]:
     findings = []
     for e in examples:
         marker = TRACE_MARKER.format(issue=records.issue, example=e["id"])
-        if not any(marker in c for c in contents):
+        if not any(has_marker(marker, c) for c in contents):
             findings.append(f"interpretation.yaml {e['id']}「{e.get('input')}」: テストに印 `{marker}` がない")
     return findings
