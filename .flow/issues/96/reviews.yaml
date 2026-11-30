@@ -1,0 +1,73 @@
+- id: r1
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 'note: 範囲の外。pc/build/windows の msix・nsis の設定に実行ファイルの名前 pc が残る（darwin だけの変更なので別の issue で扱う）'
+- id: r2
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 は CFBundleExecutable の値の1行だけを変えており、pc/AGENTS.md の「build/ は Wails の設定で macOS と Windows のものだけを置く」に沿う。pc/build/windows と pc/Taskfile.yml は develop から変わっていない
+  - .flow/tests/test_darwin_app_bundle.py は直下の AGENTS.md の「テーブル駆動で書く」に沿う（ExecutableFoundTest は cases の表、DarwinAppBundleTest は E1〜E5 の表を subTest で回す）。置き場所は .flow/tests/test_issue_templates.py（#3）という前例と同じく、flow selftest で流れる場所
+  - 新しい外の部品は足していない（plistlib は標準、yaml は flow.py の宣言にある pyyaml==6.0.3）。承認の要る変更（go.mod・flake.lock・package.json の版、lint の設定、nolint）は差分にない
+  - コミットは .agents/skills/commit/SKILL.md に沿い、日本語・絵文字の型・末尾の
+- id: r3
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 CFBundleExecutable を learning-tree にする1行ずつの変更。元の設計書（requirement・basic-design・detailed）には CFBundleExecutable・.app の実行ファイルの名前・APP_NAME を決めた記述がなく（Info.plist は app/research.md と voice/evidence.md がマイクの許可の文脈で触れるだけ）、乖離は生まれない。divergences が空なのは差分と合う
+  - .flow/tests/test_darwin_app_bundle.py は開発フローの検査のテストで、元の設計書が扱う範囲の外。design_changes・design_actual が空なのも、差分に設計書の変更がないことと合う
+  - 実装の設計書（文書の8章・11章）はまだ作り方が決まっておらず無いので、照らし合わせる対象がない
+  - 参考：ops/interfaces.md の IF001 は命令を「pc deploy」と書いているが、今回の差分は実行ファイルの名前（APP_NAME の learning-tree）を変えないので、この差分による新しい乖離ではない
+- id: r4
+  role: 仕様
+  about: 差分全体
+  conclusion: 判断できない
+  findings:
+  - pc/build/darwin/Info.plist:9・Info.dev.plist:9 CFBundleExecutable が learning-tree になり、pc/Taskfile.yml:4 の APP_NAME と同じ。C1・C2 は満たす
+  - develop の Info.plist・Info.dev.plist と見比べると、変わったのは CFBundleExecutable の1行ずつだけ。git diff develop --stat -- pc/build/windows pc/Taskfile.yml は空。C4・E4・E5 は満たし、テストの EXPECTED_INFO・EXPECTED_DEV_EXTRA も元の値と一致する
+  - .flow/tests/test_darwin_app_bundle.py の E2〜E5 は、pc/build/darwin/Taskfile.yml:175-176（create:app:bundle）と run の cp をそのまま読んで .app の形を組み、行の入力と期待をそのまま確かめている。flow selftest で 40 件すべて通った
+  - .flow/tests/test_darwin_app_bundle.py:139 の E1 は、組んだ形に Contents/MacOS/<CFBundleExecutable> があることだけを見ており、表の期待する結果「学習ツリーの窓が開く」は確かめていない（計画で手の確認に回すとしたもの）。C3 も同じ
+  - C3 を確かめるため pc/bin/learning-tree.app を open で開こうとしたが、この環境で止められて開けなかった。pc/bin/learning-tree.app（11/30 08:49 作成）の Contents/Info.plist の CFBundleExecutable は learning-tree、Contents/MacOS に learning-tree があり形は正しい。ただし窓が開いたことは、渡された材料からは確かめられない（主張は読まない決まり）
+- id: r5
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist:9 と pc/build/darwin/Info.dev.plist:9 の CFBundleExecutable が learning-tree で、pc/Taskfile.yml:4 の APP_NAME と同じ（C1・C2）。develop との差分は両ファイルともこの1行だけで、pc/build/windows と pc/Taskfile.yml の差分は空（C4・E4・E5）
+  - C3・E1 はこの Mac で確かめた。pc/ で wails3 task darwin:package を流すと bin/learning-tree.app/Contents/MacOS/learning-tree ができ、Contents/Info.plist の CFBundleExecutable も learning-tree。open bin/learning-tree.app は終了コード 0 で、そのプロセスが起動し、画面に出ている 1279x827 の窓があった（CGWindowList で確認。確認後にプロセスは閉じた）
+  - .flow/tests/test_darwin_app_bundle.py に flow:#96/E1〜E5 の印があり、pc/build/darwin/Taskfile.yml:175-176（create:app:bundle）と 205（run）の cp と同じ写し方で .app の形を組んで確かめている。E2〜E5 は行の期待する結果をそのまま比べている。E1 のテストは「窓が開く」ではなく Contents/MacOS/<CFBundleExecutable> があるかの代わりの確認（CI では .app を作れないため。計画どおり）で、本物の確認は上の手での実行で補った。flow selftest は 40 件とも通る
+  - 解釈の引用（pc/Taskfile.yml:4、pc/build/darwin/Taskfile.yml:175、pc/build/Taskfile.yml:237）は今の行と一致し、差分と食い違わない
+- id: r6
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - pc/build/darwin/Info.plist・Info.dev.plist：plutil -lint はどちらも OK。CFBundleExecutable は learning-tree で、変わったのはこの1行だけ（git diff develop）
+  - pc/build/darwin/Taskfile.yml：実行ファイルを作るところ（build の DEFAULT_OUTPUT、docker でのクロスビルドの mv、universal の lipo -output）はどれも bin/{{.APP_NAME}}（= learning-tree）に出す。create:app:bundle と run はその名前のまま Contents/MacOS に写すので、どの作り方でも CFBundleExecutable と一致する
+  - pc/build/windows・pc/Taskfile.yml：git diff origin/develop --stat は空。msix・nsis に残る pc はこの issue の範囲外で、手を付けていない
+  - .flow/tests/test_darwin_app_bundle.py：一時フォルダに pc の設定を写して壊し、DarwinAppBundleTest を流した。Info.plist を pc・"learning-tree "（後ろに空白）・Learning-tree にする、CFBundleExecutable の行を消す、版を 0.0.1 にする、余分なキーを足す、Info.dev.plist を pc にする、NSAllowsLocalNetworking を false にする、create:app:bundle が Info.dev.plist を写すように入れ替える、APP_NAME を pc にする、の10通りはすべて落ちた（失敗かエラー）。直したあとのままなら flow selftest は 40件とも通る
+  - 確かめられなかったこと：E1 の本物（wails3 task darwin:package で .app を作り、open で窓が開くこと）は、このレビューでは .app を作って開いていない
+- id: r7
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/96/claims.yaml E2「作った .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree」（確定）：scope に「この Mac で wails3 task darwin:package で作った本物の .app でも、plutil と ls で同じ名前を見た」とあるが、付いたコマンドは flow selftest だけで、一時フォルダに組んだ形しか確かめていない。確定の範囲がコマンドより広い。直し方：確定の scope は「Taskfile と同じ写し方で一時フォルダに組んだ .app」だけにし、本物の .app を plutil と ls で見たことは AI単独 の別の主張に分ける（または plutil -extract と ls のコマンドと出力を証拠にして別の確定の主張にする）。主張の文の「作った .app」も「組んだ .app」にして、本物と読めないようにする
+  - .flow/issues/96/claims.yaml E4「2つの plist の CFBundleExecutable のほかの値は、直す前と同じ」（確定）：flow selftest が確かめるのは「今の値がテストの EXPECTED_INFO・EXPECTED_DEV_EXTRA の表と同じ」ことまでで、その表が直す前の値を正しく写しているかはコマンドで確かめていない（r4 が見比べただけ）。scope の「差分は CFBundleExecutable の1行ずつだけ（git diff で見た）」もコマンドが付いていない。直し方：証拠を git diff origin/develop -- pc/build/darwin/Info.plist pc/build/darwin/Info.dev.plist の出力（output_sha256）に替えれば「直す前と同じ」を確定にできる（今の差分は pc→learning-tree の2行ずつだけで、そう確かめられる）。selftest のままなら、主張の文を「テストの表の値と同じ」に狭めるか、「直す前と同じ」の部分を AI単独 に下げる
+  - 'note: E1・E3 の result にある「直す前は落ちた」は、付いたコマンド（今の selftest）では確かめられない過去の観察。主張の文には入っていないので段階は変えなくてよいが、確定の根拠ではないと読めるようにするとよい'
+  - 'note: 下げすぎの候補。解釈の主張1（APP_NAME は learning-tree、2つの plist の CFBundleExecutable は pc）と主張5（pc/build/windows の msix・nsis に pc が残る）は、git show origin/develop:… や grep の出力を証拠にすれば確定にできる。人が見る候補から外せる'
+  - 'note: そのほかの主張は段階と範囲が証拠に合う。E5 は git diff --stat の空の出力（e3b0…）で支えられ、task check の scope は Taskfile.yml の check（fmt:check と lint の oxlint・relay の型・gha check・golangci-lint・flow selftest・flow check）と合う。本物の .app を開いた主張は作業の AI と r5 の2つの観察だが、作業の AI は文脈を持つのでAI一致にはならず、AI単独・scope（ターミナルの open で1回、Finder とほかの Mac は未確認）は正しい'
+- id: r8
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題なし
+  findings:
+  - .flow/issues/96/claims.yaml E2（確定）：r7 の指摘どおり、主張の文が「Taskfile と同じ写し方で組んだ .app」に、scope が一時フォルダに組んだ .app だけに狭まった。本物の .app を plutil と ls で見たことは AI単独 の別の主張に分かれている。selftest の DarwinAppBundleTest の E2 の比べ方と合う
+  - .flow/issues/96/claims.yaml E4（確定）：証拠が develop からの2つの plist の差分の出力に替わった。この worktree で流すと sha256 は 4bea6650… で一致し、差分は CFBundleExecutable の pc→learning-tree の1行ずつだけ。「ほかの値は直す前と同じ」まで支えられる
+  - E1・E5・task check の確定と、解釈・計画の AI単独、本物の .app を open で開いた主張の AI単独（scope はターミナルの open で1回、Finder とほかの Mac は未確認）は、どれも証拠と範囲に合う。C3 は確定の E1 と AI単独 の主張の両方につながり、報告ではいちばん低い AI単独 で出るので言い過ぎにならない
+  - 'note: E3（確定）の主張の文「Contents/MacOS に同じ名前の実行ファイルがある」は、selftest では run の写し方で一時フォルダに組んだ .dev.app のこと。scope の「.dev.app の形だけ。open では確かめていない」で範囲は絞れているので段階は変えなくてよいが、E2 にそろえて文を「run と同じ写し方で組んだ .dev.app に」とすると本物と読まれにくい。E1・E3 の「実行ファイル」もテストでは空のファイル（実行の権限は見ていない）'
+  - 'note: 下げすぎの候補。「本物の .app でも CFBundleExecutable と Contents/MacOS のファイルの名前はどちらも learning-tree」（AI単独）は、文脈を持たない r4 と r5 がそれぞれ pc/bin/learning-tree.app で同じことを見ており、AI一致 にできる見込みがある（同じ回に作った .app かは記録から読めないので、上げるなら scope を合わせる）。解釈の主張1・主張5 も develop の版を表示した出力や grep の出力で確定にできる（r7 の note のまま）'
