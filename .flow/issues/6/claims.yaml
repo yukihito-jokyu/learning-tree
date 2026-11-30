@@ -83,7 +83,7 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 要件定義の性能の節に、1本を作る時間の確かめ方（作成中になってから完了するまでを作成キューの記録の時刻から読む）と、段階3のあとで値を決めることが書いてある
+- claim: 要件定義の性能の節の確かめ方に「作成中になってから完了するまで」「作成キューの記録」があり、値を決める時期に「段階3」がある
   level: 確定
   stage: 受け入れ
   example: E2
@@ -186,14 +186,24 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 要件定義と基本設計の差分は受け入れ条件と具体例の表を満たし、テストは表の行を表している。テストが見ない語（真ん中の値・段階の名前・PC は今のまま・元どおり開けるか・作成に失敗したときのログに加え・期間の中のものが残る・1行ずつ）と、未決事項に足した「確かめ方と値を決める時期」の行も、2人が差分全体の中で見た（仕様のレビュー役2人が、指摘を直した後の差分全体を見て一致した）
+- claim: 要件定義と基本設計の差分は受け入れ条件と具体例の表を満たし、テストは表の行を表している。テストが見ない語（真ん中の値・時刻から読む・段階の名前・段階3と段階4がどの項目に結び付くか・PC は今のまま・元どおり開けるか・作成に失敗したときのログに加え・期間の中のものが残る・1行ずつ）と、未決事項に足した「確かめ方と値を決める時期」の行、性能の節の「試作を使ってから」の重複の直しも、2人が差分全体の中で見た（仕様のレビュー役2人が、指摘を直した後の差分全体を見て一致した）
   level: AI一致
   stage: 受け入れ
   conditions: [C1, C2, C3, C4]
   evidence:
     kind: reviews
     review_ids: [r7, r8]
-- claim: 目標を満たすための作り直しをしていない。develop からの差分は要件定義・基本設計・.flow/tests/test_quality_targets.py・.flow/issues/6 だけで、コード・Taskfile・CI は変わっていない
+- claim: develop からの差分は、記録（.flow/issues/6）のほかは要件定義・基本設計・.flow/tests/test_quality_targets.py の3つだけで、コード・Taskfile・CI のファイルは変わっていない
+  level: 確定
+  stage: 受け入れ
+  conditions: [C5]
+  scope: 変わったファイルの名前だけ。中身が作り直しに当たらないかは下の AI一致の主張で言う
+  evidence:
+    kind: command
+    run: "git diff --name-only origin/develop...HEAD -- . ':(exclude).flow/issues/6'"
+    exit_code: 0
+    output_sha256: 369df6693d1f855b5094b2c7bb6e08b5ebcff4d7cad4308b4399c23458750244
+- claim: 差分は、目標を満たすための作り直しではない（設計書の文とその文を確かめるテストだけ）
   level: AI一致
   stage: 受け入れ
   conditions: [C5]
