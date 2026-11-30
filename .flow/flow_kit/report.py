@@ -79,7 +79,14 @@ def divergence_lines(records: Records) -> list[str]:
 
 def demote(text: str, by: int) -> str:
     """見出しを by だけ下げる（PR の説明文の節の中に、実装の設計書の節を入れるため）。"""
-    return re.sub(r"^(#+) ", lambda m: "#" * (len(m.group(1)) + by) + " ", text, flags=re.M)
+    out, fenced = [], False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and re.match(r"#+ ", line):
+            line = "#" * by + line
+        out.append(line)
+    return "\n".join(out)
 
 
 def build(records: Records, changed_lines: int | None = None, design_diff: list[str] | None = None, design_pr: str = "") -> str:

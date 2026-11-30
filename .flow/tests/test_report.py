@@ -132,6 +132,8 @@ class ReportTest(unittest.TestCase):
             # 実装の設計書を指さない・変えない issue では、今までどおりの出力
             ("4節は今までどおり", report.build(records()), ["## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n"], ["実際（develop との名前の差）"]),
             ("解釈は今までどおり", plain_show("解釈"), [], ["## 実装の設計書（"]),
+            ("コードの囲みの中の # は下げない", report.build(records(), None, names, "## 実装の設計書（d）\n\n### 乖離\n\n```sh\n# 手で流す\n```\n"),
+             ["##### 乖離", "```sh\n# 手で流す\n```"], ["### 手で流す"]),
             ("計画は今までどおり", plain_show("計画"), ["- 実装の設計書はまだない"], ["## 実装の設計書（"]),
         ]
         for name, text, wants, not_wants in cases:

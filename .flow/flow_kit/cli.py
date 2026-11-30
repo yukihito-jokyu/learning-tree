@@ -341,6 +341,7 @@ def check_all(root: Path, fast: bool = False) -> int:
         findings += [prefix + f for f in evidence.claims(recs, root, rerun=False)]
         findings += [prefix + f for f in evidence.decisions(recs, precedents)]
         findings += [prefix + f for f in evidence.divergences(recs)]
+        findings += [prefix + f for f in design.missing_docs(recs, root)]
         if recs.mapping("interpretation.yaml").get("kind") != "spike":
             findings += [prefix + f for f in evidence.trace(recs, tests)]
     if not fast:
