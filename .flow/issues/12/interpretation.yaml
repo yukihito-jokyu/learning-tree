@@ -89,7 +89,7 @@ quotes:
     line: 640
     text: "- SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）"
   - file: .agents/skills/dev-flow/SKILL.md
-    line: 97
+    line: 103
     text: "1. 具体例の表の1行ごとに、テストを先に書く。テストのコードには印 `flow:#<issue番号>/<例のID>`（例：`// flow:#12/E2`）を書く。`flow trace` で全行にテストがあるかを確かめる"
   - file: docs/detailed/app/features.md
     line: 1739
