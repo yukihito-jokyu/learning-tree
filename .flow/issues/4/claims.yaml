@@ -206,3 +206,10 @@
   stage: 受け入れ
   evidence:
     kind: none
+- claim: 差分全体は受け入れ条件 C1〜C5 を満たし、テストは具体例の表の E1〜E9 の行をそのまま確かめている
+  level: AI一致
+  stage: 受け入れ
+  scope: "q5 の答えを反映したあとの差分（a905be4 まで）。仕様のレビュー役2人が独立に見た範囲だけ"
+  evidence:
+    kind: reviews
+    review_ids: [r11, r12]
