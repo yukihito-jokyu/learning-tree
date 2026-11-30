@@ -46,7 +46,6 @@ MERMAID = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 # 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
 QUOTE = re.compile(r"^\s*- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
 QUOTE_LIKE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*元の設計書[：:].*$", re.M)
-DIVERGENCE = "元の設計書との乖離"
 
 # 場面ごとに出す節（#5 で決めた形）
 SCENES = {
@@ -289,13 +288,14 @@ def region_files(root: Path, cache: dict[str, list[dict[str, Any]]], doc: Path) 
 def gen(root: Path, prettier: Prettier = run_prettier) -> list[str]:
     """docs/implementation/*/*.md の作る部分を、今のコードから作り直して書く。書いた文書のパスを返す。"""
     cache: dict[str, list[dict[str, Any]]] = {}
-    written = []
+    rendered = []
     for doc in docs(root):
         rel = doc.relative_to(root).as_posix()
         text = doc.read_text(encoding="utf-8")
-        doc.write_text(render(rel, text, region_files(root, cache, doc), prettier), encoding="utf-8")
-        written.append(rel)
-    return written
+        rendered.append((doc, rel, render(rel, text, region_files(root, cache, doc), prettier)))
+    for doc, _rel, text in rendered:
+        doc.write_text(text, encoding="utf-8")
+    return [rel for _doc, rel, _text in rendered]
 
 
 # ---- 確かめる ----
@@ -321,7 +321,7 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
 
     照合するのは Go の領域だけで、TypeScript の領域は照合しない（読み手が export だけを読み、
     クラスのメソッドや Response・JSON のような組み込みの名前と見分けられないため。レビュー役が見る）。
-    - 名前だけ（New(）：大文字で始まるものを、公開の名前とメソッドの名前と照合する
+    - 名前だけ（New(）：大文字で始まるものを、型・関数・変数・定数の公開の名前と照合する。メソッドは 型.メソッド( で書く
     - 型.メソッド（ProjectRepository.Save(・usecase.ProjectUsecase.Create(）：型.メソッド を照合する。
       領域の外の型は sql.DB.ExecContext( のように領域の外のパッケージ名を付けて書く決まりで、そう書いたものは見ない
     - パッケージ.名前（project.New(）：パッケージが領域のパッケージのときだけ、その中の名前と照合する
@@ -340,7 +340,7 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
         parts = full.split(".")
         last = parts[-1]
         if len(parts) == 1:
-            if last[:1].isupper() and last not in names:
+            if last[:1].isupper() and last not in top:
                 missing.append(last)
             continue
         qualifier = parts[-2]
@@ -357,14 +357,18 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
 def quote_problems(root: Path, rel: str, ai: str) -> list[str]:
     """乖離の節の引用が、元の設計書のその行と一字一句同じか（前後の空白は見ない）。形の違う引用も止める。"""
     problems = []
-    for line in QUOTE_LIKE.findall(section(ai, DIVERGENCE)):
+    for line in QUOTE_LIKE.findall(ai):
         q = QUOTE.fullmatch(line)
         if q is None:
             problems.append(f"{rel} 乖離の引用の形が違う（- 元の設計書：<ファイル>:<行>「<文>」にする）：{line.strip()}")
             continue
         src = root / q["file"]
         number = int(q["line"])
-        lines = src.read_text(encoding="utf-8").splitlines() if src.is_file() else []
+        try:
+            lines = src.read_text(encoding="utf-8").splitlines() if src.is_file() else []
+        except (OSError, UnicodeDecodeError):
+            problems.append(f"{rel} 乖離の引用の {q['file']} を読めない（UTF-8 の文書にする）")
+            continue
         got = lines[number - 1].strip() if 0 < number <= len(lines) else None
         if got is None or got != q["text"].strip():
             problems.append(f"{rel} 乖離の引用 {q['file']}:{q['line']} が元の設計書の行と合わない")
@@ -434,7 +438,8 @@ def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
 def missing_docs(records: Records, root: Path) -> list[str]:
     """解釈の design_docs に書いた実装の設計書があるか。"""
     found = []
-    for d in records.mapping("interpretation.yaml").get("design_docs") or []:
+    listed = records.mapping("interpretation.yaml").get("design_docs")
+    for d in listed if isinstance(listed, list) else []:
         if isinstance(d, str) and not (root / d).is_file():
             found.append(f"interpretation.yaml design_docs: {d} がない")
     return found
@@ -446,6 +451,19 @@ def missing_docs(records: Records, root: Path) -> list[str]:
 def section(text: str, title: str) -> str:
     m = re.search(rf"^## {re.escape(title)}[ \t]*\r?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return m.group(1).strip() if m else ""
+
+
+def demote_headings(text: str, by: int = 1) -> str:
+    """見出しを by だけ下げる（6段まで）。コードの囲み（``` と ~~~）の中は変えない。"""
+    out, fence = [], ""
+    for line in text.splitlines():
+        mark = re.match(r"\s*(```|~~~)", line)
+        if mark and (not fence or mark.group(1) == fence):
+            fence = "" if fence else mark.group(1)
+        elif not fence and (h := re.match(r"(#+) ", line)):
+            line = "#" * min(len(h.group(1)) + by, 6) + line[len(h.group(1)) :]
+        out.append(line)
+    return "\n".join(out)
 
 
 def excerpt(root: Path, doc: str, scene: str) -> str:
@@ -461,7 +479,7 @@ def excerpt(root: Path, doc: str, scene: str) -> str:
         return ""
     out = [f"## 実装の設計書（{doc}）", ""]
     for title, body in parts:
-        out += [f"### {title}", "", body, ""]
+        out += [f"### {title}", "", demote_headings(body), ""]
     return "\n".join(out)
 
 
