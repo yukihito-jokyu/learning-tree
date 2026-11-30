@@ -100,3 +100,236 @@
   evidence:
     kind: judgment
     note: git grep で lib/utils・clsx・tailwind-merge・cn を探した（pnpm-lock.yaml と .flow を除く）。出たのは web/ui の package.json・components.json・src/lib/utils.ts、web/ui/AGENTS.md、ui-implement の rules.md だけ
+- claim: "主の Button「保存して始める」に h-12・text-button・rounded-md・shadow-press・active:translate-y-0.75・active:shadow-none・duration-120 が付き、rounded-full は付かない"
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: "クラスが付いている（テストが通る）"
+  conditions: [C1]
+  scope: "jsdom で付いたクラスを見ただけで、押したときに沈む動きそのものは画面で見ていない"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '主（種類を指定しない）' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "控えめの Button に bg-secondary・border-border・hover:bg-accent が付く"
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: "クラスが付いている（テストが通る）"
+  conditions: [C1]
+  scope: "ホバーの色の変わり方は画面で見ていない"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '控えめ' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "取り消しの Button の文字が text-destructive-foreground になる"
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: "クラスが付いている（テストが通る）"
+  conditions: [C1]
+  scope: "暗のテーマで文字が黒く見えることは、スクリーンショットで見た（別の主張）"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '取り消し' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "待ちの Button は回転の印を出して押せず、押しても onClick が呼ばれない。待ちでないときは押せる"
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: "disabled・aria-busy が付き、animate-spin の印が1つ出て、onClick は0回（待ちでないときは1回）（テストが通る）"
+  conditions: [C1, C4]
+  scope: "asChild のときは回転の印を出さない作り（テストはない）"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t 'Button の待ち' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "FieldError に id と文を渡すと、text-destructive の印と文が出て、入力欄の aria-describedby から id で引ける"
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: "文・text-destructive・印の svg・id が合う（テストが通る）"
+  conditions: [C1]
+  scope: "入力欄の赤い枠と aria-invalid は入力欄の側が付ける（D3）。テストでは入力欄を手で置いた"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文があるとき' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "FieldError に空の文を渡すと何も出さない"
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: "id の要素も印もない（テストが通る）"
+  conditions: [C1]
+  scope: "空白だけの文（\" \"）は空として扱わず、そのまま出す"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文が空' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "要対応の Banner は地 bg-destructive-soft・印 text-destructive・文字 text-foreground で、1行目は太字、2行目は通常の太さ、role=alert、左端の線なし"
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: "クラスと role が合う（テストが通る）"
+  conditions: [C1]
+  scope: "左端の線がないことは border-l で始まるクラスがないことで見た"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '要対応' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "完了と注意の Banner は success-soft・warning-soft の地と同じ色の印で、印の形が3種類とも違う"
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: "クラスが合い、3種類の印の svg の中身がすべて違う（テストが通る）"
+  conditions: [C1]
+  scope: "印の形の違いは svg の中身の文字列で比べた"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '完了|注意|印の形' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "Skeleton を出してから0.3秒たつ前は見えない"
+  level: 確定
+  stage: 受け入れ
+  example: E9
+  result: "0.299秒の時点で invisible が付いている（テストが通る）"
+  conditions: [C1]
+  scope: "偽の時計で進めた。見えないあいだも場所は取る"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たつ前' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "Skeleton を出してから0.3秒たったあとは bg-muted の形が見えて明滅する"
+  level: 確定
+  stage: 受け入れ
+  example: E10
+  result: "0.3秒の時点で invisible が外れ、bg-muted・animate-pulse が付く（テストが通る）"
+  conditions: [C1]
+  scope: "明滅は animate-pulse（2秒の周期。晴天は1.6秒で、D1 のとおり乖離のまま）"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たったあと' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "ErrorState は rounded-xl・bg-destructive-soft・text-destructive の台に印、題、説明、「もう一度読み込む」を出し、押すと onRetry が1回呼ばれる"
+  level: 確定
+  stage: 受け入れ
+  example: E11
+  result: "台のクラス・題・説明・ボタンが合い、onRetry が1回（テストが通る）"
+  conditions: [C1, C4]
+  scope: "Enter のキーそのものは jsdom で押していない。標準の button 要素（type=button）でフォーカスを受けられることを確かめ、click で押した。Enter で押せるのはブラウザの標準の働きによる（ここは AI単独）"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/error-state.test.tsx -t 'ErrorState' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "Toast「保存しました」は右下に、地 bg-foreground・文字 text-background・完了の印 text-toast-mark で出て、Toaster に z-50! が付く"
+  level: 確定
+  stage: 受け入れ
+  example: E12
+  result: "クラス・位置の data 属性が合う（テストが通る）"
+  conditions: [C1]
+  scope: "z-50! が sonner の z-index に勝つことは jsdom では見ていない（d2）。右下に出ることはスクリーンショットで見た"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の見た目' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "操作なしの Toast は4秒、操作付きは6秒で消え、消える0.1秒前はまだ出ている"
+  level: 確定
+  stage: 受け入れ
+  example: E13
+  result: "3.9秒・5.9秒の時点で出ていて、4.2秒・6.2秒の時点で消えている（テストが通る）"
+  conditions: [C1]
+  scope: "偽の時計で進めた。sonner は消えると決めてから0.2秒で要素を外すので、その分を足して確かめた。マウスを重ねている間やタブが隠れている間に止まる sonner の働きは見ていない"
+  no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の消えるまで' | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "web/ui の package.json の依存は、q2・q3・q7・q9 で認めてもらった部品だけで、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C2]
+  scope: web/ui/package.json の dependencies・peerDependencies・devDependencies の名前と版。部品の中の import は別の主張で見た
+  evidence:
+    kind: command
+    run: "python3 -c \"import json;d=json.load(open('web/ui/package.json'));print(json.dumps({k:d[k] for k in ('dependencies','peerDependencies','devDependencies')},sort_keys=True))\""
+    exit_code: 0
+    output_sha256: c0f40e54f2efc24bf0e166a9dde292b184e24d3c909bfe6c03b53ee9cdd5be95
+- claim: "shadcn が書いた import { cn } from \"cn\" は残っておらず、部品は @learning-tree/ui/lib/utils の cn を使っている"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C2]
+  scope: web/ui/src/components の中だけ。lib/utils.ts は cn/config から createCn を import する
+  evidence:
+    kind: command
+    run: "! grep -rln 'from \"cn\"' web/ui/src/components"
+    exit_code: 0
+    compare: exit_code
+- claim: "lib/utils の cn は、晴天の文字の8段を教えたので、text-label と text-destructive を重ねても両方残る。教えない cn 0.5.2 の既定では text-label が消える"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C3]
+  scope: lib/utils.test.ts の5行。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
+  evidence:
+    kind: command
+    run: "cd web/ui && pnpm exec vitest run src/lib/utils.test.ts | grep -q ' passed'"
+    exit_code: 0
+    compare: exit_code
+- claim: "package.json の exports に icons の行があり、部品の中の印は src/icons/ の4つ（Lucide を線 1.8 で包んだもの）を使っている"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C5]
+  scope: exports の行と、src/icons/ の4つのファイルに strokeWidth 1.8 の定数があること。lucide-react を部品から直に import しているのは src/icons/ だけ
+  evidence:
+    kind: command
+    run: "grep -q '\"./icons/\\*\": \"./src/icons/\\*.tsx\"' web/ui/package.json && test \"$(grep -l 'iconStrokeWidth = 1.8' web/ui/src/icons/*.tsx | wc -l)\" -eq 4 && ! grep -rl 'from \"lucide-react\"' web/ui/src/components"
+    exit_code: 0
+    compare: exit_code
+- claim: "task check（整形・lint・型の検査を含む画面のビルド・web/ui のテスト・flow check）が通る"
+  level: 確定
+  stage: 受け入れ
+  conditions: [C6]
+  scope: macOS（arm64）の手元で。task check は web/ui を tsc で検査しないので、pnpm exec tsc -p web/ui/tsconfig.json も手元で通した（ここは AI単独）
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: "明と暗の両方で、6つの部品の見え方が晴天の色になっている。Toast は右下に、ほかの部品より前に出る"
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C6]
+  evidence:
+    kind: judgment
+    note: web/public の src/main.tsx を一時的に直して6つを並べ、vite の開発サーバーを見出しなしの Chrome で data-theme を light と dark にして撮り、目で見た（スクリーンショットは手元の一時フォルダにだけ置き、main.tsx は戻した）。Toast の z-index が実際に 50 になっているかは開発者ツールでは見ていない
+- claim: "#13 の画面と、6つのほかの部品（TextField など）は作っていない。変えたのは web/ui・Taskfile.yml・pnpm-lock.yaml・ui-implement の rules.md と記録だけ"
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C7]
+  evidence:
+    kind: judgment
+    note: git diff --stat origin/develop...HEAD のファイルの一覧を見た
