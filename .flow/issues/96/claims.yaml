@@ -1,0 +1,151 @@
+- claim: pc/Taskfile.yml の APP_NAME は learning-tree で、.app を作る create:app:bundle は bin/learning-tree を Contents/MacOS にそのままの名前で写す。Info.plist と Info.dev.plist の CFBundleExecutable はどちらも pc
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: develop（b2e70cd）から切った feature/96 で pc/Taskfile.yml・pc/build/darwin/Taskfile.yml・Info.plist・Info.dev.plist を読んだ
+- claim: "#8 の試しで、この食い違いのため .app が「実行ファイルがない」で開けず、Contents/MacOS に pc の名前で写すと開けた"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 8 --comments の調査記録（Wails のアプリからの起動の段と、結果の確認で決まったこと q10）を読んだ。今回は .app を作って確かめ直していない"
+- claim: 開発用の task darwin:run は .dev.app の中の実行ファイルを直に起動するので、Info.dev.plist の食い違いでは止まらない。open で .dev.app を開いたときだけ止まる見込み
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: pc/build/darwin/Taskfile.yml の run の最後の行が "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}" を直に起動していることを読んだ。open で .dev.app を開いては試していない
+- claim: pc/build を一時フォルダに写して wails3 update build-assets（Taskfile と同じ引数）を流すと、Info.plist と Info.dev.plist の CFBundleExecutable は learning-tree になる。ただし版が 0.0.1 に、コピーライトが既定の文に変わるなど、手で入れた値も書き換わる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: wails3 v3.1.0 で、worktree の外の一時フォルダに写した pc/build に対して流し、diff で見比べた。リポジトリのファイルは変えていない
+- claim: pc/build/windows/ の msix の設定（app_manifest.xml・template.xml）と nsis の設定（wails_tools.nsh）にも実行ファイルの名前 pc が残っている。Windows のパッケージは範囲の外なので触らない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: pc/build の中で pc の名前を grep で探した
+- claim: "issue #96 の題は「実行ファイルの名前を Info.plist に合わせる」（実行ファイルを pc にする向き）と読めるが、本文は「2つの名前をそろえ」で、どちらに合わせるかは決めていない"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: gh issue view 96 の題と本文を読んだ
+- claim: "元の設計書はなく（issue #96 の「元の設計書」は #8 でわかったことだけ）、.app の作り方を書いた実装の設計書もないので、設計書の変わる予定も乖離もない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: "gh issue view 96 の「元の設計書」を読み、docs/ の中で CFBundleExecutable・APP_NAME・create:app:bundle を探して当たりがないことを見た"
+- claim: ".flow/tests の test*.py は flow selftest で流れ、flow selftest は task check（lint）に入っているので、作るテストは task check と CI の lint のジョブのたびに流れる。#3 でも、コードでない設定（issue の型）のテストを同じ場所に置いた"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".flow/flow_kit/cli.py の selftest（.flow/tests を discover する）、Taskfile.yml の lint、.github/workflows/ci.yml の lint のジョブ（task check）、.flow/issues/3/plan.yaml と .flow/tests/test_issue_templates.py を読んだ"
+- claim: CI は Ubuntu で動くので、本物の .app を作って open で開くことは task check にも CI にも入れられない。E1 の本物は、受け入れの前にこの Mac で1回確かめ、スクリーンショットを付ける
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: ".github/workflows/ci.yml の runs-on（ubuntu-24.04）と、pc/build/darwin/Taskfile.yml の create:app:bundle・codesign:adhoc（macOS でだけ署名する）を読んだ"
+- claim: Taskfile の create:app:bundle と同じ写し方で組んだ .app に、Contents/MacOS/<CFBundleExecutable> の実行ファイルがある
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: 組んだ learning-tree.app の Contents/MacOS に、CFBundleExecutable と同じ名前 learning-tree のファイルがある（テストが通る。直す前は落ちた。名前が pc・大文字と小文字が違う・空のときに「ない」と見分ける表でも確かめた）
+  conditions: [C1, C3]
+  scope: .app の形だけ。本物の .app を作って開くことはテストに入っていない（CI は Ubuntu のため）
+  no_images: 一時フォルダに組んだ .app の形を確かめるテストで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: Taskfile と同じ写し方で組んだ .app の CFBundleExecutable と Contents/MacOS のファイルの名前は、どちらも learning-tree
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: .app の名前は learning-tree.app、CFBundleExecutable は learning-tree、Contents/MacOS の中は learning-tree だけ（テストが通る）
+  conditions: [C1]
+  scope: Taskfile と同じ写し方で一時フォルダに組んだ .app だけ。本物の .app は別の主張に書く
+  no_images: plist の値とファイルの名前を比べるもので、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: run と同じ写し方で組んだ .dev.app でも、Info.dev.plist の CFBundleExecutable は learning-tree で、Contents/MacOS に同じ名前のファイルがある
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: run の写し方で組んだ .dev.app でも、CFBundleExecutable は learning-tree で実行ファイルが見つかる（テストが通る。直す前は落ちた）
+  conditions: [C2]
+  scope: .dev.app の形だけ。open で .dev.app を開いては確かめていない
+  no_images: plist の値とファイルの名前を比べるもので、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 2つの plist の develop からの差分は、CFBundleExecutable の値を pc から learning-tree にした1行ずつだけで、ほかの値は直す前と同じ
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: 差分は Info.plist と Info.dev.plist の「<string>pc</string>」を「<string>learning-tree</string>」にした1行ずつだけ。CFBundleName（学習ツリー）・版（0.1.0）・CFBundleIdentifier・NSAppTransportSecurity などは変わっていない。テストでも、今の値が直す前の値を写した表と同じことを確かめている
+  conditions: [C4]
+  scope: 2つの plist の develop からの差分だけ
+  no_images: plist の差分で、画面がない
+  evidence:
+    kind: command
+    run: git diff origin/develop -- pc/build/darwin/Info.plist pc/build/darwin/Info.dev.plist
+    exit_code: 0
+    output_sha256: 4bea6650b7cd5e8e6bc7774a0bc9f8b6f9c01135ccb1d086f27fa36d7b2ca3da
+- claim: この Mac で wails3 task darwin:package で作った本物の .app でも、CFBundleExecutable と Contents/MacOS のファイルの名前はどちらも learning-tree
+  level: AI単独
+  stage: 受け入れ
+  example: E2
+  result: plutil -extract CFBundleExecutable raw の出力が learning-tree、ls pc/bin/learning-tree.app/Contents/MacOS の出力が learning-tree だけ
+  conditions: [C1]
+  scope: 2026-11-30 にこの Mac で1回作った .app。pc/bin は git が無視するので CI では見直せない
+  no_images: plist の値とファイルの名前を見るもので、画面がない
+  evidence:
+    kind: judgment
+    note: plutil と ls の出力を見た
+- claim: pc/build/windows/ の中のファイルと pc/Taskfile.yml に、develop からの差分がない
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: 差分は空。APP_NAME も learning-tree のまま（テストが通る）
+  conditions: [C4]
+  scope: 2つの場所のファイルの差分だけ
+  no_images: ファイルの差分で、画面がない
+  evidence:
+    kind: command
+    run: git diff --stat origin/develop -- pc/build/windows pc/Taskfile.yml
+    exit_code: 0
+    output_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- claim: task check が通る
+  level: 確定
+  stage: 受け入れ
+  scope: 整形・lint・型の検査・flow selftest・flow check の全部
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: この Mac で作った本物の .app を open で開くと、「実行ファイルがない」のエラーにならず、学習ツリーの窓が開く
+  level: AI単独
+  stage: 受け入れ
+  example: E1
+  result: pc/ で wails3 task darwin:package を流して bin/learning-tree.app を作り（終了コード0）、open bin/learning-tree.app で起動した。Contents/MacOS/learning-tree のプロセスが動き、題名「学習ツリー」の窓（1279×827）が開いた。確かめたあとアプリを終了した
+  conditions: [C3]
+  scope: 2026-11-30 にこの Mac（macOS、Apple Silicon）で、ターミナルの open から1回開いたもの。Finder からのダブルクリックと、ほかの Mac では確かめていない
+  images:
+    - https://github.com/yukihito-jokyu/learning-tree/blob/feature/96/.flow/issues/96/e1-app-window.png?raw=true
+  evidence:
+    kind: judgment
+    note: open の終了コード、pgrep で見た Contents/MacOS/learning-tree のプロセス、CGWindowList で見た窓の題名と大きさ、窓だけのスクリーンショット（.flow/issues/96/e1-app-window.png）を見た。仕様のレビュー役 r5 も、同じ手順で窓が出ることを見た
