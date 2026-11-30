@@ -212,3 +212,23 @@
   if_wrong: 実装に入る前なので、記録を直すだけで戻せる
   answer: この解釈と計画で進める
   recommended_chosen: true
+- id: q12
+  question: '#98 で、TypeScript の読み手（tsapi.mjs）が型の情報を使う lint を通らない（node の型がないため114件）のを、どう直しますか？'
+  topic: 部品の追加
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の実装ルール（TypeScript）とやってはいけないこと（lint の指摘を設定の変更で黙らせない、依頼なしに package.json の版を変えない、部品は版をぴったり固定し公開から7日未満は入れない）
+  - task lint の結果（.flow/flow_kit/tsapi.mjs に no-unsafe-call・no-unsafe-member-access・strict-boolean-expressions など114件。node:path・process の型がなく、JavaScript の引数にも型がない）
+  - 直下の package.json（@types/node がない）と pc/frontend・mobile/frontend の package.json（@types/node 26.6.6）と pnpm-lock.yaml（26.6.6 がもうある）
+  - npm の公式の記録（pnpm view @types/node time）。26.6.6 は 2026-10-28 の公開で、7日以上たっている
+  - 試し：型を付けた .flow/flow_kit/tsapi.ts と、tsconfig.base.json を extends した .flow/tsconfig.json を一時に置き、node の型を pc/frontend から借りると、oxlint --type-aware --deny-warnings と tsc -p .flow が通り、node で .ts をそのまま動かせた（試しのファイルは消した）
+  options:
+  - label: 直下に @types/node 26.6.6 を足し、読み手を型を付けた TypeScript にする
+    recommended: true
+    why: pc・mobile と同じ版で、pnpm-lock.yaml にもうある。読み手を .flow/flow_kit/tsapi.ts（node 26 が型を外してそのまま動かす）にし、.flow/tsconfig.json で tsconfig.base.json を extends すれば、ほかの TypeScript と同じ lint と型の検査を受ける。試しで lint と型の検査が通ることを確かめた
+    next_action: 直下の package.json の devDependencies に "@types/node" "26.6.6" を足して pnpm install し、.flow/tsconfig.json を作り、tsapi.mjs を型を付けた tsapi.ts に書き直し、Taskfile.yml の lint に pnpm exec tsc -p .flow を足す。足すファイル（package.json・pnpm-lock.yaml・.flow/tsconfig.json・Taskfile.yml）を計画に書き足す
+  - label: pc/frontend の node の型を .flow/tsconfig.json から借りる
+    next_action: package.json は変えず、.flow/tsconfig.json の typeRoots に ../pc/frontend/node_modules/@types を書き、読み手を tsapi.ts にする。pc の画面の部品に頼るので、pc/frontend の版を上げると .flow の検査も変わる
+  - label: TypeScript の読み手を正規表現に戻す
+    next_action: q7 の前の形（design.py の正規表現の読み手）に戻し、TypeScript の端は制限として残す。q7 の答えを取り消すことになる
+  if_wrong: どれも .flow の中と直下の devDependencies の変更で、1つのコミットで戻せる。@types/node は型だけの部品で、動くコードは変わらない
