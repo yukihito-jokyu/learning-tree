@@ -1,36 +1,38 @@
 - id: q1
-  question: "#98 の解釈（flow に実装の設計書のサブコマンドを足し、show・report・レビュー役・文書を #5 で決めた形に直す。具体例12行・受け入れ条件8つ）で進めてよいですか？"
+  question: '#98 の解釈（flow に実装の設計書のサブコマンドを足し、show・report・レビュー役・文書を #5 で決めた形に直す。具体例12行・受け入れ条件8つ）で進めてよいですか？'
   topic: 解釈の確認
   reason: ルールが人の承認を求めている
   searched:
-    - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
-    - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）と8章・10章・11章
-    - "issue 98 の本文と、#5 の確定の調査記録（issue 5 のコメント 7264861595）"
-    - .flow/flow_kit/cli.py・report.py・schema.py と .claude/agents/flow-design-reviewer.md
+  - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+  - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）と8章・10章・11章
+  - issue 98 の本文と、#5 の確定の調査記録（issue 5 のコメント 7264861595）
+  - .flow/flow_kit/cli.py・report.py・schema.py と .claude/agents/flow-design-reviewer.md
   options:
-    - label: この解釈で進める
-      recommended: true
-      why: "#5 で人が決めた形（1つの文書に並べる・機能ごとと領域の全体・① 確定と ④ AI 単独の分け方）を変えずに、spike で試した E1〜E8 と、show・report・区切りの壊れ・今までの記録の行を具体例の表で押さえているため"
-      next_action: 解釈を確定し、計画（ファイル・Go の読み手の置き場所・骨組み・コミットの分け方）を作って計画の確認に出す
-    - label: 解釈を直してから進める
-      next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直し、新しいコメントとして載せる
+  - label: この解釈で進める
+    recommended: true
+    why: '#5 で人が決めた形（1つの文書に並べる・機能ごとと領域の全体・① 確定と ④ AI 単独の分け方）を変えずに、spike で試した E1〜E8 と、show・report・区切りの壊れ・今までの記録の行を具体例の表で押さえているため'
+    next_action: 解釈を確定し、計画（ファイル・Go の読み手の置き場所・骨組み・コミットの分け方）を作って計画の確認に出す
+  - label: 解釈を直してから進める
+    next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直し、新しいコメントとして載せる
   if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れが分かると、計画と道具のコードを作り直す手間が増える
-  answer: null
+  answer: この解釈で進める
+  recommended_chosen: true
 - id: q2
-  question: "#98 で、領域の全体の実装の設計書（docs/implementation/pc/layers.md・relay/layers.md）も作りますか？"
+  question: '#98 で、領域の全体の実装の設計書（docs/implementation/pc/layers.md・relay/layers.md）も作りますか？'
   topic: 実装の設計書を作る範囲
   reason: ルールが人の承認を求めている
   searched:
-    - AGENTS.md の作業の進め方（示していないものは作らない）とディレクトリの置き場所（フォルダは中身を入れるときに初めて作る）
-    - "issue 98 の本文（範囲の外は機能ごとの文書。領域の全体の文書をこの issue で作るかは書いていない）"
-    - "#5 の確定の調査記録の q3（置き場所は機能ごとに1つと、領域の全体の layers.md）"
-    - git ls-files の pc・relay の .go・.ts（pc は adapter/sqlite と infra/database、relay は hub.ts と index.ts）
+  - AGENTS.md の作業の進め方（示していないものは作らない）とディレクトリの置き場所（フォルダは中身を入れるときに初めて作る）
+  - issue 98 の本文（範囲の外は機能ごとの文書。領域の全体の文書をこの issue で作るかは書いていない）
+  - '#5 の確定の調査記録の q3（置き場所は機能ごとに1つと、領域の全体の layers.md）'
+  - git ls-files の pc・relay の .go・.ts（pc は adapter/sqlite と infra/database、relay は hub.ts と index.ts）
   options:
-    - label: pc と relay の layers.md を作る
-      recommended: true
-      why: 確かめるがこの PR から実際の文書に対して task check と CI で流れ、道具が今のコードで動くことを ① 確定で言える。中身はほぼ作る部分で、次の機能の issue は機能ごとの文書を足すだけで済む
-      next_action: 受け入れ条件 C7 を残したまま、計画に docs/implementation/pc/layers.md と docs/implementation/relay/layers.md を入れる
-    - label: 道具とテストだけにする
-      next_action: 受け入れ条件 C7 を外し、言い直しの最後の文を「領域の全体の文書は作らない」に直して出し直す。layers.md は最初の機能の issue で作る
+  - label: pc と relay の layers.md を作る
+    recommended: true
+    why: 確かめるがこの PR から実際の文書に対して task check と CI で流れ、道具が今のコードで動くことを ① 確定で言える。中身はほぼ作る部分で、次の機能の issue は機能ごとの文書を足すだけで済む
+    next_action: 受け入れ条件 C7 を残したまま、計画に docs/implementation/pc/layers.md と docs/implementation/relay/layers.md を入れる
+  - label: 道具とテストだけにする
+    next_action: 受け入れ条件 C7 を外し、言い直しの最後の文を「領域の全体の文書は作らない」に直して出し直す。layers.md は最初の機能の issue で作る
   if_wrong: 作る部分は道具が作り直せるので、あとから足すのも消すのも1コミットで戻せる。作らない場合は、文書のない状態で確かめるが何もせず通るので、道具が実際の文書で動くかは最初の機能の issue までわからない
-  answer: null
+  answer: pc と relay の layers.md を作る
+  recommended_chosen: true
