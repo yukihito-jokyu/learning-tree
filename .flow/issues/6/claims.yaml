@@ -70,3 +70,181 @@
   evidence:
     kind: judgment
     note: interpretation.yaml の quotes の行番号と、足す行の場所（品質の節は860〜898行目、未決事項は914行目）を比べた
+- claim: 要件定義の性能の節に、マップの表示速度の確かめ方（開いてから描き終わるまでを3回測って真ん中の値）と、段階4「帯のマップを示す」のあとで値を決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: 性能の節の「- 確かめ方:」「- 値を決める時期:」の行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義の性能の節の2行の語だけ。測り方が実際に試作で使えるかは、試作がないので確かめていない
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義の性能の節に、1本を作る時間の確かめ方（作成中になってから完了するまでを作成キューの記録の時刻から読む）と、段階3のあとで値を決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: 性能の節の2行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義の性能の節の2行の語だけ
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義の可用性の節に、PC は起動してつながっている間だけ受け付ける今のままとすること、取り次ぎ役を Cloudflare の管理画面で確かめること、段階6のあとで値を決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: 可用性の節の2行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義の可用性の節の2行の語だけ。Cloudflare の管理画面で要求と誤りの数が見られるかは確かめていない
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義の運用の節に、ファイルの退避の確かめ方（作業フォルダを写して戻し、元どおり開けるか）と、段階4のあとで決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: 運用の節の2行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義の運用の節の2行の語だけ
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義の運用の節に、ログの保管の対象（作成に失敗したときのログに加え、依頼ごとのログと完了・失敗・取り消し済みの依頼の記録）と確かめ方と、段階3のあとで決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: 運用の節の2行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義の運用の節の2行の語だけ
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義のアクセシビリティの節に、キーボード操作の確かめ方（詳細設計の画面ごとの「フォーカスとキーボード操作」をマウスなしで1行ずつ確かめる）と、各画面を作る段階のあとで決めることが書いてある
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: アクセシビリティの節の2行にその語がある（テストが通る）
+  conditions: [C1, C2]
+  scope: 要件定義のアクセシビリティの節の2行の語だけ
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 4つの節の「値を決める時期」はどれも未決と書き、確かめ方と時期の文に数と単位の組（1秒・九十日・99%・500ms など）がない
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: 4つの節の時期の行に「未決」があり、目標の値に見える組はない（テストが通る。検出の正規表現は漢数字・全角の小数・英語の単位も表で確かめた）
+  conditions: [C3]
+  scope: 足した「確かめ方」「値を決める時期」の行だけ。正規表現の表にない書き方（「1 s」など）の値は拾わない
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 基本設計の 7.1・7.2・7.5・7.6 の確かめ方と値を決める時期の文は、要件定義の対応する節と一字一句同じで、8.1 は7章を指す
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: 8つの文が一致し、8.1 に「7.1・7.2・7.5・7.6」がある（テストが通る）
+  conditions: [C4]
+  scope: 足した文が同じことだけ。基本設計の本文のほかの段落は比べていない
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 文字の大きさの目標はこの issue で決めず、未決のまま残る
+  level: 確定
+  stage: 受け入れ
+  example: E9
+  result: アクセシビリティの時期の行に「文字の大きさの目標は」「未決のまま」がある（テストが通る）
+  scope: アクセシビリティの時期の行の語だけ
+  no_images: 設計書の文で、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 要件定義と基本設計の差分は受け入れ条件と具体例の表を満たし、テストは表の行を表している（仕様のレビュー役2人が、指摘を直した後の差分全体を見て一致した）
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C1, C2, C3, C4]
+  evidence:
+    kind: reviews
+    review_ids: [r7, r8]
+- claim: 目標を満たすための作り直しをしていない。develop からの差分は要件定義・基本設計・.flow/tests/test_quality_targets.py・.flow/issues/6 だけで、コード・Taskfile・CI は変わっていない
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C5]
+  evidence:
+    kind: reviews
+    review_ids: [r7, r8]
+- claim: 検証一式（task check）が通る
+  level: 確定
+  stage: 受け入れ
+  conditions: [C6]
+  scope: 整形・lint・画面のビルド・ワークフローの検査と flow の selftest・check だけ
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: 具体例の表の9行すべてに、印の付いたテストがある
+  level: 確定
+  stage: 受け入れ
+  scope: 印がテストのファイルにあることだけ。テストの中身が行を表しているかは仕様のレビュー役が見た
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py trace 6
+    exit_code: 0
+    output_sha256: 03d0de342aaa4c1940e9ec0e05c1436e39acf501acecab303b52f9c92783b002
+- claim: 具体例 E10（変更のあとで task check が通る）は、人の答えで表から外し、C5・C6 の主張で示した
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q6
+- claim: 詳細設計（app）の未決「品質の目標と確認方法をどう決めるか」は測り方も試作のあとに決めるとしており、この差分と違う。生成した文書なので直さず、乖離のまま記録する（D2）
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q7
+- claim: 要件定義の運用の節の本文は、保管期間が未決のものを「作成に失敗したときのログ」としたまま変えていない。確かめ方では、詳細設計が同じ未決に結び付けた依頼ごとのログと依頼の記録も対象に入れた
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r6
+- claim: 不具合のレビュー（r6）と実装の設計書のレビュー（r4）は「問題あり」のまま記録に残る。r6 の指摘3件は 4207c40・5d22dd9 で直した。r4 の指摘のうち詳細設計との違いは D2 として人が扱いを決め、詳細設計の根拠が指す行番号のずれ（もとから「919行目」のようにずれている）は直していない
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    review_id: r4
+- claim: 6項目の確かめ方が試作で実際に使えるか、目標の値はいくつにするかは、まだ確かめていない（試作がないため、各段階のあとで決める）
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
