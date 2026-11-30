@@ -19,7 +19,8 @@ web/ui/
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
-    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段を教えたもの）
+    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段と影の2つを教えたもの）
+    lib/<名前>.test.ts             lib のテスト（3.6）
     lib/format.ts                 日付と時刻の整え方（2.5）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
     components/<部品>.test.tsx     部品のテスト（3.6）
@@ -254,7 +255,7 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 
 ### 3.6 部品のテスト
 
-- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vite.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
+- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く（`src/lib/` は `<名前>.test.ts`）。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vite.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
 - テーブル駆動で書き、クラス・role・属性・呼ばれた回数を見る。時間で変わるもの（待ってから見せる・消える）は `vi.useFakeTimers` で時計を進める
 - `describe`・`it`・`expect`・`vi` は `vitest` から import する（globals は使わない）。各ファイルで `afterEach(cleanup)` を呼ぶ
 - テストは `task check` の中の `task test`（`pnpm --filter @learning-tree/ui test`）で流れる
@@ -326,11 +327,11 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 - 入れるときは `web/ui` で `pnpm exec shadcn add <土台>` を動かす（3.1 の表の「土台」の名前）。`npx` と `shadcn@latest` は使わない（版を固定するため）
 - 入れた後に、必ず次を行う
   1. `package.json` に足された部品の版を、`^` などの幅のない版に直す（公開から7日以上たった版。`pnpm-workspace.yaml` の決まりで新しすぎる版は入らない）
-  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段を教えてあるので、部品はこちらを使う）
+  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段と影の2つを教えてあるので、部品はこちらを使う）
   3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）
   4. 3.1 の表の「直すところ」をすべて直す
-  5. `task check` で lint を通す（7 章）
-  6. 土台が import しているのに `package.json` に足されなかった部品（radix-ui・class-variance-authority など）は、承認を得た版で `pnpm add --save-exact` で足す
+  5. 土台が import しているのに `package.json` に足されなかった部品（radix-ui・class-variance-authority など）は、承認を得た版で `pnpm add --save-exact` で足す
+  6. `task check` で lint を通す（7 章）
 - 更新するときは、上の 1〜4 で直したところが消えていないか確かめてから入れる
 
 ---

@@ -32,9 +32,29 @@ type ButtonProps = React.ComponentProps<"button"> &
     pending?: boolean;
   };
 
+type ButtonSlotProps = Omit<ButtonProps, "asChild" | "type"> & { classes: string };
+
+// asChild のとき。a などの子は disabled を持たないので、押せない見た目・aria-disabled・フォーカスを外すことで示す
+function ButtonSlot({ classes, variant, pending, disabled, children, ...props }: ButtonSlotProps) {
+  const blocked = pending === true || disabled === true;
+  return (
+    <Slot.Root
+      data-slot="button"
+      data-variant={variant ?? "default"}
+      className={cn(classes, blocked && "pointer-events-none opacity-50")}
+      aria-disabled={blocked ? true : undefined}
+      aria-busy={pending === true ? true : undefined}
+      tabIndex={blocked ? -1 : undefined}
+      {...props}
+    >
+      {children}
+    </Slot.Root>
+  );
+}
+
 export function Button({
   className,
-  variant = "default",
+  variant,
   asChild = false,
   pending = false,
   type = "button",
@@ -42,12 +62,14 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const classes = cn(buttonVariants({ variant }), className);
+  // variant に null が来ても主にする（cva の既定は undefined のときしか効かない）
+  const kind = variant ?? "default";
+  const classes = cn(buttonVariants({ variant: kind }), className);
   if (asChild) {
     return (
-      <Slot.Root data-slot="button" data-variant={variant} className={classes} {...props}>
+      <ButtonSlot classes={classes} variant={kind} pending={pending} disabled={disabled} {...props}>
         {children}
-      </Slot.Root>
+      </ButtonSlot>
     );
   }
   return (
@@ -56,7 +78,7 @@ export function Button({
       // oxlint-disable-next-line react/button-has-type -- 既定を button にした props の type をそのまま渡すため、値が式になる
       type={type}
       data-slot="button"
-      data-variant={variant}
+      data-variant={kind}
       className={classes}
       disabled={pending || disabled}
       aria-busy={pending ? true : undefined}

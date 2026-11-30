@@ -38,7 +38,8 @@ const marks: Record<BannerKind, React.ReactNode> = {
 
 export function Banner({ kind, title, description, className }: BannerProps) {
   return (
-    <Alert className={cn(bannerVariants({ kind }), className)}>
+    // 要対応だけを読み上げの割り込み（alert）にし、完了と注意は割り込まない知らせ（status）にする
+    <Alert role={kind === "destructive" ? "alert" : "status"} className={cn(bannerVariants({ kind }), className)}>
       {marks[kind]}
       <div className="flex flex-col gap-1">
         <AlertTitle className="text-body font-bold">{title}</AlertTitle>

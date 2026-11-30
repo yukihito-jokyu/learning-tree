@@ -7,7 +7,8 @@ type FieldErrorProps = {
 };
 
 export function FieldError({ id, message }: FieldErrorProps) {
-  if (message === "") {
+  // 空白だけの文も、エラーがないものとして何も出さない
+  if (message.trim() === "") {
     return null;
   }
   return (

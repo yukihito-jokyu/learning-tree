@@ -10,6 +10,7 @@ describe("FieldError", () => {
     { name: "文があるときは印と文を出す", message: "このフォルダには書き込めません。", wantShown: true },
     // flow:#109/E6
     { name: "文が空のときは何も出さない", message: "", wantShown: false },
+    { name: "文が空白だけのときも何も出さない", message: " ", wantShown: false },
   ])("$name", ({ message, wantShown }) => {
     const { container } = render(
       <>

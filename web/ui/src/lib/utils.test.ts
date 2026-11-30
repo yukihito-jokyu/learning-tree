@@ -15,6 +15,12 @@ describe("cn", () => {
     },
     { name: "文字の段どうしは後ろが勝つ", inputs: ["text-label", "text-body"], want: "text-body" },
     { name: "色どうしは後ろが勝つ", inputs: ["text-foreground", "text-destructive"], want: "text-destructive" },
+    {
+      name: "晴天の影と影の色を重ねると両方残る",
+      inputs: ["shadow-press", "shadow-destructive"],
+      want: "shadow-press shadow-destructive",
+    },
+    { name: "晴天の影どうしは後ろが勝つ", inputs: ["shadow-press", "shadow-none"], want: "shadow-none" },
     { name: "条件の付いたクラスを外す", inputs: ["bg-muted", false, undefined], want: "bg-muted" },
   ])("$name", ({ inputs, want }) => {
     expect(cn(...inputs)).toBe(want);
