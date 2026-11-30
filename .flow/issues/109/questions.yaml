@@ -189,38 +189,40 @@
   topic: テストの道具
   reason: ルールが人の承認を求めている
   searched:
-    - 仕様のレビュー r2・r3（E11 のテストが Enter を送っていない）
-    - AGENTS.md の「部品は pnpm で入れ、版はぴったり固定する。公開から7日未満の版は入れない」
-    - npm の公式の記録の `@testing-library/user-event`（14.6.13 は 2026-11-18 公開、依存なし、peer は `@testing-library/dom`）
-    - "q3 の答え（Vitest と Testing Library で確かめる）"
-    - "flow precedents --topic テストの道具（#109 q3）"
+  - 仕様のレビュー r2・r3（E11 のテストが Enter を送っていない）
+  - AGENTS.md の「部品は pnpm で入れ、版はぴったり固定する。公開から7日未満の版は入れない」
+  - npm の公式の記録の `@testing-library/user-event`（14.6.13 は 2026-11-18 公開、依存なし、peer は `@testing-library/dom`）
+  - q3 の答え（Vitest と Testing Library で確かめる）
+  - flow precedents --topic テストの道具（#109 q3）
   options:
-    - label: user-event を入れて Enter で押す
-      recommended: true
-      why: 解釈で認めてもらった E11 の入力（Enter で押す）をそのまま確かめられ、仕様の2人の指摘がなくなる。Testing Library の一部で、依存の部品もない
-      next_action: web/ui の開発用に `@testing-library/user-event` 14.6.13 を --save-exact で入れ、E11 のテストを keyboard('{Enter}') で押す形に直して、仕様の2人をもう一度呼ぶ
-    - label: E11 の行を「押す」に直す
-      next_action: interpretation.yaml の E11 の入力を「ボタンを押す」に直し、Enter で押せることは標準の button 要素による AI単独の主張として残して、仕様の2人をもう一度呼ぶ
+  - label: user-event を入れて Enter で押す
+    recommended: true
+    why: 解釈で認めてもらった E11 の入力（Enter で押す）をそのまま確かめられ、仕様の2人の指摘がなくなる。Testing Library の一部で、依存の部品もない
+    next_action: web/ui の開発用に `@testing-library/user-event` 14.6.13 を --save-exact で入れ、E11 のテストを keyboard('{Enter}') で押す形に直して、仕様の2人をもう一度呼ぶ
+  - label: E11 の行を「押す」に直す
+    next_action: interpretation.yaml の E11 の入力を「ボタンを押す」に直し、Enter で押せることは標準の button 要素による AI単独の主張として残して、仕様の2人をもう一度呼ぶ
   if_wrong: 戻せる。開発用の部品を1つ外すか足すだけで済む。行を直す道を選ぶと、Enter で押せることはテストで捕まえられない
-  answer: null
+  answer: user-event を入れて Enter で押す
+  recommended_chosen: true
 - id: q11
   question: '#109 の不具合のレビューで残した3つの指摘（待ちのフォーカス・web/ui の型の検査・peer の版）をどうしますか？'
   topic: 指摘の扱い
   reason: ルールが人の承認を求めている
   searched:
-    - 不具合のレビュー r6 の6つの指摘（3つは直した）
-    - .agents/skills/pc-implement/references/rules.md 888行目（送っている間は主ボタンを押せなくする）
-    - AGENTS.md の「版はぴったり固定する」と、計画の主張（task check は web/ui を tsc で検査しない。この issue では足さない）
-    - .agents/skills/dev-flow/SKILL.md の6章（直さずに残す指摘は人に聞く）
-    - flow precedents --topic 指摘の扱い（前例はない）
+  - 不具合のレビュー r6 の6つの指摘（3つは直した）
+  - .agents/skills/pc-implement/references/rules.md 888行目（送っている間は主ボタンを押せなくする）
+  - AGENTS.md の「版はぴったり固定する」と、計画の主張（task check は web/ui を tsc で検査しない。この issue では足さない）
+  - .agents/skills/dev-flow/SKILL.md の6章（直さずに残す指摘は人に聞く）
+  - flow precedents --topic 指摘の扱い（前例はない）
   options:
-    - label: 型の検査だけ足し、ほかの2つは残す
-      recommended: true
-      why: 型の誤りが CI を通るのは、これからの部品の issue すべてに効くので、1行ずつ足して塞ぐ価値が大きい。フォーカスと peer の版は、決まり（rules 10.7 の押せなくする、版はぴったり）に合わせた今の形で困ることが少ない
-      next_action: web/ui に typecheck（tsc --noEmit）を足して task lint から呼ぶコミットを入れ、フォーカスと peer の版は PR の説明文に残す。不具合のレビューをもう一度呼ぶ
-    - label: 3つとも残す
-      next_action: どれも直さず、PR の説明文に3つを残す。不具合のレビューをもう一度呼ぶ
-    - label: 3つとも直す
-      next_action: 型の検査を足し、待ちを aria-disabled で押せなくする形に直し、peer の react・react-dom を ^19.3.1 にする。不具合のレビューをもう一度呼ぶ
+  - label: 型の検査だけ足し、ほかの2つは残す
+    recommended: true
+    why: 型の誤りが CI を通るのは、これからの部品の issue すべてに効くので、1行ずつ足して塞ぐ価値が大きい。フォーカスと peer の版は、決まり（rules 10.7 の押せなくする、版はぴったり）に合わせた今の形で困ることが少ない
+    next_action: web/ui に typecheck（tsc --noEmit）を足して task lint から呼ぶコミットを入れ、フォーカスと peer の版は PR の説明文に残す。不具合のレビューをもう一度呼ぶ
+  - label: 3つとも残す
+    next_action: どれも直さず、PR の説明文に3つを残す。不具合のレビューをもう一度呼ぶ
+  - label: 3つとも直す
+    next_action: 型の検査を足し、待ちを aria-disabled で押せなくする形に直し、peer の react・react-dom を ^19.3.1 にする。不具合のレビューをもう一度呼ぶ
   if_wrong: 戻せる。どれも数行の足し引きで済む
-  answer: null
+  answer: 型の検査だけ足し、ほかの2つは残す
+  recommended_chosen: true
