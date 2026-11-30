@@ -79,13 +79,13 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: "同じ観点・対象で「問題あり」のあとに「問題なし」があれば通る"
+- claim: "同じ観点・対象で「問題あり」のあとに「問題なし」があれば通る。仕様は最後の2つで見るので、2人とも呼び直して「問題なし」なら通り、1つだけなら落ちる"
   level: 確定
   stage: 受け入れ
   example: E4
-  result: "指摘なし（テストが通る）"
+  result: "ルールは指摘なし、仕様は2人とも呼び直せば指摘なし・1つだけなら「仕様（E2 のテスト）の最後の結論が「問題あり」のまま」（テストが通る）"
   conditions: [C3]
-  scope: "PrReviewGapsTest の表の行だけ。ルールの観点で確かめた。仕様は最後の2つで見る（決定 d2）"
+  scope: "PrReviewGapsTest の表の行だけ（ルールと仕様の観点。決定 d2、q5）"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
