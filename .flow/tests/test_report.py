@@ -108,6 +108,8 @@ class ReportTest(unittest.TestCase):
                         self.assertIn(want, text)
 
     def test_design(self) -> None:
+        planned = good_data()
+        planned["plan.yaml"]["design_changes"] = ["Project を足す"]
         excerpt = "## 実装の設計書（docs/implementation/pc/project.md）\n\n### 処理の流れ\n\n流れの図\n"
         names = ["- docs/implementation/pc/project.md：足した名前 internal/usecase/project.go:ProjectUsecase.Make／消した名前 なし／処理の流れの図 変わった"]
 
@@ -132,6 +134,7 @@ class ReportTest(unittest.TestCase):
             # 実装の設計書を指さない・変えない issue では、今までどおりの出力
             ("4節は今までどおり", report.build(records()), ["## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n"], ["実際（develop との名前の差）"]),
             ("解釈は今までどおり", plain_show("解釈"), [], ["## 実装の設計書（"]),
+            ("予定があって設計書を変えていない", report.build(records(planned), None, [], ""), ["- 予定にあったが、していない：Project を足す", "- 実装の設計書は変えていない"], []),
             ("コードの囲みの中の # は下げない", report.build(records(), None, names, "## 実装の設計書（d）\n\n### 乖離\n\n```sh\n# 手で流す\n```\n"),
              ["##### 乖離", "```sh\n# 手で流す\n```"], ["### 手で流す"]),
             ("見出しは6段より深くしない", report.build(records(), None, names, "## 実装の設計書（d）\n\n##### 補足\n\n~~~sh\n# 手で流す\n~~~\n"),

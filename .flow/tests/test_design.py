@@ -93,7 +93,7 @@ sequenceDiagram
   participant D as internal/domain/project
   U->>D: New(name)
   D-->>U: Project か ErrInvalidName
-  U->>U: Create(name) の結果を返す
+  U->>U: ProjectUsecase.Create(name) の結果を返す
 ```
 
 ## 元の設計書との乖離
@@ -168,7 +168,7 @@ class DesignTest(unittest.TestCase):
         def swap_arrows(root: Path) -> None:
             path = root / FEATURE
             text = path.read_text(encoding="utf-8")
-            a, b = "  U->>D: New(name)\n", "  U->>U: Create(name) の結果を返す\n"
+            a, b = "  U->>D: New(name)\n", "  U->>U: ProjectUsecase.Create(name) の結果を返す\n"
             path.write_text(text.replace(a, "@@").replace(b, a).replace("@@", b), encoding="utf-8")
 
         def drop_end(root: Path) -> None:
@@ -183,7 +183,7 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E2 作った部分の表を手で1行直すと、sha256 とコードとの差で止まる
             ("作った部分を手で直す", edit(FEATURE, "| internal/domain/project", "| internal/domain/x"), ["sha256 が合わない", "今のコードと違う"]),
             # flow:#98/E3 公開の名前を変えて作り直さないと、表の差と流れの図の古い名前で止まる
-            ("公開の名前を変えて作り直さない", rename_create, ["今のコードと違う", "流れの図の「Create」がコードの公開の名前にない"]),
+            ("公開の名前を変えて作り直さない", rename_create, ["今のコードと違う", "流れの図の「ProjectUsecase.Create」がコードの公開の名前にない"]),
             # flow:#98/E4 流れの図にコードにない名前を書くと止まる
             ("流れの図にない名前", edit(FEATURE, "U->>D: New(name)", "U->>D: Delete(name)"), ["流れの図の「Delete」がコードの公開の名前にない"]),
             # flow:#98/E5 矢印の順を入れ替えても、名前がすべてあれば止めない（順と意味はレビュー役が見る）
@@ -202,6 +202,10 @@ class DesignTest(unittest.TestCase):
             ("TypeScript の流れの図の小文字の名前と、ある export", append(RELAY, RELAY_FLOW.format("PcRelay(req)")), []),
             ("TypeScript の流れの図の大文字の名前と 型.メソッド は照合しない", append(RELAY, RELAY_FLOW.format("JSON.stringify(x) と Response(body) と PcRelay.fetch(req) と Date.now()")), []),
             ("Go の流れの図のパッケージ付きの領域の外の型の呼び出し", edit(FEATURE, "U->>D: New(name)", "U->>D: sql.DB.ExecContext(ctx) と New(name)"), []),
+            ("メソッドを型なしで書く", edit(FEATURE, "U->>D: New(name)", "U->>D: Create(name)"), ["流れの図の「Create」"]),
+            ("乖離の節の見出しに付け足しがあっても引用のずれで止まる", edit(FEATURE, "## 元の設計書との乖離\n", "## 元の設計書との乖離（1件）\n"), []),
+            ("乖離の節の見出しに付け足しがあり引用の行がずれる", lambda root: (edit(FEATURE, "## 元の設計書との乖離\n", "## 元の設計書との乖離（1件）\n")(root), edit(FEATURE, "docs/detailed/app.md:3", "docs/detailed/app.md:2")(root)), ["乖離の引用 docs/detailed/app.md:2 が元の設計書の行と合わない"]),
+            ("引用先が UTF-8 でない", lambda root: (root / "docs/detailed/app.md").write_bytes("1. 作るとき".encode("shift_jis")), ["docs/detailed/app.md を読めない"]),
             ("流れの図の型の名前が古い", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectService.Create(name)"), ["流れの図の「ProjectService.Create」"]),
             ("流れの図のパッケージ付きの型の名前が古い", edit(FEATURE, "U->>D: New(name)", "U->>D: usecase.ProjectService.Create(name)"), ["流れの図の「ProjectService.Create」"]),
             ("乖離の説明の文は引用として見ない", edit(FEATURE, "- 名前の上限：", "- 元の設計書では上限がある。名前の上限："), []),
@@ -290,6 +294,9 @@ class DesignTest(unittest.TestCase):
                 ("計画", ["### 層と依存", "### 公開の名前", "### 処理の流れ"], ["### 今の実態", "### 元の設計書との乖離"]),
                 ("PR", ["### 処理の流れ", "### 元の設計書との乖離"], ["### 層と依存"]),
             ]
+            with self.subTest("節の中の見出しは節の題より1段下げる"):
+                edit(FEATURE, "## 今の実態\n\n", "## 今の実態\n\n### 作るとき\n\n")(root)
+                self.assertIn("### 今の実態\n\n#### 作るとき", design.excerpt(root, FEATURE, "解釈"))
             with self.subTest("無い文書"), self.assertRaises(ValueError):
                 design.excerpt(root, "docs/implementation/pc/none.md", "解釈")
             for scene, wants, not_wants in cases:
@@ -301,6 +308,16 @@ class DesignTest(unittest.TestCase):
                     for nw in not_wants:
                         self.assertNotIn(nw, text)
 
+    def test_gen_all_or_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_repo(root)
+            edit(RELAY, 'kind="api"', 'kind="apis"')(root)
+            before = (root / FEATURE).read_text(encoding="utf-8")
+            with self.assertRaises(ValueError):
+                design.gen(root, same)
+            self.assertEqual((root / FEATURE).read_text(encoding="utf-8"), before)
+
     def test_missing_docs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -309,6 +326,7 @@ class DesignTest(unittest.TestCase):
                 ("指さない", None, []),
                 ("ある文書を指す", [FEATURE], []),
                 ("ない文書を指す", ["docs/implementation/pc/none.md"], ["docs/implementation/pc/none.md がない"]),
+                ("一覧でない", FEATURE, []),
             ]
             for name, paths, wants in cases:
                 with self.subTest(name):
@@ -332,7 +350,7 @@ class DesignTest(unittest.TestCase):
             git(root, "add", ".")
             git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base")
             edit("pc/internal/usecase/project.go", "Create(name string)", "Make(name string)")(root)
-            edit(FEATURE, "U->>U: Create(name)", "U->>U: Make(name)")(root)
+            edit(FEATURE, "U->>U: ProjectUsecase.Create(name)", "U->>U: ProjectUsecase.Make(name)")(root)
             design.gen(root, same)
             got = design.diff(root, "HEAD")
             with self.assertRaises(ValueError):
@@ -376,7 +394,7 @@ class DesignFlowTest(unittest.TestCase):
             dump(folder / name, value)
         if change_code:
             edit("pc/internal/usecase/project.go", "Create(name string)", "Make(name string)")(root)
-            edit(FEATURE, "U->>U: Create(name)", "U->>U: Make(name)")(root)
+            edit(FEATURE, "U->>U: ProjectUsecase.Create(name)", "U->>U: ProjectUsecase.Make(name)")(root)
             design.gen(root, same)
         git(root, "add", ".")
         git(root, "commit", "-q", "-m", "change")
@@ -401,7 +419,7 @@ class DesignFlowTest(unittest.TestCase):
                         self.assertNotIn(nw, section)
 
     def test_report_of_other_issue(self) -> None:
-        # 今の枝の issue でない記録の説明文には、今の枝の実装の設計書の差を入れない
+        # flow:#98/E12 枝の issue でない記録の説明文は、今までどおり「実装の設計書はまだない」で、今の枝の実装の設計書の差を入れない
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.repo(root, [FEATURE], change_code=True)
