@@ -1,12 +1,193 @@
-files: []
+files:
+  - ".agents/skills/ui-implement/references/rules.md（直す。1.1 の構成にテストのファイルと vitest.config.ts を足す、1.3 の使う部品に sonner を足す、テストの節を足す、9 の完了前チェックリストにテストを足す。q6 の答えしだい）"
+  - "web/ui/package.json（直す。dependencies に radix-ui 1.8.1・class-variance-authority 0.7.1・sonner 2.0.8・lucide-react 1.70.0、peerDependencies と devDependencies に react 19.3.1・react-dom 19.3.1、devDependencies に `@types/react` 19.3.0・`@types/react-dom` 19.3.0・vitest 5.1.1・`@testing-library/react` 16.3.3・`@testing-library/dom` 10.4.2・jsdom 31.0.1・vite 8.3.6、scripts に test、exports に icons の行。どれもぴったりの版。next-themes は入れたあと消す）"
+  - pnpm-lock.yaml（直す。pnpm が書く）
+  - web/ui/vitest.config.ts（作る。jsdom で動かし、`@learning-tree/ui/` を src/ に読み替える）
+  - web/ui/tsconfig.json（直す。include に vitest.config.ts を足す）
+  - Taskfile.yml（直す。test のタスクを足し、check から呼ぶ）
+  - web/ui/src/icons/circle-alert.tsx・circle-check.tsx・triangle-alert.tsx・loader-circle.tsx（作る。Lucide を線 1.8 で包んだ印）
+  - web/ui/src/components/button.tsx（shadcn add button で入れて直す。晴天の Button）と button.test.tsx（作る。E1〜E4）
+  - web/ui/src/components/field-error.tsx と field-error.test.tsx（作る。E5・E6）
+  - web/ui/src/components/alert.tsx（shadcn add alert で入れて直す。Banner の土台）と banner.tsx・banner.test.tsx（作る。E7・E8）
+  - web/ui/src/components/skeleton.tsx（shadcn add skeleton で入れて直す。晴天の Skeleton）と skeleton.test.tsx（作る。E9・E10）
+  - web/ui/src/components/error-state.tsx と error-state.test.tsx（作る。E11）
+  - web/ui/src/components/sonner.tsx（shadcn add sonner で入れて直す。Toast の土台）と toast.tsx・toast.test.tsx（作る。E12・E13）
+  - "web/public/src/main.tsx（一時的に直す。6つを並べて出し、pnpm dev で data-theme を明と暗に切り替えてスクリーンショットを撮る。コミットしない）"
+  - ".flow/issues/109/（記録。明と暗のスクリーンショットもここに置く）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
-skeleton: ""
+skeleton: |
+  // ---- 印（src/icons/。patterns 3 の形。数は名前の付いた定数）----
+  export function CircleAlertIcon(props: LucideProps)   // 要対応・FieldError の印
+  export function CircleCheckIcon(props: LucideProps)   // 完了・Toast の印
+  export function TriangleAlertIcon(props: LucideProps) // 注意の印
+  export function LoaderCircleIcon(props: LucideProps)  // Button の待ちの回転の印
+
+  // ---- button.tsx（土台の button を直す。晴天と同じ名前なので包まない）----
+  export const buttonVariants = cva(
+    "inline-flex h-12 items-center justify-center gap-2 rounded-md px-5 text-button border border-transparent
+     duration-120 ease-standard focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2
+     disabled:pointer-events-none disabled:opacity-50",
+    { variants: { variant: {
+        default:     "bg-primary text-primary-foreground shadow-press active:translate-y-0.75 active:shadow-none", // 主
+        outline:     "border-border bg-secondary text-foreground hover:bg-accent",                                 // 控えめ
+        destructive: "bg-destructive text-destructive-foreground",                                               // 取り消し
+    } }, defaultVariants: { variant: "default" } })
+    // 土台の secondary・ghost・link と、size（xs・sm・lg・icon…）は使わないので消す
+    // text-sm・rounded-lg・ring-3・hover:bg-[color-mix(…)] など、rules 2 にない書き方を消す
+  type ButtonProps = React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;  // 土台のまま（radix-ui の Slot）
+    pending?: boolean;  // 送っている間。disabled と aria-busy にし、文の前に LoaderCircleIcon（animate-spin）を出す
+  }
+  export function Button({ className, variant, asChild, pending, disabled, children, ...props }: ButtonProps)
+    // asChild のときは Slot が子を1つしか持てないので、回転の印は出さない（待ちは button だけ）
+
+  // ---- field-error.tsx（土台なし）----
+  type FieldErrorProps = { id: string; message: string };
+  export function FieldError({ id, message }: FieldErrorProps)
+    // message が "" なら null を返す（E6）
+    // <p id={id} className="flex items-center gap-1 text-label text-destructive">
+    //   <CircleAlertIcon className="size-5" />{message}</p>
+    // 入力欄の側が aria-invalid と aria-describedby={id} と border-destructive を付ける（TextField は範囲の外）
+
+  // ---- alert.tsx（土台の alert を直す。画面からは使わない）----
+  export function Alert / AlertTitle / AlertDescription
+    // 土台の variant・border・text-sm・md:・grid-cols-[auto_1fr] などを消し、
+    // 「印の列と文の列の grid、role="alert"」だけを残す。AlertAction は使わないので消す
+
+  // ---- banner.tsx（Alert を包む）----
+  export const bannerVariants = cva("gap-x-3 rounded-lg p-4 text-foreground", { variants: { kind: {
+    success:     "bg-success-soft",      // 完了
+    warning:     "bg-warning-soft",      // 注意
+    destructive: "bg-destructive-soft",  // 要対応
+  } } })
+  // 印の色と形は kind ごと：success → CircleCheckIcon text-success、warning → TriangleAlertIcon text-warning、
+  //                         destructive → CircleAlertIcon text-destructive
+  type BannerProps = { kind: "success" | "warning" | "destructive"; title: string; description: string; className?: string };
+  export function Banner({ kind, title, description, className }: BannerProps)
+    // <Alert className={cn(bannerVariants({ kind }), className)}>
+    //   {印}<AlertTitle className="text-body font-bold">{title}</AlertTitle>
+    //   <AlertDescription className="text-label">{description}</AlertDescription></Alert>
+    // 左端の色の線は付けない（border-l を書かない）
+
+  // ---- skeleton.tsx（土台の skeleton を直す。晴天と同じ名前）----
+  const showDelayMs = 300; // 0.3秒以内に終わる読み込みでは見せない
+  export function Skeleton({ className, ...props }: React.ComponentProps<"div">)
+    // const [visible, setVisible] = useState(false)
+    // useEffect(() => { const t = setTimeout(() => setVisible(true), showDelayMs); return () => clearTimeout(t) }, [])
+    // <div aria-hidden="true" className={cn("animate-pulse rounded-md bg-muted", !visible && "invisible", className)} />
+    // 明滅は animate-pulse（2秒）のまま。晴天の1.6秒との違いは D1（q4 の答え）
+
+  // ---- error-state.tsx（土台なし。rules 3.4 のひな形のまま）----
+  type ErrorStateProps = { icon: ReactNode; title: string; description: string; onRetry: () => void };
+  export function ErrorState({ icon, title, description, onRetry }: ErrorStateProps)
+    // role="alert"、rounded-xl bg-destructive-soft p-4 text-destructive の台に icon、
+    // 題 text-subheading、説明 text-label text-muted-foreground、<Button type="button" onClick={onRetry}>もう一度読み込む</Button>
+
+  // ---- sonner.tsx（土台の sonner を直す。画面からは使わない）----
+  export function Toaster(props: ToasterProps)
+    // next-themes の useTheme と theme を外す（明暗は data-theme の CSS で切り替わる。rules 6 の3）
+    // style の CSS 変数を外す（rules 9 の3）。印は success: CircleCheckIcon など src/icons/ のものにする
+    // "use client" を外す（rsc: false）
+
+  // ---- toast.tsx（sonner.tsx を包む）----
+  const toastMs = 4000;        // 操作なし
+  const toastWithActionMs = 6000; // 操作付き
+  export function Toast()      // PC の画面の外枠に1つ置く
+    // <Toaster position="bottom-right" className="z-50" toastOptions={{ unstyled: true, classNames: {
+    //    toast: "flex items-center gap-3 rounded-md bg-foreground p-4 text-label text-background shadow-card",
+    //    icon: "text-toast-mark" } }} />
+  type ShowToastInput = { message: string; action?: { label: string; onClick: () => void } };
+  export function showToast({ message, action }: ShowToastInput): void
+    // sonner の toast.success(message, { duration: action ? toastWithActionMs : toastMs, action })
+    // 画面は sonner を直接 import せず、Toast と showToast だけを使う
+
+  // ---- テスト（src/components/<部品>.test.tsx。テーブル駆動、行ごとに印 flow:#109/<ID>）----
+  // render（@testing-library/react）→ getByRole・getByText で取り、classList・属性・呼ばれた回数を見る
+  // E4：pending で押しても onClick が呼ばれない。E9・E10・E13：vi.useFakeTimers と act(() => vi.advanceTimersByTime(…))
+  // 各ファイルで afterEach(cleanup)。vitest の globals は使わず、describe・it・expect・vi を import する
+
+  // ---- vitest.config.ts ----
+  // defineConfig({ resolve: { alias: [{ find: /^@learning-tree\/ui\//, replacement: "/src/" }] },
+  //                test: { environment: "jsdom" } })
+  // Taskfile.yml：test: pnpm --filter @learning-tree/ui test（scripts.test は "vitest run"）。check の deps に test を足す
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
-flow: ""
-commits: []
+flow: |
+  sequenceDiagram
+    participant G as 画面（#13 など）
+    participant B as Button
+    participant F as FieldError・Banner
+    participant T as Toast・showToast
+    participant S as sonner
+    G->>B: 押す（onClick）
+    G->>B: 送っている間は pending
+    B-->>G: 回転の印を出し、押せなくする
+    alt 入力欄のエラー
+      G->>F: FieldError に id と文（入力欄は aria-describedby で結ぶ）
+    else ほかの失敗
+      G->>F: Banner に kind="destructive"・要点・次にすること
+    else 成功
+      G->>T: showToast({ message: "保存しました" })
+      T->>S: toast.success（操作なし4秒・操作付き6秒）
+      S-->>G: 外枠の Toast（右下）に出す
+    end
+    Note over G: 読み込み中は Skeleton（0.3秒たってから見える）<br/>読めなかったら ErrorState（onRetry で読み直す）
+commits:
+  - "📚 ui-implement の決まりにテストと sonner を足す #109（rules.md 1.1・1.3・テストの節・9。q6 の答えしだい）"
+  - "🔧 web/ui にテストの道具を入れる #109（package.json の react・react-dom・`@types/react`・`@types/react-dom`・vitest・`@testing-library/react`・`@testing-library/dom`・jsdom・vite と scripts.test、vitest.config.ts、tsconfig.json、pnpm-lock.yaml）"
+  - "🎉 部品の印のアイコンを足す #109（lucide-react 1.70.0、src/icons/ の4つ、exports の icons の行）"
+  - "🎉 晴天の Button の作成 #109（shadcn add button で入る radix-ui・class-variance-authority、button.tsx、button.test.tsx、Taskfile.yml の test。テストが1つもないと vitest run が失敗するので、Taskfile の行は最初のテストと同じコミットにする）"
+  - "🎉 晴天の FieldError の作成 #109（field-error.tsx・field-error.test.tsx）"
+  - "🎉 晴天の Banner の作成 #109（shadcn add alert の alert.tsx、banner.tsx・banner.test.tsx）"
+  - "🎉 晴天の Skeleton の作成 #109（shadcn add skeleton の skeleton.tsx・skeleton.test.tsx）"
+  - "🎉 晴天の ErrorState の作成 #109（error-state.tsx・error-state.test.tsx）"
+  - "🎉 晴天の Toast の作成 #109（shadcn add sonner で入る sonner、next-themes を消す、sonner.tsx・toast.tsx・toast.test.tsx）"
+  - "📚 共通の部品の開発フローの記録を更新 #109（.flow/issues/109/ の主張・レビューの結論・明と暗のスクリーンショット）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
 design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
-divergences: []
-quotes: []
+divergences:
+  - id: D1
+    design: ".agents/skills/ui-implement/references/rules.md 185行目（Skeleton は1.6秒の周期でゆっくり明滅）"
+    summary: Skeleton の明滅は shadcn の animate-pulse（2秒）のまま作る。晴天のテーマに1.6秒の値がなく、rules 8 が globals.css に足すことを止めているため
+    when: 計画
+    handling: 乖離のまま記録する
+    question_id: q4
+  - id: D2
+    design: ".agents/skills/ui-implement/references/rules.md 174行目（Toast はスマホは TabBar の上、PC は右下）"
+    summary: この issue の Toast は PC の右下だけにする。スマホの位置は、TabBar とスマホの画面を作る issue で足す
+    when: 計画
+    handling: 乖離のまま記録する
+    question_id: q1
+  - id: D3
+    design: ".agents/skills/ui-implement/references/rules.md 165行目（FieldError は枠を border-destructive にし、aria-invalid と aria-describedby で結ぶ）"
+    summary: FieldError は文と印と id だけを出し、入力欄の枠と aria-invalid・aria-describedby は入力欄の側（まだない TextField か画面）が付ける
+    when: 計画
+    handling: 乖離のまま記録する
+    question_id: q1
+  - id: D4
+    design: ".agents/skills/ui-implement/references/rules.md 1.1（構成）と 9（完了前チェックリスト）。テストの置き場と道具の決まりがない"
+    summary: q3 の答えで、web/ui に Vitest のテスト（src/components/<部品>.test.tsx）と vitest.config.ts を置き、task check で流す。決まりの文書にはまだ書かれていない
+    when: 計画
+    handling: null
+  - id: D5
+    design: ".agents/skills/ui-implement/references/rules.md 48行目（web/ui が使う部品の一覧に sonner がない）"
+    summary: Toast の土台の sonner を dependencies に入れる。部品の表（3.1）は sonner を土台にしているが、1.3 の一覧には入っていない
+    when: 計画
+    handling: null
+quotes:
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 48
+    text: "- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 30
+    text: "- フォルダは、中身を入れるときに作る。上の表にないフォルダ（`hooks`・`utils`・`common` など）を作らない"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 346
+    text: "3. 色・大きさ・角丸・影・重なり・動きを、2 章の書き方だけで書いた（`#` の色、表にない `[...]` の値、`style` がない）"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 350
+    text: "7. 明と暗の両方で見え方を確かめた（PC の `wails3 dev` か `web/public` の `pnpm dev` で、`data-theme` を切り替える）。確かめられなかったら、未確認と報告する"
+  - file: .agents/skills/ui-implement/references/patterns.md
+    line: 70
+    text: "3. `src/icons/<Lucide の名前の kebab-case>.tsx` に、次の形で包む"

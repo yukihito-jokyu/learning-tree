@@ -40,3 +40,33 @@
   evidence:
     kind: judgment
     note: git diff --stat origin/develop feature/13 -- web/ pnpm-lock.yaml .oxlintrc.json と pc/frontend を見た
+- claim: shadcn の radix-nova の土台には、rules 2 にない書き方（button の text-sm・rounded-lg・ring-3・hover:bg-[color-mix(…)]・size の rounded-[min(…)]、alert の text-sm・md:text-pretty・grid-cols-[auto_1fr]・pr-18、sonner の style の CSS 変数と next-themes）が入っているので、入れたあとに土台のファイルも直す必要がある
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: shadcn の registry（https://ui.shadcn.com/r/styles/radix-nova/button.json・alert.json・skeleton.json・sonner.json）の files の中身を読んだ。shadcn add を動かしたあとの形（cn の import や印の置き換え）は確かめていない
+- claim: sonner の Toaster は、theme を渡さなければ light として動き、端末の明暗を読む matchMedia は theme が system のときだけ使うので、jsdom の中でも Toaster を出せる
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
+  note: 確かめていない。E12 のテストを書くときに確かめ、違えばテストの中で matchMedia を用意する
+- claim: sonner は自分の CSS で Toaster に大きな z-index を付けるので、className の z-50 が効かないかもしれない
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
+  note: 確かめていない。明と暗を見るときに画面の開発者ツールで確かめ、効かなければ計画を直して見せる
+- claim: vitest.config.ts の alias で `@learning-tree/ui/` を "/src/" に読み替えれば、shadcn が書く `@learning-tree/ui/...` の import がテストの中でも解決できる
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
+  note: 確かめていない。テストの道具を入れるコミットで、最初のテストを流して確かめる
+- claim: task check は web/ui を tsc で型の検査をしていない（build:frontend の tsc は、画面が import したファイルしか見ない）。部品の型の誤りは、oxlint の型の情報を使う検査と、画面が部品を使い始めたときのビルドで見つかる
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: Taskfile.yml の build:frontend・lint と、pc/frontend・web/public の package.json の build（tsc && vite build）を読んだ。この issue では型の検査のタスクを足さない
