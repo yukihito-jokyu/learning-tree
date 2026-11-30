@@ -73,4 +73,5 @@
   - label: 全角の英数字も数えないようにしてから PR にする
     next_action: has_marker の先読みに全角の英数字を足し、E4 の表に全角の行を足して、決定 k2 を直し、レビューを呼び直してから PR を作る
   if_wrong: push の前なので、どれを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
-  answer: null
+  answer: この内容で PR にする
+  recommended_chosen: true
