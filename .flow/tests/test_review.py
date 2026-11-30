@@ -97,6 +97,19 @@ class PrReviewGapsTest(unittest.TestCase):
                 complete_reviews() + [review_item("r8", "ルール", "E2 のテスト", "問題あり"), review_item("r9", "ルール", "E2 のテスト", "問題なし")],
                 [],
             ),
+            # flow:#4/E4
+            (
+                "E4 仕様は最後の2つで見て、2人とも呼び直して問題なしなら通る",
+                complete_reviews() + [review_item("r8", "仕様", "E2 のテスト", "問題あり"), review_item("r9", "仕様", "E2 のテスト", "問題なし"),
+                                      review_item("r10", "仕様", "E2 のテスト", "問題なし")],
+                [],
+            ),
+            # flow:#4/E4
+            (
+                "E4 仕様の問題ありのあとに問題なしが1つだけなら落とす",
+                complete_reviews() + [review_item("r8", "仕様", "E2 のテスト", "問題あり"), review_item("r9", "仕様", "E2 のテスト", "問題なし")],
+                ["仕様（E2 のテスト）の最後の結論が「問題あり」のまま"],
+            ),
             # flow:#4/E5
             (
                 "E5 最後の結論が問題ありのままなら観点と対象を出す",
