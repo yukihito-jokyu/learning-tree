@@ -75,37 +75,39 @@
   answer: .flow/flow_kit/goapi.go に1つのファイルで置く
   recommended_chosen: true
 - id: q5
-  question: "#98 で、実装の設計書を変えていない PR の説明文の4節の1行をどうしますか？"
+  question: '#98 で、実装の設計書を変えていない PR の説明文の4節の1行をどうしますか？'
   topic: PR の説明文の文言
   reason: 根拠どうしが食い違う
   searched:
-    - "interpretation.yaml の E12（今までどおりの出力（「実装の設計書はまだない」など）で、指摘は増えない）と、解釈の確認の答え q1"
-    - "reviews.yaml の不具合のレビュー r6・r10・r14（設計書ができたあとも「まだない」と出るのは誤り）と、仕様のレビュー r15（文を変えるなら E12 を人に直してもらう）・r16（「など」があるので食い違いではない）"
-    - .flow/flow_kit/report.py の build の4節と、decisions.yaml の d4
+  - interpretation.yaml の E12（今までどおりの出力（「実装の設計書はまだない」など）で、指摘は増えない）と、解釈の確認の答え q1
+  - reviews.yaml の不具合のレビュー r6・r10・r14（設計書ができたあとも「まだない」と出るのは誤り）と、仕様のレビュー r15（文を変えるなら E12 を人に直してもらう）・r16（「など」があるので食い違いではない）
+  - .flow/flow_kit/report.py の build の4節と、decisions.yaml の d4
   options:
-    - label: 「実装の設計書は変えていない」にし E12 を直す
-      recommended: true
-      why: 段階5のあとは pc と relay の layers.md があるので、「まだない（作り方は決まっていない）」は誤りになる。今の実装のままで、E12 の期待する結果の文だけを直せば仕様のレビューの指摘も解ける
-      next_action: interpretation.yaml の E12 の期待する結果を「枝の issue で実装の設計書を変えていなければ『実装の設計書は変えていない』、枝の issue でない記録では今までどおりの文」に直し、仕様のレビュー役2人を呼び直す
-    - label: 今までの文に戻す
-      next_action: report.py の4節を、設計書の差がないときは今までの「実装の設計書はまだない（作り方は決まっていない）」に戻し、E12 のテストも戻して、不具合のレビューの指摘は人の答えで残すと記録する
+  - label: 「実装の設計書は変えていない」にし E12 を直す
+    recommended: true
+    why: 段階5のあとは pc と relay の layers.md があるので、「まだない（作り方は決まっていない）」は誤りになる。今の実装のままで、E12 の期待する結果の文だけを直せば仕様のレビューの指摘も解ける
+    next_action: interpretation.yaml の E12 の期待する結果を「枝の issue で実装の設計書を変えていなければ『実装の設計書は変えていない』、枝の issue でない記録では今までどおりの文」に直し、仕様のレビュー役2人を呼び直す
+  - label: 今までの文に戻す
+    next_action: report.py の4節を、設計書の差がないときは今までの「実装の設計書はまだない（作り方は決まっていない）」に戻し、E12 のテストも戻して、不具合のレビューの指摘は人の答えで残すと記録する
   if_wrong: report.py の1行と E12 の文とテスト1つを直すだけで、どちらにも戻せる。PR の前なので、ほかの PR の説明文には影響しない
-  answer: null
+  answer: 「実装の設計書は変えていない」にし E12 を直す
+  recommended_chosen: true
 - id: q6
-  question: "#98 で、レビューの指摘のうち今のコードでは起きない3つ（直下の Go のファイルが別の箱になる・同じ名前のパッケージをまとめて照合する・.tsx と export * from を読まない）をどうしますか？"
+  question: '#98 で、レビューの指摘のうち今のコードでは起きない3つ（直下の Go のファイルが別の箱になる・同じ名前のパッケージをまとめて照合する・.tsx と export * from を読まない）をどうしますか？'
   topic: 実装の設計書の道具の範囲
   reason: ルールが人の承認を求めている
   searched:
-    - .agents/skills/dev-flow/SKILL.md の手順6（直さずに残す指摘は人に聞く）
-    - reviews.yaml の不具合のレビュー r6・r10・r14・r18
-    - git で追跡している pc の直下の Go のファイル（main.go だけ）・pc の同じ名前のパッケージ（ない）・relay/src の .tsx と export * from（ない）
-    - decisions.yaml の d5・d6・d7
+  - .agents/skills/dev-flow/SKILL.md の手順6（直さずに残す指摘は人に聞く）
+  - reviews.yaml の不具合のレビュー r6・r10・r14・r18
+  - git で追跡している pc の直下の Go のファイル（main.go だけ）・pc の同じ名前のパッケージ（ない）・relay/src の .tsx と export * from（ない）
+  - decisions.yaml の d5・d6・d7
   options:
-    - label: 3つとも制限として残す
-      recommended: true
-      why: 3つとも今のコードでは起きず、起きたときに design.py の読み方を足すだけで直せる。この issue でこれ以上読み方を広げると、正規表現の読み手の端のケースを追うレビューが続き、段階5を入れるのが遅れる
-      next_action: 記録に残し、不具合のレビューをもう一度呼んで残りの指摘の結論をそろえ、PR の説明文の案を issue に載せる
-    - label: 3つともこの issue で直す
-      next_action: 直下の Go のファイルを1つの箱にまとめ、パッケージのパスごとに照合し、.tsx と export * from を読むテストと実装を足して、レビューを呼び直す
+  - label: 3つとも制限として残す
+    recommended: true
+    why: 3つとも今のコードでは起きず、起きたときに design.py の読み方を足すだけで直せる。この issue でこれ以上読み方を広げると、正規表現の読み手の端のケースを追うレビューが続き、段階5を入れるのが遅れる
+    next_action: 記録に残し、不具合のレビューをもう一度呼んで残りの指摘の結論をそろえ、PR の説明文の案を issue に載せる
+  - label: 3つともこの issue で直す
+    next_action: 直下の Go のファイルを1つの箱にまとめ、パッケージのパスごとに照合し、.tsx と export * from を読むテストと実装を足して、レビューを呼び直す
   if_wrong: どちらを選んでも design.py の中の直しで、あとから足すことも戻すこともできる。残した場合は、起きるコードを書く機能の issue で直す
-  answer: null
+  answer: 3つとも制限として残す
+  recommended_chosen: true
