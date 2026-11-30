@@ -129,3 +129,21 @@
   if_wrong: どちらも文を直すだけで戻せる。乖離のまま残すと、詳細設計を次に作り直すときに、測り方が決まったことを反映し忘れるおそれがある
   answer: 乖離のまま記録する
   recommended_chosen: true
+- id: q8
+  question: '#6 を、issue のコメントに載せた説明文（flow report の出力）で develop への PR にしてよいですか？'
+  topic: PR にしてよいか
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（作業ごとに issue → 枝 → develop への PR。main へ入れるのは人が確かめてから）
+    - .agents/skills/dev-flow/SKILL.md の手順7（説明文は flow report の出力をそのまま使う）
+    - .flow/issues/6/reviews.yaml（直したあとに呼び直した仕様 r7・r8、実装の設計書 r12、段階 r11 はどれも問題なし）
+    - task check の終了コード（0）
+  options:
+    - label: この説明文で PR にする
+      recommended: true
+      why: 受け入れ条件はすべて主張でつながり、task check も通り、直したあとのレビューもどれも問題なしのため
+      next_action: 枝 feature/6 を push し、flow report の出力をそのまま説明文にして develop への PR を作る
+    - label: 直してから PR にする
+      next_action: 直すところを聞き、記録を直して flow report で説明文を作り直し、もう一度コメントに載せる
+  if_wrong: PR は push のあとでも閉じたり直したりできる。develop へ入れるのは人のマージなので、PR を作るだけでは戻せない変更は起きない
+  answer: null
