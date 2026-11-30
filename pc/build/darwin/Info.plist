@@ -6,7 +6,7 @@
         <key>CFBundleName</key>
             <string>学習ツリー</string>
         <key>CFBundleExecutable</key>
-            <string>pc</string>
+            <string>learning-tree</string>
         <key>CFBundleIdentifier</key>
             <string>tokyo.yukihi.learningtree</string>
         <key>CFBundleVersion</key>
