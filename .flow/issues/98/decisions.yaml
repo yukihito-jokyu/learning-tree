@@ -1,1 +1,8 @@
-[]
+- id: d1
+  summary: "flow の cli.py・report.py・schema.py に行を足したので、計画の引用のうち行が動いただけのもの（cli.py の check_all、report.py の「実装の設計書はまだない」の行、schema.py の current_state の行）は行の番号を直して残し、直した行（report.py の show の定義）の引用は外す。#4 の計画の引用（cli.py の ci_check の定義）も、行が動いただけなので 260 から 310 に直す。文は変えない"
+  topic: 記録の引用の扱い
+  step: 影響の表
+  basis: "flow check はすべての issue の記録の引用を今のファイルと照合する（.flow/flow_kit/evidence.py）。#97 の d1・d2 と同じく、動いただけの行は番号を直し、直した行は外す。直す前の文は develop の履歴に残り、人に見える #4 と #98 の結果は変わらない"
+  reversible: true
+  intent: false
+  decided_by: AI

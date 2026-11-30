@@ -95,14 +95,11 @@ design_actual: []
 divergences: []
 quotes:
   - file: .flow/flow_kit/cli.py
-    line: 279
+    line: 329
     text: "def check_all(root: Path, fast: bool = False) -> int:"
   - file: .flow/flow_kit/report.py
-    line: 148
+    line: 156
     text: "        out.append(\"- 実装の設計書はまだない（作り方は決まっていない）\")"
-  - file: .flow/flow_kit/report.py
-    line: 204
-    text: "def show(records: Records, stage: str) -> str:"
   - file: .flow/flow_kit/schema.py
-    line: 152
+    line: 153
     text: "    c.text(f, \"current_state\", d, \"current_state\", required=False)"
