@@ -11,7 +11,7 @@ from flow_kit import records as rec
 from flow_kit import review
 from flow_kit.records import dump
 from flow_kit.rules import REVIEW_AGENTS
-from tests.helpers import records
+from tests.helpers import good_data, records
 
 
 class PackTest(unittest.TestCase):
@@ -55,6 +55,105 @@ class AddTest(unittest.TestCase):
                     self.assertTrue(any(want in p for p in problems), problems)
                 saved = yaml.safe_load((path / "reviews.yaml").read_text(encoding="utf-8"))
                 self.assertEqual(len(saved), len(current) + (1 if want_id else 0))
+
+
+def complete_reviews() -> list[dict[str, str]]:
+    """PR に要る観点がそろい、最後の結論がどれも問題なしのレビュー。"""
+    roles = ["仕様", "仕様", "ルール", "不具合", "壊れる入力", "実装の設計書", "段階"]
+    return [{"id": f"r{i}", "role": role, "about": "差分全体", "conclusion": "問題なし"} for i, role in enumerate(roles, 1)]
+
+
+def without_role(role: str, keep: int = 0) -> list[dict[str, str]]:
+    """complete_reviews から、その観点の結論を keep 個だけ残したもの。"""
+    kept, out = 0, []
+    for r in complete_reviews():
+        if r["role"] == role:
+            if kept >= keep:
+                continue
+            kept += 1
+        out.append(r)
+    return out
+
+
+def review_item(rid: str, role: str, about: str, conclusion: str) -> dict[str, str]:
+    item = {"id": rid, "role": role, "about": about, "conclusion": conclusion}
+    if conclusion == "問題あり":
+        item["findings"] = ["a.py:1 直す"]
+    return item
+
+
+class PrReviewGapsTest(unittest.TestCase):
+    def test_pr_review_gaps(self) -> None:
+        cases = [
+            # flow:#4/E1
+            ("E1 そろって最後がどれも問題なしなら指摘しない", complete_reviews(), []),
+            # flow:#4/E2
+            ("E2 仕様の結論が1つだけなら指摘する", without_role("仕様", keep=1), ["仕様のレビューの結論が1つしかない（2つ要る）"]),
+            # flow:#4/E3
+            ("E3 壊れる入力の結論がなければ観点の名前を出す", without_role("壊れる入力"), ["壊れる入力のレビューの結論がない"]),
+            # flow:#4/E4
+            (
+                "E4 問題ありのあとに問題なしなら最後の結論で見る",
+                complete_reviews() + [review_item("r8", "ルール", "E2 のテスト", "問題あり"), review_item("r9", "ルール", "E2 のテスト", "問題なし")],
+                [],
+            ),
+            # flow:#4/E4
+            (
+                "E4 仕様は最後の2つで見て、2人とも呼び直して問題なしなら通る",
+                complete_reviews() + [review_item("r8", "仕様", "E2 のテスト", "問題あり"), review_item("r9", "仕様", "E2 のテスト", "問題なし"),
+                                      review_item("r10", "仕様", "E2 のテスト", "問題なし")],
+                [],
+            ),
+            # flow:#4/E4
+            (
+                "E4 仕様の問題ありのあとに問題なしが1つだけなら落とす",
+                complete_reviews() + [review_item("r8", "仕様", "E2 のテスト", "問題あり"), review_item("r9", "仕様", "E2 のテスト", "問題なし")],
+                ["仕様（E2 のテスト）の最後の結論が「問題あり」のまま"],
+            ),
+            # flow:#4/E5
+            (
+                "E5 最後の結論が問題ありのままなら観点と対象を出す",
+                complete_reviews() + [review_item("r8", "壊れる入力", "E2 のテスト", "問題なし"), review_item("r9", "壊れる入力", "E2 のテスト", "問題あり")],
+                ["壊れる入力（E2 のテスト）の最後の結論が「問題あり」のまま"],
+            ),
+            # flow:#4/E6
+            ("E6 最後の結論が判断できないなら止めない", complete_reviews() + [review_item("r8", "段階", "主張", "判断できない")], []),
+            # flow:#4/E7
+            ("E7 判定役の結論は求めない", [r for r in complete_reviews() if r["role"] != "判定"], []),
+            ("結論が1つもなければ観点ごとに指摘する", [], ["仕様のレビューの結論がない（2つ要る）", "ルールのレビューの結論がない", "不具合のレビューの結論がない",
+                                                       "壊れる入力のレビューの結論がない", "実装の設計書のレビューの結論がない", "段階のレビューの結論がない"]),
+            ("問題ありの結論も数に入れる", without_role("ルール") + [review_item("r8", "ルール", "差分全体", "問題あり")],
+             ["ルール（差分全体）の最後の結論が「問題あり」のまま"]),
+            (
+                "仕様の2人の片方が問題ありなら、並びの順によらず落とす（問題ありが先）",
+                without_role("仕様") + [review_item("r8", "仕様", "差分全体", "問題あり"), review_item("r9", "仕様", "差分全体", "問題なし")],
+                ["仕様（差分全体）の最後の結論が「問題あり」のまま"],
+            ),
+            (
+                "仕様の2人の片方が問題ありなら、並びの順によらず落とす（問題ありが後）",
+                without_role("仕様") + [review_item("r8", "仕様", "差分全体", "問題なし"), review_item("r9", "仕様", "差分全体", "問題あり")],
+                ["仕様（差分全体）の最後の結論が「問題あり」のまま"],
+            ),
+            (
+                # 結論に誰が出したかがないので、最後の2つだけで見る。誰が呼び直したかは確かめられない
+                "仕様の最後の2つが問題なしなら通る",
+                without_role("仕様") + [review_item("r8", "仕様", "差分全体", "問題あり"), review_item("r9", "仕様", "差分全体", "問題なし"),
+                                       review_item("r10", "仕様", "差分全体", "問題なし")],
+                [],
+            ),
+            (
+                "仕様の問題ありを直して2人とも呼び直せば通る",
+                without_role("仕様") + [review_item("r8", "仕様", "差分全体", "問題あり"), review_item("r9", "仕様", "差分全体", "問題なし"),
+                                       review_item("r10", "仕様", "差分全体", "問題なし"), review_item("r11", "仕様", "差分全体", "問題なし")],
+                [],
+            ),
+            ("判定役の問題ありの結論は見ない", complete_reviews() + [{"id": "r8", "role": "判定", "about": "q1", "conclusion": "聞く"}], []),
+        ]
+        for name, items, want in cases:
+            with self.subTest(name):
+                data = good_data()
+                data["reviews.yaml"] = items
+                self.assertEqual(review.pr_review_gaps(records(data)), want)
 
 
 def git(root: Path, *args: str) -> None:

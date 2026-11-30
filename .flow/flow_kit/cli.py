@@ -258,7 +258,7 @@ def normalize(text: str) -> list[str]:
 
 
 def ci_check(root: Path, branch: str, body_file: Path, runner: evidence.Runner = evidence.run_shell) -> int:
-    """PR の CI で、確定の主張のコマンドをもう一度実行し、PR の説明文が report と同じかを確かめる。"""
+    """PR の CI で、確定の主張のコマンドをもう一度実行し、レビューのそろいと、PR の説明文が report と同じかを確かめる。"""
     issue = records.issue_from_branch(branch)
     if issue is None or not records.issue_dir(root, issue).is_dir():
         print(f"flow ci: {branch} には開発フローの記録がないので、確かめることはない")
@@ -270,6 +270,7 @@ def ci_check(root: Path, branch: str, body_file: Path, runner: evidence.Runner =
     findings = [f"#{issue} {f}" for f in evidence.claims(recs, root, rerun=True, runner=runner)]
     findings += [f"#{issue} {f}" for f in evidence.decisions(recs, answered_precedents(root))]
     findings += [f"#{issue} {f}" for f in evidence.divergences(recs) + evidence.conditions(recs)]
+    findings += [f"#{issue} {f}" for f in review.pr_review_gaps(recs)]
     if normalize(body_file.read_text(encoding="utf-8")) != normalize(report.build(recs, review.changed_lines(root))):
         findings.append(f"#{issue} PR の説明文が `flow report {issue}` の出力と違う。記録を直して report の出力を説明文にする")
     return emit("ci", findings)
