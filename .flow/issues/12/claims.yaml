@@ -89,7 +89,7 @@
   example: E2
   result: 版3になり、表 a・b・c ができる。0001 の2つの文（表と索引）も流れる（テストが通る）
   conditions: [C2]
-  scope: テストの中だけの移行のファイル（fstest.MapFS）で確かめた。アプリに入る移行のファイルはまだない
+  scope: テストの中だけの移行のファイル（fstest.MapFS）で確かめた。アプリに入る移行のファイルはまだない。流した順そのものはテストで見ていない（3つの表は順に依らない。並べ替えは migrate.go の slices.SortFunc によるもので、ここは AI単独）
   no_images: 記録の部品だけで、画面がない
   evidence:
     kind: command
@@ -122,13 +122,13 @@
     run: cd pc && go test -count=1 -run 'TestMigrate/版3の記録' ./internal/adapter/sqlite/
     exit_code: 0
     compare: exit_code
-- claim: 版0の記録で 0002 の SQL が失敗すると、エラーを返し、0003 は流さず、版0のまま 0001 の表も残らない
+- claim: 版0の記録で 0002 の SQL が失敗すると、エラーを返し、版0のまま 0001 の表も残らない
   level: 確定
   stage: 受け入れ
   example: E5
   result: エラーが返り、版0のままで、表は1つもない（テストが通る）
   conditions: [C3]
-  scope: テストの中だけの移行のファイルで、SQL の文の誤りで失敗させたときだけ。ディスクがいっぱいなど、ほかの失敗では試していない
+  scope: テストの中だけの移行のファイルで、SQL の文の誤りで失敗させたときだけ。ディスクがいっぱいなど、ほかの失敗では試していない。0003 を流していないことは、トランザクションごと戻るので外から見分けられない（最初のエラーで返す作りによるもので、ここは AI単独）
   no_images: 記録の部品だけで、画面がない
   evidence:
     kind: command
@@ -190,7 +190,7 @@
   conditions: [C5]
   evidence:
     kind: judgment
-    note: git diff --stat origin/develop...HEAD で、pc/ の中の変更が go.mod・go.sum と internal/infra/database・internal/adapter/sqlite の4つのファイルだけで、.sql のファイルがないことを見た
+    note: git diff --stat origin/develop...HEAD で、pc/ の中の変更が pc/AGENTS.md・go.mod・go.sum と internal/infra/database・internal/adapter/sqlite の4つのファイル（合わせて7つ）だけで、main.go と .sql のファイルがないことを見た
 - claim: modernc.org/sqlite v1.62.0 を pc/go.mod の直接の依存と .golangci.yml の gomodguard の許可に足した。ほかの直接の依存は足していない（間接の依存は modernc の分が増え、golang.org/x/sys が v0.49.0 に上がった）
   level: AI単独
   stage: 受け入れ
@@ -225,11 +225,18 @@
   evidence:
     kind: reviews
     review_ids: [r7, r8]
-- claim: 移行のファイルに COMMIT や END を書くとトランザクションが途中で閉じ、トランザクションの中の PRAGMA foreign_keys=OFF は SQLite が無視する。表を作り直す移行を書くときの注意は、決まりの文書にまだ書いていない
-  level: 確かめていない
+- claim: 移行のファイルに END; を書くとトランザクションがそこで閉じ、あとの文が失敗すると前の表が残って版は0のままになる。BEGIN と COMMIT の組を書いた場合はエラーになり何も残らない。表を作り直す移行で PRAGMA foreign_keys=OFF がトランザクションの中では効かないこととあわせて、移行のファイルの書き方の注意は決まりの文書にまだ書いていない
+  level: AI単独
   stage: 受け入れ
   evidence:
-    kind: none
+    kind: judgment
+    note: 壊れる入力を探すレビュー r6（END;）と r11（BEGIN と COMMIT）が、一時フォルダの試しのテストで動かして確かめた。PRAGMA foreign_keys の振る舞いは SQLite の仕様による。決まりの文書（pc/AGENTS.md・pc-implement）に COMMIT・END・foreign_keys の注意がないことは grep で見た
+- claim: 具体例の表にない入力として、1_a.sql や +1_a.sql も番号1として通る（4桁かは確かめない）、拡張子が大文字の .SQL と下のフォルダのファイルは知らせなく読み飛ばされる、版が負の記録にはすべての移行のファイルを流す、同じ記録に Migrate を同時に2回呼ぶと後の方が失敗する（記録は壊れない）。どれも受け入れ条件には反しないとしてそのままにした
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: 壊れる入力を探すレビュー r6・r11 と不具合のレビュー r10 が、一時フォルダの試しで確かめた。二重起動は SingleInstanceOptions で防ぐ設計（#13）で、Migrate は起動のときに1回だけ呼ぶ
 - claim: 本物の Windows の上と CI の Ubuntu の上では、記録を開く部品と移行の部品を動かしていない
   level: 確かめていない
   stage: 受け入れ

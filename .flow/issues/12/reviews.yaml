@@ -117,3 +117,31 @@
   - pc/internal/adapter/sqlite/migrate.go 条件には反しないが気づいたこと。空のファイルとコメントだけのファイルはエラーなしで流れて版1になる。1_a.sql・+1_a.sql も 0001 と同じに読まれる（NNNN の4桁は確かめていない）。0001_a.SQL（大文字）とサブフォルダの中のファイルは黙って無視される。版が負（-1）の記録には全部を流して版1にする。ファイルの中で PRAGMA user_version=9 を書いても最後に番号で上書きされ版1になる。名前に絵文字があっても流れる。
   - pc/internal/infra/database/database.go 空白・%20・#・「&_pragma=foreign_keys(0)」・漢字と絵文字を含むパスは、どれも名前どおりのファイルができ、WAL・外部キー1・待ち5000・接続1本になった（設定の差し込みは起きない）。フォルダのない場所・フォルダそのもの・SQLite でない中身のファイルはエラー。条件には反しないが、「file:」で始まるパスは URI として読まれ、「:memory:」は journal_mode が memory のままエラーなしで開く（呼ぶ側がアプリのデータのフォルダの中のパスを渡す前提なら実害はない）。
   - 今あるテスト go test -count=1 ./internal/... は通った。task check 全体は動かしていない。
+- id: r12
+  role: 段階
+  about: 主張の一覧（受け入れ）
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/12/claims.yaml E2 の主張「3つを番号の順に流して版が3になる」（確定）：コマンドのテストは版3と表 a・b・c・idx_a_id ができることだけを見ており、流した順は確かめていない（3つの CREATE TABLE は順に依らない。r7 も同じ気づき）。「番号の順に」を主張の文から外して確定のままにするか、scope に「順そのものはテストで確かめていない（migrate.go の slices.SortFunc による。AI単独）」と書く
+  - .flow/issues/12/claims.yaml E5 の主張「エラーを返し、0003 は流さず、版0のまま 0001 の表も残らない」（確定）：同じトランザクションがロールバックされるので、「0003 は流さず」はテストの外から見分けられず、コマンドは支えていない（r8 も同じ指摘）。「0003 は流さず」を外して確定のままにするか、その部分は AI単独（migrate.go の最初のエラーで返す作りによる）と scope に書く
+  - .flow/issues/12/claims.yaml C5 の主張「表を1つも作らず、pc/main.go を変えていない。migrations/ も作っていない」（AI単独）：根拠の note が「pc/ の中の変更が go.mod・go.sum と internal/infra/database・internal/adapter/sqlite の4つのファイルだけ」と書くが、develop からの差分の pc/ の中は pc/AGENTS.md を含む7つのファイルで、note が事実と違う（主張そのものは正しい）。また機械で確かめられるので下げすぎ。pc/main.go に差分がないこと、差分に .sql のファイルがないこと、pc/internal/adapter/sqlite/migrations がないことを確かめるコマンドを付けて確定にする
+  - .flow/issues/12/claims.yaml C6 の主張「modernc.org/sqlite を直接の依存と gomodguard の許可に足し、ほかの直接の依存は足していない」（AI単独）：pc/go.mod の indirect でない require と .golangci.yml の allowed を読むコマンド（例：cd pc && go mod edit -json の Require で Indirect でないものが2つ）で確定にできる。下げすぎなので、コマンドを付けて確定に上げる
+  - .flow/issues/12/claims.yaml「移行のファイルに COMMIT や END を書くとトランザクションが途中で閉じ…」（確かめていない）：r6 が END; で 0001 の表 a が残ることを実際に動かして確かめ、r11 は BEGIN/COMMIT を書くと入れ子のエラーで版0・表なしになることを確かめている。前半は確かめていないではなく AI単独（r6・r11 の記録を根拠）に上げ、BEGIN と COMMIT の組では閉じずにエラーになる、と範囲を分けて書く。後半の「決まりの文書にまだ書いていない」は grep で確定にできる
+  - 差分にあるのに主張に挙がっていない、人が見るべき表にない入力の扱い：r6・r10・r11 が見つけた、+1_a.sql・1_a.sql が番号1として通る（4桁を確かめない）、0001_a.SQL（大文字）と下のフォルダのファイルが黙って読み飛ばされる、版が負の記録には全部を流す、同じ記録への Migrate の同時の呼び出しでは後の方が失敗する（二重起動は SingleInstance で防ぐ前提）、が受け入れの主張にない。AI単独（r6・r10・r11 を根拠）の主張として足し、条件には反しないと判断したことを人が見られるようにする
+  - 参考（受け入れの段階の外）：計画の段階の推測「PRAGMA user_version はトランザクションの中で書け、ROLLBACK で元の版に戻る」は、E5 のテスト（版0のまま）で確かめられたので、E5 のコマンドを証拠にして確定に上げられる
+- id: r13
+  role: ルール
+  about: 差分全体（レビューの指摘の直しのあと）
+  conclusion: 問題なし
+  findings:
+  - 差分が触った領域は pc/ だけ（ほかは直下の .golangci.yml と .agents/skills/pc-implement）。mobile・relay・web/ui・web/public には触れていないので、直下の AGENTS.md と pc/AGENTS.md で確かめた
+  - AGENTS.md（依存の向き）：pc/internal/infra/database/database.go は標準ライブラリと modernc.org/sqlite だけ、pc/internal/adapter/sqlite/migrate.go は標準ライブラリだけを import する。migrate_test.go も modernc.org/sqlite の登録だけで、infra とほかの adapter を import していない
+  - AGENTS.md（使ってよい外の部品は承認を得て足す）：.golangci.yml の gomodguard_v2 への modernc.org/sqlite の追加は
+  - AGENTS.md（nolint には理由を書く）：pc/internal/adapter/sqlite/migrate.go:72 の nolint:gosec に理由がある
+  - AGENTS.md（ログ・環境変数・時刻）：log/slog・os.Getenv・time.Now を使っていない。util・common などのフォルダも作っていない
+  - AGENTS.md（フォルダは中身を入れるときに作る）・pc/AGENTS.md:28・46：adapter/sqlite/migrations/ と embed の変数は作っておらず、pc/AGENTS.md:46 の「embed の変数は最初の移行のファイルと同じ変更で足す」と合う
+  - pc/AGENTS.md:47：migrate.go の applyMigrations は、まだのファイルをまとめて1つのトランザクションで流し、失敗したら Rollback する。この行の書き換えは q6 で人が認めたもの
+  - AGENTS.md（テストはテーブル駆動）・rules.md 9.1：migrate_test.go と database_test.go は対象と同じフォルダの xxx_test.go で、テーブル駆動・t.Parallel()・日本語のケース名・t.TempDir() の本物の SQLite・fstest.MapFS で書かれている。package sqlite と package database_test は差分で直した 9.1 の文と合う
+  - 承認の要る変更：pc/AGENTS.md・patterns.md・rules.md の書き換えのうち、計画の D1〜D3 は q3・q5・q6 で人が認めた。人が認めた文から外れた部分（9.1 の package sqlite、rules.md 7 の Open(ctx, …)、テストで sql.Open を直に使うこと。rules.md:637「SQLite は infra/database でだけ開く」との違い）は、計画の D4〜D6（when 実装・handling 未定）に挙がっている。開発フローの文書 400行目のとおり受け入れの確認で人が扱いを決める形なので、黙って入れたものとはしない
+  - pc/AGENTS.md:41・44（conn(ctx, r.db) で触る、SQL は const q で書く）は集約のリポジトリのメソッド向けの決まりで、conn はまだない（解釈で後の issue に回した）。migrate.go が PRAGMA を直に書く形は patterns.md のひな形と同じなので違反とはしない
+  - 参考（決まりの違反ではない）：pc/internal/infra/database/database.go:17 の注釈は WAL の根拠を「設計書の app_data_folder」としているが、data.md で WAL の形を書いているのは learning_tree_db の行（965行目）
