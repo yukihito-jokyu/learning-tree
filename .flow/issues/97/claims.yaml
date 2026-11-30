@@ -78,7 +78,7 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: "人に決めてもらうことが残ったときは、実装とレビューの結果をコメントに載せて受け入れの確認の前に聞く決まりが、文書2章・5章とスキル手順4・手順6にある"
+- claim: "人に決めてもらうことが残ったときに実装とレビューの結果をコメントに載せる決まりが文書5章とスキル手順6にあり、受け入れの確認の前に聞く決まりが文書2章にある"
   level: 確定
   stage: 受け入れ
   example: E3
@@ -136,7 +136,7 @@
   example: E7
   result: 決まりの文が決まった節にある（テストが通る）
   conditions: [C3, C4]
-  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。「確定の調査記録を残す」は文書でだけ確かめ、スキルでは「gh issue close」と「ブランチは捨てる」だけを確かめた。AI が実際にこの決まりどおりに動くかは確かめていない
   no_images: 文書とスキルの直しで、画面がない
   evidence:
     kind: command
@@ -195,7 +195,7 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: "読む中身を会話の返答にだけ書いて聞かない決まりと、その理由（質問の画面には前の返答が見えない）が文書5章とスキル手順4にある"
+- claim: "読む中身を会話の返答にだけ書いて聞かない決まりが文書5章とスキル手順4にあり、その理由（質問の画面には前の返答が見えない）が文書5章にある"
   level: 確定
   stage: 受け入れ
   example: E12
@@ -263,3 +263,10 @@
   stage: 受け入れ
   evidence:
     kind: none
+- claim: "r15 の直し（2章の図のレビューの分かれ道を「直す指摘あり／直す指摘なし」にしたこと、スキル手順6に直さずに残す指摘は人に聞くと足したこと）のあとも、文書とスキルが食い違わない。この直しのあとの差分を見たのは不具合の役の r16 だけで、仕様の2人は見ていない"
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C4]
+  evidence:
+    kind: judgment
+    review_id: r16
