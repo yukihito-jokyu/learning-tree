@@ -100,4 +100,5 @@
   - label: 結論に誰が出したかを記録して見分ける
     next_action: reviews.yaml に出したレビュー役の番号の項目を足し、review-add とレビュー役の定義も直す計画を作り直して、計画の確認に出し直す（issue の範囲の外の「レビュー役の中身の変更」に近いので、別の issue にすることも含めて聞く）
   if_wrong: どれも review.py の数え方とテストの数行を直すだけで戻せる。誰が出したかを記録する案だけは、レビュー役の定義と記録の形も変わる
-  answer: null
+  answer: 最後の2つで見る（C3・E4 を仕様だけ直す）
+  recommended_chosen: true
