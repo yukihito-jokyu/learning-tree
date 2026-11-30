@@ -135,6 +135,11 @@
       "rules": { "node/no-process-env": "off" }
     },
     {
+      // TanStack Router の routes は、道具が決める名前（__root.tsx・$projectId）と書き出しの形（Route）を使う
+      "files": ["**/src/routes/**"],
+      "rules": { "unicorn/filename-case": "off", "react/only-export-components": "off" }
+    },
+    {
       // shadcn の部品は、部品と見た目の組（buttonVariants など）を一緒に書き出す
       "files": ["web/ui/src/components/**"],
       "rules": { "react/only-export-components": "off" }
@@ -145,6 +150,7 @@
     "**/node_modules/**",
     "pc/frontend/bindings/**",
     "mobile/frontend/bindings/**",
+    "**/routeTree.gen.ts",
     "relay/.wrangler/**",
     "relay/worker-configuration.d.ts"
   ]
