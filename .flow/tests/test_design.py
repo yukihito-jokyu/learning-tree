@@ -60,6 +60,9 @@ GO_FILES = {
 TS_FILES = {
     "src/hub.ts": 'import { DurableObject } from "cloudflare:workers";\n\nexport class PcRelay extends DurableObject<Env> {}\n',
     "src/kind.ts": "export const enum Kind {\n  A,\n}\n",
+    "src/routes.ts": 'export * as kinds from "./kind";\n',
+    "src/a-b.ts": "export const one = 1;\n",
+    "src/a_b.ts": 'import { one } from "./a-b";\n\nexport const two = one + 1;\n',
     "src/index.ts": 'export { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n',
 }
 
@@ -142,7 +145,7 @@ def edit(rel: str, old: str, new: str) -> Callable[[Path], None]:
 
 FEATURE = "docs/implementation/pc/project.md"
 RELAY = "docs/implementation/relay/layers.md"
-RELAY_FLOW = "\n## 処理の流れ\n\n```mermaid\nsequenceDiagram\n  participant I as src/index.ts\n  I->>I: deleteRoom(id)\n```\n"
+RELAY_FLOW = "\n## 処理の流れ\n\n```mermaid\nsequenceDiagram\n  participant I as src/index.ts\n  participant H as src/hub.ts\n  I->>I: fetch(request)\n  I->>H: {}\n```\n"
 
 
 def append(rel: str, text: str) -> Callable[[Path], None]:
@@ -191,9 +194,12 @@ class DesignTest(unittest.TestCase):
             ("終わりの区切りの sha256 を壊す", edit(FEATURE, "<!-- design:end sha256=", "<!-- design:end sha="), ["区切りが閉じていない"]),
             ("流れの図に port のインターフェースのメソッドを書く", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectRepository.Save(p)"), []),
             ("流れの図にパッケージ名付きで無い名前を書く", edit(FEATURE, "U->>D: New(name)", "U->>D: project.Delete(name)"), ["流れの図の「Delete」"]),
-            ("流れの図に全角の括弧で無い名前を書く", edit(FEATURE, "U->>D: New(name)", "U->>D: Delete（name）"), ["流れの図の「Delete」"]),
+            ("全角の括弧と括弧の前の空白は呼び出しとして見ない", edit(FEATURE, "U->>D: New(name)", "U->>D: SQLite（ファイル）を開き SQL (INSERT) を送る"), []),
+            ("領域の外の部品の呼び出しは見ない", edit(FEATURE, "U->>D: New(name)", "U->>D: db.ExecContext(ctx) と tx.Commit()"), []),
+            ("字下げした乖離の引用もずれで止まる", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "  - 元の設計書：docs/detailed/app.md:2"), ["乖離の引用 docs/detailed/app.md:2 が元の設計書の行と合わない"]),
             ("流れの図の頭に注釈がある", edit(FEATURE, "```mermaid\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: New(name)", "```mermaid\n%% 作る流れ\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: Delete(name)"), ["流れの図の「Delete」"]),
-            ("TypeScript の流れの図に無い小文字の名前を書く", append(RELAY, RELAY_FLOW), ["流れの図の「deleteRoom」"]),
+            ("TypeScript の流れの図の小文字の名前と、ある export", append(RELAY, RELAY_FLOW.format("PcRelay(req)")), []),
+            ("TypeScript の流れの図に無い export を書く", append(RELAY, RELAY_FLOW.format("PcRoom(req)")), ["流れの図の「PcRoom」"]),
             ("乖離の引用を短くして行をずらす", edit(FEATURE, "docs/detailed/app.md:3「1. 作るときは、名前が1文字以上で100文字以下」", "docs/detailed/app.md:1「1.」"), ["乖離の引用 docs/detailed/app.md:1 が元の設計書の行と合わない"]),
             ("乖離の引用の形が違う", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "- 元の設計書: `docs/detailed/app.md:2`"), ["乖離の引用の形が違う"]),
             ("知らない kind", edit(FEATURE, 'kind="api"', 'kind="apis"'), ["kind"]),
@@ -228,7 +234,8 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E6 TypeScript の領域は、エラーにせず依存の図と export の表を作る
             ("TypeScript の依存の矢印と export", relay,
              ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
-              "| src/kind.ts | kind.ts | Kind |"], ["cloudflare", "| enum"]),
+              "| src/kind.ts | kind.ts | Kind |", "| src/routes.ts | routes.ts | kinds |",
+              'src_a_b_ts["src/a-b.ts"]', 'src_a_b_ts_2["src/a_b.ts"]', "src_a_b_ts_2 --> src_a_b_ts"], ["cloudflare", "| enum"]),
         ]
         for name, text, wants, not_wants in cases:
             with self.subTest(name):
@@ -326,9 +333,6 @@ class DesignTest(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def git(root: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=root, check=True, capture_output=True)
@@ -422,3 +426,7 @@ class DesignFlowTest(unittest.TestCase):
         self.assertIn("- 実装の設計書はまだない", outputs["計画"][1])
         self.assertEqual(checked, [])
         self.assertEqual(missing, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
