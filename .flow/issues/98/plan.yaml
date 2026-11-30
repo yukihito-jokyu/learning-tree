@@ -1,10 +1,13 @@
 files:
   - ".flow/flow_kit/goapi.go（作る。Go の標準の go/parser だけを使う1つのファイル。go.mod は置かず go run で動かす。領域のフォルダを受け、.go のファイル（_test.go を除く）ごとに import と公開の名前（型・関数・変数・定数・型のメソッドは 型.メソッド）を JSON で出す）"
-  - ".flow/flow_kit/design.py（作る。実装の設計書の読み・作る・確かめる・場面ごとに出す・名前の差を出す。Go は goapi.go、TypeScript は tsapi.mjs が返す JSON を読む（正規表現の読み手 read_ts・strip_ts_comments・resolve_ts は消す）。作る時点で文書全体を Prettier に通す）"
+  - ".flow/flow_kit/design.py（作る。実装の設計書の読み・作る・確かめる・場面ごとに出す・名前の差を出す。Go は goapi.go、TypeScript は read_ts を tsapi.ts（node）を呼んで返る JSON を読む形に差し替え、正規表現の読み手（strip_ts_comments・resolve_ts と TS_ の正規表現）は消す。作る時点で文書全体を Prettier に通す）"
   - ".flow/flow_kit/cli.py（直す。flow design のサブコマンド（gen・check・show・diff）を足す。check_all（flow check。--fast は除く）から design.check を呼ぶ。show と report に実装の設計書の分を渡す。flow new の雛形の interpretation.yaml に design_docs を足す）"
   - ".flow/flow_kit/report.py（直す。show 解釈・計画の終わりに、interpretation.yaml の design_docs の文書から出した分を入れる。build の4節に、develop との名前の差と、変わった文書の処理の流れ・乖離を入れる。どちらも実装の設計書がないときは今の出力のまま）"
   - ".flow/flow_kit/schema.py（直す。interpretation.yaml の design_docs（任意。docs/implementation/<領域>/<名前>.md の一覧で、ファイルがあること）を確かめる）"
-  - ".flow/flow_kit/tsapi.mjs（作る。リポジトリにある typescript 7.0.2 の typescript/unstable/sync を使う1つのファイル。領域の tsconfig.json をコンパイラで開き、src のファイルごとに、export の名前（クラスは クラス名.公開のメソッド も）と、コンパイラが解いた相対の import の先を JSON で返す。解けない相対の import は JSON に unresolved として返す。node で動かし、部品は足さない（q8）"
+  - ".flow/flow_kit/tsapi.ts（作る。型を付けた TypeScript で、node 26 が型を外してそのまま動かす。リポジトリにある typescript 7.0.2 の typescript/unstable/sync を使う1つのファイル。領域の tsconfig.json をコンパイラで開き、src のファイルごとに、export の名前（クラスは クラス名.公開のメソッド も）と、コンパイラが解いた相対の import の先を JSON で返す。解けない相対の import は JSON に unresolved として返す。typescript は足さない（q8）"
+  - ".flow/tsconfig.json（作る。tsconfig.base.json を extends し、types に node を入れ、flow_kit/*.ts を含める。q12）"
+  - "package.json・pnpm-lock.yaml（直す。直下の devDependencies に @types/node 26.6.6 をぴったり固定で足す。pc・mobile と同じ版。q12）"
+  - "Taskfile.yml（直す。lint に pnpm exec tsc -p .flow を足す。q12）"
   - ".flow/tests/test_design.py（作る。E1〜E9 と、TypeScript をコンパイラで読む E13・E14 のテーブル駆動のテスト。q9 の答えに応じて Go の道具の不具合と名前の照合の端の行も足す。一時フォルダに見本の Go と TypeScript のコードと文書を置いて試す。E7 は本物の Prettier を使う）"
   - ".flow/tests/test_report.py（直す。show と build の表に E10〜E12 の行を足す）"
   - ".flow/tests/test_schema.py（直す。design_docs の形の行を足す）"
@@ -22,7 +25,7 @@ skeleton: |
 
   .flow/flow_kit/design.py
     GEN = 区切りの正規表現            # <!-- design:gen kind="layers|api" files="..." --> … <!-- design:end sha256=… -->
-    def read_region(root, region) -> list[SourceFile]       # go.mod があれば read_go（go run goapi.go）、なければ read_ts（node tsapi.mjs <領域>。tsconfig.json のとおりに読む）
+    def read_region(root, region) -> list[SourceFile]       # go.mod があれば read_go（go run goapi.go）、なければ read_ts（node tsapi.ts <領域>。tsconfig.json のとおりに読む）
     def build(kind, files, only) -> str                     # layers：mermaid の flowchart、api：層・ファイル・公開の名前の表
     def render(root, doc, prettier) -> str                  # 区切りの中を作り直し、文書全体を Prettier に通し、sha256 を書いた文書を返す
     def gen(root, prettier) -> list[Path]                   # docs/implementation/*/*.md を render で書き直す
@@ -55,7 +58,7 @@ flow: |
     participant W as 作業役・task check・CI
     participant C as cli
     participant D as design
-    participant G as goapi.go（go run）・tsapi.mjs（node）
+    participant G as goapi.go（go run）・tsapi.ts（node）
     participant P as Prettier
     participant R as report
     W->>C: flow design gen
@@ -88,7 +91,7 @@ commits:
   - "📚 dev-flow スキルを実装の設計書の形に直す #98（手順1・2・5・6）"
   - "📚 開発フローの段階5の記録を更新 #98（.flow/issues/98/ の主張・レビューの結論など）"
   - "🚨 TypeScript をコンパイラで読むテストの追加 #98（.flow/tests/test_design.py。E6 の期待を細かくし、E13・E14 を足す。正規表現の読み手だけのテストの行を消す）"
-  - "♻️ TypeScript をコンパイラで読む形に置き換える #98（.flow/flow_kit/tsapi.mjs を作り、design.py の read_ts を差し替え、strip_ts_comments・resolve_ts を消す。relay/layers.md を作り直して差がないことを確かめる）"
+  - "♻️ TypeScript をコンパイラで読む形に置き換える #98（.flow/flow_kit/tsapi.ts と .flow/tsconfig.json を作り、直下に @types/node 26.6.6 を足し、Taskfile.yml の lint に tsc -p .flow を足し、design.py の read_ts を差し替え、strip_ts_comments・resolve_ts を消す。relay/layers.md を作り直して差がないことを確かめる）"
   - "🚨 Go の道具の不具合と名前の照合の端のテストの追加 #98（q9 の答えが「直す」のとき。.flow/tests/test_design.py）"
   - "🐛 Go の道具の不具合と名前の照合の端を直す #98（q9 の答えが「直す」のとき。goapi.go・design.py）"
   - "📚 開発フローの文書の TypeScript の読み方を直す #98（8章の作り方・10章の部品7・11章の TypeScript の読み方の節）"
