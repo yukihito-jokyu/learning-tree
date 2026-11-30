@@ -87,18 +87,6 @@ current_state: >-
   実装の設計書のレビュー役は、実装の設計書を「作り方が決まるまでは無い」として扱っている。開発フローの文書の8章・10章・11章は、作り方と見せ方を「決まっていない」と書いている。
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
-  - file: docs/development-flow/development-flow-document.md
-    line: 470
-    text: 今ある設計書（元の設計書）はそのまま残し、実装と紐づく設計書（実装の設計書。名前は仮）を別に作る。この章では、実装の設計書をフローのどこで使い、どこで更新し、どこで確かめるかを書く。どう作り、どう見せるかは決まっていない（11章）。
-  - file: docs/development-flow/development-flow-document.md
-    line: 955
-    text: "| 検査のスクリプトの「コードと合うか」 | 作り方が決まってからサブコマンドを足す                           |"
-  - file: docs/development-flow/development-flow-document.md
-    line: 1006
-    text: "| 段階5 | なし | 実装の設計書の作り方が決まってから作る |"
-  - file: docs/development-flow/development-flow-document.md
-    line: 1018
-    text: 実装の設計書については、次の3つを別の議論で決める。
   - file: AGENTS.md
     line: 77
     text: "- 作る前に、何を・どこに・どう作るか（コミットの分け方も含む）を示して人の承認を得る。示していないものは作らない"
