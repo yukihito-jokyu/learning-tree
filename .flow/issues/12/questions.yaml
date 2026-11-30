@@ -134,7 +134,8 @@
   - label: D6 は乖離のまま記録する
     next_action: D4・D5 は「元の設計書を直す」（直した文のまま）、D6 は「乖離のまま記録する」にし、rules.md 7 は変えずに PR の説明文に残す
   if_wrong: 戻せる。rules.md の1行を足すか消すだけで済む
-  answer: null
+  answer: 3つとも決まりの文書を直す
+  recommended_chosen: true
 - id: q8
   question: '#12 の PR の説明文の案を認めて、feature/12 を push し、develop への PR を作ってよいですか？'
   topic: PR の確認
@@ -142,7 +143,7 @@
   searched:
   - AGENTS.md の「作業の進め方」（develop への PR）
   - .agents/skills/dev-flow/SKILL.md の手順7（PR の説明文は flow report の出力）
-  - 'flow precedents --topic PR の確認（#3 q11）'
+  - flow precedents --topic PR の確認（#3 q11）
   options:
   - label: 認めて PR を作る
     recommended: true
@@ -151,4 +152,5 @@
   - label: 直してから PR にする
     next_action: 直す点を聞き、記録を直して flow report 12 を出し直し、もう一度見せる
   if_wrong: 戻せる。PR は閉じられ、説明文は直せる。push した枝は消せる
-  answer: null
+  answer: 認めて PR を作る
+  recommended_chosen: true
