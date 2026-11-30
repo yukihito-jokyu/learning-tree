@@ -79,12 +79,13 @@ def divergence_lines(records: Records) -> list[str]:
 
 def demote(text: str, by: int) -> str:
     """見出しを by だけ下げる（PR の説明文の節の中に、実装の設計書の節を入れるため）。"""
-    out, fenced = [], False
+    out, fence = [], ""
     for line in text.splitlines():
-        if line.startswith("```"):
-            fenced = not fenced
-        elif not fenced and re.match(r"#+ ", line):
-            line = "#" * by + line
+        mark = re.match(r"\s*(```|~~~)", line)
+        if mark and (not fence or mark.group(1) == fence):
+            fence = "" if fence else mark.group(1)
+        elif not fence and (h := re.match(r"(#+) ", line)):
+            line = "#" * min(len(h.group(1)) + by, 6) + line[len(h.group(1)) :]
         out.append(line)
     return "\n".join(out)
 
