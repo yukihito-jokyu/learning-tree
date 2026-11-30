@@ -61,3 +61,13 @@
   - 'note: E1・E3 の result にある「直す前は落ちた」は、付いたコマンド（今の selftest）では確かめられない過去の観察。主張の文には入っていないので段階は変えなくてよいが、確定の根拠ではないと読めるようにするとよい'
   - 'note: 下げすぎの候補。解釈の主張1（APP_NAME は learning-tree、2つの plist の CFBundleExecutable は pc）と主張5（pc/build/windows の msix・nsis に pc が残る）は、git show origin/develop:… や grep の出力を証拠にすれば確定にできる。人が見る候補から外せる'
   - 'note: そのほかの主張は段階と範囲が証拠に合う。E5 は git diff --stat の空の出力（e3b0…）で支えられ、task check の scope は Taskfile.yml の check（fmt:check と lint の oxlint・relay の型・gha check・golangci-lint・flow selftest・flow check）と合う。本物の .app を開いた主張は作業の AI と r5 の2つの観察だが、作業の AI は文脈を持つのでAI一致にはならず、AI単独・scope（ターミナルの open で1回、Finder とほかの Mac は未確認）は正しい'
+- id: r8
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題なし
+  findings:
+  - .flow/issues/96/claims.yaml E2（確定）：r7 の指摘どおり、主張の文が「Taskfile と同じ写し方で組んだ .app」に、scope が一時フォルダに組んだ .app だけに狭まった。本物の .app を plutil と ls で見たことは AI単独 の別の主張に分かれている。selftest の DarwinAppBundleTest の E2 の比べ方と合う
+  - .flow/issues/96/claims.yaml E4（確定）：証拠が develop からの2つの plist の差分の出力に替わった。この worktree で流すと sha256 は 4bea6650… で一致し、差分は CFBundleExecutable の pc→learning-tree の1行ずつだけ。「ほかの値は直す前と同じ」まで支えられる
+  - E1・E5・task check の確定と、解釈・計画の AI単独、本物の .app を open で開いた主張の AI単独（scope はターミナルの open で1回、Finder とほかの Mac は未確認）は、どれも証拠と範囲に合う。C3 は確定の E1 と AI単独 の主張の両方につながり、報告ではいちばん低い AI単独 で出るので言い過ぎにならない
+  - 'note: E3（確定）の主張の文「Contents/MacOS に同じ名前の実行ファイルがある」は、selftest では run の写し方で一時フォルダに組んだ .dev.app のこと。scope の「.dev.app の形だけ。open では確かめていない」で範囲は絞れているので段階は変えなくてよいが、E2 にそろえて文を「run と同じ写し方で組んだ .dev.app に」とすると本物と読まれにくい。E1・E3 の「実行ファイル」もテストでは空のファイル（実行の権限は見ていない）'
+  - 'note: 下げすぎの候補。「本物の .app でも CFBundleExecutable と Contents/MacOS のファイルの名前はどちらも learning-tree」（AI単独）は、文脈を持たない r4 と r5 がそれぞれ pc/bin/learning-tree.app で同じことを見ており、AI一致 にできる見込みがある（同じ回に作った .app かは記録から読めないので、上げるなら scope を合わせる）。解釈の主張1・主張5 も develop の版を表示した出力や grep の出力で確定にできる（r7 の note のまま）'

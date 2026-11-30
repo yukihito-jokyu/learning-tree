@@ -78,7 +78,7 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: 開発用の .dev.app に入る Info.dev.plist の CFBundleExecutable も learning-tree で、Contents/MacOS に同じ名前の実行ファイルがある
+- claim: run と同じ写し方で組んだ .dev.app でも、Info.dev.plist の CFBundleExecutable は learning-tree で、Contents/MacOS に同じ名前のファイルがある
   level: 確定
   stage: 受け入れ
   example: E3
