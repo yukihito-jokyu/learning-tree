@@ -1,0 +1,244 @@
+- claim: pc の Go のコードは pc/main.go だけで、internal/（domain・usecase・adapter・infra）はまだない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: origin/develop から切った feature/12 で git ls-files pc を見た（frontend を除く .go は main.go だけ）
+- claim: "SQLite の部品は #7 で modernc.org/sqlite v1.62.0（純 Go）に決まり、gomodguard の許可へはこの #12 の中で足すことが承認済み"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue view 7 --comments の最後のコメント（2026-11-29、調査記録を認めたことの記録）を読んだ"
+- claim: "記録を開いて移行する処理を起動の流れにつなぐのは #13（PCアプリを起動し、初めての起動で作業フォルダを選ぶ）で、#13 は #12 を先に要る issue にしている。表を足すのは #18（プロジェクトを作る）などの機能の issue"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: "gh issue list --milestone '段階1 プロジェクト' と gh issue view 13・18 の本文を読んだ"
+- claim: 移行を何回のトランザクションで流すかは、設計書（data.md 40行目）が「起動時に1つのトランザクションで順に移行する」、pc の作業ルール（pc/AGENTS.md 47行目）が「1つずつ1つのトランザクションで流す」と書いていて、0002 が失敗したときに残る版（0 か 1 か）が変わる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: 2つの行を読み比べた（どちらも引用に載せた）。data.md の文は「1回の起動で1つ」とも読める
+- claim: この issue のコードは domain と usecase を持たないので、具体例の行を確かめるテストは adapter/sqlite と infra/database に置くしかない。pc-implement の決まり（rules 9.1）は adapter のテストを「決まりができるまで足さない」としており、開発フロー（flow trace）は全行のテストを求めるので、そのままでは両方を守れない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: .agents/skills/pc-implement/references/rules.md 675行目と、.flow/flow_kit/evidence.py の trace（具体例ごとに印 flow:#12/<id> のあるテストを探す）を読んだ
+- claim: Go の //go:embed は、合うファイルが1つもないとビルドが通らない。移行のファイルを0個にすると、pc-implement のひな形（migrations/*.sql を embed する Migrate(ctx, db)）のままでは E8 を満たせず、計画で形を決める必要がある
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: Go の embed の仕様（パターンに合うファイルがないとビルドのエラー）と、.agents/skills/pc-implement/references/patterns.md の migrate.go のひな形を読んだ。手元では試していない
+- claim: 記録の版がアプリの持つ最後の番号より大きいときの扱いは設計書に書かれておらず、pc-implement の migrate.go のひな形は、流し済みとみなして何も流さずに進む
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: docs/detailed/app/data.md の移行手順の行と、patterns.md の migrate.go のひな形（number <= current なら飛ばす）を読んだ
+- claim: 合うファイルが1つもない //go:embed migrations/*.sql は、ビルドが「pattern migrations/*.sql no matching files found」で止まる。移行のファイルが0個のこの issue では、ひな形の形のままではビルドが通らない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: worktree の外の一時フォルダに、空の migrations/ と、それを embed するだけの main.go を作り、手元の go1.27.3（darwin/arm64）で go build して、そのエラーで終了コード1になるのを見た。リポジトリの中では試していない
+- claim: modernc.org/sqlite v1.62.0 は golang.org/x/sys v0.49.0・modernc.org/libc v1.80.1 などを要るので、pc/go.mod の間接の依存 golang.org/x/sys が v0.48.0 から v0.49.0 に上がる。v0.49.0 は 2026-10-06 に公開されている
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: proxy.golang.org の modernc.org/sqlite/@v/v1.62.0.mod と golang.org/x/sys/@v/v0.49.0.info を読んだ。#7 の調査記録にも同じ上がり方が書かれている
+- claim: 実装の設計書はまだなく、作り方も決まっていないので、この計画で実装の設計書が変わる予定はない
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: docs/ の中に pc の実装の設計書がないことと、開発フローの文書11章（決まっていないこと）を見た
+- claim: SQLite の PRAGMA user_version の書き換えはトランザクションの中で行え、ROLLBACK すると元の版に戻る。まとめて1つのトランザクションで流せば、失敗のあとに版も表も移行の前のまま残る
+  level: 推測
+  stage: 計画
+  evidence:
+    kind: none
+  note: 確かめていない。E5 のテストで確かめる
+- claim: "解釈と計画を作った時点（develop の b2e70cd）では、pc/AGENTS.md 47行目は「まだ流していないファイルを、1つずつ1つのトランザクションで流す」、rules.md 596行目は「`main.go` が起動時に `sqlite.Migrate(ctx, db)` を呼ぶ」、rules.md 675行目は「adapter と画面のテストは、決まりができるまで足さない」、patterns.md 68行目は「//go:embed migrations/*.sql」、pc/go.mod の直接の依存は Wails v3 だけだった。この PR で直したので、引用の照合からは外した"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: git show b2e70cd:pc/AGENTS.md・.agents/skills/pc-implement/references/rules.md・patterns.md・pc/go.mod で読める。解釈と計画のコメント（issue #12）にはその時点の引用が載っている
+- claim: まだファイルのない場所を指して記録を開くと、learning-tree.db ができ、書き込みの方式が WAL、外部キーの検査が有効、待ちが 5000 ミリ秒、接続の上限が1本になる
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: ファイルができ、PRAGMA journal_mode = wal・foreign_keys = 1・busy_timeout = 5000、接続の上限 1（テストが通る）
+  conditions: [C1]
+  scope: macOS（arm64）の一時フォルダで、infra/database の Open を直接呼んだときだけ。起動の流れにはまだつないでいない。Windows のパスでは試していない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestOpen/まだファイル' ./internal/infra/database/
+    exit_code: 0
+    compare: exit_code
+- claim: 版0の記録に移行のファイル 0001・0002・0003 を流すと、3つを番号の順に流して版が3になる
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: 版3になり、表 a・b・c ができる。0001 の2つの文（表と索引）も流れる（テストが通る）
+  conditions: [C2]
+  scope: テストの中だけの移行のファイル（fstest.MapFS）で確かめた。アプリに入る移行のファイルはまだない。流した順そのものはテストで見ていない（3つの表は順に依らない。並べ替えは migrate.go の slices.SortFunc によるもので、ここは AI単独）
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版0の記録に' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版2の記録には 0003 だけを流して版3にし、0001・0002 はもう一度流さない
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: 版3になり、できた表は c だけ（テストが通る）
+  conditions: [C2, C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版2の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版3の記録に同じ 0001〜0003 で移行しても、何も流さず版3のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: 版3のままで、表はできない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版3の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版0の記録で 0002 の SQL が失敗すると、エラーを返し、版0のまま 0001 の表も残らない
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: エラーが返り、版0のままで、表は1つもない（テストが通る）
+  conditions: [C3]
+  scope: テストの中だけの移行のファイルで、SQL の文の誤りで失敗させたときだけ。ディスクがいっぱいなど、ほかの失敗では試していない。0003 を流していないことは、トランザクションごと戻るので外から見分けられない（最初のエラーで返す作りによるもので、ここは AI単独）
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/0002_の_SQL' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルの番号が飛んでいる（0001 と 0003）と、何も流さずに ErrMigrationGap を返す
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: ErrMigrationGap が返り、版0のままで、表は1つもない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/番号が飛んで' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルの番号が重なっている（0002 が2つ）ときも、何も流さずに ErrMigrationGap を返す
+  level: 確定
+  stage: 受け入れ
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた。具体例の表にはない行
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/番号が重なって' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 版5の記録（アプリより新しい版）に 0001〜0003 で移行しても、何も流さず版5のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: 版5のままで、表はできない（テストが通る）
+  conditions: [C4]
+  scope: テストの中だけの移行のファイルで確かめた
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/版5の記録' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: 移行のファイルが1つもないとき、版0の記録を移行しても何も流さず版0のままで、エラーにならない
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: 版0のままで、表はできない（テストが通る）
+  conditions: [C5]
+  scope: 空の fstest.MapFS を渡したときだけ。アプリの中の embed はまだない
+  no_images: 記録の部品だけで、画面がない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestMigrate/移行のファイルが1つも' ./internal/adapter/sqlite/
+    exit_code: 0
+    compare: exit_code
+- claim: この PR は表を1つも作らず、pc/main.go を変えていない。adapter/sqlite/migrations/ のフォルダも作っていない
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C5]
+  evidence:
+    kind: judgment
+    note: git diff --stat origin/develop...HEAD で、pc/ の中の変更が pc/AGENTS.md・go.mod・go.sum と internal/infra/database・internal/adapter/sqlite の4つのファイル（合わせて7つ）だけで、main.go と .sql のファイルがないことを見た
+- claim: modernc.org/sqlite v1.62.0 を pc/go.mod の直接の依存と .golangci.yml の gomodguard の許可に足した。ほかの直接の依存は足していない（間接の依存は modernc の分が増え、golang.org/x/sys が v0.49.0 に上がった）
+  level: AI単独
+  stage: 受け入れ
+  conditions: [C6]
+  evidence:
+    kind: judgment
+    note: pc/go.mod の require の1つ目の塊が wailsapp/wails/v3 と modernc.org/sqlite の2つだけであることと、.golangci.yml の gomodguard_v2 の allowed を見た
+- claim: task check（整形・lint・依存の向きの検査・flow check を含む）が通る
+  level: 確定
+  stage: 受け入れ
+  conditions: [C7]
+  scope: macOS の開発の環境（Nix）で動かした結果。CI の Ubuntu の上では PR を作るまで動かない
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: 記録を開く部品は、空のパスと「?」を含むパスに ErrInvalidPath を返す
+  level: 確定
+  stage: 受け入れ
+  conditions: [C1]
+  scope: 具体例の表にはない行で、壊れる入力を探すレビュー（r6）の指摘を受けて足した。テストは errors.Is で ErrInvalidPath が返ることだけを見る。何も開かない（SQLite の部品が最初の「?」から後ろを設定として読み、別のファイルを開くのを防ぐ）ことは、database.go が sql.Open より前で返す作りから言えることで、ここは AI単独。「file:」で始まるパスや「:memory:」は断っていない
+  evidence:
+    kind: command
+    run: cd pc && go test -count=1 -run 'TestOpen/(空のパス|「\?」を含む)' ./internal/infra/database/
+    exit_code: 0
+    compare: exit_code
+- claim: 受け入れ条件と具体例の表の E1〜E8 を、差分とテストが満たしている（仕様のレビュー役2人が、レビューの指摘の直しのあとの差分全体で「問題なし」に一致した）
+  level: AI一致
+  stage: 受け入れ
+  conditions: [C1, C2, C3, C4, C5, C6]
+  evidence:
+    kind: reviews
+    review_ids: [r7, r8]
+- claim: 移行のファイルに END; を書くとトランザクションがそこで閉じ、あとの文が失敗すると前の表が残って版は0のままになる。BEGIN と COMMIT の組を書いた場合はエラーになり何も残らない。表を作り直す移行で PRAGMA foreign_keys=OFF がトランザクションの中では効かないこととあわせて、移行のファイルの書き方の注意は決まりの文書にまだ書いていない
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: 壊れる入力を探すレビュー r6（END;）と r11（BEGIN と COMMIT）が、一時フォルダの試しのテストで動かして確かめた。PRAGMA foreign_keys の振る舞いは SQLite の仕様による。決まりの文書（pc/AGENTS.md・pc-implement）に COMMIT・END・foreign_keys の注意がないことは grep で見た
+- claim: 具体例の表にない入力として、1_a.sql や +1_a.sql も番号1として通る（4桁かは確かめない）、拡張子が大文字の .SQL と下のフォルダのファイルは知らせなく読み飛ばされる、版が負の記録にはすべての移行のファイルを流す、同じ記録に Migrate を同時に2回呼ぶと後の方が失敗する（記録は壊れない）。どれも受け入れ条件には反しないとしてそのままにした
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: 壊れる入力を探すレビュー r6・r11 と不具合のレビュー r10 が、一時フォルダの試しで確かめた。二重起動は SingleInstanceOptions で防ぐ設計（#13）で、Migrate は起動のときに1回だけ呼ぶ
+- claim: 本物の Windows の上と CI の Ubuntu の上では、記録を開く部品と移行の部品を動かしていない
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none

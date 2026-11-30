@@ -249,6 +249,7 @@ linters:
     gomodguard_v2:
       allowed:
         - module: github.com/wailsapp/wails/v3
+        - module: modernc.org/sqlite # アプリの記録（SQLite）。cgo の要らない部品（#7 で選んだ）
 
     govet:
       enable-all: true

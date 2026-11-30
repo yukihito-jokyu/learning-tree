@@ -593,7 +593,8 @@ func isUniqueViolation(err error) bool {
 
 - 移行のファイルは `migrations/0001_<内容>.sql` の形で、番号を1ずつ増やす。内容は `create_<表>`・`add_<列>_to_<表>` のように英語のスネークケースにする
 - 1つのファイルに1つの表の変更を書く。戻す SQL は書かない。入れたファイルは直さず、新しい番号で足す
-- 今の番号は `PRAGMA user_version` に持つ。`main.go` が起動時に `sqlite.Migrate(ctx, db)` を呼ぶ
+- 今の番号は `PRAGMA user_version` に持つ。`main.go` が起動時に `sqlite.Migrate(ctx, db, files)` を呼ぶ。`files` は `sqlite.Migrations()` が返す、embed した移行のファイルの置き場。embed の変数は、最初の移行のファイルと同じ変更で足す（合うファイルのない embed はビルドが通らない）
+- まだ流していないファイルは、まとめて1つのトランザクションで流す。失敗したらロールバックし、記録を移行の前の版と表のまま残す
 - 参照の制約（`REFERENCES`）には `ON DELETE` を必ず書く。参照する列には、同じファイルで索引を作る
 
 ```sql
@@ -633,7 +634,7 @@ CREATE TABLE projects (
 
 ## 7 infra と DI
 
-- infra は技術的な初期化だけを書く。環境変数は `infra/config` でだけ読む（lint で止まる）。SQLite は `infra/database` でだけ開く
+- infra は技術的な初期化だけを書く。環境変数は `infra/config` でだけ読む（lint で止まる）。SQLite は `infra/database` でだけ開く。ただし adapter/sqlite のテストの中では、adapter から infra を import できない（lint で止まる）ので、`sql.Open` で直に開く
 - 設定は、アプリの記録（表 `app_settings`）と OS の資格情報（`adapter/keyring`）に置く（設計書）。`infra/config` が決めるのは、アプリのデータのフォルダの場所だけ。場所は設計書の `app_data_folder` と判断「PCアプリはWailsのv3…」に従う
 - `infra/logger` は、slog の出力先を `logs/app.log` にし、10MiB を超えたら入れ替え、5つまで残す（設計書の `app_data_folder`）。入れ替えは外の部品を使わずに書く
 - SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）
@@ -641,9 +642,11 @@ CREATE TABLE projects (
 - Wails のサービスは `application.NewService(service)` で `Services` に並べる。順は集約の名前の順にする
 
 ```go
-db, err := database.Open(cfg.DatabasePath)
+db, err := database.Open(ctx, cfg.DatabasePath)
 // …
-if err := sqlite.Migrate(ctx, db); err != nil { /* … */ }
+migrations, err := sqlite.Migrations()
+// …
+if err := sqlite.Migrate(ctx, db, migrations); err != nil { /* … */ }
 
 app := application.New(application.Options{ /* … */ })
 notifier := wails.NewNotifier(app.Event)
@@ -672,9 +675,9 @@ app.RegisterService(application.NewService(projectService))
 
 ### 9.1 何をテストするか
 
-- domain と usecase は必ずテストを書く。adapter と画面のテストは、決まりができるまで足さない
+- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter と画面のテストは、決まりができるまで足さない
 - テストは対象と同じフォルダに `xxx_test.go` として置く。テーブル駆動で、`t.Parallel()` を呼ぶ。ケース名は日本語
-- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする
+- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite は、adapter 同士の import を止める lint（depguard）があるので `package sqlite` から、infra/database は `package database_test` からテストする
 - usecase は `fake_test.go` の手書きの fake を使う。モックを作る道具は使わない
 - ケースは、正常・返しうるエラーの種類ごと・境界値（上限ちょうどと上限 + 1）・呼ぶ port ごとのエラーが包まれて返ること、を網羅する
 
