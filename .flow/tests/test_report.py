@@ -134,6 +134,8 @@ class ReportTest(unittest.TestCase):
             ("解釈は今までどおり", plain_show("解釈"), [], ["## 実装の設計書（"]),
             ("コードの囲みの中の # は下げない", report.build(records(), None, names, "## 実装の設計書（d）\n\n### 乖離\n\n```sh\n# 手で流す\n```\n"),
              ["##### 乖離", "```sh\n# 手で流す\n```"], ["### 手で流す"]),
+            ("見出しは6段より深くしない", report.build(records(), None, names, "## 実装の設計書（d）\n\n##### 補足\n\n~~~sh\n# 手で流す\n~~~\n"),
+             ["###### 補足", "~~~sh\n# 手で流す\n~~~"], ["####### 補足", "### 手で流す"]),
             ("計画は今までどおり", plain_show("計画"), ["- 実装の設計書はまだない"], ["## 実装の設計書（"]),
         ]
         for name, text, wants, not_wants in cases:

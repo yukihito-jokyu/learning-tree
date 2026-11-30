@@ -64,7 +64,7 @@ TS_FILES = {
     "src/a-b.ts": "export const one = 1;\n",
     "src/c.ts": "const y = 1;\nconst w = 2;\n\nexport {\n  y, // the y | value\n  w,\n};\n\nexport namespace Api {}\n",
     "src/a_b.ts": 'import { one } from "./a-b";\n\nexport const two = one + 1;\n',
-    "src/index.ts": 'export { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n',
+    "src/index.ts": 'const route = "/api/*"; // 道\nexport { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n\n/** 終わり */\n',
 }
 
 ORIGINAL = "# 機能\n\n1. 作るときは、名前が1文字以上で100文字以下\n"
@@ -201,7 +201,12 @@ class DesignTest(unittest.TestCase):
             ("流れの図の頭に注釈がある", edit(FEATURE, "```mermaid\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: New(name)", "```mermaid\n%% 作る流れ\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: Delete(name)"), ["流れの図の「Delete」"]),
             ("TypeScript の流れの図の小文字の名前と、ある export", append(RELAY, RELAY_FLOW.format("PcRelay(req)")), []),
             ("TypeScript の流れの図の大文字の名前と 型.メソッド は照合しない", append(RELAY, RELAY_FLOW.format("JSON.stringify(x) と Response(body) と PcRelay.fetch(req) と Date.now()")), []),
-            ("Go の流れの図の領域の外の型の呼び出し", edit(FEATURE, "U->>D: New(name)", "U->>D: DB.ExecContext(ctx) と New(name)"), []),
+            ("Go の流れの図のパッケージ付きの領域の外の型の呼び出し", edit(FEATURE, "U->>D: New(name)", "U->>D: sql.DB.ExecContext(ctx) と New(name)"), []),
+            ("流れの図の型の名前が古い", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectService.Create(name)"), ["流れの図の「ProjectService.Create」"]),
+            ("流れの図のパッケージ付きの型の名前が古い", edit(FEATURE, "U->>D: New(name)", "U->>D: usecase.ProjectService.Create(name)"), ["流れの図の「ProjectService.Create」"]),
+            ("乖離の説明の文は引用として見ない", edit(FEATURE, "- 名前の上限：", "- 元の設計書では上限がある。名前の上限："), []),
+            ("今の実態の文に元の設計書と書く", edit(FEATURE, "名前を受け取り、domain で確かめる。", "元の設計書は100文字までと書いている。"), []),
+            ("地の文で区切りの書き方を説明する", edit(FEATURE, "名前を受け取り、domain で確かめる。", "作る部分は `<!-- design:gen kind=\"api\" -->` の中に置く。"), []),
             ("領域の型の無いメソッド", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectUsecase.Delete(name)"), ["流れの図の「ProjectUsecase.Delete」"]),
             ("乖離の引用を * の箇条で書く", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "* 元の設計書：docs/detailed/app.md:2"), ["乖離の引用の形が違う"]),
             ("乖離の引用を番号の箇条で書く", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "1. 元の設計書：docs/detailed/app.md:2"), ["乖離の引用の形が違う"]),
