@@ -132,3 +132,75 @@
   if_wrong: どれを選んでも design.py と goapi.go の中の直しで、あとから足すことも戻すこともできる。範囲の外にした端は、起きるコードを書く機能の issue で直すか、コンパイラで読む形に置き換えるときに消える
   answer: TypeScript をコンパイラで読む形に置き換える
   recommended_chosen: false
+- id: q8
+  question: '#98 で、TypeScript をコンパイラで読むのに、どの部品を使いますか？'
+  topic: 実装の設計書の道具の範囲
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の実装ルール（TypeScript）の部品の決まり（版はぴったり固定、公開から7日未満は入れない）と、やってはいけないこと（依頼なしに package.json の版を変える）
+  - 直下の package.json（devDependencies に typescript 7.0.2 がもうある）と pnpm-lock.yaml
+  - npm の公式の記録（pnpm view typescript time）。7.0.2 は 2026-07-08、6.0.3 は 2026-04-16 の公開で、どちらも7日以上たっている
+  - node_modules/typescript の package.json の exports（7.0.2 はコンパイラを読む API を typescript/unstable/sync と unstable/ast として出している）
+  - 一時フォルダでの試し（7.0.2 の typescript/unstable/sync で relay/tsconfig.json を開き、hub.ts の PcRelay、index.ts の PcRelay・default と ./hub の import を読めた）
+  options:
+  - label: もうある typescript 7.0.2 の unstable の API を使う
+    recommended: true
+    why: 部品も版も足さず、lint と型の検査で使っている同じコンパイラで読める。relay の今のコードで読めることは試した。API の名前に unstable と付いていて版を上げると形が変わりうるが、版はぴったり固定で、変わったときは E6・E13・E14 のテストと task check が落ちて気づける
+    next_action: 計画のとおり .flow/flow_kit/tsapi.mjs を作り、テストを先に書いて design.py の正規表現の読み手と置き換える
+  - label: 安定した API のある typescript 6.0.3 を別の名前で足す
+    next_action: 直下の devDependencies に別名（例：typescript6）で 6.0.3 をぴったり固定で足し、その ts.createProgram で読む。typescript が2つの版で入る
+  - label: tsc の出力を読む
+    next_action: tsc --listFilesOnly などの出力から import の先を読み、export の名前は別に読む。export の名前はコンパイラの出力にないので、正規表現の読み手の一部が残る
+  if_wrong: どれも .flow/flow_kit の中の読み手の差し替えで、あとから入れ替えられる。unstable の API の形が変わったときは、版を上げる PR でテストが落ちて気づく
+- id: q9
+  question: '#98 で、q7 の答えに入っていない残り（Go の道具の不具合4つと、名前の照合の端2つ）をどうしますか？'
+  topic: 実装の設計書の道具の範囲
+  reason: ルールが人の承認を求めている
+  searched:
+  - .agents/skills/dev-flow/SKILL.md の手順6（直さずに残す指摘は人に聞く）
+  - reviews.yaml の壊れる入力 r25 と不具合 r26（Go の道具の不具合：日本語のファイル名を ls-tree が引用符つきで返す、Go のビルドの条件のファイルも読む、埋め込みで持つメソッドを読まない、pkg.Type.Method( でパッケージを確かめない。名前の照合の端：字下げした流れの図を読まない、外の部品と同じ名前のフォルダを領域のパッケージと取り違える）
+  - 追跡している pc のファイル（日本語のファイル名・ビルドの条件・埋め込み・同じ名前のフォルダはどれもない）
+  - questions.yaml の q6（今のコードで起きない3つは制限として残した前例）
+  options:
+  - label: Go の不具合4つは直し、名前の照合の端2つは制限として残す
+    recommended: true
+    why: Go の4つは道具の誤りで、ls-tree の -z・go/build のビルドの条件・埋め込みの型のメソッドの展開・パッケージのパスの照合と、標準の道具で確実に直せる。名前の照合の端2つは今のコードで起きず、q6 と同じく起きるコードを書く issue で直せる
+    next_action: 4つのテストを先に書いて goapi.go と design.py を直し、名前の照合の端2つを文書8章の照合しない形の一覧と decisions.yaml に書く
+  - label: 6つともこの issue で直す
+    next_action: 4つの不具合と2つの端のテストを先に書いて直す。字下げした流れの図も読み、外の部品と同じ名前のフォルダは import のパスで見分ける
+  - label: 6つとも制限として残す
+    next_action: 6つを文書8章と decisions.yaml に制限として書き、TypeScript の置き換えだけをする
+  if_wrong: どれも goapi.go と design.py の中の直しで、あとから足せる。残した不具合は、起きるコード（日本語のファイル名・ビルドの条件・埋め込み）を書く issue で表と照合がずれて気づく
+- id: q10
+  question: '#98 で、置き換えたあとのレビューが収まらないとき、どこで止めますか？'
+  topic: レビューの止めどころ
+  reason: ルールが人の承認を求めている
+  searched:
+  - docs/development-flow/development-flow-document.md の881行（「問題あり」なら直して呼び直す。呼び直しの回数の決まりはない）
+  - .agents/skills/dev-flow/SKILL.md の手順6
+  - reviews.yaml（壊れる入力と不具合が6回とも新しい端を挙げた）
+  options:
+  - label: 観点ごとに3回まで回し、残ったものは人に聞く
+    recommended: true
+    why: 6回回して収まらなかった前例があり、回数の上限がないと同じ形のやりとりが続く。3回目の指摘は、直すか制限として残すかを1つの質問にまとめて聞けば、人の介入は1回で済む
+    next_action: 壊れる入力・不具合・仕様の観点ごとに、置き換えのあと3回まで呼び直す。3回目も「問題あり」なら、残った指摘を直すか残すかの質問（4問まで）にして返す
+  - label: 同じ種類の指摘が2回続いたら人に聞く
+    next_action: 回数では止めず、前の回と同じ種類（同じ関数・同じ読み手の端）の指摘が続いたら、その種類を質問にして返す
+  - label: 決まりを作らず、これまでどおり作業役が判断する
+    next_action: 収まらないと作業役が判断したときに質問にする
+  if_wrong: この issue だけの決め方で、開発フローの文書は変えない。文書に決まりとして書くかは #108 で決める
+- id: q11
+  question: '#98 の直した解釈と計画（TypeScript をコンパイラで読む形に置き換える。ファイル1つを足し、コミット6個を足す）で実装に進めてよいですか？'
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（作る前に、何を・どこに・どう作るかを示して承認を得る）
+  - interpretation.yaml（言い直し・別の解釈・E6・E13・E14・C1・C8）と plan.yaml（tsapi.mjs・design.py・test_design.py・文書・コミット）
+  options:
+  - label: この解釈と計画で進める
+    recommended: true
+    why: q7 の答えのとおり、範囲の外だった TypeScript のコンパイラで読む形を範囲に入れ、正規表現の読み手を消す。ほかの受け入れ条件と作ったものは変えない
+    next_action: q8〜q10 の答えに合わせてコミットを並べ、テストを先に書いて置き換える
+  - label: 直してから進める
+    next_action: 直す点を聞き、解釈と計画を直して出し直す
+  if_wrong: 実装に入る前なので、記録を直すだけで戻せる

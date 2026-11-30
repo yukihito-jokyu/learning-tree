@@ -2,7 +2,7 @@ kind: feature
 # 依頼の言い直し（1〜3文）
 restatement: >-
   #5 の spike で決めた形のとおり、flow に実装の設計書のサブコマンド（作る・確かめる・場面ごとに出す・名前の差を出す）を足す。
-  作る部分（層と依存の図・公開の名前の表）は Go を go/parser、TypeScript を正規表現で読んで作り、作る時点で Prettier を通す。確かめるは task check と CI で流し、手の直し・コードとの差・流れの図の名前・乖離の引用で止める。
+  作る部分（層と依存の図・公開の名前の表）は Go を go/parser、TypeScript をコンパイラ（tsconfig のとおりに読む）で読んで作り、作る時点で Prettier を通す。確かめるは task check と CI で流し、手の直し・コードとの差・流れの図の名前・乖離の引用で止める。
   flow show 解釈・計画と flow report の4節に実装の設計書から出した分を入れ、実装の設計書のレビュー役（1人のまま）に観点を2つ足し、開発フローの文書の8章・10章・11章と dev-flow スキルを決めた形に直す。
   領域の全体の文書は、今コードのある pc と relay の2つ（layers.md）を作り、機能ごとの文書は書かない。
 # 採らなかった別の解釈
@@ -12,6 +12,7 @@ alternatives:
   - 実装の設計書のレビュー役を2人にして ③ AI 一致 にする。#5 の q5 で「1人のまま」が選ばれたので採らない
   - 領域の全体の文書（docs/implementation/pc/layers.md・docs/implementation/relay/layers.md）をこの issue では作らず、道具とテストだけにする（人に確かめる分かれ目）
   - 計画の「変わる予定」を名前で書き、実際と機械で比べる。issue の範囲の外なので採らない
+  - TypeScript を正規表現で読む（spike の形）。コメント・文字列・複数行の export で読み違いが続き、レビューが収まらなかったので、q7 で「コンパイラで読む形に置き換える」と決まった
 # 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#98/<id> を書く
 examples:
   - id: E1
@@ -31,7 +32,7 @@ examples:
     expected: 確かめるは止めない。順と意味は実装の設計書のレビュー役が見る（④ AI 単独）
   - id: E6
     input: TypeScript の領域（今の relay/src の2つのファイル）で作る
-    expected: エラーにせず、ファイルの依存の図と export の表ができる
+    expected: エラーにせず、ファイルの依存の図と export の表ができる。表は hub.ts の PcRelay、index.ts の PcRelay・default で、図は index.ts → hub.ts の1本
   - id: E7
     input: 作ったあとに Prettier の整形（コミット前の検査）を通す
     expected: 作る時点で Prettier を通しているので、prettier --check と確かめるがどちらも通る
@@ -50,10 +51,16 @@ examples:
   - id: E12
     input: 実装の設計書を指さない issue（今までの記録）で show・report・check を流す
     expected: "show は今までどおりの出力で、report の4節は、枝の issue で実装の設計書を変えていなければ「実装の設計書は変えていない」、枝の issue でない記録では今までどおりの「実装の設計書はまだない（作り方は決まっていない）」になる。check の指摘は増えない（q5）"
+  - id: E13
+    input: TypeScript のコメントや文字列の中に export や import の形の文を書く（例：// export function fake() や "import x from './y'"）
+    expected: 表にも図にも出ない（コンパイラが読んだ宣言だけを使う）
+  - id: E14
+    input: 複数行に分けて書いた export { a, b } と、export class の中の公開のメソッドと、拡張子つき・index への相対の import（./hub.ts・./dir）
+    expected: a・b とクラスの公開のメソッド（クラス名.メソッド）が表に出て、import はコンパイラが解いた先のファイルへの矢印になる。解けない相対の import は確かめるが指摘して止まる
 # 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
 conditions:
   - id: C1
-    text: flow に実装の設計書のサブコマンド（作る・確かめる・場面ごとに出す・名前の差を出す）があり、Go は標準の go/parser で import と公開の名前を、TypeScript は export と相対の import を読む
+    text: flow に実装の設計書のサブコマンド（作る・確かめる・場面ごとに出す・名前の差を出す）があり、Go は標準の go/parser で import と公開の名前を、TypeScript はコンパイラ（tsconfig のとおり）で export と相対の import を読む
   - id: C2
     text: 作る部分は design:gen と design:end sha256= の区切りの中に置き、作る時点で Prettier を通す
   - id: C3
@@ -67,7 +74,7 @@ conditions:
   - id: C7
     text: docs/implementation/pc/layers.md と docs/implementation/relay/layers.md があり、今のコードから作った部分が確かめるを通る
   - id: C8
-    text: 機能ごとの実装の設計書は書かず、mobile・web の道具、TypeScript をコンパイラで読む形、予定と実際の機械の比べは足さない
+    text: 機能ごとの実装の設計書は書かず、mobile・web の道具と、予定と実際の機械の比べは足さない
 # ゴールの図（mermaid）。図が要らないほど短いときは空のまま
 diagram: |
   flowchart LR
