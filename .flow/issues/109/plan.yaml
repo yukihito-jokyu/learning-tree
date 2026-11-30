@@ -1,9 +1,11 @@
 files:
-  - ".agents/skills/ui-implement/references/rules.md（直す。1.1 の構成にテストのファイルと vitest.config.ts を足す、1.3 の使う部品に sonner を足す、テストの節を足す、9 の完了前チェックリストにテストを足す。q6 の答えしだい）"
+  - ".agents/skills/ui-implement/references/rules.md（直す。1.1 の構成にテストのファイルと vite.config.ts を足す、1.3 の使う部品に sonner を足す、テストの節を足す、9 の完了前チェックリストにテストを足す（q6・済み）。q7 の答えで、1.3 の clsx・tailwind-merge を cn に替え（q9 しだい）、1.1 の lib/utils.ts の説明と 6 の手順（shadcn add が足す cn の版を固定する、足さなかった土台の部品を承認済みの版で足す）を直す）"
   - "web/ui/package.json（直す。dependencies に radix-ui 1.8.1・class-variance-authority 0.7.1・sonner 2.0.8・lucide-react 1.70.0、peerDependencies と devDependencies に react 19.3.1・react-dom 19.3.1、devDependencies に `@types/react` 19.3.0・`@types/react-dom` 19.3.0・vitest 5.1.1・`@testing-library/react` 16.3.3・`@testing-library/dom` 10.4.2・jsdom 31.0.1・vite 8.3.6、scripts に test、exports に icons の行。どれもぴったりの版。next-themes は入れたあと消す）"
+  - "web/ui/package.json（q7 の答えで直す。dependencies に cn 0.5.2 をぴったりの版で足し、clsx 2.1.1・tailwind-merge 3.7.0 を消す（q9 しだい））"
   - pnpm-lock.yaml（直す。pnpm が書く）
-  - web/ui/vitest.config.ts（作る。jsdom で動かし、`@learning-tree/ui/` を src/ に読み替える）
-  - web/ui/tsconfig.json（直す。include に vitest.config.ts を足す）
+  - "web/ui/src/lib/utils.ts（q7 の答えで直す。clsx と tailwind-merge をやめ、cn/config の createCn に晴天の文字の8段を font-size の組として教えた cn を書き出す）と web/ui/src/lib/utils.test.ts（作る。晴天の文字のクラスと色のクラスを重ねても両方残ることを確かめる）"
+  - web/ui/vite.config.ts（作る。jsdom で動かし、`@learning-tree/ui/` を src/ に読み替える。計画の vitest.config.ts から名前を変えた（d1・済み））
+  - web/ui/tsconfig.json（直す。include に vite.config.ts を足す・済み）
   - Taskfile.yml（直す。test のタスクを足し、check から呼ぶ）
   - web/ui/src/icons/circle-alert.tsx・circle-check.tsx・triangle-alert.tsx・loader-circle.tsx（作る。Lucide を線 1.8 で包んだ印）
   - web/ui/src/components/button.tsx（shadcn add button で入れて直す。晴天の Button）と button.test.tsx（作る。E1〜E4）
@@ -16,6 +18,16 @@ files:
   - ".flow/issues/109/（記録。明と暗のスクリーンショットもここに置く）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
 skeleton: |
+  // ---- lib/utils.ts（q7 の答えで、clsx と tailwind-merge から cn の部品に替える）----
+  import { createCn } from "cn/config";
+  // 晴天の文字の8段（rules 2.3）。教えないと text-label などを色のクラスとみなし、
+  // cn("text-label text-destructive") で text-label が消える（tailwind-merge のときから同じ）
+  const typeScale = ["title", "heading", "subheading", "button", "body", "label", "caption", "micro"];
+  export const cn = createCn({ extend: { classGroups: { "font-size": [{ text: typeScale }] } } });
+  // 部品は今までどおり @learning-tree/ui/lib/utils から cn を import する（rules 6 の2 はそのまま）
+  // shadcn add が書く import { cn } from "cn" は、この lib/utils に直す
+  // lib/utils.test.ts：cn("text-label", "text-destructive") に両方が残る・cn("text-label", "text-body") は後ろが勝つ、をテーブルで確かめる
+
   // ---- 印（src/icons/。patterns 3 の形。数は名前の付いた定数）----
   export function CircleAlertIcon(props: LucideProps)   // 要対応・FieldError の印
   export function CircleCheckIcon(props: LucideProps)   // 完了・Toast の印
@@ -106,7 +118,7 @@ skeleton: |
   // E4：pending で押しても onClick が呼ばれない。E9・E10・E13：vi.useFakeTimers と act(() => vi.advanceTimersByTime(…))
   // 各ファイルで afterEach(cleanup)。vitest の globals は使わず、describe・it・expect・vi を import する
 
-  // ---- vitest.config.ts ----
+  // ---- vite.config.ts（d1 で vitest.config.ts から名前を変えた）----
   // defineConfig({ resolve: { alias: [{ find: /^@learning-tree\/ui\//, replacement: "/src/" }] },
   //                test: { environment: "jsdom" } })
   // Taskfile.yml：test: pnpm --filter @learning-tree/ui test（scripts.test は "vitest run"）。check の deps に test を足す
@@ -133,14 +145,16 @@ flow: |
     Note over G: 読み込み中は Skeleton（0.3秒たってから見える）<br/>読めなかったら ErrorState（onRetry で読み直す）
 commits:
   - "📚 ui-implement の決まりにテストと sonner を足す #109（rules.md 1.1・1.3・テストの節・9。q6 の答えしだい）"
-  - "🔧 web/ui にテストの道具を入れる #109（package.json の react・react-dom・`@types/react`・`@types/react-dom`・vitest・`@testing-library/react`・`@testing-library/dom`・jsdom・vite と scripts.test、vitest.config.ts、tsconfig.json、pnpm-lock.yaml）"
+  - "🔧 web/ui にテストの道具を入れる #109（package.json の react・react-dom・`@types/react`・`@types/react-dom`・vitest・`@testing-library/react`・`@testing-library/dom`・jsdom・vite と scripts.test、vite.config.ts（d1）、tsconfig.json、pnpm-lock.yaml）"
   - "🎉 部品の印のアイコンを足す #109（lucide-react 1.70.0、src/icons/ の4つ、exports の icons の行）"
-  - "🎉 晴天の Button の作成 #109（shadcn add button で入る radix-ui・class-variance-authority、button.tsx、button.test.tsx、Taskfile.yml の test。テストが1つもないと vitest run が失敗するので、Taskfile の行は最初のテストと同じコミットにする）"
+  - "📚 ui-implement の決まりを cn の部品に合わせる #109（rules.md 1.1・1.3・6。q7 の答え、q9 しだい）"
+  - "♻️ cn を cn の部品に置き換える #109（cn 0.5.2、lib/utils.ts、lib/utils.test.ts、clsx・tailwind-merge を消す（q9 しだい）、Taskfile.yml の test。テストが1つもないと vitest run が失敗するので、Taskfile の行は最初のテストのこのコミットに入れる）"
+  - "🎉 晴天の Button の作成 #109（shadcn add button。shadcn は radix-ui・class-variance-authority を足さないので、q2 の版で pnpm add --save-exact で足す。button.tsx、button.test.tsx）"
   - "🎉 晴天の FieldError の作成 #109（field-error.tsx・field-error.test.tsx）"
   - "🎉 晴天の Banner の作成 #109（shadcn add alert の alert.tsx、banner.tsx・banner.test.tsx）"
   - "🎉 晴天の Skeleton の作成 #109（shadcn add skeleton の skeleton.tsx・skeleton.test.tsx）"
   - "🎉 晴天の ErrorState の作成 #109（error-state.tsx・error-state.test.tsx）"
-  - "🎉 晴天の Toast の作成 #109（shadcn add sonner で入る sonner、next-themes を消す、sonner.tsx・toast.tsx・toast.test.tsx）"
+  - "🎉 晴天の Toast の作成 #109（shadcn add sonner。sonner 2.0.8 が足されなければ q2 の版で足す。next-themes を消す、sonner.tsx・toast.tsx・toast.test.tsx）"
   - "📚 共通の部品の開発フローの記録を更新 #109（.flow/issues/109/ の主張・レビューの結論・明と暗のスクリーンショット）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
@@ -167,7 +181,7 @@ divergences:
     question_id: q1
   - id: D4
     design: ".agents/skills/ui-implement/references/rules.md 1.1（構成）と 9（完了前チェックリスト）。テストの置き場と道具の決まりがない"
-    summary: q3 の答えで、web/ui に Vitest のテスト（src/components/<部品>.test.tsx）と vitest.config.ts を置き、task check で流す。決まりの文書にはまだ書かれていない
+    summary: q3 の答えで、web/ui に Vitest のテスト（src/components/<部品>.test.tsx）と vite.config.ts（d1）を置き、task check で流す。決まりの文書にはまだ書かれていない
     when: 計画
     handling: 元の設計書を直す
     question_id: q6
@@ -177,6 +191,17 @@ divergences:
     when: 計画
     handling: 元の設計書を直す
     question_id: q6
+  - id: D6
+    design: ".agents/skills/ui-implement/references/rules.md 50行目（1.3。web/ui は clsx・tailwind-merge を使う）と 22行目（1.1。lib/utils.ts は cn）"
+    summary: q7 の答えで、lib/utils.ts の cn を clsx と tailwind-merge から cn の部品（cn/config の createCn）に替える。1.3 の一覧の clsx・tailwind-merge を cn に替え（q9 しだいで残す）、1.1 の lib/utils.ts の説明に「cn の部品に晴天の文字の8段を教えたもの」と足す
+    when: 計画
+    handling: 元の設計書を直す
+    question_id: q7
+  - id: D7
+    design: ".agents/skills/ui-implement/references/rules.md 326〜334行目（6。shadcn add のあとにすること）"
+    summary: shadcn 4.23.0 の shadcn add は、表にない cn を幅のある版で足し、土台が import する radix-ui・class-variance-authority を足さなかった。6 の手順に「足された cn の版をぴったりに直す（1 と同じ）」「土台が import するのに足されなかった部品は、承認を得た版で pnpm add --save-exact で足す」を足す
+    when: 計画
+    handling: null
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
     line: 50
