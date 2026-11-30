@@ -1,0 +1,79 @@
+- id: q1
+  question: '#109 共通の部品の解釈（web/ui に Button・FieldError・Banner・Skeleton・ErrorState・Toast を晴天の部品の表どおりに作り、印は Lucide のアイコンを icons/ に包む。#13 の画面とほかの部品は作らない。具体例13行・受け入れ条件7つ）で進めてよいですか？'
+  topic: 解釈の確認
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（作る前に何を・どこに・どう作るかを示して人の承認を得る）
+    - docs/development-flow/development-flow-document.md の2章（解釈の確認は人が解釈を1つ選び、具体例の表を認める）
+    - "issue #109 の本文（6つの部品と土台、範囲の外）と、#13 の q7 のコメント（部品を別の issue で先に作る）"
+    - .agents/skills/ui-implement/references/rules.md の 3.1・3.2・3.4・6・8 と patterns.md の 1〜3
+    - web/ui/AGENTS.md と、web/ui の今のファイル
+    - flow precedents --topic 解釈の確認（解釈の確認はいつも人に聞いている）
+  options:
+    - label: この解釈で進める
+      recommended: true
+      why: issue の6つの部品だけを、晴天の部品の表の「直すところ」どおりに作り、範囲の外の #13 の画面とほかの部品を入れていないため。表に書かれた振る舞い（Skeleton の0.3秒、Toast の4秒と6秒、Button の待ち）も具体例に入れている
+      next_action: 解釈を確定し、q2〜q4 の答えに合わせて計画（作るファイル・骨組み・コミットの分け方）を作り、計画の確認に出す
+    - label: 解釈を直してから進める
+      next_action: 直すところを聞き、interpretation.yaml を直して flow show 解釈 で出し直す
+  if_wrong: 解釈の段階なのでまだ何も作っておらず、記録を直すだけで戻せる。計画のあとで外れがわかると、計画と骨組みを作り直す手間が増える
+  answer: null
+- id: q2
+  question: '#109 で web/ui に入れる外の部品を、radix-ui 1.8.1・class-variance-authority 0.7.1・sonner 2.0.8・next-themes 0.4.6（入れたあと消す）・lucide-react 1.70.0 と、開発用の react などを pc/frontend と同じ版にしてよいですか？'
+  topic: 部品の選定
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の実装ルール（TypeScript）の「部品は pnpm で入れ、版はぴったり固定する。公開から7日未満の版は入れない」と、作業の進め方の「道具や部品の版を決めるときは、公式の資料の根拠を示してから決める」
+    - "issue #109 の本文（shadcn が入れる外の部品と版は、入れる前に示して承認を得る）"
+    - .agents/skills/ui-implement/references/rules.md の 1.3・6 と patterns.md の 3（lucide-react 1.70.0）
+    - shadcn の registry の radix-nova の button・alert・skeleton・sonner（import している部品）
+    - npm の公式の記録（https://registry.npmjs.org/<部品>）の公開日と、pnpm の minimumReleaseAge の資料
+    - pc/frontend/package.json（react 19.3.1・react-dom 19.3.1・`@types/react` 19.3.0・`@types/react-dom` 19.3.0）
+  options:
+    - label: 表の部品と版で入れる
+      recommended: true
+      why: どれも公開から7日以上たった最新の版で（lucide-react はスキルが指定する版）、shadcn の radix-nova の土台が import するものそのままなので、shadcn のコードを書き換えずに済む。react などは画面と同じ版にそろえる
+      next_action: 計画に、web/ui で shadcn add と pnpm add --save-exact でこの版を入れ、next-themes を外して消す手順を入れる。違う部品が足されたら、入れたところで止めて見せる
+    - label: 版や部品を変えてから入れる
+      next_action: 変えたい部品と版を聞き、公開日を確かめ直してコメントを出し直す
+  if_wrong: 戻せる。入れる前なら記録を直すだけで済む。入れたあとで変えると、package.json と pnpm-lock.yaml と部品の import を直す手間がかかる
+  answer: null
+- id: q3
+  question: '#109 の具体例の行を確かめるテストを、web/ui に Vitest と Testing Library（jsdom）を入れて書き、task check でも流すようにしてよいですか？'
+  topic: テストの道具
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の「テストの道具は Vitest にそろえる。最初のテストを書くときに入れる」と「部品は pnpm で入れ、版はぴったり固定する」
+    - .agents/skills/dev-flow/SKILL.md の5章と .flow/flow_kit/evidence.py の trace（具体例の行ごとにテストが要る。ないと flow check と task check が通らない）
+    - Taskfile.yml（task check はテストを流していない）
+    - "#96 の記録（画面のない確かめを .flow/tests の Python のテストで書いた例）"
+    - npm の公式の記録の vitest・`@testing-library/react`・`@testing-library/dom`・jsdom の公開日と peer の部品
+  options:
+    - label: Vitest で部品を出して確かめる
+      recommended: true
+      why: AGENTS.md がテストの道具を Vitest にそろえるとしており、13行すべて（押せないこと、0.3秒の待ち、4秒と6秒で消えること）を時計を進めて確かめられる。あとの部品の issue もそのまま倣える
+      next_action: 計画に、web/ui の開発用に vitest 5.1.1・`@testing-library/react` 16.3.3・`@testing-library/dom` 10.4.2・jsdom 31.0.1・vite 8.3.6 を入れ、各部品の .test.tsx と、Taskfile.yml の check でテストを流す1行を入れる
+    - label: Python でファイルの文字を確かめる
+      next_action: 計画に、.flow/tests に部品のファイルのクラスの名前を読むテストを置き、E4・E9・E10・E13 の振る舞いはスクリーンショットで確かめると書く。外の部品は足さない
+  if_wrong: 戻せる。テストのファイルと開発用の部品を入れ替えるだけで済む。Python で書くと、押せないことや時間の振る舞いが壊れても検査で捕まえられない
+  answer: null
+- id: q4
+  question: '#109 の Skeleton の明滅を、晴天の1.6秒ではなく Tailwind の animate-pulse（2秒）のまま作り、違いを乖離として記録してよいですか？'
+  topic: 晴天にない値
+  reason: ルールが人の承認を求めている
+  searched:
+    - .agents/skills/ui-implement/references/rules.md の 3.1 の Skeleton の行（1.6秒の周期）、2.2 の表（動きの周期の書き方がない）、8（晴天にない値が要るときは、作るのを止めてユーザーに聞く）、9 の3（表にない `[...]` を書かない）
+    - web/ui/src/styles/globals.css（animate・keyframes の値がない）
+    - shadcn の registry の radix-nova の skeleton（animate-pulse を使う）
+    - flow precedents --topic 晴天にない値（前例はない）
+  options:
+    - label: 2秒のまま乖離として記録する
+      recommended: true
+      why: 晴天のテーマにも `[...]` にも手を入れずにルールの中で作れ、#13 を待たせない。違いは明滅の速さの 0.4 秒だけで、晴天に値が足されたら1行直せば戻せる
+      next_action: Skeleton を shadcn の animate-pulse のまま作り、計画の乖離に「Skeleton の明滅は2秒（晴天は1.6秒）。扱いは乖離のまま記録する」を挙げる
+    - label: 晴天を直してから作る
+      next_action: 晴天（Claude Design）に明滅の動きの値を足してもらうのを待ち、globals.css に写してから Skeleton を作る。それまでほかの5つを先に作る
+    - label: "[...] で1.6秒を書く"
+      next_action: Skeleton の中に animate-[...] で1.6秒の明滅を書き、rules 2.2・9 の例外を計画の乖離に挙げる
+  if_wrong: 戻せる。Skeleton の1つのクラスを書き換えるだけで済む。晴天を直す道を選ぶと、直すまで Skeleton を作れず、#13 の読み込み中の画面が待つ
+  answer: null
