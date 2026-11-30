@@ -32,6 +32,7 @@ tasks:
     cmds:
       - pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error --no-error-on-unmatched-pattern
       - pnpm --filter @learning-tree/relay typecheck
+      - pnpm --filter @learning-tree/ui typecheck
       - uv run --locked --script .gha/gha.py check
       - uv run --locked --script .flow/flow.py selftest
       - uv run --locked --script .flow/flow.py check
