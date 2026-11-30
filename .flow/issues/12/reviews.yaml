@@ -154,3 +154,13 @@
   - 参考（下げすぎ。結論の理由ではない）：C5 の主張（表を作らず main.go を変えず migrations/ もない）と C6 の主張（modernc.org/sqlite だけを直接の依存と gomodguard に足した）は、r12 が求めたのにまだ AI単独 のまま。note は今回の差分（pc/ の中は7つのファイル）と合うようになった。git diff --quiet origin/develop...HEAD -- pc/main.go や、cd pc && go mod edit -json の Indirect でない Require を数えるコマンドを付ければ確定にでき、人が見る分を減らせる
   - 参考（計画の段階）：「PRAGMA user_version の書き換えはトランザクションの中で行え、ROLLBACK で元の版に戻る」は推測・確かめていないのまま。E5 のコマンド（版0のまま）が支えるので、そのコマンドを証拠に確定に上げられる
   - （確かめて問題のなかったこと）E1〜E8 と番号が重なる行の確定の主張は、どれも -run がねらいのサブテストを実際に動かしている（go test -v で1つずつ PASS を見た。合うサブテストがなくても終了コード0になる穴には落ちていない）。E2 は scope に順を確かめていないことを、E5 は主張の文から「0003 は流さず」を外して scope に AI単独 の部分を書いており、r12 の指摘どおりに直っている。END; の主張は AI単独 に上がり、BEGIN と COMMIT の組との範囲も分けた。表にない入力の主張も足してある。AI一致 の主張は r7・r8（直しのあと・どちらも問題なし）を根拠にし、2人とも task check を流していないので C7 を外していて範囲は合う
+- id: r15
+  role: 段階
+  about: 主張の一覧（受け入れ。r14 の指摘の直しのあと）
+  conclusion: 問題なし
+  findings:
+  - .flow/issues/12/claims.yaml「記録を開く部品は、空のパスと「?」を含むパスに ErrInvalidPath を返す」（確定）：r14 の指摘どおり、主張の文を ErrInvalidPath が返ることだけに絞ってある。「何も開かない」ことは sql.Open より前で返す作りによる AI単独 だと scope に書き、「file:」で始まるパスと「:memory:」を断っていないことも書いてある。コマンドは go test -v で2つのサブテストが実際に PASS することを見た（合うサブテストがないのに終了コード0になる穴には落ちていない）。段階と範囲は証拠に合う
+  - E1〜E8・番号が重なる行・task check の確定の主張と、AI一致 の主張（r7・r8 は 76ea7ea のコードの直しのあとに記録されたもので、C7 を外している）は、r14 のときから変わっておらず、範囲も合う。本物の Windows と CI の Ubuntu で動かしていないことは「確かめていない」として挙がっている
+  - 参考（下げすぎ。結論の理由ではない）：C5 の主張（表を作らず main.go を変えず migrations/ もない）と C6 の主張（modernc.org/sqlite だけを直接の依存と gomodguard に足した）は、r12・r14 が挙げたのにまだ AI単独 のまま。git diff --quiet origin/develop...HEAD -- pc/main.go や、cd pc && go mod edit -json の Indirect でない Require を数えるコマンドを付ければ確定にでき、人が見る分を減らせる
+  - 参考（計画の段階）：「PRAGMA user_version の書き換えはトランザクションの中で行え、ROLLBACK で元の版に戻る」はまだ 推測 のまま。E5 のコマンド（版0のまま）を証拠にすれば確定に上げられる
+  - 参考（主張ではなくテストの名前）：pc/internal/infra/database/database_test.go の2つのケース名は「何も開かずに ErrInvalidPath を返す」のままで、絞った主張の文より広い。テストは何も開かないことを確かめていないので、PR の説明文でケース名を引くときは主張の文の方を使う
