@@ -143,3 +143,42 @@
   if_wrong: 戻せる。部品の import と package.json を直すだけで済む
   answer: cn を入れて lib/utils の cn を置き換える
   recommended_chosen: false
+- id: q8
+  question: '#109 の直した計画（lib/utils の cn を cn 0.5.2 の createCn に晴天の文字の8段を教えたものに替え、rules.md の 1.3 と 6 を直す。コミットは12個）で進めてよいですか？'
+  topic: 計画の確認
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の作業の進め方（何を・どこに・どう作るか、コミットの分け方を示して人の承認を得る）と「公開から7日未満の版は入れない」
+    - q7 の答え（cn を入れて lib/utils の cn を置き換える）
+    - npm の公式の記録の cn（0.5.2 は 2026-11-02 公開）と、0.5.2 の README・package.json・dist/config2.js の既定の設定
+    - git grep（lib/utils の cn・clsx・tailwind-merge を使うのは web/ui の中だけ）
+    - .agents/skills/ui-implement/references/rules.md の 1.1・1.3・2.3・6
+    - "flow precedents --topic 計画の確認（#109 q5）"
+  options:
+    - label: この計画で進める
+      recommended: true
+      why: q7 の答えをそのままファイルにし、晴天の文字のクラスが cn で消えないよう8段を教えてテストで確かめる。部品の import は lib/utils のままなので、ほかの領域とこれから作る部品の書き方は変わらない。D7 を直せば、あとの部品の issue が shadcn add の同じところで止まらない
+      next_action: D7 を「元の設計書を直す」にし、rules.md の 1.1・1.3・6 を直すコミット、cn への置き換えのコミット（lib/utils.test.ts と Taskfile の test を含む）を入れてから、6つの部品を計画の順で作る
+    - label: 計画を直してから進める
+      next_action: 直すところを聞き、plan.yaml を直して flow show 計画 で出し直す
+  if_wrong: まだ cn への置き換えも部品も作っていないので、計画を直すだけで戻せる
+  answer: null
+- id: q9
+  question: '#109 で cn に替えたあと、使わなくなる clsx と tailwind-merge を web/ui の package.json から消しますか？'
+  topic: 部品の選定
+  reason: ルールが人の承認を求めている
+  searched:
+    - AGENTS.md の「依頼なしに package.json の版を変える」をしてはいけないこと
+    - q7 の答えと、cn の README（clsx と tailwind-merge を依存から消す）
+    - git grep（clsx・tailwind-merge を使うのは web/ui/src/lib/utils.ts だけ）
+    - .agents/skills/ui-implement/references/rules.md 50行目（1.3。使う部品の一覧に clsx・tailwind-merge がある）
+    - "flow precedents --topic 部品の選定（#109 q2・q7）"
+  options:
+    - label: 消す
+      recommended: true
+      why: cn が2つの働きを1つで持ち、ほかの領域では使っていない。同じ働きの部品を2つ持たずに済み、rules 1.3 の一覧も実際に使うものと合う
+      next_action: cn への置き換えのコミットで clsx 2.1.1・tailwind-merge 3.7.0 を package.json と lock から消し、rules 1.3 の一覧を cn に替える
+    - label: 残す
+      next_action: clsx と tailwind-merge を package.json と rules 1.3 の一覧に残し、cn を一覧に足す
+  if_wrong: 戻せる。消したあとで要るとわかったら、同じ版で入れ直すだけで済む
+  answer: null
