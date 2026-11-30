@@ -118,4 +118,5 @@
   - label: 決めて進めたことを直してから PR にする
     next_action: 覆す決定（d1〜d3）を聞き、直してからレビューを呼び直し、flow report を出し直して PR を作る
   if_wrong: push の前なので、どちらを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
-  answer: null
+  answer: この内容で PR にする
+  recommended_chosen: true
