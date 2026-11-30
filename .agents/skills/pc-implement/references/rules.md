@@ -634,7 +634,7 @@ CREATE TABLE projects (
 
 ## 7 infra と DI
 
-- infra は技術的な初期化だけを書く。環境変数は `infra/config` でだけ読む（lint で止まる）。SQLite は `infra/database` でだけ開く
+- infra は技術的な初期化だけを書く。環境変数は `infra/config` でだけ読む（lint で止まる）。SQLite は `infra/database` でだけ開く。ただし adapter/sqlite のテストの中では、adapter から infra を import できない（lint で止まる）ので、`sql.Open` で直に開く
 - 設定は、アプリの記録（表 `app_settings`）と OS の資格情報（`adapter/keyring`）に置く（設計書）。`infra/config` が決めるのは、アプリのデータのフォルダの場所だけ。場所は設計書の `app_data_folder` と判断「PCアプリはWailsのv3…」に従う
 - `infra/logger` は、slog の出力先を `logs/app.log` にし、10MiB を超えたら入れ替え、5つまで残す（設計書の `app_data_folder`）。入れ替えは外の部品を使わずに書く
 - SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）
