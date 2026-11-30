@@ -116,3 +116,34 @@
   - docs/development-flow/development-flow-document.md の5章「聞くとき」の「それ以外は次の人の確認（解釈・計画・受け入れ）でまとめて聞く」と、スキル手順4の「ほかは次の人の確認でまとめて聞く」が、AI のレビューのあとに受け入れの確認の前で聞くという新しい決まり（文書2章の冒頭・5章の表・スキル手順6）と食い違う
   - 文書2章の mermaid で、残した指摘を聞く場所を「指摘なし（人に決めてもらうことが残れば、ここで聞く）」の矢印に付けており、指摘が残ったときに「指摘あり」と「指摘なし」のどちらへ進むのか読めない
   - テストの不具合はない。section・row が誤った範囲を返すところも、確かめる語が節の外に当たって通るところもない。mermaid の図は壊れていない
+- id: r13
+  role: 仕様
+  about: 3回目の直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:433-447 C1・C2 を満たす。5章に「読む中身の置き場と聞き方」があり、載せるもの5つの表、AskUserQuestion と選択肢の説明に URL を書く決まり、理由（質問の画面には前の返答が見えない）がある
+  - docs/development-flow/development-flow-document.md:106-114 C3 を満たす。2章の spike の図が b3 -- 直す --> b2 / 認める --> 確定の調査記録・issue を閉じる・ブランチを捨てるになり、文に「##
+  - .agents/skills/dev-flow/SKILL.md:34,42-46,61,94-99,124,144 C4 を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書2章・5章の決まりと同じことを言い、食い違いは見つからなかった
+  - C5 を満たす。git diff develop --stat で .flow/flow.py と hooks に変更がない（変わったのは文書・スキル・テスト・記録だけ）
+  - .flow/tests/test_dev_flow_rules.py:289-364 E1〜E12 の各行に flow:#97/E<n> の印があり、行の期待する結果の文が決まった節にあるかを確かめている。flow selftest は 41 件通った
+  - 気づき（問題ではない）.flow/tests/test_dev_flow_rules.py:298-327 E2・E3・E5・E6 の行は「選択肢の説明に URL」を行ごとには確かめず、共通の決まりとして E1 の行（doc_place・skill_ask）で確かめている。決まりが1か所の共通の文なので内容のずれとはしない
+  - 気づき（問題ではない）docs/development-flow/development-flow-document.md:416,529-531 7章と10章の図は「PR の説明文」のままで「案」と書いていないが、2章の表で受け入れの確認は案を見ると定めており、食い違いとまでは言えない
+- id: r14
+  role: 仕様
+  about: 3回目の直しのあとの差分全体
+  conclusion: 問題なし
+  findings:
+  - docs/development-flow/development-flow-document.md:292-306 C1・C2 を満たす。5章の「読む中身の置き場と聞き方」に、コメントに載せる決まり、載せるもの5つの表（298-302行）、AskUserQuestion で選択肢の説明に URL を書く決まり（304行）、理由（質問の画面に前の返答が見えない、294行）がある
+  - docs/development-flow/development-flow-document.md:104-114 C3 を満たす。図は 直す→b2、認める→確定の調査記録を残し issue を閉じブランチを捨てる、になり、文に確認待ち・載せ直し・閉じる・「##
+  - .agents/skills/dev-flow/SKILL.md:34,42-46,61,94-99,124,144 C4 を満たす。手順1・spike・手順2・手順4・手順6・手順7が文書2章・5章と同じことを言い、食い違う箇所は見つからなかった（2章 82行・89行と5章 289行の受け入れの確認の前に聞く決まりとも合う）
+  - C5 を満たす。git diff develop --stat に .flow/flow.py・hooks・.claude の変更はない。.flow/issues/3/interpretation.yaml は引用の行番号の追従（724→746）だけ
+  - .flow/tests/test_dev_flow_rules.py:288-365 E1〜E12 の各行に flow:#97/E<n> の印があり、各行の期待する結果の決まりの文を文書とスキルの該当の節から確かめている。単体で流して OK。E1 の「9章の型に沿って前後を足す」は以前からある文で、テストは確かめていない（新しく足した決まりは確かめている）
+  - interpretation.yaml の引用（development-flow-document.md:279）は今の 279 行と一致し、flow quotes 97 は指摘 0 件
+- id: r15
+  role: 不具合
+  about: 3回目の直しのあとの差分全体
+  conclusion: 問題あり
+  findings:
+  - 文書2章の図が「指摘あり --> M」を残したまま、もう一方の線を「直す指摘なし（直さずに残す指摘は、ここで人に聞く）」にしており、直さずに残す指摘がどちらの線に進むか決まらない。スキル手順6も「問題あり が出たら直して、もう一度呼ぶ」のままで、直さずに残してよいときが書いていない
+  - テストの不具合はない。section・row の範囲は正しく、確かめる語が節の外に当たって通るところもない。mermaid の図は壊れていない
+  - 差分の外の気づき：スキル手順7は PR の説明文の案（手順3）のあとに task check（手順4）が来る、前からの並び
