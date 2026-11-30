@@ -127,18 +127,19 @@
   topic: 部品の選定
   reason: ルールが人の承認を求めている
   searched:
-    - AGENTS.md の「部品は pnpm で入れ、版はぴったり固定する」
-    - q2 の答え（表の部品と版で入れる）と、実装に入る前の取りまとめ役の指示（shadcn add が表にない外の部品を足したら止めて聞く）
-    - .agents/skills/ui-implement/references/rules.md の 6 の1・2（版を幅のない版に直す、cn の import を `@learning-tree/ui/lib/utils` に直す）
-    - shadcn add button の結果（cn ^0.5.2 が足され、radix-ui と class-variance-authority は足されなかった）
-    - npm の公式の記録の cn（0.5.2、2026-11-02 公開、リポジトリは shadcn-ui/cn）
-    - flow precedents --topic 部品の選定（#109 q2）
+  - AGENTS.md の「部品は pnpm で入れ、版はぴったり固定する」
+  - q2 の答え（表の部品と版で入れる）と、実装に入る前の取りまとめ役の指示（shadcn add が表にない外の部品を足したら止めて聞く）
+  - .agents/skills/ui-implement/references/rules.md の 6 の1・2（版を幅のない版に直す、cn の import を `@learning-tree/ui/lib/utils` に直す）
+  - shadcn add button の結果（cn ^0.5.2 が足され、radix-ui と class-variance-authority は足されなかった）
+  - npm の公式の記録の cn（0.5.2、2026-11-02 公開、リポジトリは shadcn-ui/cn）
+  - flow precedents --topic 部品の選定（#109 q2）
   options:
-    - label: cn を入れず、import を lib/utils に直す
-      recommended: true
-      why: rules 6 の2が、cn の import を `@learning-tree/ui/lib/utils` に直すと決めている。web/ui にはもう cn があり、外の部品を q2 の表のまま増やさずに済む
-      next_action: 部品ごとに shadcn add で入れたあと、cn を package.json と lock から消して import を直し、足されなかった radix-ui 1.8.1・class-variance-authority 0.7.1（sonner 2.0.8 も同じ）を pnpm add --save-exact で足して、計画のコミットの順で続ける
-    - label: cn を入れて lib/utils の cn を置き換える
-      next_action: cn 0.5.2 をぴったりの版で入れ、src/lib/utils.ts と使うところを cn に替える計画の直しを作って、もう一度計画の確認に出す
+  - label: cn を入れず、import を lib/utils に直す
+    recommended: true
+    why: rules 6 の2が、cn の import を `@learning-tree/ui/lib/utils` に直すと決めている。web/ui にはもう cn があり、外の部品を q2 の表のまま増やさずに済む
+    next_action: 部品ごとに shadcn add で入れたあと、cn を package.json と lock から消して import を直し、足されなかった radix-ui 1.8.1・class-variance-authority 0.7.1（sonner 2.0.8 も同じ）を pnpm add --save-exact で足して、計画のコミットの順で続ける
+  - label: cn を入れて lib/utils の cn を置き換える
+    next_action: cn 0.5.2 をぴったりの版で入れ、src/lib/utils.ts と使うところを cn に替える計画の直しを作って、もう一度計画の確認に出す
   if_wrong: 戻せる。部品の import と package.json を直すだけで済む
-  answer: null
+  answer: cn を入れて lib/utils の cn を置き換える
+  recommended_chosen: false
