@@ -10,3 +10,11 @@
     - file: .oxlintrc.json
       line: 129
       text: '      "files": ["**/vite.config.ts", "relay/src/index.ts"],'
+- id: d2
+  summary: Toast の Toaster の重なりは、計画の z-50 ではなく重要度の印を付けた z-50! にし、Toast の文字には font-sans を付けた。sonner は自分の CSS を Tailwind の層の外に入れ、Toaster に z-index 999999999 と自分の書体を付けるので、層の中の z-50 と、受け継ぐだけの晴天の書体では負けるため
+  topic: 晴天にない値
+  step: 結果が同じ
+  basis: sonner 2.0.8 の dist/index.mjs の [data-sonner-toaster] の CSS（z-index:999999999 と font-family）を読んだ。値は晴天の z-50 と書体のままで、強さだけが変わるので、人に見える結果は計画どおり（z-50 で晴天の書体）になる
+  reversible: true
+  intent: false
+  decided_by: AI
