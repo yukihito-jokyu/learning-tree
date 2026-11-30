@@ -12,7 +12,7 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
-from flow_kit import evidence, hooks, metrics, records, report, review, schema
+from flow_kit import design, evidence, hooks, metrics, records, report, review, schema
 
 USAGE = """\
 使い方:
@@ -32,7 +32,12 @@ USAGE = """\
   flow review-add [<issue>]           標準入力の結論を reviews.yaml に足す（レビュー役が呼ぶ）
   flow ci --branch <枝> --body-file <ファイル>
                                       CI から呼ぶ。claims --run と、PR の説明文が report と同じかを確かめる
-  flow check [--fast]                 すべての issue の記録と PR テンプレートを確かめる（task check から呼ぶ。
+  flow design gen                     実装の設計書（docs/implementation）の作る部分を、今のコードから作り直す
+  flow design check                   作る部分の手の直し・コードとの差・流れの図の名前・乖離の引用を確かめる
+  flow design show <文書> <解釈|計画|PR>
+                                      場面ごとに貼る節を出す
+  flow design diff [<版>]             <版>（省くと develop との分かれ目）からの名前の差を出す
+  flow check [--fast]                 すべての issue の記録・PR テンプレート・実装の設計書を確かめる（task check から呼ぶ。
                                       --fast は schema と quotes だけ。lefthook から呼ぶ）
   flow hook <pre-ask|post-ask|stop>   Claude Code の hooks から呼ぶ
   flow selftest                       このスクリプトのテストを動かす
@@ -120,6 +125,13 @@ def main(argv: Sequence[str], root: Path | None = None) -> int:
     ci = sub.add_parser("ci")
     ci.add_argument("--branch", required=True)
     ci.add_argument("--body-file", type=Path, required=True)
+    dz = sub.add_parser("design").add_subparsers(dest="action", required=True)
+    dz.add_parser("gen")
+    dz.add_parser("check")
+    ds = dz.add_parser("show")
+    ds.add_argument("doc")
+    ds.add_argument("scene", choices=tuple(design.SCENES))
+    dz.add_parser("diff").add_argument("base", nargs="?")
     sub.add_parser("check").add_argument("--fast", action="store_true")
     h = sub.add_parser("hook")
     h.add_argument("kind", choices=("pre-ask", "post-ask", "stop"))
@@ -169,6 +181,8 @@ def dispatch(args: argparse.Namespace, root: Path) -> int:
         return ci_check(root, args.branch, args.body_file)
     if cmd == "check":
         return check_all(root, fast=args.fast)
+    if cmd == "design":
+        return design_command(root, args)
     issue = resolve_issue(root, args.issue)
     if not records.issue_dir(root, issue).is_dir():
         raise ValueError(f"issue {issue} の記録フォルダがない（flow new {issue} で作る）")
@@ -215,6 +229,24 @@ def dispatch(args: argparse.Namespace, root: Path) -> int:
             return 0
         return emit("review-add（足さなかった）", problems)
     raise ValueError(f"知らないサブコマンド {cmd}")
+
+
+def design_command(root: Path, args: argparse.Namespace) -> int:
+    if args.action == "gen":
+        for rel in design.gen(root):
+            print(f"作った：{rel}")
+        return 0
+    if args.action == "check":
+        return emit("design check", design.check(root))
+    if args.action == "show":
+        print(design.excerpt(root, args.doc, args.scene), end="")
+        return 0
+    base = args.base or review.merge_base(root)
+    if base is None:
+        raise ValueError("develop が見つからない。比べる版を引数で渡す")
+    for line in design.diff(root, base):
+        print(line)
+    return 0
 
 
 def new_records(root: Path, issue: int, spike: bool) -> int:
@@ -293,6 +325,8 @@ def check_all(root: Path, fast: bool = False) -> int:
         findings += [prefix + f for f in evidence.divergences(recs)]
         if recs.mapping("interpretation.yaml").get("kind") != "spike":
             findings += [prefix + f for f in evidence.trace(recs, tests)]
+    if not fast:
+        findings += [f"design: {p}" for p in design.check(root)]
     return emit("check", findings)
 
 
