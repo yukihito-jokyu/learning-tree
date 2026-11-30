@@ -45,7 +45,7 @@ ARROW = re.compile(r"^\s*[^:\n]*?(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[^:\n]*:(?P<
 MERMAID = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 # 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
 QUOTE = re.compile(r"^\s*- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
-QUOTE_LIKE = re.compile(r"^[ \t]*-\s*元の設計書.*$", re.M)
+QUOTE_LIKE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*元の設計書.*$", re.M)
 
 # 場面ごとに出す節（#5 で決めた形）
 SCENES = {
@@ -55,12 +55,13 @@ SCENES = {
 }
 
 TS_EXPORT = re.compile(
-    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|class|function\*?|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)",
+    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|class|function\*?|const|let|var|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)",
     re.M,
 )
 TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
 TS_EXPORT_DEFAULT = re.compile(r"^export\s+default\b", re.M)
 TS_EXPORT_NAMESPACE = re.compile(r"^export\s+\*\s+as\s+([A-Za-z_$][\w$]*)", re.M)
+TS_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 TS_RELATIVE = re.compile(r"""(?:from|import)\s+["'](\.{1,2}/[^"']*)["']""")
 
 
@@ -123,7 +124,7 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
     known = {p.relative_to(base).as_posix() for p in paths}
     files = []
     for p in paths:
-        text = p.read_text(encoding="utf-8")
+        text = TS_COMMENT.sub("", p.read_text(encoding="utf-8"))
         rel = p.relative_to(base).as_posix()
         names = set(TS_EXPORT.findall(text)) | set(TS_EXPORT_NAMESPACE.findall(text))
         for group in TS_EXPORT_LIST.findall(text):
@@ -131,7 +132,7 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
                 part = part.strip().removeprefix("type ").strip()
                 if part:
                     names.add(part.split(" as ")[-1].strip())
-        if any(not TS_EXPORT.match(text, m.start()) for m in TS_EXPORT_DEFAULT.finditer(text)):
+        if TS_EXPORT_DEFAULT.search(text):
             names.add("default")
         deps = {resolve_ts(rel, spec, known) for spec in TS_RELATIVE.findall(text)}
         files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps), "lang": "ts"})
@@ -285,16 +286,20 @@ def flow_calls(ai: str) -> list[str]:
 def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
     """流れの図の名前のうち、領域のコードの公開の名前にないもの。
 
-    - 名前だけ（New(）：大文字で始まるものを、公開の名前とメソッドの名前と照合する。小文字で始まるものは見ない
-    - 型.メソッド（ProjectRepository.Save(）：型が領域にあれば 型.メソッド を照合し、なければ 型.メソッド ごと指摘する
-    - パッケージ.名前（project.New(）：パッケージが領域にあればその中の名前と照合する
-    - 領域の外のパッケージや受け手の変数（db.ExecContext(・u.Create(）は見ない
+    照合するのは Go の領域だけで、TypeScript の領域は照合しない（読み手が export だけを読み、
+    クラスのメソッドや Response・JSON のような組み込みの名前と見分けられないため。レビュー役が見る）。
+    - 名前だけ（New(）：大文字で始まるものを、公開の名前とメソッドの名前と照合する
+    - 型.メソッド（ProjectRepository.Save(）：型が領域の公開の型のときだけ、型.メソッド を照合する
+    - パッケージ.名前（project.New(）：パッケージが領域のパッケージのときだけ、その中の名前と照合する
+    - 領域の外の型・パッケージ・受け手の変数（DB.ExecContext(・sql.Open(・u.Create(）と、小文字で始まる名前は見ない
     """
+    if not any(f.get("lang") == "go" for f in files):
+        return []
     names = known_names(files)
     top = {n for f in files for n in f["names"] if "." not in n}
     packages: dict[str, set[str]] = {}
     for f in files:
-        if f.get("lang") == "go" and "/" in f["path"]:
+        if "/" in f["path"]:
             packages.setdefault(PurePosixPath(f["pkg"]).name, set()).update(f["names"])
     missing = []
     for full in flow_calls(ai):
@@ -306,8 +311,8 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
             continue
         qualifier = parts[-2]
         if qualifier[:1].isupper():
-            outside = len(parts) >= 3 and parts[-3][:1].islower() and parts[-3] not in packages
-            if not outside and (qualifier not in top or f"{qualifier}.{last}" not in names):
+            outside = len(parts) >= 3 and parts[-3] not in packages
+            if not outside and qualifier in top and f"{qualifier}.{last}" not in names:
                 missing.append(f"{qualifier}.{last}")
         elif qualifier in packages and last[:1].isupper() and last not in packages[qualifier]:
             missing.append(last)

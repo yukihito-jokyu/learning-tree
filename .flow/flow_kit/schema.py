@@ -30,7 +30,7 @@ from flow_kit.rules import (
 
 EXAMPLE_ID = re.compile(r"E\d+")
 CONDITION_ID = re.compile(r"C\d+")
-DESIGN_DOC = re.compile(r"docs/implementation/[^/]+/[^/]+\.md")
+DESIGN_DOC = re.compile(r"docs/implementation/(?!\.\.?/)[^/]+/(?!\.\.?/)[^/]+\.md")
 
 
 class Checker:
