@@ -208,11 +208,11 @@
     run: task check
     exit_code: 0
     compare: exit_code
-- claim: 記録を開く部品は、空のパスと「?」を含むパスを、何も開かずに ErrInvalidPath で断る（SQLite の部品が最初の「?」から後ろを設定として読み、別のファイルを開いてしまうのを防ぐ）
+- claim: 記録を開く部品は、空のパスと「?」を含むパスに ErrInvalidPath を返す
   level: 確定
   stage: 受け入れ
   conditions: [C1]
-  scope: 具体例の表にはない行で、壊れる入力を探すレビュー（r6）の指摘を受けて足した。「file:」で始まるパスや「:memory:」は断っていない
+  scope: 具体例の表にはない行で、壊れる入力を探すレビュー（r6）の指摘を受けて足した。テストは errors.Is で ErrInvalidPath が返ることだけを見る。何も開かない（SQLite の部品が最初の「?」から後ろを設定として読み、別のファイルを開くのを防ぐ）ことは、database.go が sql.Open より前で返す作りから言えることで、ここは AI単独。「file:」で始まるパスや「:memory:」は断っていない
   evidence:
     kind: command
     run: cd pc && go test -count=1 -run 'TestOpen/(空のパス|「\?」を含む)' ./internal/infra/database/

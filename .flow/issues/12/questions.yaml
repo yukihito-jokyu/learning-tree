@@ -116,3 +116,39 @@
   if_wrong: 戻せる。文書の2か所を直すか戻すだけで済む。直さないままだと、あとの issue のレビュー役がルールとの違いを指摘する
   answer: pc/AGENTS.md とひな形を直す
   recommended_chosen: true
+- id: q7
+  question: '#12 の実装で見つかった3つの乖離（テストのパッケージ名・Open が ctx を受け取る形・テストの中で SQLite を直に開くこと）をどう扱いますか？'
+  topic: 乖離の扱い
+  reason: ルールが人の承認を求めている
+  searched:
+  - docs/development-flow/development-flow-document.md 8章（実装のあとに見つかった乖離の扱いは受け入れの確認で人が選ぶ）
+  - .golangci.yml の depguard の adapter の規則（adapter から adapter・infra を import できない）
+  - .agents/skills/pc-implement/references/rules.md 7 と 9.1
+  - 実装の設計書のレビュー r4（3つの乖離の挙げ漏れの指摘）と r9（直したあと問題なし）
+  - flow precedents --topic 乖離の扱い（#12 q6。決まりの文書を直す形を人が選んだ）
+  options:
+  - label: 3つとも決まりの文書を直す
+    recommended: true
+    why: 3つとも lint（depguard）と PingContext の都合で決まった形で、あとの issue の作業役は rules.md を読んで書く。D4・D5 は直した文のままでよく、D6 も1行足せば、次の人が同じところで止まらない
+    next_action: D4〜D6 を「元の設計書を直す」にし、rules.md 7 の「SQLite は infra/database でだけ開く」に「adapter/sqlite のテストの中では、adapter から infra を import できないので sql.Open で直に開く」を足してコミットし、flow report を出し直す
+  - label: D6 は乖離のまま記録する
+    next_action: D4・D5 は「元の設計書を直す」（直した文のまま）、D6 は「乖離のまま記録する」にし、rules.md 7 は変えずに PR の説明文に残す
+  if_wrong: 戻せる。rules.md の1行を足すか消すだけで済む
+  answer: null
+- id: q8
+  question: '#12 の PR の説明文の案を認めて、feature/12 を push し、develop への PR を作ってよいですか？'
+  topic: PR の確認
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の「作業の進め方」（develop への PR）
+  - .agents/skills/dev-flow/SKILL.md の手順7（PR の説明文は flow report の出力）
+  - 'flow precedents --topic PR の確認（#3 q11）'
+  options:
+  - label: 認めて PR を作る
+    recommended: true
+    why: task check と flow の検査（claims --run・trace）がすべて通り、AI のレビューは直したあとすべて問題なし。残る見てほしいところは説明文の「見てほしいところ」に出ている
+    next_action: q7 の答えを反映してコミットし、flow report 12 で説明文を作り直してから push し、gh pr create で develop への PR を作る
+  - label: 直してから PR にする
+    next_action: 直す点を聞き、記録を直して flow report 12 を出し直し、もう一度見せる
+  if_wrong: 戻せる。PR は閉じられ、説明文は直せる。push した枝は消せる
+  answer: null

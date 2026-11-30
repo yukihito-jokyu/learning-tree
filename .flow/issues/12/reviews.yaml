@@ -145,3 +145,12 @@
   - 承認の要る変更：pc/AGENTS.md・patterns.md・rules.md の書き換えのうち、計画の D1〜D3 は q3・q5・q6 で人が認めた。人が認めた文から外れた部分（9.1 の package sqlite、rules.md 7 の Open(ctx, …)、テストで sql.Open を直に使うこと。rules.md:637「SQLite は infra/database でだけ開く」との違い）は、計画の D4〜D6（when 実装・handling 未定）に挙がっている。開発フローの文書 400行目のとおり受け入れの確認で人が扱いを決める形なので、黙って入れたものとはしない
   - pc/AGENTS.md:41・44（conn(ctx, r.db) で触る、SQL は const q で書く）は集約のリポジトリのメソッド向けの決まりで、conn はまだない（解釈で後の issue に回した）。migrate.go が PRAGMA を直に書く形は patterns.md のひな形と同じなので違反とはしない
   - 参考（決まりの違反ではない）：pc/internal/infra/database/database.go:17 の注釈は WAL の根拠を「設計書の app_data_folder」としているが、data.md で WAL の形を書いているのは learning_tree_db の行（965行目）
+- id: r14
+  role: 段階
+  about: 主張の一覧（受け入れ。段階の指摘の直しのあと）
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/12/claims.yaml「記録を開く部品は、空のパスと「?」を含むパスを、何も開かずに ErrInvalidPath で断る（SQLite の部品が最初の「?」から後ろを設定として読み、別のファイルを開いてしまうのを防ぐ）」（確定）：コマンドのテスト（database_test.go の2行）は errors.Is で ErrInvalidPath が返ることだけを見ている。空のパスで今いるフォルダにファイルができないことも、「a?b」のパスで <一時フォルダ>/a が開かれないことも確かめていない。r12 が E5 の「0003 は流さず」で指摘したのと同じ形の言い過ぎ。主張の文を「空のパスと「?」を含むパスに ErrInvalidPath を返す」に絞って確定のままにし、「何も開かない（別のファイルを開くのを防ぐ）」は database.go の、sql.Open より前で返す作りによるものなので AI単独 と scope に書く
+  - 参考（下げすぎ。結論の理由ではない）：C5 の主張（表を作らず main.go を変えず migrations/ もない）と C6 の主張（modernc.org/sqlite だけを直接の依存と gomodguard に足した）は、r12 が求めたのにまだ AI単独 のまま。note は今回の差分（pc/ の中は7つのファイル）と合うようになった。git diff --quiet origin/develop...HEAD -- pc/main.go や、cd pc && go mod edit -json の Indirect でない Require を数えるコマンドを付ければ確定にでき、人が見る分を減らせる
+  - 参考（計画の段階）：「PRAGMA user_version の書き換えはトランザクションの中で行え、ROLLBACK で元の版に戻る」は推測・確かめていないのまま。E5 のコマンド（版0のまま）が支えるので、そのコマンドを証拠に確定に上げられる
+  - （確かめて問題のなかったこと）E1〜E8 と番号が重なる行の確定の主張は、どれも -run がねらいのサブテストを実際に動かしている（go test -v で1つずつ PASS を見た。合うサブテストがなくても終了コード0になる穴には落ちていない）。E2 は scope に順を確かめていないことを、E5 は主張の文から「0003 は流さず」を外して scope に AI単独 の部分を書いており、r12 の指摘どおりに直っている。END; の主張は AI単独 に上がり、BEGIN と COMMIT の組との範囲も分けた。表にない入力の主張も足してある。AI一致 の主張は r7・r8（直しのあと・どちらも問題なし）を根拠にし、2人とも task check を流していないので C7 を外していて範囲は合う
