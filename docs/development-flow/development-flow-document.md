@@ -515,6 +515,7 @@ flowchart LR
 - Go は標準の go/parser（`.flow/flow_kit/goapi.go`）で import と公開の名前を読み、TypeScript は src の .ts の export と相対の import を正規表現で読む
 - 作る時点で文書全体を Prettier に通してから sha256 を書く。Prettier はコミットの前に表の列をそろえ、注釈の前後に空行を足すので、通さないと作った部分が毎回「手で直された」になる
 - コードの公開の名前を変える PR は、毎回 `flow design gen` を流す。流さないと `task check` が止まる
+- 処理の流れの図では、呼ぶ名前を矢印の文に `名前(`（`型.メソッド(`、`project.New(` のようにパッケージ名や受け手が付いてもよい）の形で書く。`flow design check` はこの形の名前だけをコードの公開の名前（インターフェースのメソッドを含む）と照合する。Go は大文字で始まる名前、TypeScript は小文字で始まる名前も見る
 
 ### フローの中での使い方
 
