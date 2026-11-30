@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import tempfile
+import tokenize
 import unittest
 from pathlib import Path
 
@@ -210,33 +212,81 @@ class QuotesTest(unittest.TestCase):
                         self.assertTrue(any(want in f for f in findings), findings)
 
 
+def mark(issue: int, example: str) -> str:
+    """印をその場で組み立てる。このファイルも trace が読むので、データに印の文字をそのまま書くと本物の issue のテストに数えられる。"""
+    return TRACE_MARKER.format(issue=issue, example=example)
+
+
+def missing(findings: list[str]) -> list[str]:
+    """trace の指摘から、テストがないと言われた例の ID を取り出す。"""
+    return [m.group(1) for f in findings if (m := re.match(r"interpretation\.yaml (E\d+)「", f))]
+
+
+def with_e10() -> dict:
+    data = good_data()
+    data["interpretation.yaml"]["examples"].append({"id": "E10", "input": "10行目", "expected": "作れる"})
+    return data
+
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
 class TraceTest(unittest.TestCase):
     def test_trace(self) -> None:
-        # 印はその場で組み立てる。このファイルも trace が読むので、印の文字をそのまま書くと本物の issue のテストに数えられる
-        def mark(issue: int, example: str) -> str:
-            return TRACE_MARKER.format(issue=issue, example=example)
-
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            both = root / "a_test.go"
-            both.write_text(f'{{name: "1文字", in: "あ"}}, // {mark(12, "E1")}\n{{name: "101文字"}}, // {mark(12, "E2")}\n', encoding="utf-8")
-            first = root / "b_test.go"
-            first.write_text(f"// {mark(12, 'E1')}\n", encoding="utf-8")
-            other_issue = root / "c_test.go"
-            other_issue.write_text(f"// {mark(13, 'E1')}\n// {mark(13, 'E2')}\n", encoding="utf-8")
+
+            def test_file(name: str, text: str) -> Path:
+                path = root / name
+                path.write_text(text, encoding="utf-8")
+                return path
+
+            both = test_file("a_test.go", f'{{name: "1文字", in: "あ"}}, // {mark(12, "E1")}\n{{name: "101文字"}}, // {mark(12, "E2")}\n')
+            first = test_file("b_test.go", f"// {mark(12, 'E1')}\n")
+            other_issue = test_file("c_test.go", f"// {mark(13, 'E1')}\n// {mark(13, 'E2')}\n")
+            e10_only = test_file("d_test.go", f"// {mark(12, 'E2')}\n// {mark(12, 'E10')}\n")
+            end_of_line = test_file("e_test.go", f"// {mark(12, 'E2')}\n// {mark(12, 'E1')}")
+            comma = test_file("f_test.go", f"// {mark(12, 'E2')}\n[{mark(12, 'E1')}, x]\n")
+            quote = test_file("g_test.go", f'// {mark(12, "E2")}\n"{mark(12, "E1")}"\n')
+            space = test_file("h_test.go", f"// {mark(12, 'E2')}\n// {mark(12, 'E1')} 名前「あ」\n")
+            letter = test_file("i_test.go", f"// {mark(12, 'E2')}\n// {mark(12, 'E1')}a\n")
             cases = [
-                ("すべての行にテストがある", [both], []),
-                ("E2 のテストがない", [first], ["E2"]),
-                ("別の issue の印は数えない", [other_issue], ["E1", "E2"]),
-                ("テストがない", [], ["E1", "E2"]),
+                ("すべての行にテストがある", good_data(), [both], []),
+                ("E2 のテストがない", good_data(), [first], ["E2"]),
+                ("別の issue の印は数えない", good_data(), [other_issue], ["E1", "E2"]),
+                ("テストがない", good_data(), [], ["E1", "E2"]),
+                ("E10 の印だけでは E1 を数えない", with_e10(), [e10_only], ["E1"]),  # flow:#93/E1
+                ("印で行が終わる", good_data(), [end_of_line], []),  # flow:#93/E2
+                ("印の直後が「,」", good_data(), [comma], []),  # flow:#93/E3
+                ("印の直後が「\"」", good_data(), [quote], []),  # flow:#93/E3
+                ("印の直後が空白", good_data(), [space], []),  # flow:#93/E3
+                ("印の直後が英字", good_data(), [letter], ["E1"]),  # flow:#93/E4
             ]
-            for name, files, wants in cases:
+            for name, data, files, wants in cases:
                 with self.subTest(name):
-                    findings = evidence.trace(records(), files)
-                    if not wants:
-                        self.assertEqual(findings, [])
-                    for want in wants:
-                        self.assertTrue(any(want in f for f in findings), findings)
+                    self.assertEqual(missing(evidence.trace(records(data), files)), wants)
+
+
+class TrackedTestFilesTest(unittest.TestCase):
+    def test_tracked_test_files(self) -> None:
+        # 使い捨ての git に1つのファイルを入れ、tracked_test_files で選んだものを trace に渡して E1・E2 の印を数える
+        cases = [
+            ("日本語の名前のテスト", "pc/テスト_test.go", True, []),  # flow:#93/E5
+            ("日本語のフォルダの下のテスト", "資料/a_test.go", True, []),  # flow:#93/E6
+            ("日本語の名前のテストでないファイル", "メモ.md", False, ["E1", "E2"]),  # flow:#93/E7
+            ("ASCII だけのパスのテスト", "pc/a_test.go", True, []),  # flow:#93/E8
+        ]
+        for name, path, want_selected, wants in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(f"// {mark(12, 'E1')}\n// {mark(12, 'E2')}\n", encoding="utf-8")
+                git(root, "init", "-q")
+                git(root, "add", ".")
+                files = evidence.tracked_test_files(root)
+                self.assertEqual([f.relative_to(root).as_posix() for f in files], [path] if want_selected else [])
+                self.assertEqual(missing(evidence.trace(records(), files)), wants)
 
 
 class IsTestFileTest(unittest.TestCase):
@@ -259,14 +309,18 @@ class IsTestFileTest(unittest.TestCase):
 
 class OwnTestsMarkerTest(unittest.TestCase):
     def test_no_literal_markers(self) -> None:
-        """flow_kit を確かめるテストに印の文字をそのまま書くと、trace が本物の issue のテストに数える。"""
+        """flow_kit を確かめるテストのデータに印の文字をそのまま書くと、trace が本物の issue のテストに数える。
+
+        注釈（# の後ろ）の印は、その表の行がその issue のテストだという印なので許す。
+        """
         literal = re.compile(r"flow:#\d+/")
         tests = Path(__file__).resolve().parent
         own = [p for p in sorted(tests.glob("*.py")) if "flow_kit" in p.read_text(encoding="utf-8")]
         self.assertIn(Path(__file__).resolve(), own)
         for path in own:
-            with self.subTest(path.name):
-                self.assertEqual(literal.findall(path.read_text(encoding="utf-8")), [])
+            with self.subTest(path.name), path.open(encoding="utf-8") as f:
+                tokens = tokenize.generate_tokens(f.readline)
+                self.assertEqual([t.string for t in tokens if t.type != tokenize.COMMENT and literal.search(t.string)], [])
 
 
 if __name__ == "__main__":
