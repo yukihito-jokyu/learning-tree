@@ -34,3 +34,39 @@
   evidence:
     kind: judgment
     note: gh issue view 107・108 の本文を読み、この issue の受け入れ条件 C4・C5・C6 で触るファイルと比べた。どの行が重なるかは計画で確かめる
+- claim: "この計画は元の設計書（要件定義・基本設計・詳細設計）に触れず、開発フローの文書は #5 で人が決めた形（q2・q3・q5）に直すだけなので、元の設計書との乖離の予定はない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: plan.yaml の files を docs/requirement・docs/basic-design・docs/detailed と比べ、#5 の確定の調査記録の「決まったこと」と照らした
+- claim: "go.mod のない1つの Go のファイル（標準ライブラリだけ）は、開発の環境の Go 1.27.3（GOTOOLCHAIN=local）で go run で動き、go/parser で import を読める"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: worktree の外の一時フォルダに go/parser で import を読む小さな main.go を置き、go run で "os" が出るのを見た。.flow の下に置いて試してはいない
+- claim: "flow design check を flow check（--fast を除く）から呼べば、task check と CI の lint ジョブで流れ、Taskfile とワークフローは直さなくてよい。lefthook は flow check --fast なので、コミットのたびに Go と Prettier は動かない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: Taskfile.yml の lint、lefthook.yml の flow-records、.flow/flow_kit/cli.py の check_all と fast の扱いを読んだ。CI の上では試していない
+- claim: "実装の設計書のレビュー役に渡す材料（flow pack）は、develop からの差分にもう docs/implementation の変更が入るので直さない。#107 が直す review.py の pack は触らない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/review.py の pack と diff（除くのは記録のフォルダだけ）を読んだ
+- claim: "flow report の4節の「実装の設計書はまだない（作り方は決まっていない）」の1行は、具体例 E12（今までの記録は今までどおり）に合わせて、実装の設計書を変えていない PR では変えずに残す"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: .flow/flow_kit/report.py の build の4節と、interpretation.yaml の E12 を読んだ
+- claim: "#108 と重なるのは、開発フローの文書の7章（465行の確かさの表）・10章（680行と部品7・作ったもの）・12章（1043行）と、dev-flow スキルの手順6の表（117行）。#107 とは flow pack を触らないので重ならず、cli.py は #107 の本文からは触るかわからない"
+  level: AI単独
+  stage: 計画
+  evidence:
+    kind: judgment
+    note: plan.yaml の files の行と、gh issue view 107・108 の本文（#108 は2章・7章・10章・12章と手順6・7、#107 は flow pack・文字の数え方・文字コード）を比べた

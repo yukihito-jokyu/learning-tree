@@ -1,12 +1,108 @@
-files: []
+files:
+  - ".flow/flow_kit/goapi.go（作る。Go の標準の go/parser だけを使う1つのファイル。go.mod は置かず go run で動かす。領域のフォルダを受け、.go のファイル（_test.go を除く）ごとに import と公開の名前（型・関数・変数・定数・型のメソッドは 型.メソッド）を JSON で出す）"
+  - ".flow/flow_kit/design.py（作る。実装の設計書の読み・作る・確かめる・場面ごとに出す・名前の差を出す。Go は goapi.go、TypeScript は src の .ts を正規表現で読む。作る時点で文書全体を Prettier に通す）"
+  - ".flow/flow_kit/cli.py（直す。flow design のサブコマンド（gen・check・show・diff）を足す。check_all（flow check。--fast は除く）から design.check を呼ぶ。show と report に実装の設計書の分を渡す。flow new の雛形の interpretation.yaml に design_docs を足す）"
+  - ".flow/flow_kit/report.py（直す。show 解釈・計画の終わりに、interpretation.yaml の design_docs の文書から出した分を入れる。build の4節に、develop との名前の差と、変わった文書の処理の流れ・乖離を入れる。どちらも実装の設計書がないときは今の出力のまま）"
+  - ".flow/flow_kit/schema.py（直す。interpretation.yaml の design_docs（任意。docs/implementation/<領域>/<名前>.md の一覧で、ファイルがあること）を確かめる）"
+  - ".flow/tests/test_design.py（作る。E1〜E9 のテーブル駆動のテスト。一時フォルダに見本の Go と TypeScript のコードと文書を置いて試す。E7 は本物の Prettier を使う）"
+  - ".flow/tests/test_report.py（直す。show と build の表に E10〜E12 の行を足す）"
+  - ".flow/tests/test_schema.py（直す。design_docs の形の行を足す）"
+  - "docs/implementation/pc/layers.md（作る。今の pc のコードから作る層と依存の図・公開の名前の表と、AI が書く「今の実態」の短い文）"
+  - "docs/implementation/relay/layers.md（作る。relay/src の2つのファイルから作る依存の図・export の表と、AI が書く「今の実態」の短い文）"
+  - ".claude/agents/flow-design-reviewer.md（直す。「作り方が決まるまでは無い」を消し、flow design check を流すこと、「流れの図の順と意味がコードと合うか」「乖離に漏れがないか」の観点を足す。1人のまま）"
+  - "docs/development-flow/development-flow-document.md（直す。1行目の状態の文（5行）、7章の確かさの表の「実装の設計書がコードと合う」の行（465行）、8章（470行の文・役目の表・作り方と置き場所の節を足す）、10章（680行・部品7・何が確定にでき何が残るかの表・入れる順の段階5・作ったものの段階5）、11章（実装の設計書の3つを消し、残ったこと（TypeScript のコンパイラ・mobile と web・予定と実際の機械の比べ）を書く）、12章の「実装の設計書」の行（1043行））"
+  - ".agents/skills/dev-flow/SKILL.md（直す。手順1の current_state の行と design_docs の行、手順2の design_changes の行、手順5の3（flow design gen を流し、flow design diff を design_actual の元にする）、手順6のレビュー役の表の実装の設計書の行）"
+  - ".flow/issues/98/（記録。主張・レビューの結論など）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
-skeleton: ""
+skeleton: |
+  .flow/flow_kit/goapi.go            （package main。標準ライブラリだけ）
+    func main()                      # 引数：領域のフォルダ。標準出力：[{path, imports[], names[]}] の JSON
+    func readFile(path) (fileAPI, error)   # parser.ParseFile で import と公開の名前を読む
+
+  .flow/flow_kit/design.py
+    GEN = 区切りの正規表現            # <!-- design:gen kind="layers|api" files="..." --> … <!-- design:end sha256=… -->
+    def read_region(root, region) -> list[SourceFile]       # go.mod があれば read_go（go run goapi.go）、なければ read_ts（src/**/*.ts）
+    def build(kind, files, only) -> str                     # layers：mermaid の flowchart、api：層・ファイル・公開の名前の表
+    def render(root, doc, prettier) -> str                  # 区切りの中を作り直し、文書全体を Prettier に通し、sha256 を書いた文書を返す
+    def gen(root, prettier) -> list[Path]                   # docs/implementation/*/*.md を render で書き直す
+    def check(root, prettier) -> list[str]                  # 区切りの壊れ（E9）・sha256（E2）・render との差（E2・E3）・流れの図の名前（E3・E4）・乖離の引用（E8）
+    def excerpt(root, doc, scene) -> str                    # scene：解釈＝今の実態・層と依存・処理の流れ・乖離、計画＝層と依存・公開の名前・処理の流れ、PR＝処理の流れ・乖離
+    def diff(root, base) -> list[str]                       # base の版と今の文書の名前の差：足した名前・消した名前・処理の流れの図が変わったか
+    def run_prettier(root, path, text) -> str               # pnpm exec prettier --stdin-filepath <path>（テストでは差し替えられる）
+
+  .flow/flow_kit/cli.py
+    flow design gen | check | show <文書> <解釈|計画|PR> | diff [<版>]   # 版を省くと develop との分かれ目（review.merge_base）
+    check_all(root, fast)： fast でなければ findings += design.check(root, …)
+    show：report.show(recs, stage, design_text=design.excerpt(… interpretation の design_docs …))
+    report・ci_check：report.build(recs, changed_lines, design_diff=design.diff(root, merge_base), design_pr=…)
+
+  .flow/flow_kit/report.py
+    def show(records, stage, design_text: str = "") -> str          # design_text が空なら今の出力のまま（E12）
+    def build(records, changed_lines=None, design_diff=None, design_pr="") -> str
+      # 4節：今の予定と実際の行のあとに「実際（develop との名前の差）」と処理の流れ・乖離。どちらもなければ今の1行のまま（E12）
+
+  .flow/flow_kit/schema.py
+    interpretation()： c.texts(f, "design_docs", …, required=False) と、ファイルがあるか・docs/implementation の下か
+
+  .flow/tests/test_design.py
+    class DesignTest(unittest.TestCase)    # 表の1行ごとに subTest。印 flow:#98/E1 … flow:#98/E9
+  .flow/tests/test_report.py
+    test_show・test_sections の表に足す    # 印 flow:#98/E10 … flow:#98/E12
 # 処理の流れの図（mermaid）。骨組みの呼び出しの順を描く
-flow: ""
-commits: []
+flow: |
+  sequenceDiagram
+    participant W as 作業役・task check・CI
+    participant C as cli
+    participant D as design
+    participant G as goapi.go（go run）
+    participant P as Prettier
+    participant R as report
+    W->>C: flow design gen
+    C->>D: gen
+    D->>G: 領域のフォルダ（pc）
+    G-->>D: ファイルごとの import と公開の名前
+    D->>D: build（layers・api）で区切りの中を作る
+    D->>P: 文書全体
+    P-->>D: 整形した文書。区切りの中の sha256 を書いて保存
+    W->>C: flow check（task check の中）
+    C->>D: check
+    D->>D: 区切りの壊れ・sha256・作り直したものとの差・流れの図の名前・乖離の引用
+    D-->>C: 指摘（あれば task check が落ちる）
+    W->>C: flow show 解釈・計画
+    C->>D: excerpt（design_docs の文書、場面）
+    C->>R: show に貼る分を渡す
+    W->>C: flow report・flow ci
+    C->>D: diff（develop との分かれ目）・excerpt（PR）
+    C->>R: build の4節に渡す
+commits:
+  - "🚨 実装の設計書を作る・確かめるのテストの追加 #98（.flow/tests/test_design.py。E1〜E9）"
+  - "🎉 Go の import と公開の名前を読む道具の作成 #98（.flow/flow_kit/goapi.go）"
+  - "🎉 実装の設計書を作る・確かめる・出す処理の作成 #98（.flow/flow_kit/design.py）"
+  - "✨ flow design のサブコマンドと flow check へのつなぎの追加 #98（.flow/flow_kit/cli.py）"
+  - "🚨 show と report に実装の設計書を入れるテストの追加 #98（.flow/tests/test_report.py・test_schema.py。E10〜E12）"
+  - "✨ show 解釈・計画と report の4節に実装の設計書の分を入れる #98（report.py・schema.py・cli.py）"
+  - "🎉 pc と relay の領域の全体の実装の設計書の作成 #98（docs/implementation/pc/layers.md・relay/layers.md。flow design gen で作る）"
+  - "📚 実装の設計書のレビュー役に観点を足す #98（.claude/agents/flow-design-reviewer.md）"
+  - "📚 開発フローの文書を実装の設計書の形に直す #98（1行目・7章・8章・10章・11章・12章）"
+  - "📚 dev-flow スキルを実装の設計書の形に直す #98（手順1・2・5・6）"
+  - "📚 開発フローの段階5の記録を更新 #98（.flow/issues/98/ の主張・レビューの結論など）"
 # 実装の設計書の変わる予定と、実際に変えたこと
-design_changes: []
+design_changes:
+  - "docs/implementation/pc/layers.md を作る（層と依存の図：main.go・internal/adapter/sqlite・internal/infra/database の3つの箱、矢印なし。公開の名前の表：sqlite の ErrMigrationGap・Migrate、database の ErrInvalidPath・Open）"
+  - "docs/implementation/relay/layers.md を作る（依存の図：index.ts から hub.ts への矢印1本。export の表：hub.ts の PcRelay、index.ts の PcRelay・default）"
 design_actual: []
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences: []
-quotes: []
+quotes:
+  - file: .flow/flow_kit/cli.py
+    line: 279
+    text: "def check_all(root: Path, fast: bool = False) -> int:"
+  - file: .flow/flow_kit/report.py
+    line: 148
+    text: "        out.append(\"- 実装の設計書はまだない（作り方は決まっていない）\")"
+  - file: .flow/flow_kit/report.py
+    line: 204
+    text: "def show(records: Records, stage: str) -> str:"
+  - file: .flow/flow_kit/schema.py
+    line: 152
+    text: "    c.text(f, \"current_state\", d, \"current_state\", required=False)"
