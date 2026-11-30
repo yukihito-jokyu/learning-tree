@@ -250,3 +250,53 @@
   - .flow/flow_kit/report.py:164 変わる予定があって設計書を変えていないとき「実装の設計書は変えていない」が出ない
   - .flow/flow_kit/design.py:129 export * from と export const a = 1, b = 2 の2つ目以降を読まない（export * from は q6 で残したもの）
   - .flow/flow_kit/design.py:367 UTF-8 でない引用先で check が例外で止まる
+- id: r23
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:1359-1413 E1〜E5・E8・E9 は test_check の表の行で、印付きの各行が入力（作ったまま／表の1行を手で直す／Create を Make に変えて作り直さない／Delete を書く／矢印の入れ替え／引用の行を3から2に／design:end を消す）と期待（指摘0件、sha256 と今のコードとの差、表の差と流れの図の「ProjectUsecase.Create」、「Delete」、0件、引用の不一致、区切りが閉じていない）をそのまま確かめている。E1 は gen を2回流して文書が同じことも 1404-1407 で比べている
+  - .flow/tests/test_design.py:1427-1431 E6 は relay の hub.ts・index.ts を含む TypeScript の領域で、エラーにせず依存の矢印と export の表ができることを確かめる。1454-1464 E7 は本物の Prettier（design.run_prettier）で作り、もう一度通しても変わらず check も0件
+  - .flow/tests/test_design.py:1581-1648 E10〜E12 は一時の git リポジトリで flow show・report を流し、解釈・計画の節の出し分け、4節の名前の差と流れ・乖離、枝の issue でない記録の「まだない」、指さない issue の「変えていない」と check の指摘0件を確かめる
+  - C1：.flow/flow_kit/cli.py:127-133 に design gen・check・show・diff、.flow/flow_kit/goapi.go は go/parser で import と公開の名前、.flow/flow_kit/design.py:416-423・477-497 で TypeScript の export と相対の import を読む
+  - C2・C3：design.py:621-633 で区切りの中を作って Prettier を通してから sha256 を書く。cli.py:349-350 で flow check（--fast 以外）が design.check を流し、Taskfile.yml:37 の task check と .github/workflows/ci.yml:31 の CI で流れる。手元で design check は指摘0件、selftest 63件と trace 98 は通った
+  - C4：report.py の show・build と cli.py の design_for_show・design_for_report。design_diff が None のときは今までの1行のまま
+  - C5：.claude/agents/flow-design-reviewer.md の手順3に2つの観点があり、1人のまま（SKILL.md の表も1人）
+  - C6：development-flow-document.md の8章（作り方と置き場所）・10章（部品7の表・確かさの表・段階5・作ったもの）・11章、dev-flow の SKILL.md の手順1・2・5・6が直っている。C7：docs/implementation/pc/layers.md・relay/layers.md があり design check を通る。C8：機能ごとの文書・mobile と web の道具・コンパイラで読む形は足していない（11章に残ったこととして書いている）
+  - 根拠の引用 AGENTS.md:77（作る前に承認を得る）と差分は食い違わない。E12 の「show は今までどおりの出力」は、節が入らないことと「実装の設計書はまだない」が残ることで確かめていて、出力全体との一字一句の比べはしていない（軽い注意で、問題ありにはしない）
+- id: r24
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:1359-1413 E1〜E5・E8・E9 は test_check の表の行で、各行が入力（2回の gen、表の手直し、Create→Make、Delete、矢印の入れ替え、引用の行 3→2、design:end の削除）をそのまま作り、期待（2回とも同じで指摘0件、sha256 とコードとの差、表の差と ProjectUsecase.Create の名前、Delete の名前、指摘0件、引用の行が合わない、区切りが閉じていない）を確かめている
+  - .flow/tests/test_design.py:1427-1431 E6 は relay の src（hub.ts・index.ts を含む）で gen がエラーにならず、依存の矢印 src_index_ts --> src_hub_ts と export の表を確かめる。実物の docs/implementation/relay/layers.md も flow design check で指摘0件
+  - .flow/tests/test_design.py:1454-1464 E7 は本物の Prettier（design.run_prettier）で gen し、もう一度 Prettier を通しても変わらないことと check が0件であることを確かめる。リポジトリの docs/implementation も pnpm exec prettier --check が通った
+  - .flow/tests/test_design.py:1581-1648 E10（show 解釈・計画の節）、E11（report の4節の名前の差・処理の流れ・乖離）、E12（指さない issue の show・report・design.check、枝の issue でない記録の「まだない（作り方は決まっていない）」）を flow の入口から確かめている。flow trace 98 は指摘0件、selftest 63件が通る
+  - C1〜C8：cli.py に design gen/check/show/diff（差分 242-248・281-296）、goapi.go は go/parser だけ、design.py の read_ts は export と相対 import（C1）。render が Prettier を通して sha256 を書く（C2）。check_all が fast でないときに design.check を呼び（差分 349-350）、Taskfile.yml:37 の flow check と ci.yml の lint ジョブの task check で流れる（C3）。report.show・build に design_text・design_diff・design_pr（C4）。flow-design-reviewer.md に2つの観点、rules.py の 実装の設計書 は1人のまま（C5）。文書の8・10・11章と SKILL.md の手順1・2・5・6（C6）。docs/implementation/pc・relay の layers.md だけで design check が0件（C7・C8）
+  - 差し支えない気づき：.flow/flow_kit/report.py:252 の show 計画は、design_docs で実装の設計書を指していても design_changes が空だと「- 実装の設計書はまだない」を出し、その下に設計書から出した節が入る。条件 C4 と E10・E12 には反しないが、文言が今の実態（docs/implementation がある）と合わない
+- id: r25
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:57 TS_EXPORT が「export default function foo() {}」「export default class Bar {}」から foo・Bar を名前として出す（read_ts の結果は names ['default', 'foo']・['Bar', 'default']）。名前で export していないので、export の表に無い名前が載る（C1 の「export を読む」に反する）
+  - .flow/flow_kit/design.py:57 「export const a = 1, b = 2;」は a だけ、「export const { c, d } = obj;」は何も出ない（read_ts の結果は names ['a']）。export した b・c・d が表から落ち、名前を消しても flow design diff に出ない
+  - .flow/flow_kit/design.py:64 文字列の中の「import from './ghost'」（const msg = "import from './ghost'";）を相対の import と読み、deps に src/ghost.ts が入る。依存の図に無い矢印が出る
+  - .flow/flow_kit/design.py:141 strip_ts_comments が正規表現のリテラルの中の引用符（const re = /'/;）を文字列の始まりと読み、続く /* export const Old = 1; */ の注釈を消さない。read_ts の結果は names ['New', 'Old'] で、注釈にした古い export が表に載る
+  - '.flow/flow_kit/design.py:45 MERMAID が行の頭の ```mermaid だけを拾うので、リストの項目の中に字下げした sequenceDiagram（「  ```mermaid」）の「A->>B: Delete(x)」は照合されず unknown_flow_names が [] を返す（行の頭のときは [''Delete'']）。Prettier はこの字下げを残すので、E4 が素通りする。~~~mermaid も照合されないが、Prettier が ``` に直すのでコミット前の検査で止まる。全角の括弧（Delete（x））も照合されないが、括弧は半角の決まりと書かれている'
+  - 確かめたこと：上の TypeScript の入力は一時フォルダに置いて design.read_ts を、流れの図は design.unknown_flow_names を、uv run --with pyyaml で直接呼んで確かめた。GitHub が字下げした mermaid を図として描くかは確かめていない。Go の埋め込みで上がってくるメソッド（Svc.Do を Base から受けるとき）を流れの図に書くと止まるかもしれないが、動かして確かめていない
+- id: r26
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:512 git ls-tree を -z なしで読むので、日本語の名前の実装の設計書が develop の版にないと見なされ、名前がすべて「足した名前」になる
+  - .flow/flow_kit/design.py:350 埋め込みのインターフェースや構造体から上がってくるメソッドを読まず、正しい図で止まる
+  - .flow/flow_kit/design.py:352 パッケージを最後のフォルダ名で引くので、領域に同じ名前のフォルダがあると外の部品（http.NewRequest など）の呼び出しも照合して止まる
+  - .flow/flow_kit/cli.py:297 CI は合わせた版で4節を作るので、手元の説明文と違って落ちることがある（d6）
+  - .flow/flow_kit/goapi.go:68 ビルドの条件（//go:build ignore・_windows.go など）を見ずにすべてのファイルを読む
+  - .flow/flow_kit/design.py:112 領域の直下の Go のファイルがファイルごとに別の箱になる（q6）
+  - .flow/flow_kit/design.py:141 正規表現のリテラルの中の引用符で、TS の注釈の消し方がずれる
+  - .flow/flow_kit/design.py:32 属性のない区切りや CRLF の文書で、閉じていないと誤った指摘を出す
+  - .flow/flow_kit/design.py:350 pkg.Type.Method( で型がそのパッケージにあるかを見ない
