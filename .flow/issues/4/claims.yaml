@@ -40,3 +40,169 @@
   evidence:
     kind: judgment
     note: .flow/flow_kit/cli.py の check_all が全 issue の記録を見ていることを読んだ
+- claim: "仕様2つ・ルール・不具合・壊れる入力・実装の設計書・段階がそろい、最後がどれも問題なしなら、レビューの指摘は出ない"
+  level: 確定
+  stage: 受け入れ
+  example: E1
+  result: "指摘なし（テストが通る）"
+  conditions: [C2, C3]
+  scope: "PrReviewGapsTest の表の行だけ。記録はテストの中で作ったもの"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "仕様の結論が1つだけなら、「仕様のレビューの結論が1つしかない（2つ要る）」と指摘する"
+  level: 確定
+  stage: 受け入れ
+  example: E2
+  result: "その指摘が1つだけ出る（テストが通る）"
+  conditions: [C2]
+  scope: "PrReviewGapsTest の表の行だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "壊れる入力の結論がなければ、「壊れる入力のレビューの結論がない」と指摘する"
+  level: 確定
+  stage: 受け入れ
+  example: E3
+  result: "その指摘が1つだけ出る（テストが通る）"
+  conditions: [C2]
+  scope: "PrReviewGapsTest の表の行だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "同じ観点・対象で「問題あり」のあとに「問題なし」があれば通る"
+  level: 確定
+  stage: 受け入れ
+  example: E4
+  result: "指摘なし（テストが通る）"
+  conditions: [C3]
+  scope: "PrReviewGapsTest の表の行だけ。ルールの観点で確かめた。仕様は最後の2つで見る（決定 d2）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "観点・対象の最後の結論が「問題あり」のままなら、観点と対象を指摘する"
+  level: 確定
+  stage: 受け入れ
+  example: E5
+  result: "「壊れる入力（E2 のテスト）の最後の結論が「問題あり」のまま」が出る（テストが通る）"
+  conditions: [C3]
+  scope: "PrReviewGapsTest の表の行だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "最後の結論が「判断できない」なら止めない"
+  level: 確定
+  stage: 受け入れ
+  example: E6
+  result: "指摘なし（テストが通る）"
+  conditions: [C3]
+  scope: "PrReviewGapsTest の表の行だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "判定役の結論がなくても、レビューの指摘は出ない"
+  level: 確定
+  stage: 受け入れ
+  example: E7
+  result: "指摘なし（テストが通る）"
+  conditions: [C2]
+  scope: "PrReviewGapsTest の表の行だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "spike の枝と記録のない枝では、flow ci はレビューのそろいを見ずに 0 を返す"
+  level: 確定
+  stage: 受け入れ
+  example: E8
+  result: "どちらも 0 で、spike ではレビューの指摘が出ない（テストが通る）"
+  conditions: [C2]
+  scope: "CiTest の表の行だけ。GitHub の上の lint-flow のジョブそのものは動かしていない"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "ci.yml のジョブは lint・lint-flow・report で、許可表は今の4つ、ワークフローは AI のレビューのアクションの名前も secrets も持たない"
+  level: 確定
+  stage: 受け入れ
+  example: E9
+  result: "どれも満たす（テストが通る）"
+  conditions: [C4]
+  scope: "WorkflowTest が見るこのリポジトリの .github/workflows と .gha/zizmor.yml だけ。GitHub の上で AI がコメントしないことは画面で確かめていない"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: 開発フローの文書の10章 部品3 に、PR の AI の確認は手元のレビュー役で行い GitHub の上では AI に見させないことと、CI がレビューのそろいを確かめることを書いた
+  level: 確定
+  stage: 受け入れ
+  conditions: [C1]
+  scope: 「GitHub の上では AI に PR を見させない」の文が文書に1か所あることだけ。段落の中身の読みやすさは確かめていない
+  evidence:
+    kind: command
+    run: grep -c "GitHub の上では AI に PR を見させない" docs/development-flow/development-flow-document.md
+    exit_code: 0
+    output_sha256: 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865
+- claim: .github と .gha（ワークフロー・アクション・許可表）は develop から変えていない
+  level: 確定
+  stage: 受け入れ
+  conditions: [C4]
+  scope: develop と分かれたところからの差分だけ。GitHub の設定（GitHub App・リポジトリの secrets）は見ていない
+  evidence:
+    kind: command
+    run: git diff --quiet origin/develop...HEAD -- .github .gha
+    exit_code: 0
+    output_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- claim: レビュー役の定義（.claude/agents/）と dev-flow スキルは develop から変えていない
+  level: 確定
+  stage: 受け入れ
+  conditions: [C5]
+  scope: develop と分かれたところからの差分だけ
+  evidence:
+    kind: command
+    run: git diff --quiet origin/develop...HEAD -- .claude/agents .agents/skills/dev-flow
+    exit_code: 0
+    output_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- claim: task check が通る
+  level: 確定
+  stage: 受け入れ
+  scope: 手元の Nix の環境で、develop（34b3048）を取り込んだ feature/4
+  evidence:
+    kind: command
+    run: task check
+    exit_code: 0
+    compare: exit_code
+- claim: "仕様の結論には誰が出したかがないので、1人の仕様のレビュー役を2回呼んで「問題なし」が2つそろっても、CI は通す。2人目を呼び忘れたことは見分けられない"
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
+- claim: "E9 のテストは ci.yml のジョブの組と許可表をそのまま確かめるので、ほかの issue（#72 の配備など）が ci.yml にジョブを足したり許可表を変えたりするときは、このテストも直すことになる（決定 d3）"
+  level: 確かめていない
+  stage: 受け入れ
+  evidence:
+    kind: none
