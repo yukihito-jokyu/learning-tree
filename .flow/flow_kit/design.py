@@ -1,0 +1,395 @@
+"""段階5：実装の設計書（docs/implementation/<領域>/*.md）を作り、確かめ、場面ごとに出す（8章、10章 部品7）。
+
+1つの文書に、コードから作る部分（層と依存の図・公開の名前の表）と、AI が書く部分（処理の流れの図・乖離）を並べる。
+作る部分は `<!-- design:gen kind="layers|api" [files="..."] -->` と `<!-- design:end sha256=... -->` の
+区切りの中に置き、手では直さない。区切りの中は、作る時点で文書全体を Prettier に通してから sha256 を書く
+（Prettier はコミットの前に表の列をそろえ、注釈の前後に空行を足すので、通さないと毎回「手で直された」になる）。
+
+Go は goapi.go（標準の go/parser）で、TypeScript は src の .ts を正規表現で読む。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import subprocess
+from collections.abc import Callable
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from flow_kit.records import Records
+
+DOCS_DIR = PurePosixPath("docs/implementation")
+FLOW_KIT = Path(__file__).resolve().parent
+REPO = FLOW_KIT.parents[1]
+GOAPI = FLOW_KIT / "goapi.go"
+
+# (文書のリポジトリからのパス, 文書) -> 整形した文書
+Prettier = Callable[[str, str], str]
+
+GEN = re.compile(
+    r"<!-- design:gen (?P<args>[^>\n]*?) -->\n(?P<body>(?:(?!<!-- design:).)*?)<!-- design:end sha256=(?P<sha>[0-9a-f]*) -->",
+    re.S,
+)
+MARK = re.compile(r"<!-- design:(?:gen|end)\b")
+ARG = re.compile(r'(\w+)="([^"]*)"')
+KINDS = ("layers", "api")
+API_HEADER = ("層", "ファイル", "公開の名前")
+NO_NAMES = "（なし）"
+
+# 流れの図の「名前(」。大文字で始まる英数字の名前と、型.メソッド の形
+CALL = re.compile(r"(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)?)\(")
+SEQUENCE = re.compile(r"```mermaid\n(sequenceDiagram\n.*?)```", re.S)
+# 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
+QUOTE = re.compile(r"^- 元の設計書：(?P<file>[^:：\s]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
+
+# 場面ごとに出す節（#5 で決めた形）
+SCENES = {
+    "解釈": ("今の実態", "層と依存", "処理の流れ", "元の設計書との乖離"),
+    "計画": ("層と依存", "公開の名前", "処理の流れ"),
+    "PR": ("処理の流れ", "元の設計書との乖離"),
+}
+
+TS_EXPORT = re.compile(
+    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:class|function\*?|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)",
+    re.M,
+)
+TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
+TS_EXPORT_DEFAULT = re.compile(r"^export\s+default\b", re.M)
+TS_RELATIVE = re.compile(r"""(?:from|import)\s+["'](\.{1,2}/[^"']*)["']""")
+
+
+# ---- Prettier ----
+
+
+def run_prettier(path: str, text: str) -> str:
+    """リポジトリの Prettier（pnpm exec）で整形する。設定は path から決まる。"""
+    try:
+        out = subprocess.run(
+            ["pnpm", "exec", "prettier", "--stdin-filepath", path],
+            cwd=REPO, input=text, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("pnpm が見つからない。開発の環境（direnv の Nix）の中で動かす") from exc
+    if out.returncode != 0:
+        raise ValueError(f"Prettier が {path} を整形できなかった：{out.stderr.strip()}")
+    return out.stdout
+
+
+# ---- コードを読む ----
+
+
+def read_region(root: Path, region: str) -> list[dict[str, Any]]:
+    """領域のファイルごとの {path, pkg, names, deps}。go.mod があれば Go、src があれば TypeScript として読む。"""
+    base = root / region
+    if (base / "go.mod").is_file():
+        return read_go(base)
+    if (base / "src").is_dir():
+        return read_ts(base)
+    raise ValueError(f"領域 {region} に go.mod も src もない")
+
+
+def read_go(base: Path) -> list[dict[str, Any]]:
+    try:
+        out = subprocess.run(
+            ["go", "run", str(GOAPI), str(base)],
+            cwd=FLOW_KIT, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("go が見つからない。開発の環境（direnv の Nix）の中で動かす") from exc
+    if out.returncode != 0:
+        raise ValueError(f"goapi.go が {base.name} を読めなかった：{out.stderr.strip()}")
+    m = re.search(r"^module\s+(\S+)", (base / "go.mod").read_text(encoding="utf-8"), re.M)
+    module = m.group(1) if m else ""
+    files = []
+    for f in json.loads(out.stdout) or []:
+        path = f["path"]
+        pkg = str(PurePosixPath(path).parent) if "/" in path else path
+        deps = sorted({i[len(module) + 1 :] for i in f["imports"] if module and i.startswith(module + "/")})
+        files.append({"path": path, "pkg": pkg, "names": sorted(f["names"]), "deps": deps})
+    return files
+
+
+def read_ts(base: Path) -> list[dict[str, Any]]:
+    paths = sorted(
+        p for p in (base / "src").rglob("*.ts")
+        if not p.name.endswith((".d.ts", ".test.ts", ".spec.ts")) and "node_modules" not in p.parts
+    )
+    known = {p.relative_to(base).as_posix() for p in paths}
+    files = []
+    for p in paths:
+        text = p.read_text(encoding="utf-8")
+        rel = p.relative_to(base).as_posix()
+        names = set(TS_EXPORT.findall(text))
+        for group in TS_EXPORT_LIST.findall(text):
+            for part in group.split(","):
+                part = part.strip().removeprefix("type ").strip()
+                if part:
+                    names.add(part.split(" as ")[-1].strip())
+        if any(not TS_EXPORT.match(text, m.start()) for m in TS_EXPORT_DEFAULT.finditer(text)):
+            names.add("default")
+        deps = {resolve_ts(rel, spec, known) for spec in TS_RELATIVE.findall(text)}
+        files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps)})
+    return files
+
+
+def resolve_ts(rel: str, spec: str, known: set[str]) -> str:
+    joined = PurePosixPath(rel).parent / spec
+    parts: list[str] = []
+    for part in joined.parts:
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part != ".":
+            parts.append(part)
+    target = "/".join(parts)
+    if target.endswith(".js"):
+        target = target[:-3] + ".ts"
+    for cand in (target, target + ".ts", target + "/index.ts"):
+        if cand in known:
+            return cand
+    return target if target.endswith(".ts") else target + ".ts"
+
+
+# ---- 作る部分を作る ----
+
+
+def node(name: str) -> str:
+    return re.sub(r"[^0-9A-Za-z]", "_", name)
+
+
+def selected(files: list[dict[str, Any]], only: set[str] | None) -> list[dict[str, Any]]:
+    return [f for f in files if only is None or f["path"] in only]
+
+
+def build(kind: str, files: list[dict[str, Any]], only: set[str] | None) -> str:
+    chosen = selected(files, only)
+    if kind == "layers":
+        pkgs = sorted({f["pkg"] for f in chosen})
+        edges = sorted({(f["pkg"], d) for f in chosen for d in f["deps"] if d in pkgs and d != f["pkg"]})
+        lines = ["```mermaid", "flowchart LR"]
+        lines += [f'  {node(p)}["{p}"]' for p in pkgs]
+        lines += [f"  {node(a)} --> {node(b)}" for a, b in edges]
+        return "\n".join(lines + ["```"]) + "\n"
+    if kind == "api":
+        rows = ["| " + " | ".join(API_HEADER) + " |", "| --- | --- | --- |"]
+        for f in sorted(chosen, key=lambda f: (f["pkg"], f["path"])):
+            rows.append(f"| {f['pkg']} | {PurePosixPath(f['path']).name} | {'・'.join(f['names']) or NO_NAMES} |")
+        return "\n".join(rows) + "\n"
+    raise ValueError(f"区切りの kind は {'・'.join(KINDS)} のどれか（{kind}）")
+
+
+def args_of(m: re.Match[str]) -> dict[str, str]:
+    return dict(ARG.findall(m["args"]))
+
+
+def only_of(args: dict[str, str]) -> set[str] | None:
+    return set(args["files"].split()) if args.get("files") else None
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def marker_problems(text: str) -> list[str]:
+    """区切りの注釈が、開きと閉じの組になっているか（E9）。"""
+    spans = set()
+    for m in GEN.finditer(text):
+        spans.add(m.start())
+        spans.add(m.start() + m.group(0).rindex("<!-- design:end"))
+    problems = []
+    for m in MARK.finditer(text):
+        if m.start() not in spans:
+            line = text[: m.start()].count("\n") + 1
+            problems.append(f"{line}行目 作る部分の区切りが閉じていない（design:gen と design:end sha256= の組にする）")
+    return problems
+
+
+def render(rel: str, text: str, files: list[dict[str, Any]], prettier: Prettier) -> str:
+    """区切りの中を今のコードから作り直し、文書全体を Prettier に通してから、区切りごとの sha256 を書く。"""
+    problems = marker_problems(text)
+    if problems:
+        raise ValueError(f"{rel} " + "／".join(problems))
+
+    def fill(m: re.Match[str]) -> str:
+        args = args_of(m)
+        body = build(args.get("kind", ""), files, only_of(args))
+        return f"<!-- design:gen {m['args']} -->\n\n{body}\n<!-- design:end sha256= -->"
+
+    formatted = prettier(rel, GEN.sub(fill, text))
+    return GEN.sub(lambda m: f"<!-- design:gen {m['args']} -->\n{m['body']}<!-- design:end sha256={sha(m['body'])} -->", formatted)
+
+
+def docs(root: Path) -> list[Path]:
+    return sorted((root / DOCS_DIR).glob("*/*.md"))
+
+
+def region_files(root: Path, cache: dict[str, list[dict[str, Any]]], doc: Path) -> list[dict[str, Any]]:
+    region = doc.parent.name
+    if region not in cache:
+        cache[region] = read_region(root, region)
+    return cache[region]
+
+
+def gen(root: Path, prettier: Prettier = run_prettier) -> list[str]:
+    """docs/implementation/*/*.md の作る部分を、今のコードから作り直して書く。書いた文書のパスを返す。"""
+    cache: dict[str, list[dict[str, Any]]] = {}
+    written = []
+    for doc in docs(root):
+        rel = doc.relative_to(root).as_posix()
+        text = doc.read_text(encoding="utf-8")
+        doc.write_text(render(rel, text, region_files(root, cache, doc), prettier), encoding="utf-8")
+        written.append(rel)
+    return written
+
+
+# ---- 確かめる ----
+
+
+def ai_parts(text: str) -> str:
+    return GEN.sub("", text)
+
+
+def known_names(files: list[dict[str, Any]]) -> set[str]:
+    names = set()
+    for f in files:
+        for n in f["names"]:
+            names.add(n)
+            if "." in n:
+                names.add(n.split(".", 1)[1])
+    return names
+
+
+def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
+    """作る部分の手の直し・今のコードとの差・区切りの壊れ・流れの図の名前・乖離の引用を確かめる。"""
+    problems: list[str] = []
+    cache: dict[str, list[dict[str, Any]]] = {}
+    for doc in docs(root):
+        rel = doc.relative_to(root).as_posix()
+        text = doc.read_text(encoding="utf-8")
+        broken = marker_problems(text)
+        if broken:
+            problems += [f"{rel}:{p}" for p in broken]
+            continue
+        try:
+            files = region_files(root, cache, doc)
+        except ValueError as exc:
+            problems.append(f"{rel} {exc}")
+            continue
+        paths = {f["path"] for f in files}
+        for m in GEN.finditer(text):
+            line = text[: m.start("body")].count("\n") + 1
+            if sha(m["body"]) != m["sha"]:
+                problems.append(f"{rel}:{line} 作った部分が手で直されている（sha256 が合わない）。flow design gen で作り直す")
+            for missing in sorted((only_of(args_of(m)) or set()) - paths):
+                problems.append(f"{rel}:{line - 1} 区切りの files に書いた {missing} がコードにない")
+        fresh = list(GEN.finditer(render(rel, text, files, prettier)))
+        for m, f in zip(GEN.finditer(text), fresh, strict=True):
+            if m["body"] == f["body"]:
+                continue
+            old, new = m["body"].splitlines(), f["body"].splitlines()
+            start = text[: m.start("body")].count("\n") + 1
+            for i in range(max(len(old), len(new))):
+                a = old[i] if i < len(old) else ""
+                b = new[i] if i < len(new) else ""
+                if a != b:
+                    problems.append(f"{rel}:{start + i} 作った部分が今のコードと違う：「{a}」→ コードからは「{b}」。flow design gen で作り直す")
+                    break
+        names = known_names(files)
+        ai = ai_parts(text)
+        for block in SEQUENCE.findall(ai):
+            for n in sorted(set(CALL.findall(block))):
+                if n not in names:
+                    problems.append(f"{rel} 流れの図の「{n}」がコードの公開の名前にない")
+        for q in QUOTE.finditer(ai):
+            src = root / q["file"]
+            number = int(q["line"])
+            lines = src.read_text(encoding="utf-8").splitlines() if src.is_file() else []
+            got = lines[number - 1].strip() if 0 < number <= len(lines) else None
+            if got is None or not q["text"].strip() or not got.startswith(q["text"].strip()):
+                problems.append(f"{rel} 乖離の引用 {q['file']}:{q['line']} が元の設計書の行と合わない")
+    return problems
+
+
+def missing_docs(records: Records, root: Path) -> list[str]:
+    """解釈の design_docs に書いた実装の設計書があるか。"""
+    found = []
+    for d in records.mapping("interpretation.yaml").get("design_docs") or []:
+        if isinstance(d, str) and not (root / d).is_file():
+            found.append(f"interpretation.yaml design_docs: {d} がない")
+    return found
+
+
+# ---- 場面ごとに出す ----
+
+
+def section(text: str, title: str) -> str:
+    m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def excerpt(root: Path, doc: str, scene: str) -> str:
+    """場面（解釈・計画・PR）に貼る節を出す。区切りの注釈は外す。貼る節がなければ空。"""
+    if scene not in SCENES:
+        raise ValueError(f"場面は {'・'.join(SCENES)} のどれか（{scene}）")
+    text = GEN.sub(lambda m: m["body"].strip("\n") + "\n", (root / doc).read_text(encoding="utf-8"))
+    parts = [(title, section(text, title)) for title in SCENES[scene]]
+    parts = [(t, b) for t, b in parts if b]
+    if not parts:
+        return ""
+    out = [f"## 実装の設計書（{doc}）", ""]
+    for title, body in parts:
+        out += [f"### {title}", "", body, ""]
+    return "\n".join(out)
+
+
+# ---- 名前の差を出す ----
+
+
+def names_in(text: str) -> set[str]:
+    out = set()
+    for m in GEN.finditer(text):
+        for row in m["body"].splitlines():
+            if not row.startswith("|"):
+                continue
+            cells = [c.strip() for c in row.strip().strip("|").split("|")]
+            if len(cells) != 3 or cells[0] == API_HEADER[0] or cells[0].startswith("-"):
+                continue
+            pkg, file, listed = cells
+            where = pkg if pkg.endswith(file) else f"{pkg}/{file}"
+            out |= {f"{where}:{n}" for n in listed.split("・") if n and n != NO_NAMES}
+    return out
+
+
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+
+
+def versions(root: Path, base: str) -> list[tuple[str, str, str]]:
+    """base の版から変わった実装の設計書の (パス, base の文書, 今の文書)。ないほうは空。"""
+    listed = git(root, "ls-tree", "-r", "--name-only", base, "--", str(DOCS_DIR))
+    before = {p for p in listed.stdout.splitlines() if re.fullmatch(rf"{DOCS_DIR}/[^/]+/[^/]+\.md", p)}
+    now = {d.relative_to(root).as_posix() for d in docs(root)}
+    out = []
+    for rel in sorted(before | now):
+        old = git(root, "show", f"{base}:{rel}").stdout if rel in before else ""
+        new = (root / rel).read_text(encoding="utf-8") if rel in now else ""
+        if old != new:
+            out.append((rel, old, new))
+    return out
+
+
+def diff(root: Path, base: str) -> list[str]:
+    """base の版と今の実装の設計書の、名前の差（足した名前・消した名前・処理の流れの図が変わったか）。"""
+    lines = []
+    for rel, old, new in versions(root, base):
+        added, removed = sorted(names_in(new) - names_in(old)), sorted(names_in(old) - names_in(new))
+        flow = "変わった" if section(ai_parts(old), "処理の流れ") != section(ai_parts(new), "処理の流れ") else "変わらない"
+        lines.append(f"- {rel}：足した名前 {', '.join(added) or 'なし'}／消した名前 {', '.join(removed) or 'なし'}／処理の流れの図 {flow}")
+    return lines
+
+
+def changed_docs(root: Path, base: str) -> list[str]:
+    """base の版から変わり、今もある実装の設計書。"""
+    return [rel for rel, _old, new in versions(root, base) if new]
