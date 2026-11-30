@@ -29,10 +29,10 @@ GOAPI = FLOW_KIT / "goapi.go"
 Prettier = Callable[[str, str], str]
 
 GEN = re.compile(
-    r"<!-- design:gen (?P<args>[^>\n]*?) -->\n(?P<body>(?:(?!<!-- design:).)*?)<!-- design:end sha256=(?P<sha>[0-9a-f]*) -->",
-    re.S,
+    r"^<!-- design:gen (?P<args>[^>\n]*?) -->\n(?P<body>(?:(?!<!-- design:).)*?)<!-- design:end sha256=(?P<sha>[0-9a-f]*) -->",
+    re.S | re.M,
 )
-MARK = re.compile(r"<!-- design:(?:gen|end)\b")
+MARK = re.compile(r"^<!-- design:(?:gen|end)\b", re.M)
 ARG = re.compile(r'(\w+)="([^"]*)"')
 KINDS = ("layers", "api")
 API_HEADER = ("層", "ファイル", "公開の名前")
@@ -45,7 +45,8 @@ ARROW = re.compile(r"^\s*[^:\n]*?(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[^:\n]*:(?P<
 MERMAID = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 # 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
 QUOTE = re.compile(r"^\s*- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
-QUOTE_LIKE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*元の設計書.*$", re.M)
+QUOTE_LIKE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*元の設計書[：:].*$", re.M)
+DIVERGENCE = "元の設計書との乖離"
 
 # 場面ごとに出す節（#5 で決めた形）
 SCENES = {
@@ -61,7 +62,6 @@ TS_EXPORT = re.compile(
 TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
 TS_EXPORT_DEFAULT = re.compile(r"^export\s+default\b", re.M)
 TS_EXPORT_NAMESPACE = re.compile(r"^export\s+\*\s+as\s+([A-Za-z_$][\w$]*)", re.M)
-TS_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 TS_RELATIVE = re.compile(r"""(?:from|import)\s+["'](\.{1,2}/[^"']*)["']""")
 
 
@@ -124,7 +124,7 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
     known = {p.relative_to(base).as_posix() for p in paths}
     files = []
     for p in paths:
-        text = TS_COMMENT.sub("", p.read_text(encoding="utf-8"))
+        text = strip_ts_comments(p.read_text(encoding="utf-8"))
         rel = p.relative_to(base).as_posix()
         names = set(TS_EXPORT.findall(text)) | set(TS_EXPORT_NAMESPACE.findall(text))
         for group in TS_EXPORT_LIST.findall(text):
@@ -137,6 +137,39 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
         deps = {resolve_ts(rel, spec, known) for spec in TS_RELATIVE.findall(text)}
         files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps), "lang": "ts"})
     return files
+
+
+def strip_ts_comments(text: str) -> str:
+    """注釈（// と /* */）を消す。文字列（' " `）の中の // や /* は消さない。改行は残す。"""
+    out: list[str] = []
+    i, n, quote = 0, len(text), ""
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+            i += 1
+        elif c in "'\"`":
+            quote = c
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            chunk = text[i : n if end < 0 else end + 2]
+            out.append("\n" * chunk.count("\n"))
+            i = n if end < 0 else end + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def resolve_ts(rel: str, spec: str, known: set[str]) -> str:
@@ -289,9 +322,10 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
     照合するのは Go の領域だけで、TypeScript の領域は照合しない（読み手が export だけを読み、
     クラスのメソッドや Response・JSON のような組み込みの名前と見分けられないため。レビュー役が見る）。
     - 名前だけ（New(）：大文字で始まるものを、公開の名前とメソッドの名前と照合する
-    - 型.メソッド（ProjectRepository.Save(）：型が領域の公開の型のときだけ、型.メソッド を照合する
+    - 型.メソッド（ProjectRepository.Save(・usecase.ProjectUsecase.Create(）：型.メソッド を照合する。
+      領域の外の型は sql.DB.ExecContext( のように領域の外のパッケージ名を付けて書く決まりで、そう書いたものは見ない
     - パッケージ.名前（project.New(）：パッケージが領域のパッケージのときだけ、その中の名前と照合する
-    - 領域の外の型・パッケージ・受け手の変数（DB.ExecContext(・sql.Open(・u.Create(）と、小文字で始まる名前は見ない
+    - 領域の外のパッケージや受け手の変数（sql.Open(・u.Create(）と、小文字で始まる名前は見ない
     """
     if not any(f.get("lang") == "go" for f in files):
         return []
@@ -311,8 +345,9 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
             continue
         qualifier = parts[-2]
         if qualifier[:1].isupper():
-            outside = len(parts) >= 3 and parts[-3] not in packages
-            if not outside and qualifier in top and f"{qualifier}.{last}" not in names:
+            if len(parts) >= 3 and parts[-3] not in packages:
+                continue
+            if qualifier not in top or f"{qualifier}.{last}" not in names:
                 missing.append(f"{qualifier}.{last}")
         elif qualifier in packages and last[:1].isupper() and last not in packages[qualifier]:
             missing.append(last)
@@ -322,7 +357,7 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
 def quote_problems(root: Path, rel: str, ai: str) -> list[str]:
     """乖離の節の引用が、元の設計書のその行と一字一句同じか（前後の空白は見ない）。形の違う引用も止める。"""
     problems = []
-    for line in QUOTE_LIKE.findall(ai):
+    for line in QUOTE_LIKE.findall(section(ai, DIVERGENCE)):
         q = QUOTE.fullmatch(line)
         if q is None:
             problems.append(f"{rel} 乖離の引用の形が違う（- 元の設計書：<ファイル>:<行>「<文>」にする）：{line.strip()}")
@@ -374,7 +409,11 @@ def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
         except ValueError as exc:
             problems.append(f"{rel} 作る部分を作り直せない：{exc}")
             continue
-        for m, f in zip(GEN.finditer(text), fresh, strict=True):
+        current = list(GEN.finditer(text))
+        if len(current) != len(fresh):
+            problems.append(f"{rel} 作り直すと作る部分の区切りの数が変わる（{len(current)} → {len(fresh)}）。区切りの前後を直す")
+            continue
+        for m, f in zip(current, fresh, strict=True):
             if m["body"] == f["body"]:
                 continue
             old, new = m["body"].splitlines(), f["body"].splitlines()
@@ -405,7 +444,7 @@ def missing_docs(records: Records, root: Path) -> list[str]:
 
 
 def section(text: str, title: str) -> str:
-    m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    m = re.search(rf"^## {re.escape(title)}[ \t]*\r?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return m.group(1).strip() if m else ""
 
 
