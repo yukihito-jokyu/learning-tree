@@ -97,7 +97,7 @@ design_actual:
 divergences: []
 quotes:
   - file: .flow/flow_kit/cli.py
-    line: 329
+    line: 334
     text: "def check_all(root: Path, fast: bool = False) -> int:"
   - file: .flow/flow_kit/report.py
     line: 163

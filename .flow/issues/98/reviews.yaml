@@ -103,3 +103,60 @@
   - .flow/tests/test_design.py:177 E1〜E5・E8・E9 は test_check の表の行で、入力（2回作る・表の1行を手で直す・Create を Make に変える・Delete を書く・矢印を入れ替える・引用の行を3から2にする・design:end を消す）と期待（指摘0件・sha256 とコードとの差・表の差と古い名前 Create・Delete・指摘0件・引用の行の不一致・区切りが閉じていない）をそのまま確かめる。E6 は228行、E7 は255行（本物の Prettier）、E10〜E12 は371・390・409行で、selftest（61件）の中で通る。flow trace 98 も指摘0件
   - interpretation の引用 AGENTS.md:77 と食い違わない。差分のファイルはすべて計画の files にある。flow quotes 98 は指摘0件
   - .flow/tests/test_design.py:329 止めない気づき：if __name__ == "__main__" がファイルの途中にあり、ファイルを直接動かすと DesignFlowTest（E10〜E12）が流れない。selftest の discover では流れる。また計画は E10〜E12 を test_report.py に足すと書いたが、印は test_design.py にある。E6 のテストは relay の見本に kind.ts を足した3ファイルで、今の2ファイルそのものは本物の relay/layers.md の design check で確かめられている
+- id: r10
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:342 TypeScript の小文字の名前（fetch( や PcRelay.fetch(）を照合するので、relay のふつうの流れの図で task check が止まる
+  - .flow/flow_kit/design.py:260 全角の括弧と括弧の前の空白を呼び出しとして拾うので、SQLite（ファイル）を開く のような日本語の文が名前の指摘になる
+  - .flow/flow_kit/design.py:487 db.ExecContext( のような領域の外の部品の呼び出しも、最後の名前を領域の公開の名前と照合して止まる
+  - .flow/flow_kit/cli.py:185 CI は合わせた版で4節を作るので、develop でも同じ実装の設計書を直していると手元の説明文と違って落ちる
+  - .flow/flow_kit/report.py:875 設計書を変えない PR の4節に「実装の設計書はまだない」が出る
+  - .flow/flow_kit/design.py:329 領域の直下の Go のファイルがファイルごとに別の箱になる
+  - .flow/flow_kit/design.py:279 export * as ns の名前を読まない
+  - .flow/flow_kit/design.py:266 字下げした乖離の引用を照合しない
+  - .flow/flow_kit/schema.py:924 web/ui・web/public のような2段の領域の実装の設計書を置けない
+- id: r11
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:180-193 E1〜E5・E8・E9 は test_check の表の行で、行の入力（2回 gen・表の1行を手で直す・Create を Make に変える・Delete を書く・矢印の入れ替え・引用の行を 3→2・design:end を消す）をそのまま与え、期待（指摘0件・sha256 と今のコードとの差・表の差と古い名前 Create・Delete・指摘なし・引用の不一致・区切りが閉じていない）を確かめている
+  - .flow/tests/test_design.py:234 E6 は TypeScript の領域で例外を出さずに依存の矢印 src_index_ts --> src_hub_ts と export の表（PcRelay・default）を確かめる。本物の relay/src は docs/implementation/relay/layers.md で flow design check が指摘0件（手元で実行）
+  - .flow/tests/test_design.py:262 E7 は本物の Prettier（design.run_prettier）で gen した文書が Prettier で変わらず check も0件を確かめる
+  - .flow/tests/test_design.py:375・394・413 E10〜E12 は一時のリポジトリで cli.main の show 解釈・計画・report を流し、場面ごとの節、4節の名前の差と処理の流れ・乖離、design_docs なしでの今までどおりの出力と check 0件を確かめる
+  - C1：.flow/flow_kit/goapi.go（go/parser）・design.py の read_ts と cli.py の design サブコマンド（gen・check・show・diff）。C2：design.py の GEN と render（Prettier を通してから sha256）。C3：cli.py:348 で check_all（fast でないとき）が design.check を呼び、Taskfile.yml:37 の flow check が task check に入り、ci.yml:31 で nix develop .#ci -c task check（flake.nix の checkTools に go・pnpm がある）
+  - C4：report.py の show(design_text)・build(design_diff, design_pr) は空なら今までの出力。C5：.claude/agents/flow-design-reviewer.md に2つの観点、SKILL.md の表で1人のまま。C6：開発フローの文書の1行目・7章・8章（作り方と置き場所）・10章（部品7・表・段階5）・11章・12章と SKILL.md の手順1・2・5・6を直している
+  - C7：docs/implementation/pc/layers.md と relay/layers.md があり、flow design check が指摘0件。C8：機能ごとの文書・mobile と web の道具・TypeScript のコンパイラ・予定と実際の機械の比べは差分にない。selftest 61件が通る。解釈の引用（AGENTS.md:77）と差分の食い違いはない
+- id: r12
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:1291-1317 E1〜E5・E8・E9 は test_check の表の行で、行の入力（2回作る・表の1行を手で直す・Create を Make に変えて作り直さない・Delete を書く・矢印の入れ替え・引用の行を3から2にずらす・design:end を消す／壊す）をそのまま与え、期待（同じ文書と指摘0件、sha256 と今のコードとの差、表の差と流れの図の「Create」、「Delete」の指摘、指摘0件、引用の行の不一致、区切りが閉じていない）を確かめている
+  - .flow/tests/test_design.py:1373-1383 E7 は本物の Prettier（design.run_prettier）で作り、もう一度 Prettier を通しても変わらないことと design.check が0件であることを確かめている
+  - .flow/tests/test_design.py:1346-1350 E6 は relay の hub.ts・index.ts と同じ形の見本に、a-b.ts など4つのファイルを足した領域で確かめている。行の入力（今の relay/src の2つ）より多いが、hub.ts・index.ts の依存の矢印と export の表は確かめており、本物の2つのファイルは docs/implementation/relay/layers.md を flow design check が通ることで確かめられる（手元で指摘0件）。止めるほどではない
+  - .flow/tests/test_design.py:1486-1540 E10〜E12 は一時のリポジトリで flow show 解釈・計画・flow report を流し、場面ごとの節、4節の名前の差と流れ・乖離、設計書を指さないときの今までどおりの出力（「実装の設計書はまだない」）と design.check・missing_docs の0件を確かめている
+  - C1〜C8 の満たし方：.flow/flow_kit/cli.py の design サブコマンド（gen・check・show・diff）、goapi.go の go/parser、design.py の TS_EXPORT・TS_RELATIVE（C1）。design.py の GEN と render の Prettier（C2）。cli.py check_all の not fast で design.check、Taskfile.yml:37 の flow check と ci.yml:31 の task check（C3）。report.py の show・build と cli.py の design_for_show・design_for_report（C4）。.claude/agents/flow-design-reviewer.md の2つの観点（C5）。開発フローの文書の8章・10章・11章と dev-flow スキルの手順1・2・5・6（C6）。docs/implementation/pc/layers.md・relay/layers.md があり flow design check が指摘0件（C7）。機能ごとの文書・mobile と web の道具はない（C8）。flow selftest は61件通った
+  - docs/development-flow/development-flow-document.md:481 8章の役目の図に「実装の設計書（新しく作る・名前は仮）」が残っている。今はあるので言い方が古いが、受け入れ条件を外すものではない
+- id: r13
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:480-484 TypeScript の export の一覧に行の注釈がある入力（Prettier の整形のあとも残る形）で、名前の読みが壊れる。relay/src/a.ts に「const y = 2; const w = 3; export {\n  y, // the y | value\n  w,\n};」を置いて read_region を流すと、names が ['// the y | value\n  w', 'y'] になり、w が消え、api の表の行が「| src/a.ts | a.ts | // the y | value」と「  w・y |」の2行に割れる。作り直しと sha256 は同じものになるので design check は通り、C1（TypeScript は export を読む）に反する表が確かめを通る。同じ試しで、export namespace Api は名前に出ず、export default class Hub は default ではなく Hub として出た
+  - '.flow/flow_kit/design.py:658-662 流れの図の照合が、文書 docs/development-flow/development-flow-document.md:518 の「領域の型の 型.メソッド」「領域の外の部品…の呼び出しは照合しない」と違い、領域にない大文字の型の 型.メソッド をすべて止める。一時フォルダの relay（index.ts が new Response(JSON.stringify({})) を返すコード）に、sequenceDiagram の矢印「I->>I: JSON.stringify({})」「I-->>W: new Response(body)」を書いた文書を置いて gen のあと check を流すと、「流れの図の「JSON.stringify」がコードの公開の名前にない」「「Response」がコードの公開の名前にない」で止まった。unknown_flow_names には Date.now(・Go の DB.ExecContext( も指摘として出た。名前がどれも実在する正しい図が確かめで止まる（E5 の「名前がすべてあれば止めない」の考えと、8章の照合の範囲に反する）'
+  - .flow/flow_kit/design.py:399 乖離の引用の形の違いを止めるのは「- 元の設計書」で始まる行だけ。「* 元の設計書：docs/o.md:1「zzz」」「1. 元の設計書：…」「元の設計書：…」（行が合わない引用）は quote_problems の指摘が0件で素通りする（- の形では止まることも確かめた）。* は Prettier が - に直すので次の gen で拾われるが、gen の前の check では止まらない
+  - .flow/flow_kit/cli.py:313-319 report の4節の名前の差は、issue の design_docs や記録によらず枝と develop の差から出る。この枝で実装の設計書を指さない issue 97 の report を流すと、4節の「実装の設計書はまだない」が消え、pc・relay の layers.md の足した名前が入った。E12（実装の設計書を指さない issue では今までどおり）を、別の issue の記録を今の枝で出す場合には満たさない（PR の枝でその issue を出す普通の使い方では問題にならない）
+  - 問題が出なかった入力：区切りの CRLF（閉じていないとして止まる）、sha256 の大文字（止まる）、引用の行0・とても大きい行番号（止まる）、ProjectUsecase.Delete(（止まる）、Delete と括弧なしや全角括弧・Note の中の Delete(（照合されない。文書518行の決まりどおり）、flowchart の中の Delete(（sequenceDiagram だけが対象の決まりどおり）。今の文書で flow design check は指摘0件、flow selftest は61件すべて通った。区切りを <!--design:gen--> のように空白なしで書いたときは区切りとして扱われず手書きの表が確かめられないが、開きと閉じの両方を壊した場合なので指摘にしていない。本物の Prettier を通したときの、割れた表の最終の形は動かしていない
+- id: r14
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/design.py:308 TypeScript の領域で PcRelay.fetch( のような 型.メソッド を照合し、read_ts がクラスのメソッドを読まないので、正しい図で task check が止まる
+  - .flow/flow_kit/design.py:304 JSON.parse(・Response(・Date.now(・DB.ExecContext( のような組み込みや領域の外の型の呼び出しを、領域の公開の名前と照合して止まる
+  - .flow/flow_kit/report.py:162 設計書を変えない PR の4節に「実装の設計書はまだない（作り方は決まっていない）」が出る
+  - .flow/flow_kit/design.py:249 web/ui・web/public の領域と .tsx を読めない
+  - .flow/flow_kit/schema.py:33 design_docs の形の検査が docs/implementation/../detailed/x.md を通す
