@@ -24,7 +24,7 @@ pc/
     adapter/wails/                 <集約>.go（サービス）・dto.go・error.go・notifier.go
     adapter/sqlite/                db.go・tx.go・migrate.go・<集約>.go
     adapter/sqlite/migrations/     0001_<内容>.sql …
-    adapter/<相手>/                 acp・command・relay・youtube・keyring（6 章）
+    adapter/<相手>/                 acp・command・relay・youtube・keyring・folder（6 章）
     infra/config/                  アプリのデータのフォルダの場所（7 章）
     infra/database/                SQLite を開く
     infra/logger/                  slog と logs/app.log（7 章）
@@ -620,6 +620,7 @@ CREATE TABLE projects (
 | `relay` | 取り次ぎ役（WebSocket） | `RelayClient` |
 | `youtube` | YouTube Data API | `YouTubeClient` |
 | `keyring` | OS の資格情報の保管（go-keyring） | `CredentialStore` |
+| `folder` | OS のファイルとフォルダ（既存か・書き込めるかを調べる） | `FolderClient` |
 
 - `var _ usecase.Xxx = (*Xxx)(nil)` で port を満たすことを確かめる
 - 取り次ぎ役との1通の JSON の名前は、設計書どおり snake_case にする。`.golangci.yml` の tagliatelle は camelCase に決めているので、`internal/adapter/relay` だけを snake にする上書き（`tagliatelle.case.overrides`）が要る。**初めて `adapter/relay` を書くときに、上書きを足すことをユーザーに示して承認を得る**
@@ -676,8 +677,9 @@ app.RegisterService(application.NewService(projectService))
 ### 9.1 何をテストするか
 
 - domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter と画面のテストは、決まりができるまで足さない
+- infra/config・infra/logger・adapter/folder は、`t.TempDir()` に作った本物のフォルダとファイルで確かめる
 - テストは対象と同じフォルダに `xxx_test.go` として置く。テーブル駆動で、`t.Parallel()` を呼ぶ。ケース名は日本語
-- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite は、adapter 同士の import を止める lint（depguard）があるので `package sqlite` から、infra/database は `package database_test` からテストする
+- domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite と adapter/folder は、adapter 同士の import を止める lint（depguard）があるので `package sqlite`・`package folder` から、infra/database・infra/config・infra/logger は `package database_test`・`config_test`・`logger_test` からテストする
 - usecase は `fake_test.go` の手書きの fake を使う。モックを作る道具は使わない
 - ケースは、正常・返しうるエラーの種類ごと・境界値（上限ちょうどと上限 + 1）・呼ぶ port ごとのエラーが包まれて返ること、を網羅する
 
