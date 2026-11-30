@@ -90,7 +90,9 @@ commits:
 design_changes:
   - "docs/implementation/pc/layers.md を作る（層と依存の図：main.go・internal/adapter/sqlite・internal/infra/database の3つの箱、矢印なし。公開の名前の表：sqlite の ErrMigrationGap・Migrate、database の ErrInvalidPath・Open）"
   - "docs/implementation/relay/layers.md を作る（依存の図：index.ts から hub.ts への矢印1本。export の表：hub.ts の PcRelay、index.ts の PcRelay・default）"
-design_actual: []
+design_actual:
+  - "docs/implementation/pc/layers.md を作る（層と依存の図：main.go・internal/adapter/sqlite・internal/infra/database の3つの箱、矢印なし。公開の名前の表：sqlite の ErrMigrationGap・Migrate、database の ErrInvalidPath・Open）"
+  - "docs/implementation/relay/layers.md を作る（依存の図：index.ts から hub.ts への矢印1本。export の表：hub.ts の PcRelay、index.ts の PcRelay・default）"
 # 元の設計書との乖離。handling は人が選ぶまで null。選んだら答えた質問の question_id も書く
 divergences: []
 quotes:
