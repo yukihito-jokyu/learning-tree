@@ -1,0 +1,84 @@
+- id: r1
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow/flow_kit/evidence.py と .flow/tests/test_evidence.py だけで、pc・mobile・relay・web/ui・web/public に触れていないので、領域の AGENTS.md の決まりは当たらない。直下の AGENTS.md の決まりで確かめた
+  - .flow/tests/test_evidence.py の TraceTest・TrackedTestFilesTest は既存のテストに倣い、cases の表と subTest のテーブル駆動で書かれている（AGENTS.md のテストの決まりどおり）
+  - 足した import（re・subprocess・tokenize）は標準ライブラリだけで、外の部品・版（go.mod・flake.lock・package.json・uv の lock）の変更はない。nolint・oxlint-disable・lint の設定の変更もない
+  - 直したファイルは plan.yaml の files の2つと一致し、OwnTestsMarkerTest の直しも plan.yaml に計画の確認の答え（q3）として書かれた範囲で、示していない範囲の作り直しは見当たらない
+  - コミットは plan.yaml の commits のとおり、テストの追加（🚨）と直し（🐛）が分かれている
+- id: r2
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow/flow_kit/evidence.py と .flow/tests/test_evidence.py だけで、docs/requirement・docs/basic-design・docs/detailed が扱う範囲（アプリ）に触れない。元の設計書と違うところはなく、divergences が空なのと合う
+  - docs/development-flow/development-flow-document.md:778 の trace の説明（印 flow:#<issue番号>/<例のID> の付いたテストがあるか）は印の後ろの文字を決めておらず、印の直後に英数字が続くときを数えない直し（evidence.py の has_marker）はこの説明の読み方を狭めるだけで食い違わない
+  - 差分は設計書のファイルを変えておらず、design_changes・design_actual がともに空なのと合う。この issue には実装の設計書（8章・11章）が無い
+  - 計画の skeleton（git ls-files -z を NUL で分ける tracked_test_files、has_marker の正規表現、trace の置き換え、TraceTest の E1〜E4、TrackedTestFilesTest の E5〜E8、tokenize で注釈を除く OwnTestsMarkerTest）は差分と一致する
+- id: r3
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/flow_kit/evidence.py:177 has_marker が印の直後に英数字が続かないときだけ一致にし、trace の照合（同ファイル 197 行あたり）を置き換えている。C1 を満たす
+  - .flow/flow_kit/evidence.py:165 tracked_test_files が git ls-files -z を NUL で分けて読むので、ASCII でない文字のパスも名前のまま is_test_file に渡る。C2 を満たす。is_test_file は差分で変わっていない（C3）
+  - .flow/tests/test_evidence.py:259-264 E1〜E4 の行が、E10 だけの印で E1 を指摘する・行の終わり・「,」「"」空白の直後・英字の直後を、指摘される ID の一覧で完全一致で確かめている
+  - .flow/tests/test_evidence.py:275-278 E5〜E8 の行が、使い捨ての git に日本語のパスを入れ、tracked_test_files が選ぶファイルと trace の指摘をそれぞれ確かめている（E7 は選ばれず E1・E2 を指摘）
+  - C4 について、今の git のパスに ASCII でないものはなく、各 issue の E1 の印は E10 とは別にそれぞれある（#3・#12）。flow check は指摘 0 件、selftest は 39 件通る
+  - docs/development-flow/development-flow-document.md:778 の印の形 flow:#<issue番号>/<例のID> は変わらず、差分と食い違わない
+- id: r4
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/flow_kit/evidence.py:177-180,197 C1 を満たす。has_marker は re.escape(marker) の後ろに (?![0-9A-Za-z]) を付けて探すので、直後が英数字なら一致せず、行の終わり・記号・空白なら一致する。trace の照合は marker in c からこれに置き換わっている
+  - .flow/flow_kit/evidence.py:165-168 C2 を満たす。git ls-files -z を NUL で分けるので、ASCII でない文字のパスが引用符と8進の表記にならず is_test_file に渡る
+  - .flow/flow_kit/evidence.py C3 を満たす。is_test_file は差分で変わっていない
+  - C4 を満たす。直した後の flow check は指摘 0 件、flow trace 3・93 も 0 件。git ls-files に ASCII でない文字のパスは 0 件、テストのファイルに印の直後へ英数字が続く書き方はない（git grep で見つかったのは .flow/issues の yaml だけで、テストのファイルではない）ので、直す前と結果は変わらない
+  - .flow/tests/test_evidence.py:259-264 E1〜E4 の行は表のとおり。E1 は E10 を足した記録と E10・E2 の印だけのファイルで ["E1"]、E2 は末尾に改行のない印で []、E3 は「,」「"」空白の3行で []、E4 は E1a で ["E1"] を確かめる
+  - .flow/tests/test_evidence.py:271-289 E5〜E8 の行は表のとおり。使い捨ての git に pc/テスト_test.go・資料/a_test.go・メモ.md・pc/a_test.go を入れ、tracked_test_files で選ばれるか（メモ.md は選ばれない）と、trace の指摘（E7 だけ E1・E2 が指摘される）を確かめる
+  - .flow/tests/test_evidence.py:309-323 OwnTestsMarkerTest の直しは計画の記録（q3 の答えに従う）のとおりで、注釈の印だけを許し、データの文字列の印は今までどおり禁じる
+  - docs/development-flow/development-flow-document.md:778 の trace の説明（具体例の表のすべての行に印の付いたテストがあるか）と差分は食い違わない
+  - 条件に反しないが気づいたこと：tracked_test_files は text=True で git の出力を読むので、UTF-8 でない文字コードのパスや UTF-8 でないロケールでは読み違えうる。issue の範囲（日本語のパス）では問題にならない
+  - 確かめたこと：uv run --locked --script .flow/flow.py selftest が 39 件すべて通る
+- id: r5
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 'nit: .flow/flow_kit/evidence.py 167行目の tracked_test_files は text=True で出力を読むので、文字コードがロケールで決まる。git -z は UTF-8 のバイトを返すが、LC_ALL=en_US.ISO8859-1 で selftest を流すと TrackedTestFilesTest の「日本語の名前のテスト」「日本語のフォルダの下のテスト」の2件が落ちる（パスが「\x87…/a_test.go」のように化け、read_text が失敗して黙って読み飛ばされ、印を数えない）。LC_ALL=C・POSIX・UTF-8 では Python が UTF-8 に寄せるので通る。他の読み書きにそろえて encoding="utf-8" を渡せば、ロケールに左右されなくなる。Windows（cp932）でも同じことが起きる'
+  - '確かめたこと: selftest は39件すべて通る。.flow/issues/3 と .flow/issues/93 に flow trace を流すと、指摘はどちらも0件'
+  - '確かめたこと: 直す前の evidence.py では、E1（E10 の印だけ）・E4（E1a）・E5・E6（git ls-files が日本語のパスを引用符と8進で返す）のテストが落ちる形になっている。E2・E3・E7・E8 は前後どちらでも通るが、振る舞いが変わらないことを確かめる行なので食い違いはない'
+  - '確かめたこと: missing() は ID の並びを assertEqual で比べるので、前の「want in f」より厳しい。E1 と E10 のように、片方がもう片方を含む ID でも取り違えない'
+  - '確かめたこと: OwnTestsMarkerTest は tokenize で注釈だけを外す。Python 3.12 以降の f 文字列（FSTRING_MIDDLE）や文字列の中に書いた印は、これまでどおり検出される'
+  - '確かめたこと: has_marker は「_」「-」や全角の数字が続いても一致にする（例: flow:#93/E1_x は E1 として数える）。interpretation.yaml の採らなかった解釈に書かれているとおりで、不具合ではない'
+- id: r6
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/evidence.py:177 has_marker の先読みが `(?![0-9A-Za-z])` で ASCII の英数字だけを見るので、全角の英数字が続く印を数える。has_marker("flow:#12/E1", "flow:#12/E1１") と has_marker("flow:#12/E1", "flow:#12/E1Ａ") がどちらも True を返した（E11 のつもりで全角の１を打った印が E1 のテストに数えられる。E10 を E1 と数えるのと同じ種類の数え違い）。C1 の「英数字」に全角を含むと読むなら条件に反する。ASCII だけと読むなら問題なしで、どちらかは解釈の記録からは決まらない。é・ß・あ が続くときも True（これらは英数字ではないので C1 には反しない）
+  - 条件を満たした入力。印の直後が 空（行や内容の終わり）・改行・「,」・「"」・空白・「.」・「/」・「_」・「-」で True、「a」「0」で False。flow:#12/E12 の中に E1 を数えない、flow:#93/E1 の中に flow:#3/E1 を数えない、flow:#123/E1 の中に flow:#12/E1 を数えない。同じ内容に E10 の印と E1 の印が両方あるときは E1 を数える
+  - .flow/flow_kit/evidence.py:166 tracked_test_files は LC_ALL=C LANG=C でも selftest（日本語のパスの E5〜E8 を含む）が通った。改行・タブ・引用符・絵文字を含むパスを使い捨ての git に入れて確かめるコマンドは、作業場所の外で git を動かすとして実行環境に止められ、動かせなかった（-z の出力を NUL で分けるので、改行を含むパスも分けられるはずだが未確認）
+  - C4。今の枝で flow trace 3・flow trace 93・flow check はどれも指摘 0 件。新しい照合は前の部分文字列の照合より狭いだけなので、前に 0 件だった issue は減りようがなく、0 件のまま
+- id: r7
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/93/claims.yaml 受け入れの E1・E4・E5・E6 の主張（確定）。result の「直す前の evidence.py ではこのテストが落ちた」は、証拠のコマンド（今の版で flow.py selftest を流して終了コード 0）では確かめられていない。直す前の版で流した記録はなく、r5 も「落ちる形になっている」と読んで確かめただけ。直し方は、result からこの括弧書きを外し、「直す前の evidence.py では E1・E4・E5・E6 のテストが落ちる」を別の主張（AI単独。r5 を根拠に書く）にする。直す前の版で selftest を流して落ちるのを見せられるなら、その形で確定にしてもよい
+  - .flow/issues/93/claims.yaml「直したあと、今ある issue の記録に flow check を流すと指摘は 0 件」（確定、conditions C4）。コマンドが確かめたのは直したあとに 0 件であることだけで、C4 の「直す前と変わらない」は scope に書かれた推論（照合が狭くなっただけ）に支えられている。scope は正直に書かれているが、確定の主張に C4 を紐づけると C4 が確定で満たされたように見える。直し方は、この主張から C4 を外して確定のまま残し、C4 の「直す前と変わらない」は別の主張にする。r4 と r6 がどちらも独立に変わらないと結論しているので、AI一致（r4・r6）にできる。また scope の理由には照合の変化しか書かれておらず、ファイルの一覧を -z で取るように変えたことで読むファイルが増える側の変化（今は ASCII でないパスが無いこと）も理由に入れるべき
+  - 主張に挙がっていない、人が見るべきこと。改行・タブ・引用符・絵文字を含むパスは r6 で動かせず確かめていない。「改行などを含むパスは確かめていない」を 確かめていない の主張として足すとよい。UTF-8 でないロケール（Windows の cp932 など）で E5・E6 が落ちること（r5）は k3 と E5・E6 の scope に書かれているが、独立した主張にはなっていない
+  - 下げすぎの候補（問題ではない）。「テストとして数えるファイルの判定（is_test_file）は差分で変わっていない」（AI一致）と、解釈の「今の develop に ASCII でない文字を含むパスはない」（AI単独）は、差分やファイルの一覧の出力を確かめるコマンドで確定にできる
+  - 合っていたもの。E2・E3・E7・E8 の確定は selftest のテストの行と範囲に合い、E3・E4 の scope は全角の英数字（k2）を外していて正直。「差分が受け入れ条件と元の設計書を満たし…」の AI一致は r3・r4 の結論と合う。OwnTestsMarkerTest の主張の AI単独、task check の確定（scope は実際の中身より狭く書かれていて言い過ぎではない）も合う
+- id: r8
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題なし
+  findings:
+  - .flow/issues/93/claims.yaml r7 の指摘はどれも直っている。E1・E4・E5・E6 の確定の result から「直す前に落ちた」が外れ、別の主張「直す前の evidence.py では E1・E4・E5・E6 のテストが落ち…」（AI単独。c316530 で selftest を流した観察と r5）になった。「直したあと flow check の指摘は 0 件」（確定）から C4 が外れ、scope は直したあとだけと書かれている。C4 の「直す前と変わらない」は別の主張（AI一致 r3・r4）になり、理由に照合が狭くなる側と -z で読むファイルが増える側の両方が入った。r3 は C4 の項で今のパスに ASCII でないものがなく flow check が 0 件だと書き、r4 は「直す前と結果は変わらない」と明言しているので、一致している
+  - 改行・タブ・引用符・絵文字を含むパスは 確かめていない の主張として、UTF-8 でないロケールで日本語のパスを読み違えることは AI単独（r5。en_US.ISO8859-1 で2件落ちるのを見た）の主張として足されている。cp932 の部分は r5 が動かしていないが、AI単独 なので言い過ぎではない
+  - E1〜E8 の確定は、selftest の TraceTest・TrackedTestFilesTest の行と合っている（E1 は with_e10 と d_test.go で ["E1"]、E2 は改行のない終わり、E3 は「,」「"」空白の3つ、E4 は E1a、E5〜E8 は使い捨ての git）。scope は使い捨てのフォルダや git・ASCII の英字だけ・全角の英数字は数える（k2）・UTF-8 でないロケールは確かめていない（k3）と書かれていて、コマンドが確かめた範囲より広くない
+  - 下げすぎの候補（問題ではない）。「flow_kit を確かめるテストのデータの文字列に印の文字を書くと、これまでどおりテストが落ちる。注釈の中の印だけを許す」（AI単独）は、r4（注釈の印だけを許し、データの文字列の印は今までどおり禁じる）と r5（tokenize で注釈だけを外し、f 文字列や文字列の印は検出される）が独立に同じ結論を出しているので、AI一致（r4・r5）にできる。前回の r7 で挙げた is_test_file と ASCII でないパスの主張も、コマンドで確定にできる
