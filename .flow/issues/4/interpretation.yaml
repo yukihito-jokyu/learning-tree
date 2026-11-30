@@ -71,13 +71,13 @@ current_state: >-
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
   - file: docs/development-flow/development-flow-document.md
-    line: 150
+    line: 156
     text: 書いた文脈を持たない新しいレビュー役（Claude のサブエージェント）に、観点ごとに分けて見させる。別のモデルには見せない。
   - file: .agents/skills/dev-flow/SKILL.md
-    line: 103
+    line: 109
     text: 書いた文脈を渡さないサブエージェントに、観点ごとに見させる（文書4章）。定義は `.claude/agents/` にある。各レビュー役は `flow pack` で材料（解釈・計画・差分だけ）を自分で出し、結論を `flow review-add` で `reviews.yaml` に自分で足す。作業役は結論を書き写さない。
   - file: docs/development-flow/development-flow-document.md
-    line: 835
+    line: 857
     text: "| CI | PR を出したとき・直したとき | `lint` のジョブが `task check` の中で `check` を流す。`lint-flow` のジョブが `ci` で、確定の主張のコマンドをもう一度実行し、PR の説明文が `report` の出力と同じかを確かめる。説明文は CI が書き換えず、AI が pr スキルで `report` の出力をそのまま使う。通らなければ develop に入れられない |"
   - file: .agents/skills/gha-workflow/references/rules.md
     line: 237
