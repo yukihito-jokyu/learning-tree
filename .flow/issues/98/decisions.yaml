@@ -46,3 +46,11 @@
   reversible: true
   intent: false
   decided_by: AI
+- id: d7
+  summary: "4回目の不具合のレビュー（r18）の指摘のうち、同じ名前のパッケージ（domain/project と usecase/project）の名前を1つにまとめて照合すること、TypeScript の .tsx と export * from を読まないことは、直さずに残す案として人に聞く（q6）。直したのは、文字列の中の注釈、乖離の節の外の文、地の文の区切り、古い型の名前、区切りの数の違い、見出しの空白、~~~ の囲みと6段の見出し"
+  topic: 実装の設計書の道具の範囲
+  step: 影響の表
+  basis: "今の pc に同じ名前のパッケージはなく、relay/src に .tsx と export * from はない。どれも design.py の読み方を足すだけで戻せる。レビューの指摘を直さずに残すときは人に聞く（dev-flow スキルの手順6）"
+  reversible: true
+  intent: false
+  decided_by: AI
