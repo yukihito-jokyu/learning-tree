@@ -112,22 +112,23 @@
   answer: 3つとも制限として残す
   recommended_chosen: true
 - id: q7
-  question: "#98 で、壊れる入力と不具合のレビューが毎回新しく挙げる、正規表現の読み手と名前の照合の端の入力を、どこで止めますか？"
+  question: '#98 で、壊れる入力と不具合のレビューが毎回新しく挙げる、正規表現の読み手と名前の照合の端の入力を、どこで止めますか？'
   topic: 実装の設計書の道具の範囲
   reason: ルールが人の承認を求めている
   searched:
-    - .agents/skills/dev-flow/SKILL.md の手順6（直さずに残す指摘は人に聞く）
-    - reviews.yaml の壊れる入力 r5・r8・r13・r17・r21・r25 と不具合 r6・r10・r14・r18・r22・r26
-    - "interpretation.yaml の C8（TypeScript をコンパイラで読む形は足さない）と、文書11章（ファイルが増えて足りなくなったらコンパイラで読む形に置き換える）"
-    - questions.yaml の q6（今のコードで起きない3つは制限として残す）
+  - .agents/skills/dev-flow/SKILL.md の手順6（直さずに残す指摘は人に聞く）
+  - reviews.yaml の壊れる入力 r5・r8・r13・r17・r21・r25 と不具合 r6・r10・r14・r18・r22・r26
+  - interpretation.yaml の C8（TypeScript をコンパイラで読む形は足さない）と、文書11章（ファイルが増えて足りなくなったらコンパイラで読む形に置き換える）
+  - questions.yaml の q6（今のコードで起きない3つは制限として残す）
   options:
-    - label: 道具の不具合だけ直し、端の入力は範囲の外にする
-      recommended: true
-      why: 6回とも、直した周りで別の端が見つかり、今の pc と relay のコードではどれも起きない。日本語のファイル名・Go のビルドの条件・埋め込みのメソッド・pkg.Type.Method( のパッケージは Go の標準の道具で確実に直せるが、TypeScript の正規表現の読み手の端は、正規表現で読む限り出続ける
-      next_action: 日本語のファイル名（-z）、Go のビルドの条件・埋め込みのメソッド、pkg.Type.Method( のパッケージの照合をテストを先に書いて直す。TypeScript の正規表現の読み手の端と名前の照合の端を interpretation.yaml の範囲の外（C8 と別の解釈）に書き足し、壊れる入力と不具合のレビューを1回だけ呼び直す。範囲の外に書いた端だけが残ったら制限として記録し、PR の説明文の案に進む
-    - label: 端の入力も、この issue ですべて直す
-      next_action: 6回目の指摘をすべて直し、収まるまで壊れる入力と不具合のレビューを回し続ける
-    - label: TypeScript をコンパイラで読む形に置き換える
-      next_action: 範囲の外にしていた TypeScript のコンパイラで読む形をこの issue に入れる解釈に直し、使う部品の承認をあらためて質問する
+  - label: 道具の不具合だけ直し、端の入力は範囲の外にする
+    recommended: true
+    why: 6回とも、直した周りで別の端が見つかり、今の pc と relay のコードではどれも起きない。日本語のファイル名・Go のビルドの条件・埋め込みのメソッド・pkg.Type.Method( のパッケージは Go の標準の道具で確実に直せるが、TypeScript の正規表現の読み手の端は、正規表現で読む限り出続ける
+    next_action: 日本語のファイル名（-z）、Go のビルドの条件・埋め込みのメソッド、pkg.Type.Method( のパッケージの照合をテストを先に書いて直す。TypeScript の正規表現の読み手の端と名前の照合の端を interpretation.yaml の範囲の外（C8 と別の解釈）に書き足し、壊れる入力と不具合のレビューを1回だけ呼び直す。範囲の外に書いた端だけが残ったら制限として記録し、PR の説明文の案に進む
+  - label: 端の入力も、この issue ですべて直す
+    next_action: 6回目の指摘をすべて直し、収まるまで壊れる入力と不具合のレビューを回し続ける
+  - label: TypeScript をコンパイラで読む形に置き換える
+    next_action: 範囲の外にしていた TypeScript のコンパイラで読む形をこの issue に入れる解釈に直し、使う部品の承認をあらためて質問する
   if_wrong: どれを選んでも design.py と goapi.go の中の直しで、あとから足すことも戻すこともできる。範囲の外にした端は、起きるコードを書く機能の issue で直すか、コンパイラで読む形に置き換えるときに消える
-  answer: null
+  answer: TypeScript をコンパイラで読む形に置き換える
+  recommended_chosen: false
