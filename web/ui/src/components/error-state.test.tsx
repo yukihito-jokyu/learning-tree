@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
@@ -7,7 +8,8 @@ afterEach(cleanup);
 
 describe("ErrorState", () => {
   // flow:#109/E11
-  it("印・題・説明・もう一度読み込むのボタンを出し、押すと onRetry を1回呼ぶ", () => {
+  it("印・題・説明・もう一度読み込むのボタンを出し、Enter で押すと onRetry を1回呼ぶ", async () => {
+    const user = userEvent.setup();
     const onRetry = vi.fn<() => void>();
     render(
       <ErrorState
@@ -25,13 +27,10 @@ describe("ErrorState", () => {
     expect(screen.getByText("設定を読めませんでした。")).toBeTruthy();
     expect(screen.getByText("もう一度読み込んでください。")).toBeTruthy();
     const button = screen.getByRole("button", { name: "もう一度読み込む" });
-    // Enter で押せるのは、ブラウザが標準の button 要素に持たせる働き。jsdom は Enter から click を起こさないので、
-    // 標準の button 要素で、フォーカスを受けられることを確かめてから押す
-    expect(button.tagName).toBe("BUTTON");
-    expect(button.getAttribute("type")).toBe("button");
-    button.focus();
+    // Tab でボタンにフォーカスを移し、Enter で押す
+    await user.tab();
     expect(document.activeElement).toBe(button);
-    fireEvent.click(button);
+    await user.keyboard("{Enter}");
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
