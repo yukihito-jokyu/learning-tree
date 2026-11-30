@@ -198,7 +198,7 @@ divergences:
     handling: 元の設計書を直す
     question_id: q7
   - id: D7
-    design: ".agents/skills/ui-implement/references/rules.md 326〜334行目（6。shadcn add のあとにすること）"
+    design: ".agents/skills/ui-implement/references/rules.md 326〜335行目（6。shadcn add のあとにすること）"
     summary: shadcn 4.23.0 の shadcn add は、表にない cn を幅のある版で足し、土台が import する radix-ui・class-variance-authority を足さなかった。6 の手順に「足された cn の版をぴったりに直す（1 と同じ）」「土台が import するのに足されなかった部品は、承認を得た版で pnpm add --save-exact で足す」を足す
     when: 計画
     handling: 元の設計書を直す
@@ -206,15 +206,15 @@ divergences:
 quotes:
   - file: .agents/skills/ui-implement/references/rules.md
     line: 50
-    text: "- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react`・`sonner`（Toast の土台）だけを使う"
+    text: "- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`cn`（クラスのまとめ。lib/utils から使う）・`lucide-react`・`sonner`（Toast の土台）だけを使う"
   - file: .agents/skills/ui-implement/references/rules.md
     line: 32
     text: "- フォルダは、中身を入れるときに作る。上の表にないフォルダ（`hooks`・`utils`・`common` など）を作らない"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 355
+    line: 356
     text: "3. 色・大きさ・角丸・影・重なり・動きを、2 章の書き方だけで書いた（`#` の色、表にない `[...]` の値、`style` がない）"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 359
+    line: 360
     text: "7. 明と暗の両方で見え方を確かめた（PC の `wails3 dev` か `web/public` の `pnpm dev` で、`data-theme` を切り替える）。確かめられなかったら、未確認と報告する"
   - file: .agents/skills/ui-implement/references/patterns.md
     line: 70

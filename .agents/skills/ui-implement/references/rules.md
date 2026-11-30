@@ -19,7 +19,7 @@ web/ui/
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
-    lib/utils.ts                  cn
+    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段を教えたもの）
     lib/format.ts                 日付と時刻の整え方（2.5）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
     components/<部品>.test.tsx     部品のテスト（3.6）
@@ -47,7 +47,7 @@ web/ui/
 
 ### 1.3 依存の向き
 
-- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react`・`sonner`（Toast の土台）だけを使う
+- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`cn`（クラスのまとめ。lib/utils から使う）・`lucide-react`・`sonner`（Toast の土台）だけを使う
 - データは props で受け取る。bindings・`fetch`・TanStack Query・TanStack Router を import しない
 - 画面のフォルダ（`pc/frontend` など）を import しない
 
@@ -326,10 +326,11 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 - 入れるときは `web/ui` で `pnpm exec shadcn add <土台>` を動かす（3.1 の表の「土台」の名前）。`npx` と `shadcn@latest` は使わない（版を固定するため）
 - 入れた後に、必ず次を行う
   1. `package.json` に足された部品の版を、`^` などの幅のない版に直す（公開から7日以上たった版。`pnpm-workspace.yaml` の決まりで新しすぎる版は入らない）
-  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す
+  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段を教えてあるので、部品はこちらを使う）
   3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）
   4. 3.1 の表の「直すところ」をすべて直す
   5. `task check` で lint を通す（7 章）
+  6. 土台が import しているのに `package.json` に足されなかった部品（radix-ui・class-variance-authority など）は、承認を得た版で `pnpm add --save-exact` で足す
 - 更新するときは、上の 1〜4 で直したところが消えていないか確かめてから入れる
 
 ---

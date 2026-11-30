@@ -136,7 +136,7 @@ quotes:
     line: 330
     text: "3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）"
   - file: .agents/skills/ui-implement/references/rules.md
-    line: 347
+    line: 348
     text: "- 晴天にない値（色・大きさ・文字のスタイル）が要るときは、ここに足さず、作るのを止めてユーザーに聞く（晴天を直してから写し直すため）"
   - file: .agents/skills/ui-implement/references/patterns.md
     line: 69
