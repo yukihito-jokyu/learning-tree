@@ -6,6 +6,7 @@ template_problems で一致を確かめる。
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +77,13 @@ def divergence_lines(records: Records) -> list[str]:
     return lines
 
 
-def build(records: Records, changed_lines: int | None = None) -> str:
+def demote(text: str, by: int) -> str:
+    """見出しを by だけ下げる（PR の説明文の節の中に、実装の設計書の節を入れるため）。"""
+    return re.sub(r"^(#+) ", lambda m: "#" * (len(m.group(1)) + by) + " ", text, flags=re.M)
+
+
+def build(records: Records, changed_lines: int | None = None, design_diff: list[str] | None = None, design_pr: str = "") -> str:
+    """PR の説明文。design_diff は develop との実装の設計書の名前の差、design_pr は変わった文書の処理の流れ・乖離。"""
     interp = records.mapping("interpretation.yaml")
     plan = records.mapping("plan.yaml")
     claims = claims_at(records, "受け入れ")
@@ -145,7 +152,8 @@ def build(records: Records, changed_lines: int | None = None) -> str:
     planned = [p for p in plan.get("design_changes") or [] if isinstance(p, str)]
     actual = [p for p in plan.get("design_actual") or [] if isinstance(p, str)]
     if not planned and not actual:
-        out.append("- 実装の設計書はまだない（作り方は決まっていない）")
+        if not design_diff:
+            out.append("- 実装の設計書はまだない（作り方は決まっていない）")
     else:
         only_planned = [p for p in planned if p not in actual]
         only_actual = [p for p in actual if p not in planned]
@@ -153,6 +161,12 @@ def build(records: Records, changed_lines: int | None = None) -> str:
         out += [f"- 予定になかった：{p}" for p in only_actual]
         if not only_planned and not only_actual:
             out.append("- なし")
+    if design_diff:
+        if planned or actual:
+            out.append("")
+        out += ["実際（develop との名前の差）：", ""] + design_diff
+    if design_pr.strip():
+        out += ["", demote(design_pr.strip(), 2)]
     out.append("")
 
     # 5. 確かめたことの全部
@@ -201,8 +215,11 @@ def quote_lines(quotes: Any) -> list[str]:
     ]
 
 
-def show(records: Records, stage: str) -> str:
-    """解釈の確認・計画の確認で人に見せる文を作る（2章）。主張には段階を付ける。"""
+def show(records: Records, stage: str, design_text: str = "") -> str:
+    """解釈の確認・計画の確認で人に見せる文を作る（2章）。主張には段階を付ける。
+
+    design_text は、解釈の design_docs の実装の設計書から出した、その場面に貼る節（design.excerpt）。
+    """
     if stage == "解釈":
         d = records.mapping("interpretation.yaml")
         out = [f"# #{records.issue} の解釈", "", "## 言い直し", "", str(d.get("restatement") or ""), ""]
@@ -233,6 +250,8 @@ def show(records: Records, stage: str) -> str:
         out += ["## 元の設計書との違い（予定）", ""]
         out += [f"- {x.get('design')} — {x.get('summary')}\n  → 元の設計書を直す／実装を直す／乖離のまま記録する" for x in divs] or ["- なし"]
         out.append("")
+    if design_text.strip():
+        out += [design_text.strip(), ""]
     out += ["## 主張と確かさ", ""] + quote_lines(d.get("quotes")) + claim_lines(claims_at(records, stage))
     return "\n".join(out) + "\n"
 

@@ -62,6 +62,8 @@ conditions:
 diagram: ""
 # 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
 current_state: ""
+# 触る範囲の実装の設計書（docs/implementation/<領域>/<名前>.md）。flow show 解釈・計画に節が入る
+design_docs: []
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes: []
 # 今の実態などの主張は claims.yaml に stage: 解釈 を付けて書き、flow show 解釈 で見せる
@@ -211,13 +213,13 @@ def dispatch(args: argparse.Namespace, root: Path) -> int:
         if recs.mapping("interpretation.yaml").get("kind") == "spike":
             print(report.spike_record(recs))
         else:
-            print(report.build(recs, review.changed_lines(root)))
+            print(report.build(recs, review.changed_lines(root), *design_for_report(root)))
         return 0
     if cmd == "show":
         problems = record_problems(recs, root) + report.show_problems(recs, args.stage)
         if problems:
             return emit("show（見せる文を作らなかった）", problems)
-        print(report.show(recs, args.stage), end="")
+        print(report.show(recs, args.stage, design_for_show(recs, root, args.stage)), end="")
         return 0
     if cmd == "pack":
         print(review.pack(recs, root, args.role, args.about, args.topic))
@@ -282,7 +284,23 @@ def record_problems(recs: records.Records, root: Path) -> list[str]:
         + evidence.claims(recs, root, rerun=False)
         + evidence.decisions(recs, answered_precedents(root))
         + evidence.divergences(recs)
+        + design.missing_docs(recs, root)
     )
+
+
+def design_for_show(recs: records.Records, root: Path, stage: str) -> str:
+    """解釈の design_docs の実装の設計書から、その場面に貼る節を出す。"""
+    docs = [d for d in recs.mapping("interpretation.yaml").get("design_docs") or [] if isinstance(d, str)]
+    return "\n".join(t for t in (design.excerpt(root, d, stage) for d in docs) if t)
+
+
+def design_for_report(root: Path) -> tuple[list[str] | None, str]:
+    """PR の説明文の4節に入れる、develop との名前の差と、変わった実装の設計書の処理の流れ・乖離。"""
+    base = review.merge_base(root)
+    if base is None:
+        return None, ""
+    pr = "\n".join(t for t in (design.excerpt(root, d, "PR") for d in design.changed_docs(root, base)) if t)
+    return design.diff(root, base), pr
 
 
 def normalize(text: str) -> list[str]:
@@ -303,7 +321,7 @@ def ci_check(root: Path, branch: str, body_file: Path, runner: evidence.Runner =
     findings += [f"#{issue} {f}" for f in evidence.decisions(recs, answered_precedents(root))]
     findings += [f"#{issue} {f}" for f in evidence.divergences(recs) + evidence.conditions(recs)]
     findings += [f"#{issue} {f}" for f in review.pr_review_gaps(recs)]
-    if normalize(body_file.read_text(encoding="utf-8")) != normalize(report.build(recs, review.changed_lines(root))):
+    if normalize(body_file.read_text(encoding="utf-8")) != normalize(report.build(recs, review.changed_lines(root), *design_for_report(root))):
         findings.append(f"#{issue} PR の説明文が `flow report {issue}` の出力と違う。記録を直して report の出力を説明文にする")
     return emit("ci", findings)
 

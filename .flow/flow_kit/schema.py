@@ -30,6 +30,7 @@ from flow_kit.rules import (
 
 EXAMPLE_ID = re.compile(r"E\d+")
 CONDITION_ID = re.compile(r"C\d+")
+DESIGN_DOC = re.compile(r"docs/implementation/[^/]+/[^/]+\.md")
 
 
 class Checker:
@@ -150,6 +151,10 @@ def interpretation(c: Checker, records: Records) -> None:
             seen_c.add(cid)
         c.text(f, where, x, "text")
     c.text(f, "current_state", d, "current_state", required=False)
+    c.texts(f, "design_docs", d, "design_docs", required=False)
+    for doc in d.get("design_docs") or [] if isinstance(d.get("design_docs"), list) else []:
+        if isinstance(doc, str) and not DESIGN_DOC.fullmatch(doc):
+            c.add(f, "design_docs", f"{doc} は docs/implementation/<領域>/<名前>.md にする")
     c.quotes(f, d)
     examples = d.get("examples")
     if d.get("kind") == "spike":
