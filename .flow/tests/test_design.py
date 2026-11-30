@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
 
-from flow_kit import design
+from flow_kit import cli, design
+from flow_kit.records import dump
 from tests.helpers import good_data, records
 
 GO_MOD = "module example.com/pc\n\ngo 1.27\n"
@@ -29,6 +32,14 @@ GO_FILES = {
         "func helper() {}\n"
     ),
     "internal/usecase/project_test.go": "package usecase\n\nfunc TestHidden() {}\n",
+    "internal/usecase/port.go": (
+        "package usecase\n\n"
+        'import "example.com/pc/internal/domain/project"\n\n'
+        "// ProjectRepository はプロジェクトを保存する。\n"
+        "type ProjectRepository interface {\n\tSave(p project.Project) error\n}\n"
+    ),
+    "internal/domain/build/build.go": "package build\n\n// Make は作る。\nfunc Make() {}\n",
+    "testdata/x.go": "package testdata\n\nfunc Hidden() {}\n",
     "internal/domain/project/project.go": (
         "package project\n\n"
         'import "errors"\n\n'
@@ -48,6 +59,7 @@ GO_FILES = {
 
 TS_FILES = {
     "src/hub.ts": 'import { DurableObject } from "cloudflare:workers";\n\nexport class PcRelay extends DurableObject<Env> {}\n',
+    "src/kind.ts": "export const enum Kind {\n  A,\n}\n",
     "src/index.ts": 'export { PcRelay } from "./hub";\n\nexport default {\n  fetch() {\n    return new Response(null, { status: 404 });\n  },\n};\n',
 }
 
@@ -129,6 +141,16 @@ def edit(rel: str, old: str, new: str) -> Callable[[Path], None]:
 
 
 FEATURE = "docs/implementation/pc/project.md"
+RELAY = "docs/implementation/relay/layers.md"
+RELAY_FLOW = "\n## 処理の流れ\n\n```mermaid\nsequenceDiagram\n  participant I as src/index.ts\n  I->>I: deleteRoom(id)\n```\n"
+
+
+def append(rel: str, text: str) -> Callable[[Path], None]:
+    def change(root: Path) -> None:
+        path = root / rel
+        path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
+
+    return change
 
 
 class DesignTest(unittest.TestCase):
@@ -167,6 +189,14 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E9 終わりの区切りを消すと、閉じていないことで止まる
             ("終わりの区切りを消す", drop_end, ["区切りが閉じていない"]),
             ("終わりの区切りの sha256 を壊す", edit(FEATURE, "<!-- design:end sha256=", "<!-- design:end sha="), ["区切りが閉じていない"]),
+            ("流れの図に port のインターフェースのメソッドを書く", edit(FEATURE, "U->>D: New(name)", "U->>D: ProjectRepository.Save(p)"), []),
+            ("流れの図にパッケージ名付きで無い名前を書く", edit(FEATURE, "U->>D: New(name)", "U->>D: project.Delete(name)"), ["流れの図の「Delete」"]),
+            ("流れの図に全角の括弧で無い名前を書く", edit(FEATURE, "U->>D: New(name)", "U->>D: Delete（name）"), ["流れの図の「Delete」"]),
+            ("流れの図の頭に注釈がある", edit(FEATURE, "```mermaid\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: New(name)", "```mermaid\n%% 作る流れ\nsequenceDiagram\n  participant U as internal/usecase\n  participant D as internal/domain/project\n  U->>D: Delete(name)"), ["流れの図の「Delete」"]),
+            ("TypeScript の流れの図に無い小文字の名前を書く", append(RELAY, RELAY_FLOW), ["流れの図の「deleteRoom」"]),
+            ("乖離の引用を短くして行をずらす", edit(FEATURE, "docs/detailed/app.md:3「1. 作るときは、名前が1文字以上で100文字以下」", "docs/detailed/app.md:1「1.」"), ["乖離の引用 docs/detailed/app.md:1 が元の設計書の行と合わない"]),
+            ("乖離の引用の形が違う", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "- 元の設計書: `docs/detailed/app.md:2`"), ["乖離の引用の形が違う"]),
+            ("知らない kind", edit(FEATURE, 'kind="api"', 'kind="apis"'), ["kind"]),
         ]
         for name, change, wants in cases:
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -197,7 +227,8 @@ class DesignTest(unittest.TestCase):
               "| internal/domain/project | project.go | ErrInvalidName・New・Project |"], ["helper", "TestHidden"]),
             # flow:#98/E6 TypeScript の領域は、エラーにせず依存の図と export の表を作る
             ("TypeScript の依存の矢印と export", relay,
-             ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |"], ["cloudflare"]),
+             ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
+              "| src/kind.ts | kind.ts | Kind |"], ["cloudflare", "| enum"]),
         ]
         for name, text, wants, not_wants in cases:
             with self.subTest(name):
@@ -205,6 +236,20 @@ class DesignTest(unittest.TestCase):
                     self.assertIn(want, text)
                 for nw in not_wants:
                     self.assertNotIn(nw, text)
+
+    def test_read_go(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_repo(root)
+            files = {f["path"]: f for f in design.read_region(root, "pc")}
+        cases = [
+            ("インターフェースのメソッドは 型.メソッド", "internal/usecase/port.go", ["ProjectRepository", "ProjectRepository.Save"]),
+            ("深いところの build という名前のパッケージも読む", "internal/domain/build/build.go", ["Make"]),
+        ]
+        for name, path, names in cases:
+            with self.subTest(name):
+                self.assertEqual(files[path]["names"], names)
+        self.assertNotIn("testdata/x.go", files)
 
     def test_prettier(self) -> None:
         # flow:#98/E7 作る時点で Prettier を通すので、作ったあとに Prettier を通しても変わらず、確かめるも通る
@@ -228,6 +273,8 @@ class DesignTest(unittest.TestCase):
                 ("計画", ["### 層と依存", "### 公開の名前", "### 処理の流れ"], ["### 今の実態", "### 元の設計書との乖離"]),
                 ("PR", ["### 処理の流れ", "### 元の設計書との乖離"], ["### 層と依存"]),
             ]
+            with self.subTest("無い文書"), self.assertRaises(ValueError):
+                design.excerpt(root, "docs/implementation/pc/none.md", "解釈")
             for scene, wants, not_wants in cases:
                 with self.subTest(scene):
                     text = design.excerpt(root, FEATURE, scene)
@@ -271,6 +318,8 @@ class DesignTest(unittest.TestCase):
             edit(FEATURE, "U->>U: Create(name)", "U->>U: Make(name)")(root)
             design.gen(root, same)
             got = design.diff(root, "HEAD")
+            with self.assertRaises(ValueError):
+                design.diff(root, "nosuchref")
         self.assertEqual(
             got,
             [f"- {FEATURE}：足した名前 internal/usecase/project.go:ProjectUsecase.Make／消した名前 internal/usecase/project.go:ProjectUsecase.Create／処理の流れの図 変わった"],
@@ -279,3 +328,97 @@ class DesignTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=root, check=True, capture_output=True)
+
+
+def flow(root: Path, *args: str) -> tuple[int, str]:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.main(list(args), root=root)
+    return code, out.getvalue()
+
+
+class DesignFlowTest(unittest.TestCase):
+    """flow show・report・check を、実装の設計書のある一時のリポジトリで流す（E10〜E12）。"""
+
+    def repo(self, root: Path, design_docs: list[str] | None, change_code: bool) -> None:
+        make_repo(root)
+        design.gen(root, same)
+        git(root, "init", "-q", "-b", "develop")
+        git(root, "add", ".")
+        git(root, "commit", "-q", "-m", "base")
+        git(root, "switch", "-q", "-c", "feature/12")
+        data = good_data()
+        data["claims.yaml"][3]["stage"] = "解釈"
+        data["claims.yaml"].append({"claim": "計画の主張", "level": "確かめていない", "stage": "計画", "evidence": {"kind": "none"}})
+        if design_docs is not None:
+            data["interpretation.yaml"]["design_docs"] = design_docs
+        folder = root / ".flow" / "issues" / "12"
+        folder.mkdir(parents=True)
+        for name, value in data.items():
+            dump(folder / name, value)
+        if change_code:
+            edit("pc/internal/usecase/project.go", "Create(name string)", "Make(name string)")(root)
+            edit(FEATURE, "U->>U: Create(name)", "U->>U: Make(name)")(root)
+            design.gen(root, same)
+        git(root, "add", ".")
+        git(root, "commit", "-q", "-m", "change")
+
+    def test_show(self) -> None:
+        # flow:#98/E10 design_docs で実装の設計書を指した issue では、show に場面ごとの節が入る
+        cases = [
+            ("解釈", ["## 実装の設計書（docs/implementation/pc/project.md）", "### 今の実態", "### 層と依存", "### 処理の流れ", "### 元の設計書との乖離"], ["### 公開の名前"]),
+            ("計画", ["## 実装の設計書（docs/implementation/pc/project.md）", "### 層と依存", "### 公開の名前", "### 処理の流れ"], ["### 今の実態", "### 元の設計書との乖離"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.repo(root, [FEATURE], change_code=False)
+            for stage, wants, not_wants in cases:
+                with self.subTest(stage):
+                    code, text = flow(root, "show", stage, "12")
+                    self.assertEqual(code, 0, text)
+                    section = text[text.index("## 実装の設計書（") : text.index("## 主張と確かさ")]
+                    for want in wants:
+                        self.assertIn(want, section)
+                    for nw in not_wants:
+                        self.assertNotIn(nw, section)
+
+    def test_report(self) -> None:
+        # flow:#98/E11 実装の設計書を変えた PR では、4節に develop との名前の差と、処理の流れ・乖離が入る
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.repo(root, [FEATURE], change_code=True)
+            code, text = flow(root, "report", "12")
+        self.assertEqual(code, 0, text)
+        four = text[text.index("## 4. ") : text.index("## 5. ")]
+        for want in (
+            "実際（develop との名前の差）：",
+            f"- {FEATURE}：足した名前 internal/usecase/project.go:ProjectUsecase.Make／消した名前 internal/usecase/project.go:ProjectUsecase.Create／処理の流れの図 変わった",
+            f"#### 実装の設計書（{FEATURE}）",
+            "##### 処理の流れ",
+            "##### 元の設計書との乖離",
+            "- 元の設計書：docs/detailed/app.md:3",
+        ):
+            self.assertIn(want, four)
+        self.assertNotIn("実装の設計書はまだない", four)
+
+    def test_without_design(self) -> None:
+        # flow:#98/E12 実装の設計書を指さず変えない issue では、show・report は今までどおりで、check の指摘も増えない
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.repo(root, None, change_code=False)
+            outputs = {stage: flow(root, "show", stage, "12") for stage in ("解釈", "計画")}
+            outputs["report"] = flow(root, "report", "12")
+            checked = design.check(root, same)
+            missing = design.missing_docs(records(good_data()), root)
+        for name, (code, text) in outputs.items():
+            with self.subTest(name):
+                self.assertEqual(code, 0, text)
+                self.assertNotIn("## 実装の設計書（", text)
+        self.assertIn("## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n", outputs["report"][1])
+        self.assertIn("- 実装の設計書はまだない", outputs["計画"][1])
+        self.assertEqual(checked, [])
+        self.assertEqual(missing, [])

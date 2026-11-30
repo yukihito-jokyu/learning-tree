@@ -122,14 +122,14 @@ class ReportTest(unittest.TestCase):
             return report.show(records(data), stage)
 
         cases = [
-            # flow:#98/E10 実装の設計書を指した issue では、show 解釈・計画に設計書から出した節が、主張の前に入る
+            # 実装の設計書を指した issue では、show 解釈・計画に設計書から出した節が、主張の前に入る
             ("解釈に貼る", shown("解釈"), [excerpt.rstrip() + "\n\n## 主張と確かさ"], []),
             ("計画に貼る", shown("計画"), ["## 実装の設計書の変わる予定", excerpt.rstrip() + "\n\n## 主張と確かさ"], []),
-            # flow:#98/E11 実装の設計書を変えた PR では、4節に develop との名前の差と、処理の流れ・乖離が入る
+            # 実装の設計書を変えた PR では、4節に develop との名前の差と、処理の流れ・乖離が入る
             ("4節に名前の差と流れ", report.build(records(), None, names, excerpt),
              ["実際（develop との名前の差）：\n\n" + names[0], "#### 実装の設計書（docs/implementation/pc/project.md）", "##### 処理の流れ\n\n流れの図"],
              ["実装の設計書はまだない"]),
-            # flow:#98/E12 実装の設計書を指さない・変えない issue では、今までどおりの出力
+            # 実装の設計書を指さない・変えない issue では、今までどおりの出力
             ("4節は今までどおり", report.build(records()), ["## 4. 実装の設計書の、予定と実際の差\n\n- 実装の設計書はまだない（作り方は決まっていない）\n"], ["実際（develop との名前の差）"]),
             ("解釈は今までどおり", plain_show("解釈"), [], ["## 実装の設計書（"]),
             ("計画は今までどおり", plain_show("計画"), ["- 実装の設計書はまだない"], ["## 実装の設計書（"]),
