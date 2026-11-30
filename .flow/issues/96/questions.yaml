@@ -110,4 +110,5 @@
   - label: 直してから PR にする
     next_action: 直すところを聞き、記録を直して flow report で説明文を作り直し、issue に載せ直す
   if_wrong: PR を作ったあとでも、記録を直して説明文を作り直せば戻せる。push した枝の履歴は残る
-  answer: null
+  answer: この説明文で PR にする
+  recommended_chosen: true
