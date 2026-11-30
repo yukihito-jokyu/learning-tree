@@ -213,7 +213,7 @@ def dispatch(args: argparse.Namespace, root: Path) -> int:
         if recs.mapping("interpretation.yaml").get("kind") == "spike":
             print(report.spike_record(recs))
         else:
-            print(report.build(recs, review.changed_lines(root), *design_for_report(root)))
+            print(report.build(recs, review.changed_lines(root), *design_for_report(root, issue, records.current_branch(root))))
         return 0
     if cmd == "show":
         problems = record_problems(recs, root) + report.show_problems(recs, args.stage)
@@ -294,8 +294,13 @@ def design_for_show(recs: records.Records, root: Path, stage: str) -> str:
     return "\n".join(t for t in (design.excerpt(root, d, stage) for d in docs) if t)
 
 
-def design_for_report(root: Path) -> tuple[list[str] | None, str]:
-    """PR の説明文の4節に入れる、develop との名前の差と、変わった実装の設計書の処理の流れ・乖離。"""
+def design_for_report(root: Path, issue: int, branch: str) -> tuple[list[str] | None, str]:
+    """PR の説明文の4節に入れる、develop との名前の差と、変わった実装の設計書の処理の流れ・乖離。
+
+    枝の差から出すので、枝の issue（feature/<番号>）の説明文にだけ入れる。ほかの issue の記録には入れない。
+    """
+    if records.issue_from_branch(branch) != issue:
+        return None, ""
     base = review.merge_base(root)
     if base is None:
         return None, ""
@@ -321,7 +326,7 @@ def ci_check(root: Path, branch: str, body_file: Path, runner: evidence.Runner =
     findings += [f"#{issue} {f}" for f in evidence.decisions(recs, answered_precedents(root))]
     findings += [f"#{issue} {f}" for f in evidence.divergences(recs) + evidence.conditions(recs)]
     findings += [f"#{issue} {f}" for f in review.pr_review_gaps(recs)]
-    if normalize(body_file.read_text(encoding="utf-8")) != normalize(report.build(recs, review.changed_lines(root), *design_for_report(root))):
+    if normalize(body_file.read_text(encoding="utf-8")) != normalize(report.build(recs, review.changed_lines(root), *design_for_report(root, issue, branch))):
         findings.append(f"#{issue} PR の説明文が `flow report {issue}` の出力と違う。記録を直して report の出力を説明文にする")
     return emit("ci", findings)
 

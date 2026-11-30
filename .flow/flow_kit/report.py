@@ -159,8 +159,10 @@ def build(records: Records, changed_lines: int | None = None, design_diff: list[
     planned = [p for p in plan.get("design_changes") or [] if isinstance(p, str)]
     actual = [p for p in plan.get("design_actual") or [] if isinstance(p, str)]
     if not planned and not actual:
-        if not design_diff:
+        if design_diff is None:
             out.append("- 実装の設計書はまだない（作り方は決まっていない）")
+        elif not design_diff:
+            out.append("- 実装の設計書は変えていない")
     else:
         only_planned = [p for p in planned if p not in actual]
         only_actual = [p for p in actual if p not in planned]
