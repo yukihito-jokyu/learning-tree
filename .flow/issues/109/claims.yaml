@@ -1,0 +1,42 @@
+- claim: web/ui には src/components/ がまだなく、あるのは globals.css・書体・cn・アプリのアイコンの原本だけ。package.json の依存は clsx・shadcn・tailwind-merge・tailwindcss だけで、react と class-variance-authority は入っていない。exports に icons の行はない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: origin/develop（3ee4d9f）から切った feature/109 で ls -R web/ui と web/ui/package.json を見た
+- claim: shadcn の radix-nova の土台は、button が radix-ui と class-variance-authority を、alert が class-variance-authority を、skeleton が cn だけを、sonner が sonner と next-themes を import している
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: shadcn の registry（https://ui.shadcn.com/r/styles/radix-nova/<部品>.json）の4つを取って、files の中身の import を読んだ。shadcn add を実際には動かしていないので、CLI が足す部品の一覧は推測を含む（sonner の印は iconLibrary が lucide なので lucide-react の import に置き換わる見込み）
+- claim: "公開から7日以上たった最新の版は、radix-ui 1.8.1（2026-10-12）・class-variance-authority 0.7.1（2024-11-26）・sonner 2.0.8（2026-08-09）・next-themes 0.4.6（2025-03-11）。lucide-react は ui-implement の手順が 1.70.0（2026-11-06）を指定している"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: npm の公式の記録（https://registry.npmjs.org/<部品> の time）を 2026-11-30 に読んだ。lucide-react の 1.78.0 以降は公開から7日未満
+- claim: web/ui にはテストの道具がなく、task check（Taskfile.yml の check）は Go のテストも TypeScript のテストも流していない。開発フローの flow check は、具体例の行ごとに印 flow:#109/<ID> の付いたテストのファイル（.test.tsx・_test.py など）がないと止まる
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: Taskfile.yml と .flow/flow_kit/evidence.py の trace・tracked_test_files、.flow/flow_kit/rules.py の TEST_FILE_SUFFIXES を読んだ
+- claim: "Vitest で React の部品を確かめるには、vitest 5.1.1（2026-11-18）・`@testing-library/react` 16.3.3（2026-08-27）・`@testing-library/dom` 10.4.2（2026-09-13）・jsdom 31.0.1（2026-11-13）と、web/ui の開発用の react 19.3.1・react-dom 19.3.1・`@types/react` 19.3.0・`@types/react-dom` 19.3.0・vite 8.3.6（pc/frontend と同じ版）が要る見込み"
+  level: 推測
+  stage: 解釈
+  evidence:
+    kind: none
+  note: 版と公開日は npm の公式の記録で見た。vitest 5.1.1 が vite と jsdom を peer に要ることも記録で見た。この組で実際にテストが動くかは確かめていない
+- claim: 晴天の Skeleton の「1.6秒の周期で明滅」に当たる動きの値は globals.css になく、shadcn の skeleton が使う Tailwind の animate-pulse は2秒の周期。rules 2.2 の表にも動きの周期の書き方がない
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: web/ui/src/styles/globals.css を animate・keyframes で探して見つからなかった。animate-pulse の2秒は Tailwind v4 の既定のテーマの値で、手元では確かめていない
+- claim: "#13 の枝（feature/13、まだ push していない）は pnpm-lock.yaml と .oxlintrc.json と pc/frontend/package.json を変えているので、この issue の lock ファイルの変更とぶつかる見込み"
+  level: AI単独
+  stage: 解釈
+  evidence:
+    kind: judgment
+    note: git diff --stat origin/develop feature/13 -- web/ pnpm-lock.yaml .oxlintrc.json と pc/frontend を見た

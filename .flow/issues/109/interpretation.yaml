@@ -1,0 +1,155 @@
+kind: feature
+# 依頼の言い直し（1〜3文）
+restatement: >-
+  共通の部品の置き場 web/ui の src/components/ に、晴天の部品 Button・FieldError・Banner・Skeleton・ErrorState・Toast の6つを、
+  ui-implement の部品の表（rules 3.1）の「直すところ」どおりに作る。Button・Banner・Skeleton・Toast は shadcn の button・alert・skeleton・sonner を
+  pnpm exec shadcn add で入れて直し（Banner と Toast は土台を晴天の名前のファイルで包む）、FieldError と ErrorState は土台なしで書く。
+  部品の中の印（FieldError・Banner・Toast の印と、Button の待ちの回転の印）は Lucide のアイコンを src/icons/ に包んで使い、
+  具体例の行はテストで確かめる。#13 の画面そのものと、ほかの部品は作らない。
+# 採らなかった別の解釈
+alternatives:
+  - "#13 の画面（作業フォルダを選ぶ画面・起動に失敗した画面）まで作る（issue の「範囲の外」に #13 の画面そのものとあるので採らない）"
+  - "TextField も一緒に作り、FieldError の赤い枠をその入力欄に付ける（TextField は6つに入っておらず「ほかの部品は使う issue で足す」とあるので採らない。FieldError は文と印を出し、入力欄と aria-describedby で結べる id を持つところまでにする）"
+  - "Toast の出る場所をスマホ（TabBar の上）にも合わせる（issue は PC アプリの画面が使う部品としており、TabBar もまだないので採らない。PC の右下だけにし、スマホの位置はスマホの画面を作る issue で足す）"
+  - "Skeleton の「0.3秒以内に終わる読み込みでは出さない」を、使う側の画面に任せる（rules 3.1 の Skeleton の行の「直すところ」に入っているので、部品の中で0.3秒待ってから見せる形にする。画面ごとに書かずに済む）"
+  - "Banner に「通常」（青の文字）の種類も作る（晴天の色に -soft の地があるのは success・warning・danger の3つだけなので、完了・注意・要対応の3種類にする）"
+  - "テストを書かず、画面のスクリーンショットだけで確かめる（開発フローは具体例の1行ごとにテストを求め、ないと task check が通らないので採らない。書き方は質問で決める）"
+# 具体例の表。1行ごとにテストを書き、テストのコードに印 flow:#109/<id> を書く
+examples:
+  - id: E1
+    input: Button を種類を指定せず（主）、文「保存して始める」で出す
+    expected: 文「保存して始める」のボタンが出て、高さ h-12・text-button・rounded-md・shadow-press、押すと少し沈む（active:translate-y-0.75 active:shadow-none、duration-120）。rounded-full は付かない
+  - id: E2
+    input: Button を控えめ（outline）で出す
+    expected: 地が bg-secondary、枠が border-border、ホバーで bg-accent になる
+  - id: E3
+    input: Button を取り消し（destructive）で出す
+    expected: 文字が text-destructive-foreground になる（暗のテーマで黒になる）
+  - id: E4
+    input: 主の Button を待ちの状態（送っている間）で出し、押す
+    expected: ボタンの中に小さな回転の印が出て、ボタンは押せない（disabled）。押しても onClick は呼ばれない
+  - id: E5
+    input: FieldError に id「folder-error」と文「このフォルダには書き込めません。」を渡す
+    expected: 印（text-destructive のアイコン）と文が text-destructive で出る。要素の id が folder-error で、入力欄の aria-describedby="folder-error" から引ける
+  - id: E6
+    input: FieldError に空の文を渡す（エラーがないとき）
+    expected: 何も出さない（空の行も印も残らない）
+  - id: E7
+    input: Banner を要対応で、1行目「保存できませんでした。」・2行目「もう一度お試しください。」で出す
+    expected: 地が bg-destructive-soft、印が text-destructive、文字は text-foreground。1行目は太字、2行目は通常の太さ。role="alert" が付き、左端の色の線（border-l）はない
+  - id: E8
+    input: Banner を完了と注意の種類で出す
+    expected: 完了は地 bg-success-soft・印 text-success、注意は地 bg-warning-soft・印 text-warning。印の形も種類ごとに違う（色だけで分けない）
+  - id: E9
+    input: Skeleton を出してから 0.3 秒たつ前
+    expected: まだ何も見えない（読み込みがすぐ終わればちらつかない）
+  - id: E10
+    input: Skeleton を出してから 0.3 秒たったあと
+    expected: 地 bg-muted の形が見え、ゆっくり明滅する
+  - id: E11
+    input: ErrorState に印・題「設定を読めませんでした。」・説明「もう一度読み込んでください。」と onRetry を渡し、ボタンをキーボード（Enter）で押す
+    expected: rounded-xl・bg-destructive-soft の台に text-destructive の印、題、説明、「もう一度読み込む」のボタンが出る。role="alert"。押すと onRetry が1回呼ばれる
+  - id: E12
+    input: PC の画面に Toaster を置き、完了の Toast「保存しました」を出す
+    expected: 右下に、地 bg-foreground・文字 text-background・完了の印 text-toast-mark の Toast が「保存しました」の文で出る。重なりは z-50
+  - id: E13
+    input: 操作なしの Toast と、操作「元に戻す」付きの Toast を出す
+    expected: 操作なしは4秒、操作付きは6秒で消える。3.9秒の時点では操作なしもまだ出ている
+# 受け入れ条件。id は C1・C2…。満たしたと言える主張に conditions: [C1] を付ける
+conditions:
+  - id: C1
+    text: 6つの部品を rules 3.1 の表のファイル名（button.tsx・field-error.tsx・banner.tsx・skeleton.tsx・error-state.tsx・toast.tsx）で web/ui/src/components/ に置き、表の「直すところ」と rules 3.2・3.4 を満たす
+  - id: C2
+    text: 土台のある部品は web/ui で pnpm exec shadcn add で入れ、rules 6 の「入れた後に」を行う（版をぴったり固定、cn の import、next-themes を外して消す）。足す外の部品と版は、入れる前に人の承認を得たものだけにする
+  - id: C3
+    text: 色・大きさ・角丸・影・重なり・動き・文字は rules 2 の書き方だけで書き、globals.css は変えない
+  - id: C4
+    text: 部品はデータを取らず（bindings・fetch なし）、文は props で受ける（「もう一度読み込む」のように晴天が決めた文を除く）。すべての操作がキーボードだけででき、状態を色だけでなく印と文でも示す
+  - id: C5
+    text: 部品の中の印は Lucide のアイコンを src/icons/ に線の太さ 1.8 で包んで使い、package.json の exports に icons の行を足す。画面から lucide-react を直接使わなくて済む
+  - id: C6
+    text: 具体例の行ごとにテストがあり、task check が通る。明と暗の両方で見え方を確かめる（確かめられなければ未確認と報告する）
+  - id: C7
+    text: "#13 の画面と、6つのほかの部品（TextField など）は作らない"
+# ゴールの図（mermaid）。図が要らないほど短いときは空のまま
+diagram: |
+  flowchart LR
+    subgraph ui["web/ui（この issue で足す）"]
+      subgraph base["shadcn の土台（shadcn add で入れる）"]
+        sbtn["button.tsx"]
+        salert["alert.tsx"]
+        ssk["skeleton.tsx"]
+        ssonner["sonner.tsx"]
+      end
+      subgraph sei["晴天の名前の部品（画面が使う）"]
+        btn["Button<br/>button.tsx"]
+        fe["FieldError<br/>field-error.tsx（土台なし）"]
+        ban["Banner<br/>banner.tsx"]
+        sk["Skeleton<br/>skeleton.tsx"]
+        es["ErrorState<br/>error-state.tsx（土台なし）"]
+        toast["Toast<br/>toast.tsx"]
+      end
+      icons["icons/<br/>Lucide を線 1.8 で包んだ印"]
+      sbtn --- btn
+      salert --> ban
+      ssk --- sk
+      ssonner --> toast
+      btn --> es
+      icons --> fe & ban & toast & btn
+    end
+    s13["#13 作業フォルダを選ぶ画面<br/>起動に失敗した画面"] -.あとで使う.-> sei
+    s15["#15 からあとの画面"] -.あとで使う.-> sei
+# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+current_state: >-
+  web/ui にあるのは晴天のテーマ（src/styles/globals.css）・書体・cn（src/lib/utils.ts）・アプリのアイコンの原本（src/icons/app-icon.svg）だけで、
+  src/components/ はまだない。package.json の依存は clsx・shadcn・tailwind-merge・tailwindcss だけで、react も class-variance-authority も入っていない。
+  exports に icons の行はない。web/ui にはテストの道具がなく、task check はテストを流していない。
+  shadcn の radix-nova の土台は、button が radix-ui と class-variance-authority を、alert が class-variance-authority を、sonner が sonner と next-themes を使う。
+  晴天の Skeleton の「1.6秒の周期で明滅」に当たる動きの値は globals.css にない。
+# 根拠の引用。file の line 行目から text と一字一句同じであること
+quotes:
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 161
+    text: "| Button | `button.tsx` | button | 3.2 |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 165
+    text: "| FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 174
+    text: "| Toast | `toast.tsx` | sonner | 地 `bg-foreground`、文字 `text-background`、完了の印 `text-toast-mark`。4秒（操作付きは6秒）。スマホは TabBar の上、PC は右下。`z-50` |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 175
+    text: "| Banner | `banner.tsx` | alert | 種類ごとに `-soft` の地と同じ色の印、文字は `text-foreground`。**左端に色の線を付けない**。1行目は太字の要点、2行目は次にすること |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 185
+    text: "| Skeleton | `skeleton.tsx` | skeleton | 地 `bg-muted`、1.6秒の周期でゆっくり明滅。0.3秒以内に終わる読み込みでは出さない |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 187
+    text: "| ErrorState | `error-state.tsx` | なし | 3.4 |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 197
+    text: "| 主 | `default` | 高さ `h-12`、`text-button`、`rounded-md`、`shadow-press`、押すと `active:translate-y-0.75 active:shadow-none`（`duration-120`）。1画面に1つ |"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 202
+    text: "- ボタンを押した後の待ちには、ボタンの中に小さな回転の印を出す"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 321
+    text: "3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）"
+  - file: .agents/skills/ui-implement/references/rules.md
+    line: 338
+    text: "- 晴天にない値（色・大きさ・文字のスタイル）が要るときは、ここに足さず、作るのを止めてユーザーに聞く（晴天を直してから写し直すため）"
+  - file: .agents/skills/ui-implement/references/patterns.md
+    line: 69
+    text: "2. なければ Lucide から選ぶ。初めてなら `cd web/ui && pnpm add --save-exact lucide-react@1.70.0`"
+  - file: web/ui/AGENTS.md
+    line: 29
+    text: "- shadcn の部品は、このフォルダで `pnpm exec shadcn add <部品>` を動かして入れる。入れた後、晴天の shadcn の手引きの「直すところ」どおりに直す。足された部品の版がぴったり固定になっているか確かめる"
+  - file: AGENTS.md
+    line: 64
+    text: "- テストの道具は Vitest にそろえる。取り次ぎ役は `@cloudflare/vitest-plugin`（旧 `@cloudflare/vitest-pool-workers`）で Workers の中で動かす。最初のテストを書くときに入れる"
+  - file: AGENTS.md
+    line: 67
+    text: "- 部品は pnpm で入れ、版はぴったり固定する。公開から7日未満の版は入れない"
+  - file: .agents/skills/pc-implement/references/rules.md
+    line: 888
+    text: "- 送っている間（`mutation.isPending`）は主ボタンを押せなくし、ボタンの中に回転の印を出す（設計書の「ボタンの無効化で防ぐ」）"
