@@ -97,14 +97,14 @@
   example: E4
   result: 決まりの文が決まった節にある（テストが通る）
   conditions: [C1, C4]
-  scope: 文書とスキルの決まった節に決まりの文があることだけ。AI が実際にこの決まりどおりに動くかは確かめていない
+  scope: 文書とスキルの決まった節に決まりの文があることだけ。スキル手順6は「結果のコメントは載せず」の語だけを確かめ、「PR の説明文の案に進む」は文書5章の表でだけ確かめた。AI が実際にこの決まりどおりに動くかは確かめていない
   no_images: 文書とスキルの直しで、画面がない
   evidence:
     kind: command
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
-- claim: "PR の説明文の案をコメントに載せ、認めてもらうまで push と PR をしない決まりが文書2章・5章とスキル手順7にある"
+- claim: "PR の説明文の案をコメントに載せ、認めてもらうまで push と PR をしない決まりが文書5章とスキル手順7にあり、受け入れの確認で案を issue のコメントで見ることが文書2章の図にある"
   level: 確定
   stage: 受け入れ
   example: E5
