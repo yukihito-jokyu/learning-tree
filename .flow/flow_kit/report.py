@@ -6,10 +6,10 @@ template_problems で一致を確かめる。
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
+from flow_kit import design
 from flow_kit.records import Records
 from flow_kit.schema import plan_started
 from flow_kit.rules import LEVELS, LEVELS_TO_LOOK, PR_HEADINGS, PR_LINES_GUIDE
@@ -79,15 +79,7 @@ def divergence_lines(records: Records) -> list[str]:
 
 def demote(text: str, by: int) -> str:
     """見出しを by だけ下げる（PR の説明文の節の中に、実装の設計書の節を入れるため）。"""
-    out, fence = [], ""
-    for line in text.splitlines():
-        mark = re.match(r"\s*(```|~~~)", line)
-        if mark and (not fence or mark.group(1) == fence):
-            fence = "" if fence else mark.group(1)
-        elif not fence and (h := re.match(r"(#+) ", line)):
-            line = "#" * min(len(h.group(1)) + by, 6) + line[len(h.group(1)) :]
-        out.append(line)
-    return "\n".join(out)
+    return design.demote_headings(text, by)
 
 
 def build(records: Records, changed_lines: int | None = None, design_diff: list[str] | None = None, design_pr: str = "") -> str:
@@ -171,6 +163,8 @@ def build(records: Records, changed_lines: int | None = None, design_diff: list[
         out += [f"- 予定になかった：{p}" for p in only_actual]
         if not only_planned and not only_actual:
             out.append("- なし")
+        if design_diff == []:
+            out.append("- 実装の設計書は変えていない")
     if design_diff:
         if planned or actual:
             out.append("")

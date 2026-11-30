@@ -60,7 +60,7 @@ conditions:
     text: ""
 # ゴールの図（mermaid）。図が要らないほど短いときは空のまま
 diagram: ""
-# 実装の設計書（できるまではコード）から読んだ、触る範囲の今の実態
+# 触る範囲の今の実態。実装の設計書がない範囲はコードを読んで書く
 current_state: ""
 # 触る範囲の実装の設計書（docs/implementation/<領域>/<名前>.md）。flow show 解釈・計画に節が入る
 design_docs: []
