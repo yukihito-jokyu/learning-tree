@@ -38,14 +38,14 @@ KINDS = ("layers", "api")
 API_HEADER = ("層", "ファイル", "公開の名前")
 NO_NAMES = "（なし）"
 
-# 流れの図の矢印の文の中の「名前(」。前に パッケージ. や 受け手. が付いてもよく、括弧の前の空白1つと全角の括弧も拾う
-CALL = re.compile(r"(?<![A-Za-z0-9_$.])((?:[A-Za-z_$][A-Za-z0-9_$]*\.)*[A-Za-z_$][A-Za-z0-9_$]*)\s?[(（]")
+# 流れの図の矢印の文の中の「名前(」。前に パッケージ. や 型. や 受け手. が付いてもよい。括弧は半角で、名前のすぐあと
+CALL = re.compile(r"(?<![A-Za-z0-9_$.])((?:[A-Za-z_$][A-Za-z0-9_$]*\.)*[A-Za-z_$][A-Za-z0-9_$]*)\(")
 # sequenceDiagram の矢印の行（A->>B: 文）。文は最初の : のあと
 ARROW = re.compile(r"^\s*[^:\n]*?(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[^:\n]*:(?P<text>.*)$", re.M)
 MERMAID = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 # 乖離の節の引用：- 元の設計書：<ファイル>:<行>「<文>」
-QUOTE = re.compile(r"^- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
-QUOTE_LIKE = re.compile(r"^-\s*元の設計書.*$", re.M)
+QUOTE = re.compile(r"^\s*- 元の設計書：(?P<file>[^:：\s`]+):(?P<line>\d+)「(?P<text>.*)」\s*$", re.M)
+QUOTE_LIKE = re.compile(r"^[ \t]*-\s*元の設計書.*$", re.M)
 
 # 場面ごとに出す節（#5 で決めた形）
 SCENES = {
@@ -60,6 +60,7 @@ TS_EXPORT = re.compile(
 )
 TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
 TS_EXPORT_DEFAULT = re.compile(r"^export\s+default\b", re.M)
+TS_EXPORT_NAMESPACE = re.compile(r"^export\s+\*\s+as\s+([A-Za-z_$][\w$]*)", re.M)
 TS_RELATIVE = re.compile(r"""(?:from|import)\s+["'](\.{1,2}/[^"']*)["']""")
 
 
@@ -124,7 +125,7 @@ def read_ts(base: Path) -> list[dict[str, Any]]:
     for p in paths:
         text = p.read_text(encoding="utf-8")
         rel = p.relative_to(base).as_posix()
-        names = set(TS_EXPORT.findall(text))
+        names = set(TS_EXPORT.findall(text)) | set(TS_EXPORT_NAMESPACE.findall(text))
         for group in TS_EXPORT_LIST.findall(text):
             for part in group.split(","):
                 part = part.strip().removeprefix("type ").strip()
@@ -162,6 +163,21 @@ def node(name: str) -> str:
     return re.sub(r"[^0-9A-Za-z]", "_", name)
 
 
+def node_ids(pkgs: list[str]) -> dict[str, str]:
+    """図の箱の ID。英数字以外を _ にして重なったら、並びの2つ目から _2・_3 を付ける。"""
+    ids: dict[str, str] = {}
+    used: set[str] = set()
+    for p in pkgs:
+        base = node(p)
+        cand, n = base, 1
+        while cand in used:
+            n += 1
+            cand = f"{base}_{n}"
+        used.add(cand)
+        ids[p] = cand
+    return ids
+
+
 def selected(files: list[dict[str, Any]], only: set[str] | None) -> list[dict[str, Any]]:
     return [f for f in files if only is None or f["path"] in only]
 
@@ -171,9 +187,10 @@ def build(kind: str, files: list[dict[str, Any]], only: set[str] | None) -> str:
     if kind == "layers":
         pkgs = sorted({f["pkg"] for f in chosen})
         edges = sorted({(f["pkg"], d) for f in chosen for d in f["deps"] if d in pkgs and d != f["pkg"]})
+        ids = node_ids(pkgs)
         lines = ["```mermaid", "flowchart LR"]
-        lines += [f'  {node(p)}["{p}"]' for p in pkgs]
-        lines += [f"  {node(a)} --> {node(b)}" for a, b in edges]
+        lines += [f'  {ids[p]}["{p}"]' for p in pkgs]
+        lines += [f"  {ids[a]} --> {ids[b]}" for a, b in edges]
         return "\n".join(lines + ["```"]) + "\n"
     if kind == "api":
         rows = ["| " + " | ".join(API_HEADER) + " |", "| --- | --- | --- |"]
@@ -254,26 +271,47 @@ def ai_parts(text: str) -> str:
     return GEN.sub("", text)
 
 
-def flow_names(ai: str, typescript: bool) -> list[str]:
-    """AI が書く部分の sequenceDiagram の矢印の文から、呼んでいる名前を出す。
-
-    パッケージ名・受け手の付いた名前（project.New・u.Create）は、型.メソッド の形でなければ最後の名前だけを見る。
-    Go は公開の名前（大文字で始まる）だけ、TypeScript は小文字で始まる名前も見る。
-    """
+def flow_calls(ai: str) -> list[str]:
+    """AI が書く部分の sequenceDiagram の矢印の文から、「名前(」の形で書いた名前を出す。"""
     found = set()
     for block in MERMAID.findall(ai):
         if not any(line.strip().startswith("sequenceDiagram") for line in block.splitlines()):
             continue
         for m in ARROW.finditer(block):
-            for full in CALL.findall(m["text"]):
-                parts = full.split(".")
-                if len(parts) >= 2 and parts[-2][:1].isupper():
-                    name = ".".join(parts[-2:])
-                else:
-                    name = parts[-1]
-                if name[:1].isupper() or (typescript and name[:1].islower()):
-                    found.add(name)
+            found.update(CALL.findall(m["text"]))
     return sorted(found)
+
+
+def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
+    """流れの図の名前のうち、領域のコードの公開の名前にないもの。
+
+    - 名前だけ（New(）：大文字で始まるものを、公開の名前とメソッドの名前と照合する。小文字で始まるものは見ない
+    - 型.メソッド（ProjectRepository.Save(）：型が領域にあれば 型.メソッド を照合し、なければ 型.メソッド ごと指摘する
+    - パッケージ.名前（project.New(）：パッケージが領域にあればその中の名前と照合する
+    - 領域の外のパッケージや受け手の変数（db.ExecContext(・u.Create(）は見ない
+    """
+    names = known_names(files)
+    top = {n for f in files for n in f["names"] if "." not in n}
+    packages: dict[str, set[str]] = {}
+    for f in files:
+        if f.get("lang") == "go" and "/" in f["path"]:
+            packages.setdefault(PurePosixPath(f["pkg"]).name, set()).update(f["names"])
+    missing = []
+    for full in flow_calls(ai):
+        parts = full.split(".")
+        last = parts[-1]
+        if len(parts) == 1:
+            if last[:1].isupper() and last not in names:
+                missing.append(last)
+            continue
+        qualifier = parts[-2]
+        if qualifier[:1].isupper():
+            outside = len(parts) >= 3 and parts[-3][:1].islower() and parts[-3] not in packages
+            if not outside and (qualifier not in top or f"{qualifier}.{last}" not in names):
+                missing.append(f"{qualifier}.{last}")
+        elif qualifier in packages and last[:1].isupper() and last not in packages[qualifier]:
+            missing.append(last)
+    return sorted(set(missing))
 
 
 def quote_problems(root: Path, rel: str, ai: str) -> list[str]:
@@ -342,12 +380,9 @@ def check(root: Path, prettier: Prettier = run_prettier) -> list[str]:
                 if a != b:
                     problems.append(f"{rel}:{start + i} 作った部分が今のコードと違う：「{a}」→ コードからは「{b}」。flow design gen で作り直す")
                     break
-        names = known_names(files)
         ai = ai_parts(text)
-        typescript = any(f.get("lang") == "ts" for f in files)
-        for n in flow_names(ai, typescript):
-            if n not in names:
-                problems.append(f"{rel} 流れの図の「{n}」がコードの公開の名前にない")
+        for n in unknown_flow_names(ai, files):
+            problems.append(f"{rel} 流れの図の「{n}」がコードの公開の名前にない")
         problems += quote_problems(root, rel, ai)
     return problems
 
