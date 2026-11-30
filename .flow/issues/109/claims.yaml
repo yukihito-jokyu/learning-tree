@@ -230,13 +230,13 @@
     run: "cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たったあと' | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
-- claim: "ErrorState は rounded-xl・bg-destructive-soft・text-destructive の台に印、題、説明、「もう一度読み込む」を出し、押すと onRetry が1回呼ばれる"
+- claim: "ErrorState は rounded-xl・bg-destructive-soft・text-destructive の台に印、題、説明、「もう一度読み込む」を出し、Tab でフォーカスして Enter で押すと onRetry が1回呼ばれる"
   level: 確定
   stage: 受け入れ
   example: E11
   result: "台のクラス・題・説明・ボタンが合い、onRetry が1回（テストが通る）"
   conditions: [C1, C4]
-  scope: "Enter のキーそのものは jsdom で押していない。標準の button 要素（type=button）でフォーカスを受けられることを確かめ、click で押した。Enter で押せるのはブラウザの標準の働きによる（ここは AI単独）"
+  scope: "q10 の答えで入れた user-event で、Tab でボタンにフォーカスを移して Enter を押した（jsdom の中。本物のブラウザのキーでは押していない）"
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
@@ -269,7 +269,7 @@
     run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の消えるまで' | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
-- claim: "web/ui の package.json の依存は、q2・q3・q7・q9 で認めてもらった部品だけで、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
+- claim: "web/ui の package.json の依存は、q2・q3・q7・q9・q10 で認めてもらった部品だけで、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
   level: 確定
   stage: 受け入れ
   conditions: [C2]
@@ -278,7 +278,7 @@
     kind: command
     run: "python3 -c \"import json;d=json.load(open('web/ui/package.json'));print(json.dumps({k:d[k] for k in ('dependencies','peerDependencies','devDependencies')},sort_keys=True))\""
     exit_code: 0
-    output_sha256: c0f40e54f2efc24bf0e166a9dde292b184e24d3c909bfe6c03b53ee9cdd5be95
+    output_sha256: 623e324ae631dd8972459b46ce63ac49dfad8f6d2b2b13d9cb5097363079f260
 - claim: "shadcn が書いた import { cn } from \"cn\" は残っておらず、部品は @learning-tree/ui/lib/utils の cn を使っている"
   level: 確定
   stage: 受け入れ
@@ -309,11 +309,11 @@
     run: "grep -q '\"./icons/\\*\": \"./src/icons/\\*.tsx\"' web/ui/package.json && test \"$(grep -l 'iconStrokeWidth = 1.8' web/ui/src/icons/*.tsx | wc -l)\" -eq 4 && ! grep -rl 'from \"lucide-react\"' web/ui/src/components"
     exit_code: 0
     compare: exit_code
-- claim: "task check（整形・lint・型の検査を含む画面のビルド・web/ui のテスト・flow check）が通る"
+- claim: "task check（整形・lint・web/ui と画面の型の検査・web/ui のテスト・flow check）が通る"
   level: 確定
   stage: 受け入れ
   conditions: [C6]
-  scope: macOS（arm64）の手元で。task check は web/ui を tsc で検査しないので、pnpm exec tsc -p web/ui/tsconfig.json も手元で通した（ここは AI単独）
+  scope: macOS（arm64）の手元で。q11 の答えで、task check の lint に web/ui の型の検査（tsc --noEmit）を足した
   evidence:
     kind: command
     run: task check
@@ -333,3 +333,9 @@
   evidence:
     kind: judgment
     note: git diff --stat origin/develop...HEAD のファイルの一覧を見た
+- claim: "不具合のレビュー r6 の指摘のうち2つは、q11 の答えで直さずに残した。待ちの Button は標準の disabled を付けるので、キーボードで押したあとフォーカスがボタンから外れる。peerDependencies の react・react-dom はぴったりの版なので、画面が React の版を上げると peer の警告が出る"
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: 不具合のレビュー r6 の指摘と q11 の答え。フォーカスが外れることは手元のブラウザでは確かめていない
