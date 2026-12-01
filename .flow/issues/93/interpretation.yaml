@@ -66,5 +66,5 @@ current_state: >-
 # 根拠の引用。file の line 行目から text と一字一句同じであること
 quotes:
   - file: docs/development-flow/development-flow-document.md
-    line: 819
+    line: 821
     text: "| `trace` | 具体例の表のすべての行に、印 `flow:#<issue番号>/<例のID>` の付いたテストがあるか | 紐づかない行を出す |"
