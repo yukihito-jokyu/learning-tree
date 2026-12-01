@@ -146,3 +146,15 @@
   - web/ui/src/components/button.tsx:53 待ちの間は標準の disabled なので、フォーカスが外れる（nit）→ q11 の答えで残すと決めたもの
   - web/ui/src/components/skeleton.tsx:23 明滅が2秒で rules 3.1 の1.6秒と違う（pre_existing）→ q4 の答えで乖離 D1 として残すと決めたもの
   - 部品どうしの @learning-tree/ui/... の import は、web/public の vite のビルドでも解決できた。clsx と tailwind-merge を import しているファイルは残っていない
+- id: r14
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/109/claims.yaml E4・E6・E8・E13 と「lib/utils の cn は…」の確定の主張 証拠のコマンドが「vitest run … -t … | grep -q ' passed'」で、終了コードは grep のもの（vitest の終了コードは捨てられる）。vitest の要約は失敗があっても「Tests  1 failed | 1 passed (…)」と書くので、絞り込みが2件以上に当たると、1件が落ちても終了コードは0になる。手元で数えると -t 'Button の待ち'（E4）は2件、'文が空'（E6）は2件、'完了|注意|印の形'（E8）は3件、'Toast の消えるまで'（E13）は2件、src/lib/utils.test.ts は9件に当たる。今のコマンドでは主張の文の全部（例：E4 の「待ちでないときは押せる」）を機械が決めていない。直し方：grep を外して vitest の終了コードをそのまま使う（または set -o pipefail を付ける）形にコマンドを直して記録し直す。直さないなら、これら5つは AI単独 に下げる。1件にしか当たらない E1〜E3・E5・E7・E9〜E12 は、落ちると「passed」が出ないので今の形でも成り立つ
+  - .flow/issues/109/claims.yaml「lib/utils の cn は、晴天の文字の8段・影の2つ・動きの2つを教えたので…。教えない cn 0.5.2 の既定では text-label が消える」（確定） 文の最後の「既定では text-label が消える」は、scope 自身が「一時的なテストで1回だけ確かめた（残していない。ここは AI単独）」と書いており、証拠のコマンドが支えていない。1つの主張の中に確定と AI単独 が混ざっている。直し方：既定の動きの部分を別の主張に分けて AI単独 にし、確定の主張は utils.test.ts の9行が確かめることだけにする
+  - .flow/issues/109/claims.yaml「web/ui の package.json の依存は、q2・q3・q7・q9・q10・q13 で認めてもらった部品だけで…」（確定） コマンドは dependencies・peerDependencies・devDependencies を出して output_sha256 で固定するだけで、「認めてもらった部品だけ」かどうか（q の答えとの突き合わせ）は機械が決めていない。手元で突き合わせた限りでは合っている（cva・cn・lucide-react・sonner・react 系・vitest 系・user-event・typescript、shadcn・tailwindcss は前から）。直し方：確定の範囲を「名前と版がこの一覧であること（幅のない版であり、next-themes・clsx・tailwind-merge がないこと）」にし、q の答えとの対応は scope に AI単独 と書くか、別の AI単独 の主張に分ける
+  - .flow/issues/109/claims.yaml「受け入れ条件 C1〜C5・C7 と具体例の表の E1〜E13 を…満たしている（…直したあとの差分全体で「問題なし」に一致した）」（AI一致） r11・r12・r13 はどれも 89ce930 で記録されており、r13 の指摘を直した 5587263（button.tsx に focus-visible:ring-offset-background、toast.tsx に focus-visible:ring-offset-foreground を足した）より前の差分を見たのか後の差分を見たのかが記録から読めない。足したクラスは rules 2.2 の focus-ring の書き方（ring-2・ring-ring・ring-offset-2 の3つ）の外にあり、C3 に関わる。直し方：r11・r12 がどのコミットを見たかを scope に書く。5587263 の前なら、文から「直したあとの差分全体」を外して範囲を 5587263 の前までにするか、仕様の2人を呼び直す
+  - .flow/issues/109/claims.yaml「差分は AGENTS.md と web/ui・ui-implement の決まりに従っている…」（AI単独、review_id r1） r1 は 2fa95b5 で記録されており、そのあとの user-event と typescript の追加（2fc7fd4・c87dc94）、Taskfile の lint への typecheck の追加（dbdc0fe・b32b26b）、asChild と radix-ui の削除（5f7bfc4・c87dc94）、cn の ease（afe4064）、ring-offset（5587263）を見ていない。主張の文は今の差分全体を言っているので、証拠より範囲が広い。直し方：ルールのレビューを今の差分で呼び直すか、範囲を 2fa95b5 までと書いて、それよりあとの変更は 確かめていない と明記する
+  - .flow/issues/109/claims.yaml 計画の段階の推測（「sonner の Toaster は…jsdom の中でも Toaster を出せる」「vitest.config.ts の alias で…解決できる」「vitest 5.1.1…が要る見込み」） どれも note が「確かめていない」のままだが、いまは E12 のテストと task check が通っているので確かめられている（設定のファイルは d1 で vite.config.ts に変わった）。下げすぎで、人が見る候補に残ってしまう。直し方：確かめた結果を note に足して閉じるか、task check を証拠にして段階を上げる。z-50 の推測も d2 で結果が出ているので、d2 を指すようにする（小さな直し）
+  - .flow/issues/109/claims.yaml「解釈と計画を作った時点（develop の 3ee4d9f）では…」 evidence の note が「解釈と計画のコメント（issue」で途中で切れている（小さな直し）

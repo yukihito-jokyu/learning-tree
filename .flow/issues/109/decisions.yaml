@@ -18,3 +18,11 @@
   reversible: true
   intent: false
   decided_by: AI
+- id: d3
+  summary: フォーカスの輪と要素の間の隙間（ring-offset）に色を付けた。Button は ring-offset-background、Toast の操作のボタンは Toast の地に合わせて ring-offset-foreground。rules 2.2 の focus-ring の行の3つのクラスに、隙間の色のクラスを1つ足した形
+  topic: 晴天にない値
+  step: 結果が同じ
+  basis: 不具合のレビュー r13 の指摘。Tailwind v4 の隙間の既定の色は白で、暗のテーマで輪の内側に白い帯が出る。隙間を地の色にすると、晴天の「2px 離す」の見え方（隙間は地が見える）と同じになる。色は rules 2.1 のトークンだけを使う
+  reversible: true
+  intent: false
+  decided_by: AI

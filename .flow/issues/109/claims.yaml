@@ -23,11 +23,11 @@
     kind: judgment
     note: Taskfile.yml と .flow/flow_kit/evidence.py の trace・tracked_test_files、.flow/flow_kit/rules.py の TEST_FILE_SUFFIXES を読んだ
 - claim: "Vitest で React の部品を確かめるには、vitest 5.1.1（2026-11-18）・`@testing-library/react` 16.3.3（2026-08-27）・`@testing-library/dom` 10.4.2（2026-09-13）・jsdom 31.0.1（2026-11-13）と、web/ui の開発用の react 19.3.1・react-dom 19.3.1・`@types/react` 19.3.0・`@types/react-dom` 19.3.0・vite 8.3.6（pc/frontend と同じ版）が要る見込み"
-  level: 推測
+  level: AI単独
   stage: 解釈
   evidence:
-    kind: none
-  note: 版と公開日は npm の公式の記録で見た。vitest 5.1.1 が vite と jsdom を peer に要ることも記録で見た。この組で実際にテストが動くかは確かめていない
+    kind: judgment
+    note: 版と公開日は npm の公式の記録で見た。受け入れの時点で、この組（と q10 の user-event）で web/ui のテスト28件が task check の中で通った
 - claim: 晴天の Skeleton の「1.6秒の周期で明滅」に当たる動きの値は globals.css になく、shadcn の skeleton が使う Tailwind の animate-pulse は2秒の周期。rules 2.2 の表にも動きの周期の書き方がない
   level: AI単独
   stage: 解釈
@@ -47,23 +47,23 @@
     kind: judgment
     note: shadcn の registry（https://ui.shadcn.com/r/styles/radix-nova/button.json・alert.json・skeleton.json・sonner.json）の files の中身を読んだ。shadcn add を動かしたあとの形（cn の import や印の置き換え）は確かめていない
 - claim: sonner の Toaster は、theme を渡さなければ light として動き、端末の明暗を読む matchMedia は theme が system のときだけ使うので、jsdom の中でも Toaster を出せる
-  level: 推測
+  level: AI単独
   stage: 計画
   evidence:
-    kind: none
-  note: 確かめていない。E12 のテストを書くときに確かめ、違えばテストの中で matchMedia を用意する
+    kind: judgment
+    note: E12 のテストで、matchMedia を用意せずに jsdom の中で Toaster を出せた（テストが通る）
 - claim: sonner は自分の CSS で Toaster に大きな z-index を付けるので、className の z-50 が効かないかもしれない
-  level: 推測
+  level: AI単独
   stage: 計画
   evidence:
-    kind: none
-  note: 確かめていない。明と暗を見るときに画面の開発者ツールで確かめ、効かなければ計画を直して見せる
+    kind: judgment
+    note: sonner 2.0.8 の dist/index.mjs で、層の外の CSS が Toaster に z-index 999999999 を付けることを読み、決定 d2 で z-50! にした。画面の開発者ツールで z-index の値そのものは見ていない
 - claim: vitest.config.ts の alias で `@learning-tree/ui/` を "/src/" に読み替えれば、shadcn が書く `@learning-tree/ui/...` の import がテストの中でも解決できる
-  level: 推測
+  level: AI単独
   stage: 計画
   evidence:
-    kind: none
-  note: 確かめていない。テストの道具を入れるコミットで、最初のテストを流して確かめる
+    kind: judgment
+    note: 決定 d1 で設定のファイル名は vite.config.ts になった。その alias で、部品のテストが `@learning-tree/ui/...` の import を解決して通った
 - claim: task check は web/ui を tsc で型の検査をしていない（build:frontend の tsc は、画面が import したファイルしか見ない）。部品の型の誤りは、oxlint の型の情報を使う検査と、画面が部品を使い始めたときのビルドで見つかる
   level: AI単独
   stage: 計画
@@ -75,7 +75,7 @@
   stage: 計画
   evidence:
     kind: judgment
-    note: git show 3ee4d9f:.agents/skills/ui-implement/references/rules.md で読める。解釈と計画のコメント（issue #109）にはその時点の行番号の引用が載っている
+    note: 'git show 3ee4d9f:.agents/skills/ui-implement/references/rules.md で読める。解釈と計画のコメント（issue #109）にはその時点の行番号の引用が載っている'
 - claim: shadcn 4.23.0 の `pnpm exec shadcn add button --yes` は、button.tsx を `import { cn } from "cn"` のまま入れ、package.json に表にない cn（^0.5.2）を足した。表の radix-ui と class-variance-authority は足さなかった
   level: AI単独
   stage: 計画
@@ -89,11 +89,11 @@
     kind: judgment
     note: npm の公式の記録（https://registry.npmjs.org/cn）の time・versions と、0.5.2 の tarball の package.json（scripts は build と compile-tables だけ、bin は cn、engines は node 22 以上）と README を、2026-12-01 に読んだ
 - claim: cn の既定の設定は、text- の後ろが xs・sm などの大きさの名前でないクラスを色の組とみなす。晴天の文字の8段（text-title〜text-micro）を教えないと、cn("text-label text-destructive") で text-label が消える見込み。今の lib/utils の tailwind-merge も同じ動きの見込み
-  level: 推測
+  level: AI単独
   stage: 計画
   evidence:
-    kind: none
-  note: cn 0.5.2 の dist/config2.js の既定の theme（text は isTshirtSize、color は isAny）を読んだだけで、動かしてはいない（取ってきた部品のコードを手元で動かすのは止められた）。lib/utils.test.ts で確かめる
+    kind: judgment
+    note: cn 0.5.2 の dist/config2.js の既定の theme を読んだ。入れたあと、一時的なテストで cn("text-label", "text-destructive") が "text-destructive" になるのを1回だけ見た（そのテストは残していない）。tailwind-merge では試していない
 - claim: lib/utils の cn を使っているのは web/ui の中だけで、pc/frontend・mobile・web/public と、ほかのスキル・設計書は lib/utils の cn も clsx・tailwind-merge も使っていない
   level: AI単独
   stage: 計画
@@ -110,7 +110,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '主（種類を指定しない）' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '主（種類を指定しない）') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "控えめの Button に bg-secondary・border-border・hover:bg-accent が付く"
@@ -123,7 +123,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '控えめ' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '控えめ') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "取り消しの Button の文字が text-destructive-foreground になる"
@@ -136,7 +136,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '取り消し' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t '取り消し') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "待ちの Button は回転の印を出して押せず、押しても onClick が呼ばれない。待ちでないときは押せる"
@@ -149,7 +149,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t 'Button の待ち' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/button.test.tsx -t 'Button の待ち') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "FieldError に id と文を渡すと、text-destructive の印と文が出て、入力欄の aria-describedby から id で引ける"
@@ -162,7 +162,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文があるとき' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文があるとき') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "FieldError に空の文を渡すと何も出さない"
@@ -175,7 +175,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文が空' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/field-error.test.tsx -t '文が空') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "要対応の Banner は地 bg-destructive-soft・印 text-destructive・文字 text-foreground で、1行目は太字、2行目は通常の太さ、role=alert、左端の線なし"
@@ -188,7 +188,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '要対応' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '要対応') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "完了と注意の Banner は success-soft・warning-soft の地と同じ色の印で、印の形が3種類とも違う"
@@ -201,7 +201,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '完了|注意|印の形' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/banner.test.tsx -t '完了|注意|印の形') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "Skeleton を出してから0.3秒たつ前は見えない"
@@ -214,7 +214,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たつ前' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たつ前') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "Skeleton を出してから0.3秒たったあとは bg-muted の形が見えて明滅する"
@@ -227,7 +227,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たったあと' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/skeleton.test.tsx -t '0.3秒たったあと') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "ErrorState は rounded-xl・bg-destructive-soft・text-destructive の台に印、題、説明、「もう一度読み込む」を出し、Tab でフォーカスして Enter で押すと onRetry が1回呼ばれる"
@@ -240,7 +240,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/error-state.test.tsx -t 'ErrorState' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/error-state.test.tsx -t 'ErrorState') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "Toast「保存しました」は右下に、地 bg-foreground・文字 text-background・完了の印 text-toast-mark で出て、Toaster に z-50! が付く"
@@ -253,7 +253,7 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の見た目' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の見た目') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
 - claim: "操作なしの Toast は4秒、操作付きは6秒で消え、消える0.1秒前はまだ出ている"
@@ -266,14 +266,14 @@
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の消えるまで' | grep -q ' passed'"
+    run: "out=$(cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の消えるまで') && echo \"$out\" | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
-- claim: "web/ui の package.json の依存は、q2・q3・q7・q9・q10・q13 で認めてもらった部品だけで（radix-ui は q12 の答えで消した）、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
+- claim: "web/ui の package.json の dependencies・peerDependencies・devDependencies は、この名前と版の一覧で、どれも幅のない版。next-themes・clsx・tailwind-merge・radix-ui は入っていない"
   level: 確定
   stage: 受け入れ
   conditions: [C2]
-  scope: web/ui/package.json の dependencies・peerDependencies・devDependencies の名前と版。部品の中の import は別の主張で見た
+  scope: 名前と版の一覧が出力と同じであること。どの部品がどの質問（q2・q3・q7・q9・q10・q12・q13）の答えで入ったかの突き合わせは AI単独
   evidence:
     kind: command
     run: "python3 -c \"import json;d=json.load(open('web/ui/package.json'));print(json.dumps({k:d[k] for k in ('dependencies','peerDependencies','devDependencies')},sort_keys=True))\""
@@ -289,14 +289,14 @@
     run: "! grep -rln 'from \"cn\"' web/ui/src/components"
     exit_code: 0
     compare: exit_code
-- claim: "lib/utils の cn は、晴天の文字の8段・影の2つ・動きの2つを教えたので、text-label と text-destructive、shadow-press と shadow-destructive を重ねても両方残り、ease-standard と ease-exit は後ろが勝つ。教えない cn 0.5.2 の既定では text-label が消える"
+- claim: "lib/utils の cn は、晴天の文字の8段・影の2つ・動きの2つを教えたので、text-label と text-destructive、shadow-press と shadow-destructive を重ねても両方残り、ease-standard と ease-exit は後ろが勝つ"
   level: 確定
   stage: 受け入れ
   conditions: [C3]
-  scope: lib/utils.test.ts の9行。影は壊れる入力のレビュー r5 の指摘で、動きは r9 と q13 の答えで足した。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
+  scope: lib/utils.test.ts の9行。影は壊れる入力のレビュー r5 の指摘で、動きは r9 と q13 の答えで足した。教えない既定の cn で消えることは、計画の段階の主張（AI単独）に書いた
   evidence:
     kind: command
-    run: "cd web/ui && pnpm exec vitest run src/lib/utils.test.ts | grep -q ' passed'"
+    run: "cd web/ui && pnpm exec vitest run src/lib/utils.test.ts"
     exit_code: 0
     compare: exit_code
 - claim: "package.json の exports に icons の行があり、部品の中の印は src/icons/ の4つ（Lucide を線 1.8 で包んだもの）を使っている"
