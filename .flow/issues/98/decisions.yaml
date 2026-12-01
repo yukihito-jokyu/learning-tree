@@ -66,10 +66,19 @@
   decided_by: 人
   question_id: q9
 - id: d9
-  summary: "Taskfile.yml の lint に tsc -p .flow を足して1行ずれた #3・#6・#96・#97 の計画の引用（flow selftest の行）を36行から37行に、開発フローの文書の8章に2行足して11章の1行を消したためにずれた #3（767行）・#4（879行）・#93（821行）の解釈の引用の行番号を直す。引用の文は変えていない"
+  summary: "Taskfile.yml の lint に tsc -p .flow を足して1行ずれた #3・#6・#96・#97 の計画の引用（flow selftest の行）を36行から37行に、開発フローの文書の8章に行を足して11章の1行を消したためにずれた #3（768行）・#4（880行）・#93（822行）の解釈の引用の行番号を直す。引用の文は変えていない"
   topic: 記録の引用の扱い
   step: 影響の表
   basis: "引用は作業の木の今のファイルと照合される（.flow/flow_kit/evidence.py）。行が動いただけで文は同じなので、行番号を直しても引用の中身と人に見える PR の中身は変わらない"
   reversible: true
   intent: false
   decided_by: AI
+- id: d10
+  summary: "2回目のレビュー（r33・r35・r36）の指摘のうち、読み手が終わらない入力（輪になる埋め込み）と、正しい図で誤って止まる入力（機械ごとのファイルの同じ型、interface の埋め込みの同じメソッド、//go:build !cgo のファイル）と、E14 のテストの部分一致は直す。表や図から名前が抜けるだけの6つ（export { Foo } のクラスのメソッド、動的な import と import = require、tsconfig の外の src のファイル、文字列の export 名、ドットの import の埋め込み、独自のビルドの名前が9つ以上）は、人の答え（q13）で制限として残し、文書8章に書く"
+  topic: 実装の設計書の道具の範囲
+  step: 根拠
+  basis: "レビューの指摘を直さずに残すときは人に聞く（dev-flow スキルの手順6）。q13 で「止まらなくなるものと誤って止まるものだけ直し、表から名前が抜ける端は制限として残す」が選ばれた。指摘の入力はどれも今の pc と relay のコードにない"
+  reversible: true
+  intent: false
+  decided_by: 人
+  question_id: q13
