@@ -253,3 +253,5 @@
   - label: 指摘をすべて制限として残し、PR の説明文の案に進む
     next_action: 読み手の終わらない入力も含めて11を文書8章と decisions.yaml に制限として書き、仕様の指摘だけ直して PR の説明文の案に進む
   if_wrong: どれも goapi.go・tsapi.ts・design.py の中の直しで、あとから足せる。残した端は、起きるコードを書く issue で表や照合がずれて気づく。読み手が終わらない入力を残すと、その形のコードを書いた PR で task check と CI が止まらなくなる
+  answer: 止まらなくなるものと誤って止まるものだけ直し、表から名前が抜ける端は制限として残す
+  recommended_chosen: true
