@@ -59,9 +59,9 @@ GO_FILES = {
         "// Named は Reader2 を元にした定義の型。\ntype Named Reader2\n\n"
         "// Lit は struct の型を書いた別名。\ntype Lit = struct{ Keeper }\n"
     ),
-    "internal/usecase/plat2.go": "package usecase\n\n// L は linux の部品。\ntype L struct{}\n\n// Do は動く。\nfunc (L) Do() {}\n\n// W は windows の部品。\ntype W struct{}\n\n// Do は動く。\nfunc (W) Do() {}\n",
-    "internal/usecase/plat2_linux.go": "package usecase\n\n// Plat2 は linux では L を埋め込む。\ntype Plat2 struct{ L }\n",
-    "internal/usecase/plat2_windows.go": "package usecase\n\n// Plat2 は windows では W を埋め込む。\ntype Plat2 struct{ W }\n",
+    "internal/usecase/plat2.go": "package usecase\n\n// LinuxPart は linux の部品。\ntype LinuxPart struct{}\n\n// Do は動く。\nfunc (LinuxPart) Do() {}\n\n// WinPart は windows の部品。\ntype WinPart struct{}\n\n// Do は動く。\nfunc (WinPart) Do() {}\n",
+    "internal/usecase/plat2_linux.go": "package usecase\n\n// Plat2 は linux では LinuxPart を埋め込む。\ntype Plat2 struct{ LinuxPart }\n",
+    "internal/usecase/plat2_windows.go": "package usecase\n\n// Plat2 は windows では WinPart を埋め込む。\ntype Plat2 struct{ WinPart }\n",
     "internal/usecase/nocgo.go": "//go:build !cgo\n\npackage usecase\n\n// NoCgo は cgo なしで作られる。\nfunc NoCgo() {}\n",
     "internal/usecase/cycle.go": (
         "package usecase\n\n"
