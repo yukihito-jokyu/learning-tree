@@ -1,7 +1,6 @@
 import type * as React from "react";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
-import { Slot } from "radix-ui";
 import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { cn } from "@learning-tree/ui/lib/utils";
 
@@ -25,37 +24,16 @@ export const buttonVariants = cva(
   },
 );
 
+// asChild（別の要素として出す仕組み）は持たない。リンクの見た目のボタンが要る issue で作る（#109 q12）
 type ButtonProps = React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-    // 送っている間。押せなくし、文の前に回転の印を出す（asChild のときは印を出さない）
+    // 送っている間。押せなくし、文の前に回転の印を出す
     pending?: boolean;
   };
-
-type ButtonSlotProps = Omit<ButtonProps, "asChild" | "type"> & { classes: string };
-
-// asChild のとき。a などの子は disabled を持たないので、押せない見た目・aria-disabled・フォーカスを外すことで示す
-function ButtonSlot({ classes, variant, pending, disabled, children, ...props }: ButtonSlotProps) {
-  const blocked = pending === true || disabled === true;
-  return (
-    <Slot.Root
-      data-slot="button"
-      data-variant={variant ?? "default"}
-      className={cn(classes, blocked && "pointer-events-none opacity-50")}
-      aria-disabled={blocked ? true : undefined}
-      aria-busy={pending === true ? true : undefined}
-      tabIndex={blocked ? -1 : undefined}
-      {...props}
-    >
-      {children}
-    </Slot.Root>
-  );
-}
 
 export function Button({
   className,
   variant,
-  asChild = false,
   pending = false,
   type = "button",
   disabled,
@@ -64,14 +42,6 @@ export function Button({
 }: ButtonProps) {
   // variant に null が来ても主にする（cva の既定は undefined のときしか効かない）
   const kind = variant ?? "default";
-  const classes = cn(buttonVariants({ variant: kind }), className);
-  if (asChild) {
-    return (
-      <ButtonSlot classes={classes} variant={kind} pending={pending} disabled={disabled} {...props}>
-        {children}
-      </ButtonSlot>
-    );
-  }
   return (
     <button
       // type は既定を button にする。フォームの送信に使うときは type="submit" を渡す
@@ -79,7 +49,7 @@ export function Button({
       type={type}
       data-slot="button"
       data-variant={kind}
-      className={classes}
+      className={cn(buttonVariants({ variant: kind }), className)}
       disabled={pending || disabled}
       aria-busy={pending ? true : undefined}
       {...props}
