@@ -58,6 +58,7 @@ type parsedFile struct {
 	fields  map[string][]string // 構造体の型 → フィールドの名前（埋め込みは型の名前）
 	embeds  map[string][]rawRef // 型 → 埋め込んだ型
 	aliases map[string]rawRef   // 別名の型 → もとの型
+	ifaces  map[string]bool     // interface の型
 }
 
 // 領域の直下で読まないフォルダ（画面と、作ったもの）
@@ -165,29 +166,31 @@ func readRegion(root string) ([]fileAPI, error) {
 	return out, nil
 }
 
-// built は、決めた機械の組のどれかで（独自のビルドの名前はどれかの組み合わせで）そのファイルが作られるかを返す。
+// built は、決めた機械の組のどれかで（cgo はあり・なしの両方、独自のビルドの名前はどれかの組み合わせで）そのファイルが作られるかを返す。
 func built(p string) (bool, error) {
 	custom, err := customTags(p)
 	if err != nil {
 		return false, err
 	}
 	for _, pl := range platforms {
-		for mask := 0; mask < 1<<len(custom); mask++ {
-			ctx := build.Default
-			ctx.GOOS, ctx.GOARCH = pl[0], pl[1]
-			ctx.CgoEnabled = true
-			ctx.BuildTags = nil
-			for i, t := range custom {
-				if mask&(1<<i) != 0 {
-					ctx.BuildTags = append(ctx.BuildTags, t)
+		for _, cgo := range []bool{true, false} {
+			for mask := 0; mask < 1<<len(custom); mask++ {
+				ctx := build.Default
+				ctx.GOOS, ctx.GOARCH = pl[0], pl[1]
+				ctx.CgoEnabled = cgo
+				ctx.BuildTags = nil
+				for i, t := range custom {
+					if mask&(1<<i) != 0 {
+						ctx.BuildTags = append(ctx.BuildTags, t)
+					}
 				}
-			}
-			ok, err := ctx.MatchFile(filepath.Dir(p), filepath.Base(p))
-			if err != nil {
-				return false, err
-			}
-			if ok {
-				return true, nil
+				ok, err := ctx.MatchFile(filepath.Dir(p), filepath.Base(p))
+				if err != nil {
+					return false, err
+				}
+				if ok {
+					return true, nil
+				}
 			}
 		}
 	}
@@ -240,6 +243,7 @@ func readFile(p, rel, module string) (*parsedFile, error) {
 		fields:  map[string][]string{},
 		embeds:  map[string][]rawRef{},
 		aliases: map[string]rawRef{},
+		ifaces:  map[string]bool{},
 	}
 	for _, im := range f.Imports {
 		v, err := strconv.Unquote(im.Path.Value)
@@ -328,6 +332,7 @@ func (x *parsedFile) readType(s *ast.TypeSpec) {
 			}
 		}
 	case *ast.InterfaceType:
+		x.ifaces[name] = true
 		for _, f := range t.Methods.List {
 			if _, isFunc := f.Type.(*ast.FuncType); !isFunc {
 				if ref, ok := written(f.Type); ok {
@@ -371,16 +376,53 @@ func written(t ast.Expr) (rawRef, bool) {
 	}
 }
 
-// region は、領域の全体の型の表（メソッド・フィールド・埋め込み・別名）。
+// region は、領域の全体の型の表（メソッド・フィールド・埋め込み・別名・interface）。
+// 同じ型を機械ごとのファイルに書いたときに2回数えないよう、型ごとに名前を重ねずに持つ。
 type region struct {
 	methods map[typeRef][]string
 	fields  map[typeRef][]string
 	embeds  map[typeRef][]typeRef
 	aliases map[typeRef]typeRef
+	ifaces  map[typeRef]bool
+}
+
+// addUnique は、list にまだない値だけを足す。
+func addUnique[T comparable](list []T, values ...T) []T {
+	for _, v := range values {
+		found := false
+		for _, have := range list {
+			if have == v {
+				found = true
+				break
+			}
+		}
+		if !found {
+			list = append(list, v)
+		}
+	}
+	return list
 }
 
 // addPromoted は、公開の型が埋め込みや別名で持つ公開のメソッドを、その型を宣言したファイルの名前に足す。
 func addPromoted(files []*parsedFile) {
+	r := newRegion(files)
+	for _, f := range files {
+		for _, t := range f.types {
+			key := typeRef{dir: f.dir, name: t}
+			var extra []string
+			if target, ok := r.aliases[key]; ok {
+				extra = r.methodSet(r.unalias(target))
+			} else {
+				extra = r.promoted(key)
+			}
+			for _, m := range extra {
+				f.api.Names = addUnique(f.api.Names, t+"."+m)
+			}
+		}
+	}
+}
+
+func newRegion(files []*parsedFile) region {
 	pkgOf := map[string]string{}
 	for _, f := range files {
 		pkgOf[f.dir] = f.pkg
@@ -390,6 +432,7 @@ func addPromoted(files []*parsedFile) {
 		fields:  map[typeRef][]string{},
 		embeds:  map[typeRef][]typeRef{},
 		aliases: map[typeRef]typeRef{},
+		ifaces:  map[typeRef]bool{},
 	}
 	for _, f := range files {
 		local := map[string]string{}
@@ -412,17 +455,17 @@ func addPromoted(files []*parsedFile) {
 		}
 		for t, ms := range f.methods {
 			key := typeRef{dir: f.dir, name: t}
-			r.methods[key] = append(r.methods[key], ms...)
+			r.methods[key] = addUnique(r.methods[key], ms...)
 		}
 		for t, fs := range f.fields {
 			key := typeRef{dir: f.dir, name: t}
-			r.fields[key] = append(r.fields[key], fs...)
+			r.fields[key] = addUnique(r.fields[key], fs...)
 		}
 		for t, es := range f.embeds {
 			key := typeRef{dir: f.dir, name: t}
 			for _, e := range es {
 				if ref, ok := resolve(e); ok {
-					r.embeds[key] = append(r.embeds[key], ref)
+					r.embeds[key] = addUnique(r.embeds[key], ref)
 				}
 			}
 		}
@@ -431,21 +474,11 @@ func addPromoted(files []*parsedFile) {
 				r.aliases[typeRef{dir: f.dir, name: t}] = ref
 			}
 		}
-	}
-	for _, f := range files {
-		for _, t := range f.types {
-			key := typeRef{dir: f.dir, name: t}
-			if target, ok := r.aliases[key]; ok {
-				for _, m := range r.methodSet(r.unalias(target)) {
-					f.api.Names = append(f.api.Names, t+"."+m)
-				}
-				continue
-			}
-			for _, m := range r.promoted(key) {
-				f.api.Names = append(f.api.Names, t+"."+m)
-			}
+		for t := range f.ifaces {
+			r.ifaces[typeRef{dir: f.dir, name: t}] = true
 		}
 	}
+	return r
 }
 
 // unalias は、別名をもとの型までたどる。
@@ -462,11 +495,15 @@ func (r region) unalias(t typeRef) typeRef {
 
 // methodSet は、型が持つ公開のメソッド（自分のものと埋め込みで上がるもの）を返す。
 func (r region) methodSet(t typeRef) []string {
-	return append(append([]string{}, r.methods[t]...), r.promoted(t)...)
+	return addUnique(append([]string{}, r.methods[t]...), r.promoted(t)...)
 }
 
-// promoted は、埋め込みで上がる公開のメソッドを、Go の規則（浅いほうが隠す・同じ深さに2つ以上なら上げない）で返す。
+// promoted は、埋め込みで上がる公開のメソッドを返す。
+// interface は埋め込んだ interface のメソッドを合わせる。struct は Go の規則（浅いほうが隠す・同じ深さに2つ以上なら上げない）で上げる。
 func (r region) promoted(t typeRef) []string {
+	if r.ifaces[t] {
+		return r.ifaceMethods(t, map[typeRef]bool{t: true})
+	}
 	hidden := map[string]bool{}
 	for _, n := range r.methods[t] {
 		hidden[n] = true
@@ -475,21 +512,34 @@ func (r region) promoted(t typeRef) []string {
 		hidden[n] = true
 	}
 	var out []string
-	level := r.embeds[t]
+	// 前の深さで見た型は、名前も埋め込みももう数えたので、もう一度たどらない（輪になる埋め込みでも終わる）
+	visited := map[typeRef]bool{t: true}
+	level := map[typeRef]int{}
+	for _, e := range r.embeds[t] {
+		level[r.unalias(e)]++
+	}
 	for depth := 0; depth < maxDepth && len(level) > 0; depth++ {
 		count := map[string]int{}
 		isMethod := map[string]bool{}
-		var next []typeRef
-		for _, e := range level {
-			e = r.unalias(e)
-			for _, m := range r.methods[e] {
-				count[m]++
+		next := map[typeRef]int{}
+		for e, times := range level {
+			visited[e] = true
+			for _, m := range r.ownMethods(e) {
+				count[m] += times
 				isMethod[m] = true
 			}
 			for _, fl := range r.fields[e] {
-				count[fl]++
+				count[fl] += times
 			}
-			next = append(next, r.embeds[e]...)
+			if r.ifaces[e] {
+				continue
+			}
+			for _, n := range r.embeds[e] {
+				n = r.unalias(n)
+				if !visited[n] && level[n] == 0 {
+					next[n] += times
+				}
+			}
 		}
 		names := make([]string, 0, len(count))
 		for n := range count {
@@ -506,6 +556,29 @@ func (r region) promoted(t typeRef) []string {
 			}
 		}
 		level = next
+	}
+	return out
+}
+
+// ownMethods は、型が自分で持つ公開のメソッドを返す（interface は埋め込んだ interface の分も合わせる）。
+func (r region) ownMethods(t typeRef) []string {
+	if !r.ifaces[t] {
+		return r.methods[t]
+	}
+	return addUnique(append([]string{}, r.methods[t]...), r.ifaceMethods(t, map[typeRef]bool{t: true})...)
+}
+
+// ifaceMethods は、interface が埋め込んだ interface から持つ公開のメソッドを、重ねずに合わせて返す。
+func (r region) ifaceMethods(t typeRef, seen map[typeRef]bool) []string {
+	var out []string
+	for _, e := range r.embeds[t] {
+		e = r.unalias(e)
+		if seen[e] {
+			continue
+		}
+		seen[e] = true
+		out = addUnique(out, r.methods[e]...)
+		out = addUnique(out, r.ifaceMethods(e, seen)...)
 	}
 	return out
 }
