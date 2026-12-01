@@ -269,7 +269,7 @@
   level: 確定
   stage: 受け入れ
   example: E16
-  result: "gen.go（//go:build ignore）と x_plan9.go は出ず、x_windows.go の OnWindows と x_prod.go（//go:build production）の OnProd は出る（テストが通る）"
+  result: "gen.go（//go:build ignore）と x_plan9.go は出ず、x_windows.go の OnWindows と x_prod.go（//go:build production）の OnProd と nocgo.go（//go:build !cgo）の NoCgo は出る（テストが通る）"
   conditions: [C1]
   scope: "機械の組は darwin・windows・linux・android の7つ。独自のビルドの名前は1つのファイルに8つまで、付ける・付けないの組み合わせを試す"
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -282,7 +282,7 @@
   level: 確定
   stage: 受け入れ
   example: E17
-  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・Svc.Keep（フォルダ名と違う名前のパッケージから）・ReadCloser.Read（interface の埋め込み）・Alias.Do（別名）が出て、sync.Mutex の Lock、Both.Close（同じ深さに2つ）、Shadow.Do（フィールドが隠す）は出ない。流れの図の Svc.Close は止まる（テストが通る）"
+  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・Svc.Keep（フォルダ名と違う名前のパッケージから）・ReadCloser.Read（interface の埋め込み）・Alias.Do（別名）・RW.Close（2つの interface の同じメソッドを合わせる）・UsesPlat.Run（機械ごとのファイルの同じ型を1つと数える）が出て、sync.Mutex の Lock、Both.Close（同じ深さに2つ）、Shadow.Do（フィールドが隠す）は出ない。輪になる埋め込み（CycA・CycB・CycC）でも読み手は終わる。流れの図の Svc.Close は止まる（テストが通る）"
   conditions: [C1, C3]
   scope: "埋め込んだ型が領域の中にあるときだけ。領域の外の型の埋め込みは展開しない（文書の8章）"
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -360,3 +360,9 @@
   evidence:
     kind: answer
     question_id: q12
+- claim: "読み手が終わらない入力と正しい図で誤って止まる入力は直し、表や図から名前が抜けるだけの6つの端は制限として残して、開発フローの文書の8章に書いた"
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q13
