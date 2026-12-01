@@ -401,3 +401,45 @@
   - .flow/flow_kit/design.py:170,436-444 TypeScript の文字列の export 名（export { a as "x|y", a as "p・q" }。tsapi.ts はそのまま names に返す）が表の行にそのまま入り、| で表の列が4つ以上になる。names_in は列が3でない行を捨てるので、そのファイルの名前（Hub・default も含めすべて）が名前の差から消える（試した結果 []）。また名前を「・」で区切って読むので p・q は p と q の2つの名前になる。E15（名前の差は変えた名前だけを出す）に反しうる。名前の中の | と ・ を扱っていない。build と names_in を直接動かして確かめた（tsapi.ts の出力も node で確かめた）
   - 参考（条件の外）：class Hub { run() {} } export { Hub } や export default D（宣言のあとで export）は、クラスのメソッドが表に出ない（tsapi.ts の classMethods は class の文に export の修飾があるときだけ見る）。E14 は「export class の中」と書いているので反してはいないが、同じクラスでも書き方で表が変わる
   - 試して条件を満たしたもの：区切りの end を消す・<!--design:end（空白なし）・sha256= を空にする・開きを字下げする（どれも marker_problems か sha256 の不一致で止まる）、引用の行番号 0・行数を超える番号・コロンが半角の引用（どれも指摘して止まる）はコードを読んで確かめた。確かめていないもの：Windows の改行（CRLF）の文書で gen を流したときの振る舞いは動かしていない
+- id: r37
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/flow_kit/cli.py:127-133・design.py・goapi.go・tsapi.ts で C1（gen・check・show・diff、go/parser、typescript/unstable/sync で tsconfig のとおりに読む）を満たす。design.py:420-423・589-601 で C2（区切りの中、Prettier を通してから sha256）を満たす
+  - cli.py:378-379 で flow check（--fast でないとき）が design.check を流し、Taskfile.yml の lint と ci.yml:31 の task check から流れる。lefthook は --fast なので流れない（文書10章部品7のとおり）。C3 を満たす
+  - report.py:1510-1528・show の design_text と cli.py の design_for_show・design_for_report で C4 を満たす。flow-design-reviewer.md に順と意味・乖離の漏れの観点があり1人のまま（C5）。文書の8章・10章・11章と SKILL.md が直っている（C6）。docs/implementation は pc/layers.md と relay/layers.md だけで、手元で flow design check が指摘0件（C7・C8）
+  - 印 flow:#98/E1〜E18 はすべて .flow/tests/test_design.py にあり、flow trace 98 は指摘0件、flow selftest は65件すべて通る。各テストは行の入力と期待をそのまま確かめている（E2 は表の1行の手直しで sha256 とコードとの差の両方、E5 は矢印の入れ替えで指摘0件、E6 は relay の2ファイルで表と図を完全一致で比べる、E16 は gen.go・x_plan9.go が無く x_windows.go・x_prod.go がある、E17 は Both.Close・Shadow.Do が出ないことを名前の一覧の完全一致で確かめる）
+  - 小さな違い（問題とはしない）：E14 の入力は拡張子つきの import を ./hub.ts と書くが、テストは ./a-b.ts で確かめている。同じ形の入力なので期待は同じ。E12 の「check の指摘は増えない」は design.check と missing_docs が空であることで確かめ、flow check 全体の数は比べていない
+  - 解釈の引用 AGENTS.md:77 は今の行と一字一句同じで、差分と食い違わない
+- id: r38
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:2051-2099 E1〜E5・E8・E9 は test_check の行で、入力（2回作る・表の1行を手で直す・Create を Make に変える・Delete を書く・矢印の入れ替え・引用の行ずれ・design:end を消す／壊す）と期待（同じ・指摘0件・sha256 とコードとの差・古い名前・止めない・引用のずれ・閉じていない）をそのまま確かめている。E14 の解けない相対の import（2090行）と E18（2092行）も同じ表にある
+  - .flow/tests/test_design.py:2131-2140 E13・E14 は fake.ts・def.ts・all.ts・svc.ts（./a-b.ts・./dir・./poly・./data.json・./look.css）で、表と図に出るもの・出ないものを確かめている。2164-2192 で E16（_windows.go・production は出る、ignore・_plan9.go は出ない）と E17（埋め込み・別名・同じ深さの重なり・隠し・sync.Mutex を展開しない）を完全一致で確かめ、2096 で E17 の流れの図が止まらないことを確かめている
+  - .flow/tests/test_design.py:2194-2204 E7 は本物の Prettier（design.run_prettier）で作り、prettier を通しても変わらず check が0件。2283-2303 E15 は日本語の名前の文書で変えた名前だけが差に出る。2344-2411 E10〜E12 は一時のリポジトリで flow show・report を流して確かめている
+  - .flow/tests/test_design.py:2149-2162 E6 は relay の hub.ts・index.ts を写したもので試しており、index.ts の中身は実物（relay/src/index.ts の satisfies ExportedHandler<Env> など）と少し違う。ただ、期待の表と図は完全一致で確かめ、実物から作った docs/implementation/relay/layers.md:2774-2777 が同じ表と図で、flow design check（指摘0件を確かめた）が実物から作り直して比べるので、行の期待は満たしている
+  - C1：cli.py の design gen・check・show・diff、goapi.go は go/parser、tsapi.ts は typescript/unstable/sync で tsconfig.json を開く。C2：design.py render が区切りの中を作り直し Prettier を通してから sha256 を書く。C3：cli.py check_all が fast でないとき design.check を流し、Taskfile.yml の lint が flow.py check を、ci.yml:31 が nix develop .#ci -c task check を流す。C4：report.py show・build と cli.py design_for_show・design_for_report。C5：.claude/agents/flow-design-reviewer.md に2つの観点があり1人のまま。C6：development-flow-document.md の8章（作り方と置き場所）・10章（部品7・表・段階5）・11章と SKILL.md の手順1・2・5・6。C7：両 layers.md があり、flow design check が指摘0件。C8：差分に機能ごとの文書・mobile・web の変更はない
+  - selftest は 65 件すべて通り、flow trace 98 は指摘0件。解釈の quotes（AGENTS.md:77 の承認の決まり）と差分の食い違いは見つからない（承認そのものは差分からは見られない）
+- id: r39
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/tsapi.ts:1630 isRelative が "./" か "../" で始まる指定だけを相対として扱うので、TypeScript の相対の import の "." と ".."（例：src/sub/x.ts の import { B } from ".." は src/index.ts、import { Y } from "." は src/sub/index.ts）を読まない。一時のフォルダの見本で node tsapi.ts を流すと、src/sub/x.ts も src/use.ts も deps が空・unresolved も空で、依存の図から矢印が黙って抜け、確かめるも止まらない。C1・E14（相対の import はコンパイラが解いた src の .ts への矢印になり、解けないものは止まる）に反し、8章の読み手の制限にも書かれていない
+  - .flow/flow_kit/design.py:421 GEN と MARK は区切りが行の頭にあるときだけ見るので、design:gen と design:end の両方を字下げする（2文字）と、区切りの中の表を手で直しても design check の指摘は0件（一時のフォルダの見本で確かめた）。Prettier は字下げした注釈をそのまま残すので、整形でも戻らない。片方だけの字下げは「閉じていない」で止まる。E9（区切りを壊したら黙って素通りしない）の端
+  - 止まった・問題なしだったもの：手の直し（sha256 と行の差で止まる）、流れの図の Delete(（止まる）、~~~mermaid の流れの図（照合しないが Prettier が ``` に直すので gen と prettier --check で戻る）、囲みの中に書いた区切りの見本（閉じていないで止まる。誤って止まる側）、docs/implementation/pc/sub/a.md のような深い場所の文書（gen も check も見ない。置き場所の外なので指摘にはしない）、今のリポジトリでの flow design check（指摘0件）
+- id: r40
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/tsapi.ts:117 export default class Foo・export default function foo で、名前が default だけになり Foo・foo が出ない。flow design diff で Foo が消えた名前に出る（動かして確かめた）
+  - .flow/flow_kit/goapi.go:316 型パラメータの埋め込み（type Box[T any] struct{ T }）を、同じ名前の本物の型として読み、Box にないメソッドを出す（動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:47 "." と ".." の import を読まず、矢印が抜けて止まりもしない（前からある）
+  - .flow/flow_kit/goapi.go:205 // +build だけのファイルの独自のビルドの名前を見ず、ファイルを黙って落とす。そのファイルの名前を書いた正しい流れの図で誤って止まる（コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:264 別名を受け手にしたメソッド（type Al = Inner; func (Al) Extra()）を、もとの型と埋め込んだ型に付けない。正しい流れの図の Outer.Extra( で誤って止まる（コードを読んだだけ）
+  - .flow/flow_kit/tsapi.ts:97 大文字と小文字だけ違う2つのファイルがあると、依存の先を取り違えうる（コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:171 built がファイルごとに最大 3584 回ファイルを開き、独自のビルドの名前が多いと遅い（コードを読んだだけ）
