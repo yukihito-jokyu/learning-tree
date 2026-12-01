@@ -262,6 +262,7 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
     変数を通した呼び出しと見分けられないため。レビュー役が見る）。
     - 名前だけ（New(）：大文字で始まるものを、型・関数・変数・定数の公開の名前と照合する。メソッドは 型.メソッド( で書く
     - 型.メソッド（ProjectRepository.Save(・usecase.ProjectUsecase.Create(）：型.メソッド を照合する。
+      パッケージを付けたときは、そのパッケージの中の 型 と 型.メソッド と照合する。
       領域の外の型は sql.DB.ExecContext( のように領域の外のパッケージ名を付けて書く決まりで、そう書いたものは見ない
     - パッケージ.名前（project.New(）：パッケージが領域のパッケージのときだけ、その中の名前と照合する
     - 領域の外のパッケージや受け手の変数（sql.Open(・u.Create(）と、小文字で始まる名前は見ない
@@ -284,9 +285,13 @@ def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
             continue
         qualifier = parts[-2]
         if qualifier[:1].isupper():
-            if len(parts) >= 3 and parts[-3] not in packages:
-                continue
-            if qualifier not in top or f"{qualifier}.{last}" not in names:
+            if len(parts) >= 3:
+                if parts[-3] not in packages:
+                    continue
+                inside = packages[parts[-3]]
+                if qualifier not in inside or f"{qualifier}.{last}" not in inside:
+                    missing.append(f"{qualifier}.{last}")
+            elif qualifier not in top or f"{qualifier}.{last}" not in names:
                 missing.append(f"{qualifier}.{last}")
         elif qualifier in packages and last[:1].isupper() and last not in packages[qualifier]:
             missing.append(last)
@@ -448,8 +453,9 @@ def versions(root: Path, base: str) -> list[tuple[str, str, str]]:
     """base の版から変わった実装の設計書の (パス, base の文書, 今の文書)。ないほうは空。"""
     if git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
         raise ValueError(f"版 {base} が見つからない")
-    listed = git(root, "ls-tree", "-r", "--name-only", base, "--", str(DOCS_DIR))
-    before = {p for p in listed.stdout.splitlines() if re.fullmatch(rf"{DOCS_DIR}/[^/]+/[^/]+\.md", p)}
+    # -z：日本語などの名前を引用符と \ の形にせず、そのままの名前で受ける
+    listed = git(root, "ls-tree", "-r", "-z", "--name-only", base, "--", str(DOCS_DIR))
+    before = {p for p in listed.stdout.split("\0") if re.fullmatch(rf"{DOCS_DIR}/[^/]+/[^/]+\.md", p)}
     now = {d.relative_to(root).as_posix() for d in docs(root)}
     out = []
     for rel in sorted(before | now):
