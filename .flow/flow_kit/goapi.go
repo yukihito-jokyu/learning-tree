@@ -59,6 +59,7 @@ type parsedFile struct {
 	embeds  map[string][]rawRef // 型 → 埋め込んだ型
 	aliases map[string]rawRef   // 別名の型 → もとの型
 	ifaces  map[string]bool     // interface の型
+	bases   map[string]rawRef   // 定義の型（type Admin User）→ 元の型
 }
 
 // 領域の直下で読まないフォルダ（画面と、作ったもの）
@@ -244,6 +245,7 @@ func readFile(p, rel, module string) (*parsedFile, error) {
 		embeds:  map[string][]rawRef{},
 		aliases: map[string]rawRef{},
 		ifaces:  map[string]bool{},
+		bases:   map[string]rawRef{},
 	}
 	for _, im := range f.Imports {
 		v, err := strconv.Unquote(im.Path.Value)
@@ -314,10 +316,16 @@ func (x *parsedFile) readType(s *ast.TypeSpec) {
 	if s.Assign.IsValid() {
 		if ref, ok := written(s.Type); ok {
 			x.aliases[name] = ref
+			return
 		}
-		return
+		// struct や interface の型を書いた別名（type Lit = struct{ Base }）は、その型として読む
 	}
 	switch t := s.Type.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
+		// 定義の型（type Admin User）は、元の型のフィールド・埋め込み・interface のメソッドを持つ
+		if ref, ok := written(t); ok && !s.Assign.IsValid() {
+			x.bases[name] = ref
+		}
 	case *ast.StructType:
 		for _, f := range t.Fields.List {
 			for _, n := range f.Names {
@@ -384,6 +392,15 @@ type region struct {
 	embeds  map[typeRef][]typeRef
 	aliases map[typeRef]typeRef
 	ifaces  map[typeRef]bool
+	bases   map[typeRef]typeRef
+	// 機械ごとのファイルに同じ型を書いたときの、ファイルごとのフィールドと埋め込み
+	variants map[typeRef][]variant
+}
+
+// variant は、1つのファイルに書いた struct の型のフィールドと埋め込み。
+type variant struct {
+	fields []string
+	embeds []typeRef
 }
 
 // addUnique は、list にまだない値だけを足す。
@@ -428,11 +445,13 @@ func newRegion(files []*parsedFile) region {
 		pkgOf[f.dir] = f.pkg
 	}
 	r := region{
-		methods: map[typeRef][]string{},
-		fields:  map[typeRef][]string{},
-		embeds:  map[typeRef][]typeRef{},
-		aliases: map[typeRef]typeRef{},
-		ifaces:  map[typeRef]bool{},
+		methods:  map[typeRef][]string{},
+		fields:   map[typeRef][]string{},
+		embeds:   map[typeRef][]typeRef{},
+		aliases:  map[typeRef]typeRef{},
+		ifaces:   map[typeRef]bool{},
+		bases:    map[typeRef]typeRef{},
+		variants: map[typeRef][]variant{},
 	}
 	for _, f := range files {
 		local := map[string]string{}
@@ -469,6 +488,21 @@ func newRegion(files []*parsedFile) region {
 				}
 			}
 		}
+		for t := range f.fields {
+			key := typeRef{dir: f.dir, name: t}
+			v := variant{fields: f.fields[t]}
+			for _, e := range f.embeds[t] {
+				if ref, ok := resolve(e); ok {
+					v.embeds = append(v.embeds, ref)
+				}
+			}
+			r.variants[key] = append(r.variants[key], v)
+		}
+		for t, b := range f.bases {
+			if ref, ok := resolve(b); ok {
+				r.bases[typeRef{dir: f.dir, name: t}] = ref
+			}
+		}
 		for t, a := range f.aliases {
 			if ref, ok := resolve(a); ok {
 				r.aliases[typeRef{dir: f.dir, name: t}] = ref
@@ -478,6 +512,9 @@ func newRegion(files []*parsedFile) region {
 			r.ifaces[typeRef{dir: f.dir, name: t}] = true
 		}
 	}
+	for d := range r.bases {
+		r.inherit(d, 0)
+	}
 	// 別名を受け手にして書いたメソッドは、もとの型のメソッドとして持つ（埋め込んだ型にも上がる）
 	for a := range r.aliases {
 		if ms, ok := r.methods[a]; ok {
@@ -486,6 +523,27 @@ func newRegion(files []*parsedFile) region {
 		}
 	}
 	return r
+}
+
+// inherit は、定義の型に元の型のフィールド・埋め込み（interface なら元の interface の埋め込み）を写す。
+// 元の型も定義の型なら、先にそちらを写す。元の型のメソッドは写さない（Go の規則）。
+func (r region) inherit(d typeRef, depth int) {
+	base, ok := r.bases[d]
+	if !ok || depth >= maxDepth {
+		return
+	}
+	base = r.unalias(base)
+	r.inherit(base, depth+1)
+	if r.ifaces[base] {
+		r.ifaces[d] = true
+		r.embeds[d] = addUnique(r.embeds[d], base)
+		return
+	}
+	r.fields[d] = addUnique(r.fields[d], r.fields[base]...)
+	r.embeds[d] = addUnique(r.embeds[d], r.embeds[base]...)
+	if len(r.variants[d]) == 0 {
+		r.variants[d] = r.variants[base]
+	}
 }
 
 // unalias は、別名をもとの型までたどる。
@@ -511,18 +569,32 @@ func (r region) promoted(t typeRef) []string {
 	if r.ifaces[t] {
 		return r.ifaceMethods(t, map[typeRef]bool{t: true})
 	}
+	vs := r.variants[t]
+	if len(vs) <= 1 {
+		return r.promotedWith(t, r.fields[t], r.embeds[t])
+	}
+	// 機械ごとのファイルに書いた同じ型は、ファイルごとに上げてから合わせる
+	var out []string
+	for _, v := range vs {
+		out = addUnique(out, r.promotedWith(t, v.fields, v.embeds)...)
+	}
+	return out
+}
+
+// promotedWith は、struct の型のフィールドと埋め込みから、Go の規則で上がる公開のメソッドを返す。
+func (r region) promotedWith(t typeRef, fields []string, embeds []typeRef) []string {
 	hidden := map[string]bool{}
 	for _, n := range r.methods[t] {
 		hidden[n] = true
 	}
-	for _, n := range r.fields[t] {
+	for _, n := range fields {
 		hidden[n] = true
 	}
 	var out []string
 	// 前の深さで見た型は、名前も埋め込みももう数えたので、もう一度たどらない（輪になる埋め込みでも終わる）
 	visited := map[typeRef]bool{t: true}
 	level := map[typeRef]int{}
-	for _, e := range r.embeds[t] {
+	for _, e := range embeds {
 		level[r.unalias(e)]++
 	}
 	for depth := 0; depth < maxDepth && len(level) > 0; depth++ {
