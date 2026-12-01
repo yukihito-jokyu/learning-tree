@@ -106,3 +106,43 @@
   - web/ui/package.json:25 peer の react がぴったりの版（nit。q11 で残すと決めたもの）
   - web/ui/package.json:7 typecheck の tsc は web/ui の devDependencies になく、ルートの typescript に頼っている（nit）
   - web/ui/src/components/skeleton.tsx:11 0.3秒の待ちは Skeleton ごとで、読み込みの途中で付け直すとまた見えなくなる（nit）
+- id: r11
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - web/ui/src/components/button.tsx:31-41,57-80 主・控えめ・取り消しの3種類が rules 3.2 のクラスどおりで、rounded-full はなく、pending で disabled・aria-busy・LoaderCircleIcon（animate-spin）を出す。button.test.tsx:51-73 の E1〜E4 の行が、クラス・disabled・onClick が呼ばれない・回転の印をそのまま確かめている
+  - web/ui/src/components/field-error.tsx:13-19 と field-error.test.tsx:7-28 が E5（id folder-error・text-destructive・印・aria-describedby から引ける）と E6（空なら要素も印もなし）を満たす。枠と aria-invalid を入力欄の側に任せる点は D3 に記録済み
+  - web/ui/src/components/banner.tsx:11-49 と banner.test.tsx:7-44 が E7（bg-destructive-soft・text-destructive の印・text-foreground・1行目だけ font-bold・role alert・border-l なし）と E8（success・warning の地と印の色、印の形が3種類とも違う）を確かめている。完了と注意の role を status にしたのは解釈の期待に反しない
+  - web/ui/src/components/skeleton.tsx:5-26 と skeleton.test.tsx:17-32 が E9（299ms で invisible）・E10（300ms で見え、bg-muted・animate-pulse）を偽の時計で確かめている。明滅の周期が2秒なのは D1 に記録済み
+  - web/ui/src/components/error-state.tsx は rules 3.4 のひな形と同じ。error-state.test.tsx:10-35 が E11 の台のクラス・題・説明・ボタンと、Tab で移して Enter で onRetry が1回呼ばれることを確かめている
+  - web/ui/src/components/toast.tsx:11-49 と toast.test.tsx:26-69 が E12（右下・bg-foreground・text-background・印 text-toast-mark・z-50）と E13（3.9秒でまだ出ていて、4秒・6秒を過ぎると消える）を確かめている。sonner.tsx は next-themes を使わず、package.json にも next-themes はない（C2）
+  - web/ui/package.json の追加はどれもぴったりの版で、icons の exports の行がある（C5）。src/icons/ の4つは線 1.8 で Lucide を包んでいる。globals.css は develop から変わっていない（C3）。#13 の画面とほかの部品は差分にない（C7）
+  - 手元で pnpm --filter @learning-tree/ui test（7ファイル・28件が通過）、typecheck、flow check（指摘0件）が通った（C6）。明と暗の見え方は記録のフォルダ側の主張で、この差分からは確かめていない
+  - 補足（問題にはしない）toast.tsx:15 の z-50! は rules 2.2 の z-50 に重要度の印を付けた形で、理由がコメントに書かれている。font-sans は rules 2 の表にないが、書体の指定で値の書き方の決まりには当たらない
+- id: r12
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - web/ui/src/components/button.tsx:31-60 と button.test.tsx:8-50 E1〜E4 を満たす。主の h-12・text-button・rounded-md・shadow-press・active:translate-y-0.75・active:shadow-none・duration-120 があり rounded-full がない、outline は bg-secondary・border-border・hover:bg-accent、destructive は text-destructive-foreground。pending で disabled・aria-busy・animate-spin の印が出て onClick が0回になることをテストが確かめている
+  - web/ui/src/components/field-error.tsx:13-19 と field-error.test.tsx:8-34 E5・E6 を満たす。id folder-error の p が text-destructive で印と文を出し、入力欄の aria-describedby から引ける。空の文では要素も svg も残らない。枠と aria-invalid を入力欄の側に任せる点は D3 として記録済み
+  - web/ui/src/components/banner.tsx:11-37 と banner.test.tsx:8-44 E7・E8 を満たす。種類ごとの -soft の地と同じ色の印、text-foreground、border-l なし、題 font-bold・説明は通常、要対応は role=alert。印の形が3種類で違うことも確かめている（完了と注意は role=status。E8 に反しない）
+  - web/ui/src/components/skeleton.tsx:5-26 と skeleton.test.tsx:17-31 E9・E10 を満たす。299ms では invisible、300ms で見え、bg-muted・animate-pulse。周期が2秒なのは D1 として記録済み
+  - web/ui/src/components/error-state.tsx:14-24 は rules.md 3.4 のひな形と同じで、error-state.test.tsx:10-34 が台の rounded-xl・bg-destructive-soft・text-destructive、題・説明・「もう一度読み込む」、role=alert、Tab と Enter で onRetry が1回呼ばれることを確かめている（E11）
+  - web/ui/src/components/toast.tsx:9-41 と toast.test.tsx:27-70 E12・E13 を満たす。右下・bg-foreground・text-background・印 text-toast-mark、4秒と6秒で、3.9秒（5.9秒）ではまだ出ていて、その後に消える。重なりは z-50!（sonner の CSS に勝つための important。値は rules 2.2 の z-50 のまま）。スマホの位置は D2 として記録済み
+  - C1・C3 は web/ui/src/components/ の6つのファイル名が rules.md 3.1 の表どおりで、使っているクラスが rules 2.2・2.3 の表にある書き方だけ（size-5.5・size-5・min-h-11・rounded-sm 等）。globals.css は差分にない
+  - C2・C5 は web/ui/package.json:15-38 で版がすべてぴったり、next-themes はなく、cn の import は @learning-tree/ui/lib/utils。src/icons/ の4つは strokeWidth 1.8 で包み、exports に ./icons/* がある。rules.md の 1.3・6・3.6・9 の直しは D4〜D7 の扱いと合う
+  - C6 は手元で pnpm --filter @learning-tree/ui test（7ファイル28件）と task check が通ることを確かめた。明と暗の見え方は差分からは確かめられず、この役の材料の外（主張の記録）で報告されるものとして扱った
+  - C4・C7 は部品に bindings・fetch がなく、文は props（晴天が決めた「もう一度読み込む」を除く）。#13 の画面と TextField などは差分にない
+- id: r13
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 大事な指摘はない。小さな指摘3つと前からある指摘1つだけ
+  - web/ui/src/components/button.tsx:9 フォーカスの輪の隙間の色を付けておらず、暗で白い帯が出る（nit）→ Button は ring-offset-background、Toast の操作のボタンは ring-offset-foreground を付けて直した
+  - web/ui/src/lib/utils.ts:4 注釈が、ease-standard と ease-exit を重ねると両方残ると読める（nit）→ 教えないときの動きとして読めるように直した
+  - web/ui/src/components/button.tsx:53 待ちの間は標準の disabled なので、フォーカスが外れる（nit）→ q11 の答えで残すと決めたもの
+  - web/ui/src/components/skeleton.tsx:23 明滅が2秒で rules 3.1 の1.6秒と違う（pre_existing）→ q4 の答えで乖離 D1 として残すと決めたもの
+  - 部品どうしの @learning-tree/ui/... の import は、web/public の vite のビルドでも解決できた。clsx と tailwind-merge を import しているファイルは残っていない
