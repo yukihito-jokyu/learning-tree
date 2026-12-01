@@ -158,3 +158,40 @@
   - .flow/issues/109/claims.yaml「差分は AGENTS.md と web/ui・ui-implement の決まりに従っている…」（AI単独、review_id r1） r1 は 2fa95b5 で記録されており、そのあとの user-event と typescript の追加（2fc7fd4・c87dc94）、Taskfile の lint への typecheck の追加（dbdc0fe・b32b26b）、asChild と radix-ui の削除（5f7bfc4・c87dc94）、cn の ease（afe4064）、ring-offset（5587263）を見ていない。主張の文は今の差分全体を言っているので、証拠より範囲が広い。直し方：ルールのレビューを今の差分で呼び直すか、範囲を 2fa95b5 までと書いて、それよりあとの変更は 確かめていない と明記する
   - .flow/issues/109/claims.yaml 計画の段階の推測（「sonner の Toaster は…jsdom の中でも Toaster を出せる」「vitest.config.ts の alias で…解決できる」「vitest 5.1.1…が要る見込み」） どれも note が「確かめていない」のままだが、いまは E12 のテストと task check が通っているので確かめられている（設定のファイルは d1 で vite.config.ts に変わった）。下げすぎで、人が見る候補に残ってしまう。直し方：確かめた結果を note に足して閉じるか、task check を証拠にして段階を上げる。z-50 の推測も d2 で結果が出ているので、d2 を指すようにする（小さな直し）
   - .flow/issues/109/claims.yaml「解釈と計画を作った時点（develop の 3ee4d9f）では…」 evidence の note が「解釈と計画のコメント（issue」で途中で切れている（小さな直し）
+- id: r15
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 見たコミット 1080bf5。直下の AGENTS.md と web/ui/AGENTS.md（差分が触った領域は web/ui と、ルートの Taskfile.yml・pnpm-lock.yaml・ui-implement の rules.md だけ）の決まりを1つずつ確かめ、破っているものは見つからなかった
+  - '置き場所と名前: 6つの部品は rules 3.1 の表のファイル名で web/ui/src/components/ に、テストは同じ場所の <部品>.test.tsx（lib は utils.test.ts）に、印は src/icons/<Lucide の名前の kebab-case>.tsx の <名前>Icon で線の太さ 1.8 に包み、package.json の exports に ./icons/* を足している（rules 3.6・4、patterns 3）。土台の名前が違う alert・sonner は晴天の名前の banner.tsx・toast.tsx で包んでいる（patterns 1 の4）。空のフォルダや util・common の類は作っていない'
+  - '部品の書き方（rules 3.5）: export function の宣言、同じファイルの <名前>Props、cva の <名前>Variants の書き出し、cn(<部品の見た目>, className) の順、cn の import は @learning-tree/ui/lib/utils、文は props で受け晴天が決めた「もう一度読み込む」だけを部品に持つ、div に onClick なし、データの取得（bindings・fetch）なし、next-themes は入れていない。値は rules 2 の表の書き方（size-5.5・size-5・rounded-md・z-50 など）で、# の色・表にない [...]・style はない。web/ui/src/components/toast.tsx の z-50! は値が z-50 のままで、理由がコメントにある'
+  - 'テスト（直下 AGENTS.md のテスト・rules 3.6）: Vitest にそろえ、it.each のテーブル駆動、describe・it・expect・vi を vitest から import、各ファイルで afterEach(cleanup)、時間は vi.useFakeTimers、具体例の行ごとに flow:#109/E1〜E13 の印がある。モックを作る道具は使っていない（vi.fn だけ）'
+  - '部品の版と承認: web/ui/package.json の足した部品は dependencies・devDependencies・peerDependencies のすべてがぴったりの版。外の部品（radix-ui を消した後の class-variance-authority・cn・lucide-react・sonner、テストの道具、user-event、typescript）は plan.yaml の q2・q7・q10・q12・q13 の答えとして計画に載っており、rules.md 1.3 の一覧も同じ差分で cn・sonner に直している。lint の設定ファイル（.oxlintrc.json・.golangci.yml）は変えておらず、web/ui/src/components/button.tsx の oxlint-disable-next-line はルールの名前と理由を書いている'
+- id: r16
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 見たコミットは 1080bf5。
+  - C1・C3 は満たす。6つの部品は表のファイル名で web/ui/src/components/ にある。button.tsx:8-25 は rules 3.2 の主・控えめ・取り消しのクラスを持ち、rounded-full はない。待ちの回転の印は button.tsx:57。error-state.tsx:14-24 は rules 3.4 のひな形と同じ。banner.tsx:11-48 に border-l はない。globals.css は差分に入っていない。z-50! は z-50 に important を付けただけ（toast.tsx:14）。
+  - C2・C5 は満たす。web/ui/package.json の版はどれもぴったり固定で、計画の承認済みの版と同じ。next-themes は pnpm-lock.yaml にも src にもない（sonner.tsx:10 のコメントだけ）。shadcn が書く from "cn" は残っていない。icons/*.tsx の4つは strokeWidth 1.8 で、package.json の exports に ./icons/* の行がある。
+  - C4・C7 は満たす。fetch も bindings もない。文は props で受け、部品の中の文は晴天が決めた「もう一度読み込む」だけ。TextField と
+  - E1〜E13 には、どれも flow:#109/<ID> の印が付いたテストがあり、行の入力と期待する結果をそのまま確かめている。E1〜E3 は button.test.tsx:9-42、E4 は button.test.tsx:47-63（pending で押すと disabled、onClick は0回、svg.animate-spin がある）。E5・E6 は field-error.test.tsx:9-33（id が folder-error で aria-describedby から引ける、空なら null で svg もない）。E7・E8 は banner.test.tsx:9-44（要対応は role=alert、印の形が3種類とも違う）。E9・E10 は skeleton.test.tsx:19-31（299ms と 300ms）。E11 は error-state.test.tsx:10-34（Tab のあと Enter）。E12 は toast.test.tsx:27-46（右下、z-50!、text-toast-mark）。E13 は toast.test.tsx:52-68（3.9秒と5.9秒ではまだ出ていて、消える動きのぶん待つと消える）。
+  - 根拠の引用と食い違うのは、rules.md 168（FieldError の枠と aria の結び）、177（スマホの位置）、188（1.6秒）の3つ。どれも計画の乖離 D3・D2・D1 として記録してあるので、問題にしない。
+  - 1080bf5 で web/ui の vitest run は 7ファイル・28件がすべて通り、tsc --noEmit も通った。task check の全体と、C6 の明と暗の見え方は、この役では確かめていない。
+- id: r17
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 見たコミットは 1080bf5。pnpm --filter @learning-tree/ui test（7ファイル28件）・typecheck・task check（終了コード0）が通ることを手元で確かめた
+  - web/ui/src/components/button.test.tsx:52-86 E1〜E3 は種類ごとに rules 3.2 のクラス（h-12・text-button・rounded-md・shadow-press・active:translate-y-0.75・active:shadow-none・duration-120／bg-secondary・border-border・hover:bg-accent／text-destructive-foreground）と rounded-full がないことを見ている。E4（:88-106）は pending で押して disabled・aria-busy・onClick 0回・svg.animate-spin 1つを見ており、button.tsx:76-80 と合う
+  - web/ui/src/components/field-error.test.tsx:9-33 E5 は id folder-error・文・text-destructive・印・入力欄の aria-describedby との一致を、E6 は要素も印も出ないことを見ている。枠と aria-invalid を入力欄の側に任せるのは D3 として記録済み
+  - web/ui/src/components/banner.test.tsx:7-44 E7 は role=alert・bg-destructive-soft・text-foreground・border-l なし・印 text-destructive・1行目 font-bold・2行目は太字なしを、E8 は完了と注意の地と印の色、印の形が3種類で違うこと（:31-43）を見ている。banner.tsx:28-48 と rules.md 178行目が合う
+  - web/ui/src/components/skeleton.test.tsx:17-31 E9 は299ミリ秒で invisible、E10 は300ミリ秒で invisible が外れ bg-muted・animate-pulse を見ている。1.6秒でなく animate-pulse（2秒）なのは D1 として記録済み
+  - web/ui/src/components/error-state.test.tsx:10-34 E11 は台の rounded-xl・bg-destructive-soft・text-destructive、題・説明、「もう一度読み込む」のボタン、role=alert、Tab と Enter で onRetry 1回を見ている。error-state.tsx は rules.md 3.4 のひな形と同じ
+  - web/ui/src/components/toast.test.tsx:26-48 E12 は bg-foreground・text-background・印 text-toast-mark・右下（data-x-position=right・data-y-position=bottom）を見ている。E13（:50-68）は 3.9秒（5.9秒）で残り、4秒（6秒）を過ぎて消えることを見ている。スマホの位置がないのは D2 として記録済み
+  - web/ui/src/components/toast.tsx:15 重なりは z-50 に重要度の印を付けた z-50! で書いている。値は rules.md 2.2 の z-50 のままで、sonner の CSS に勝つための印とコメント（:10）にあるので食い違いとはしない。テスト（toast.test.tsx:47）も z-50! を見ている
+  - 'C2・C5: web/ui/package.json に next-themes と radix-ui はなく版はすべて幅なし、exports に ./icons/* がある。src/icons/ の4つは patterns.md 3 の形（size 22・strokeWidth 1.8・aria-hidden）のまま。C3: globals.css に差分はない。C7: components/ にあるのは6つの部品と土台の alert.tsx・sonner.tsx だけ'
+  - C6 の明と暗の見え方は差分からは確かめられない（スクリーンショットはリポジトリの外）。確かめたかどうかの主張は、別に確かめる必要がある

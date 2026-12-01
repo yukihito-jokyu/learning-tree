@@ -345,17 +345,17 @@
   evidence:
     kind: judgment
     note: 不具合のレビュー r10 の指摘と q13 の答え。読み上げソフトでは確かめていない
-- claim: "受け入れ条件 C1〜C5・C7 と具体例の表の E1〜E13 を、差分とテストが満たしている（仕様のレビュー役2人が、直したあとの差分全体で「問題なし」に一致した）"
+- claim: "受け入れ条件 C1〜C5・C7 と具体例の表の E1〜E13 を、差分とテストが満たしている（仕様のレビュー役2人が、コミット 1080bf5 の差分全体で「問題なし」に一致した）"
   level: AI一致
   stage: 受け入れ
   conditions: [C1, C2, C3, C4, C5, C7]
   evidence:
     kind: reviews
-    review_ids: [r11, r12]
-- claim: "差分は AGENTS.md と web/ui・ui-implement の決まりに従っている（置き場所と名前、版のぴったりの固定、cn の import、oxlint-disable の理由、テストの書き方）"
+    review_ids: [r16, r17]
+- claim: "差分は AGENTS.md と web/ui・ui-implement の決まりに従っている（置き場所と名前、版のぴったりの固定、cn の import、oxlint-disable の理由、テストの書き方）。コミット 1080bf5 の差分全体で見た"
   level: AI単独
   stage: 受け入れ
   conditions: [C3, C4]
   evidence:
     kind: judgment
-    review_id: r1
+    review_id: r15
