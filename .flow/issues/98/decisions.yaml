@@ -101,3 +101,11 @@
   intent: false
   decided_by: 人
   question_id: q15
+- id: d13
+  summary: "段階のレビュー（r46）が挙げた、TypeScript の .mts・.cts のファイルを読まないことは、q6 の .tsx と同じく制限として残し、文書8章の制限の行に書く"
+  topic: 実装の設計書の道具の範囲
+  step: 影響の表
+  basis: "今の relay/src に .mts・.cts はなく、表と図から抜けるだけで確かめるは止まらない。.tsx を読まないことは q6 で人が制限として残すと決めていて、同じ形の拡張子なので扱いをそろえる。読むようにするのは tsapi.ts の選び方を広げるだけで、あとから足せる"
+  reversible: true
+  intent: false
+  decided_by: AI
