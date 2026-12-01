@@ -5,7 +5,7 @@
 区切りの中に置き、手では直さない。区切りの中は、作る時点で文書全体を Prettier に通してから sha256 を書く
 （Prettier はコミットの前に表の列をそろえ、注釈の前後に空行を足すので、通さないと毎回「手で直された」になる）。
 
-Go は goapi.go（標準の go/parser）で、TypeScript は src の .ts を正規表現で読む。
+Go は goapi.go（標準の go/parser）で、TypeScript は tsapi.ts（リポジトリの typescript のコンパイラ。tsconfig.json のとおり）で読む。
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ DOCS_DIR = PurePosixPath("docs/implementation")
 FLOW_KIT = Path(__file__).resolve().parent
 REPO = FLOW_KIT.parents[1]
 GOAPI = FLOW_KIT / "goapi.go"
+TSAPI = FLOW_KIT / "tsapi.ts"
 
 # (文書のリポジトリからのパス, 文書) -> 整形した文書
 Prettier = Callable[[str, str], str]
@@ -53,16 +54,6 @@ SCENES = {
     "計画": ("層と依存", "公開の名前", "処理の流れ"),
     "PR": ("処理の流れ", "元の設計書との乖離"),
 }
-
-TS_EXPORT = re.compile(
-    r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|class|function\*?|const|let|var|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)",
-    re.M,
-)
-TS_EXPORT_LIST = re.compile(r"^export\s+(?:type\s+)?\{([^}]*)\}", re.M)
-TS_EXPORT_DEFAULT = re.compile(r"^export\s+default\b", re.M)
-TS_EXPORT_NAMESPACE = re.compile(r"^export\s+\*\s+as\s+([A-Za-z_$][\w$]*)", re.M)
-TS_RELATIVE = re.compile(r"""(?:from|import)\s+["'](\.{1,2}/[^"']*)["']""")
-
 
 # ---- Prettier ----
 
@@ -116,77 +107,25 @@ def read_go(base: Path) -> list[dict[str, Any]]:
 
 
 def read_ts(base: Path) -> list[dict[str, Any]]:
-    paths = sorted(
-        p for p in (base / "src").rglob("*.ts")
-        if not p.name.endswith((".d.ts", ".test.ts", ".spec.ts")) and "node_modules" not in p.parts
-    )
-    known = {p.relative_to(base).as_posix() for p in paths}
+    if not (base / "tsconfig.json").is_file():
+        raise ValueError(f"領域 {base.name} に tsconfig.json がない（TypeScript はコンパイラで tsconfig.json のとおりに読む）")
+    try:
+        out = subprocess.run(
+            ["node", str(TSAPI), str(base)],
+            cwd=FLOW_KIT, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("node が見つからない。開発の環境（direnv の Nix）の中で動かす") from exc
+    if out.returncode != 0:
+        raise ValueError(f"tsapi.ts が {base.name} を読めなかった：{out.stderr.strip()}")
     files = []
-    for p in paths:
-        text = strip_ts_comments(p.read_text(encoding="utf-8"))
-        rel = p.relative_to(base).as_posix()
-        names = set(TS_EXPORT.findall(text)) | set(TS_EXPORT_NAMESPACE.findall(text))
-        for group in TS_EXPORT_LIST.findall(text):
-            for part in group.split(","):
-                part = part.strip().removeprefix("type ").strip()
-                if part:
-                    names.add(part.split(" as ")[-1].strip())
-        if TS_EXPORT_DEFAULT.search(text):
-            names.add("default")
-        deps = {resolve_ts(rel, spec, known) for spec in TS_RELATIVE.findall(text)}
-        files.append({"path": rel, "pkg": rel, "names": sorted(names), "deps": sorted(deps), "lang": "ts"})
+    unresolved = []
+    for f in json.loads(out.stdout) or []:
+        unresolved += [f"{f['path']} の相対の import {spec} を解けない" for spec in sorted(f["unresolved"])]
+        files.append({"path": f["path"], "pkg": f["path"], "names": sorted(f["names"]), "deps": sorted(f["deps"]), "lang": "ts"})
+    if unresolved:
+        raise ValueError("／".join(unresolved))
     return files
-
-
-def strip_ts_comments(text: str) -> str:
-    """注釈（// と /* */）を消す。文字列（' " `）の中の // や /* は消さない。改行は残す。"""
-    out: list[str] = []
-    i, n, quote = 0, len(text), ""
-    while i < n:
-        c = text[i]
-        if quote:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if c == quote:
-                quote = ""
-            i += 1
-        elif c in "'\"`":
-            quote = c
-            out.append(c)
-            i += 1
-        elif text.startswith("//", i):
-            end = text.find("\n", i)
-            i = n if end < 0 else end
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            chunk = text[i : n if end < 0 else end + 2]
-            out.append("\n" * chunk.count("\n"))
-            i = n if end < 0 else end + 2
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
-
-
-def resolve_ts(rel: str, spec: str, known: set[str]) -> str:
-    joined = PurePosixPath(rel).parent / spec
-    parts: list[str] = []
-    for part in joined.parts:
-        if part == "..":
-            if parts:
-                parts.pop()
-        elif part != ".":
-            parts.append(part)
-    target = "/".join(parts)
-    if target.endswith(".js"):
-        target = target[:-3] + ".ts"
-    for cand in (target, target + ".ts", target + "/index.ts"):
-        if cand in known:
-            return cand
-    return target if target.endswith(".ts") else target + ".ts"
 
 
 # ---- 作る部分を作る ----
@@ -319,8 +258,8 @@ def flow_calls(ai: str) -> list[str]:
 def unknown_flow_names(ai: str, files: list[dict[str, Any]]) -> list[str]:
     """流れの図の名前のうち、領域のコードの公開の名前にないもの。
 
-    照合するのは Go の領域だけで、TypeScript の領域は照合しない（読み手が export だけを読み、
-    クラスのメソッドや Response・JSON のような組み込みの名前と見分けられないため。レビュー役が見る）。
+    照合するのは Go の領域だけで、TypeScript の領域は照合しない（Response・JSON のような組み込みの名前や、
+    変数を通した呼び出しと見分けられないため。レビュー役が見る）。
     - 名前だけ（New(）：大文字で始まるものを、型・関数・変数・定数の公開の名前と照合する。メソッドは 型.メソッド( で書く
     - 型.メソッド（ProjectRepository.Save(・usecase.ProjectUsecase.Create(）：型.メソッド を照合する。
       領域の外の型は sql.DB.ExecContext( のように領域の外のパッケージ名を付けて書く決まりで、そう書いたものは見ない
