@@ -55,17 +55,17 @@ examples:
     input: TypeScript のコメントや文字列の中に export や import の形の文を書く（例：// export function fake() や "import x from './y'"）
     expected: 表にも図にも出ない（コンパイラが読んだ宣言だけを使う）
   - id: E14
-    input: 複数行に分けて書いた export { a, b } と、export class の中の公開のメソッドと、拡張子つき・index への相対の import（./hub.ts・./dir）
-    expected: a・b とクラスの公開のメソッド（クラス名.メソッド）が表に出て、import はコンパイラが解いた先のファイルへの矢印になる。解けない相対の import は確かめるが指摘して止まる
+    input: 複数行に分けて書いた export { a, b }、export * from、export class の中の公開のメソッドと、拡張子つき・index・モジュールでないファイル・.json・.css への相対の import（./hub.ts・./dir・./poly・./data.json・./look.css）
+    expected: a・b（export * from で出し直した名前も）とクラスの公開のメソッド（クラス名.メソッド）が表に出て、import はコンパイラが解いた src の .ts への矢印になる。.json・.css への矢印は出さず、止めもしない。解けない相対の import は確かめるが指摘して止まる
   - id: E15
     input: 日本語の名前の実装の設計書（docs/implementation/pc/作る.md）が develop の版にもあり、名前を1つ変える
     expected: 名前の差は、変えた名前だけを「足した名前」「消した名前」に出す（すべての名前が足した名前にならない）（q9）
   - id: E16
     input: Go のビルドの条件で作られないファイル（//go:build ignore と、決めた機械の組にない _plan9.go）と、_windows.go
-    expected: 作られないファイルは表にも図にも出ず、_windows.go は出る。機械の組（darwin・windows・linux・android）が決まっているので、どの機械で作っても同じ（q9）
+    expected: 作られないファイルは表にも図にも出ず、_windows.go と独自のビルドの名前（//go:build production）のファイルは出る。機械の組（darwin・windows・linux・android）が決まっているので、どの機械で作っても同じ（q9）
   - id: E17
-    input: Go の型が、同じパッケージや領域の別のパッケージの型を埋め込む（struct の埋め込みと interface の埋め込み）
-    expected: 埋め込みで持つ公開のメソッドが 型.メソッド で表に出て、流れの図に書いても止まらない。領域の外の型の埋め込みは展開しない（q9）
+    input: Go の型が、同じパッケージや領域の別のパッケージ（フォルダ名とパッケージ名が違うものも）の型を埋め込む（struct の埋め込みと interface の埋め込み）。型の別名（type Alias = Svc）
+    expected: 埋め込みと別名で持つ公開のメソッドが 型.メソッド で表に出て、流れの図に書いても止まらない。Go の規則のとおり、同じ深さに同じ名前が2つあるものと、浅いフィールドやメソッドが隠すものは出さない。領域の外の型の埋め込みは展開しない（q9）
   - id: E18
     input: 流れの図に pkg.Type.Method( を書き、Type がそのパッケージにない（例：project.ProjectUsecase.Create(）
     expected: 確かめるが、Type をそのパッケージの中で照合して止まる（q9）

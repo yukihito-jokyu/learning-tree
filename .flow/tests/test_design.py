@@ -41,15 +41,35 @@ GO_FILES = {
     "internal/usecase/gen.go": "//go:build ignore\n\npackage main\n\n// Ignored は作られない。\nfunc Ignored() {}\n",
     "internal/usecase/x_plan9.go": "package usecase\n\n// OnPlan9 は決めた機械の組にない。\nfunc OnPlan9() {}\n",
     "internal/usecase/x_windows.go": "package usecase\n\n// OnWindows は windows で作られる。\nfunc OnWindows() {}\n",
+    "internal/usecase/x_prod.go": "//go:build production\n\npackage usecase\n\n// OnProd は独自のビルドの名前で作られる。\nfunc OnProd() {}\n",
+    "internal/domain/go-store/store.go": "package store\n\n// Base は保つ。\ntype Base struct{}\n\n// Keep は保つ。\nfunc (Base) Keep() {}\n",
     "internal/usecase/embed.go": (
         "package usecase\n\n"
-        'import "example.com/pc/internal/domain/project"\n\n'
+        "import (\n"
+        '\t"sync"\n\n'
+        '\t"example.com/pc/internal/domain/go-store"\n'
+        '\t"example.com/pc/internal/domain/project"\n'
+        ")\n\n"
         "type base struct{}\n\n"
         "// Do は埋め込みで上がる。\n"
         "func (base) Do() {}\n\n"
         "func (base) hidden() {}\n\n"
-        "// Svc は base と project.Project を埋め込む。\n"
-        "type Svc struct {\n\t*base\n\tproject.Project\n}\n\n"
+        "// Svc は base と project.Project と領域の外の sync.Mutex と、フォルダ名とパッケージ名が違う store.Base を埋め込む。\n"
+        "type Svc struct {\n\t*base\n\tproject.Project\n\tsync.Mutex\n\tstore.Base\n}\n\n"
+        "// Alias は Svc の別名。\n"
+        "type Alias = Svc\n\n"
+        "// A は閉じる。\n"
+        "type A struct{}\n\n"
+        "// Close は閉じる。\n"
+        "func (A) Close() {}\n\n"
+        "// B も閉じる。\n"
+        "type B struct{}\n\n"
+        "// Close は閉じる。\n"
+        "func (B) Close() {}\n\n"
+        "// Both は同じ深さに Close が2つあるので Close を持たない。\n"
+        "type Both struct {\n\tA\n\tB\n}\n\n"
+        "// Shadow はフィールドの Do が base の Do を隠す。\n"
+        "type Shadow struct {\n\tbase\n\tDo int\n}\n\n"
         "// Reader は読む。\n"
         "type Reader interface{ Read() error }\n\n"
         "// ReadCloser は Reader を埋め込む。\n"
@@ -77,7 +97,7 @@ GO_FILES = {
 }
 
 TS_FILES = {
-    "tsconfig.json": '{"compilerOptions": {"module": "ESNext", "moduleResolution": "Bundler", "allowImportingTsExtensions": true, "noEmit": true}, "include": ["src"]}\n',
+    "tsconfig.json": '{"compilerOptions": {"module": "ESNext", "moduleResolution": "Bundler", "allowImportingTsExtensions": true, "resolveJsonModule": true, "noEmit": true}, "include": ["src"]}\n',
     "src/hub.ts": 'import { DurableObject } from "cloudflare:workers";\n\nexport class PcRelay extends DurableObject<Env> {}\n',
     "src/kind.ts": "export const enum Kind {\n  A,\n}\n",
     "src/routes.ts": 'export * as kinds from "./kind";\n',
@@ -91,11 +111,18 @@ TS_FILES = {
         "const msg = \"import x from './ghost'\";\n"
         "export const real = String(re) + msg;\n"
     ),
-    "src/def.ts": "export const a = 1,\n  b = 2;\n\nexport default function foo(): void {}\n",
+    "src/def.ts": "const a = 1;\nconst b = 2;\n\nexport {\n  a,\n  b,\n};\n\nexport default function foo(): void {}\n",
+    "src/all.ts": 'export * from "./def";\n',
+    "src/poly.ts": "const marker = 1;\nconsole.log(marker);\n",
+    "src/data.json": "{}\n",
     "src/dir/index.ts": "export const inner = 1;\n",
     "src/svc.ts": (
         'import { one } from "./a-b.ts";\n'
-        'import { inner } from "./dir";\n\n'
+        'import { inner } from "./dir";\n'
+        'import "./poly";\n'
+        'import data from "./data.json";\n'
+        'import "./look.css";\n\n'
+        "export const shape = data;\n\n"
         "export class Svc {\n"
         "  run(): number {\n    return one + inner;\n  }\n\n"
         "  static make(): Svc {\n    return new Svc();\n  }\n\n"
@@ -292,7 +319,6 @@ class DesignTest(unittest.TestCase):
             ("Go の公開の名前（メソッドは 型.メソッド、テストと非公開は出さない）", feature,
              ["| internal/usecase | project.go | NewProjectUsecase・ProjectUsecase・ProjectUsecase.Create |",
               "| internal/domain/project | project.go | ErrInvalidName・New・Project・Project.Name |"], ["helper", "TestHidden"]),
-            # flow:#98/E6 TypeScript の領域は、エラーにせず依存の図と export の表を作る
             ("TypeScript の依存の矢印と export", relay,
              ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
               "| src/kind.ts | kind.ts | Kind |", "| src/routes.ts | routes.ts | kinds |", "| src/c.ts | c.ts | Api・w・y |",
@@ -301,8 +327,12 @@ class DesignTest(unittest.TestCase):
             ("TypeScript のコメントと文字列の中の export・import", relay, ["| src/fake.ts | fake.ts | real |"], ["fake()", "Old", "ghost", "src_fake_ts -->"]),
             # flow:#98/E14 複数行の export・クラスの公開のメソッド・拡張子つきと index への import
             ("TypeScript の複数行の export とクラスのメソッドと import の解き方", relay,
-             ["| src/def.ts | def.ts | a・b・default |", "| src/svc.ts | svc.ts | Svc・Svc.make・Svc.run |",
+             ["| src/def.ts | def.ts | a・b・default |",
               "src_svc_ts --> src_a_b_ts", "src_svc_ts --> src_dir_index_ts"], ["foo", "hide", "sec", "Svc.constructor"]),
+            # flow:#98/E14 export * from で出し直した名前・モジュールでないファイルへの import・.json と .css の import
+            ("TypeScript の export * from と副作用の import と .json・.css", relay,
+             ["| src/all.ts | all.ts | a・b |", "src_svc_ts --> src_poly_ts", "| src/svc.ts | svc.ts | Svc・Svc.make・Svc.run・shape |"],
+             ["__export", "data_json", "look"]),
         ]
         for name, text, wants, not_wants in cases:
             with self.subTest(name):
@@ -311,6 +341,21 @@ class DesignTest(unittest.TestCase):
                 for nw in not_wants:
                     self.assertNotIn(nw, text)
 
+    def test_relay_now(self) -> None:
+        # flow:#98/E6 今の relay/src の2つのファイルの領域で作ると、表は hub.ts の PcRelay と index.ts の PcRelay・default、図は index.ts → hub.ts の1本
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, {f"relay/{k}": TS_FILES[k] for k in ("tsconfig.json", "src/hub.ts", "src/index.ts")})
+            files = design.read_region(root, "relay")
+        self.assertEqual(
+            design.build("layers", files, None),
+            '```mermaid\nflowchart LR\n  src_hub_ts["src/hub.ts"]\n  src_index_ts["src/index.ts"]\n  src_index_ts --> src_hub_ts\n```\n',
+        )
+        self.assertEqual(
+            design.build("api", files, None),
+            "| 層 | ファイル | 公開の名前 |\n| --- | --- | --- |\n| src/hub.ts | hub.ts | PcRelay |\n| src/index.ts | index.ts | PcRelay・default |\n",
+        )
+
     def test_read_go(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -318,11 +363,14 @@ class DesignTest(unittest.TestCase):
             files = {f["path"]: f for f in design.read_region(root, "pc")}
         cases = [
             ("インターフェースのメソッドは 型.メソッド", "internal/usecase/port.go", ["ProjectRepository", "ProjectRepository.Save"]),
-            # flow:#98/E17 埋め込みで持つ公開のメソッドは 型.メソッド で出す（同じパッケージ・領域の別のパッケージ・interface）
+            # flow:#98/E17 埋め込みで持つ公開のメソッドは 型.メソッド で出す（同じパッケージ・フォルダ名と違う名前のパッケージを含む領域の別のパッケージ・interface・別名）。
+            # 領域の外の型（sync.Mutex）は展開せず、同じ深さに2つあるもの（Both の Close）とフィールドが隠すもの（Shadow の Do）は出さない
             ("埋め込みで持つメソッド", "internal/usecase/embed.go",
-             ["ReadCloser", "ReadCloser.Close", "ReadCloser.Read", "Reader", "Reader.Read", "Svc", "Svc.Do", "Svc.Name"]),
-            # flow:#98/E16 _windows.go は決めた機械の組で作られるので読む
+             ["A", "A.Close", "Alias", "Alias.Do", "Alias.Keep", "Alias.Name", "B", "B.Close", "Both", "ReadCloser", "ReadCloser.Close", "ReadCloser.Read",
+              "Reader", "Reader.Read", "Shadow", "Svc", "Svc.Do", "Svc.Keep", "Svc.Name"]),
+            # flow:#98/E16 _windows.go は決めた機械の組で作られ、独自のビルドの名前のファイルも付ければ作られるので読む
             ("windows で作られるファイル", "internal/usecase/x_windows.go", ["OnWindows"]),
+            ("独自のビルドの名前で作られるファイル", "internal/usecase/x_prod.go", ["OnProd"]),
             ("深いところの build という名前のパッケージも読む", "internal/domain/build/build.go", ["Make"]),
         ]
         for name, path, names in cases:
