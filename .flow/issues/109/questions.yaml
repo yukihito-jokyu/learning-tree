@@ -226,3 +226,45 @@
   if_wrong: 戻せる。どれも数行の足し引きで済む
   answer: 型の検査だけ足し、ほかの2つは残す
   recommended_chosen: true
+- id: q12
+  question: '#109 の Button の asChild で、押せないはずのリンクが押せるという指摘が2回続きました。asChild をどうしますか？'
+  topic: 指摘の扱い
+  reason: ルールが人の承認を求めている
+  searched:
+    - 不具合のレビュー r6（1回目）と r10（2回目）、壊れる入力のレビュー r5
+    - 取りまとめ役の指示（同じ種類の指摘が2回続いたら止めて人に聞く）
+    - interpretation.yaml の E1〜E4 と、pc-implement の rules 10.7（asChild を使う具体例はない）
+    - .agents/skills/ui-implement/references/rules.md の 3.2・3.5
+    - "flow precedents --topic 指摘の扱い（#109 q11）"
+  options:
+    - label: asChild をなくす
+      recommended: true
+      why: 今の具体例でも #13 でも使わず、2回直しても押せない状態の穴が残った。外せば同じ種類の指摘が出なくなり、使わない radix-ui も消せる。要る issue でそのとき作れる
+      next_action: Button から asChild と Slot を外し、asChild のテストを消し、radix-ui を package.json から消す。不具合のレビューを呼び直す
+    - label: 押せない状態を作り切る
+      next_action: 押せないときに子の href と onClick を止め、押せない値を使う側の値の後ろに置き、回転の印も子の中に出す。テストを足して不具合のレビューを呼び直す
+    - label: このまま残す
+      next_action: 今の作りのまま、PR の説明文に残す
+  if_wrong: 戻せる。asChild はあとで要る issue で足し直せる。残すと、asChild で押せないリンクが押せる穴が残る
+  answer: null
+- id: q13
+  question: '#109 の不具合と壊れる入力のレビューで出た小さな指摘のうち、どれを直しますか？'
+  topic: 指摘の扱い
+  reason: ルールが人の承認を求めている
+  searched:
+    - 不具合のレビュー r10 の小さな指摘6つと、壊れる入力のレビュー r9 の気づいたこと（cn が ease を知らない）
+    - ルートの package.json（typescript 7.0.2）
+    - .agents/skills/ui-implement/references/rules.md の 3.4 のひな形（role=alert が全体を包む）
+    - .agents/skills/dev-flow/SKILL.md の6章（直さずに残す指摘は人に聞く）
+    - "flow precedents --topic 指摘の扱い（#109 q11）"
+  options:
+    - label: typescript と動きの名前だけ直し、ほかは残す
+      recommended: true
+      why: どちらも1〜2行で直せ、型の検査と cn の重ね方の穴を塞げる。読み上げの2つは、画面の読み上げソフトで確かめないと良し悪しが決まらず、rules 3.4 のひな形も変わるので、別の issue で確かめてからの方がよい
+      next_action: web/ui の開発用に typescript 7.0.2 を --save-exact で足し、cn に ease-standard・ease-exit を教えてテストを足す。ほかは PR の説明文に残す
+    - label: どれも残す
+      next_action: どれも直さず、PR の説明文に残す
+    - label: 読み上げの2つも直す
+      next_action: 上の2つに加えて、ErrorState の role=alert を題と説明だけにして rules 3.4 のひな形も直し、Banner の完了と注意の読み上げの形を直す
+  if_wrong: 戻せる。どれも数行の足し引きで済む
+  answer: null
