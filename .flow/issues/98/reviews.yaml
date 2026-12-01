@@ -443,3 +443,26 @@
   - .flow/flow_kit/goapi.go:264 別名を受け手にしたメソッド（type Al = Inner; func (Al) Extra()）を、もとの型と埋め込んだ型に付けない。正しい流れの図の Outer.Extra( で誤って止まる（コードを読んだだけ）
   - .flow/flow_kit/tsapi.ts:97 大文字と小文字だけ違う2つのファイルがあると、依存の先を取り違えうる（コードを読んだだけ）
   - .flow/flow_kit/goapi.go:171 built がファイルごとに最大 3584 回ファイルを開き、独自のビルドの名前が多いと遅い（コードを読んだだけ）
+- id: r41
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/goapi.go:308-353（readType） 定義の型（type Named Iface・type Def Base）は、元の型のメソッドを持つのに読み手が出さない。Go の規則では、interface を元にした定義の型は同じメソッドを持ち、構造体を元にした定義の型は埋め込みのフィールドから上がるメソッドを持つが、readType は s.Type が *ast.Ident のときにメソッドも埋め込みも記録しない。試し：一時の領域（GOOS=linux・windows の go build が通る）に type Iface interface{ Read() error }・type Named Iface・type Base struct{ *Inner }・func (*Inner) Run()・type Def Base を置き、流れの図に Named.Read( と Def.Run( を書いて design.gen のあと design.check を流すと「流れの図の「Named.Read」がコードの公開の名前にない」「…「Def.Run」…」で止まった（Base.Run( は通る）。正しいコードと 8章の決まりのとおりの流れの図で、確かめるが誤って止まる。8章の制限の2行にない
+  - .flow/flow_kit/goapi.go:460-471・525-564（newRegion・promoted） 同じ名前の型を機械ごとのファイルで違う型を埋め込んで書くと（p_linux.go の type Plat struct{ L } と p_windows.go の type Plat struct{ W }、L・W ともに Do を持つ）、埋め込みを領域で1つに合わせるので Do が同じ深さに2つあると数えて Plat.Do を出さない。どちらの機械でも Plat は Do を持ち、go build も通る。流れの図に Plat.Do( を書くと design.check が「流れの図の「Plat.Do」がコードの公開の名前にない」で止まった。8章の制限の2行にない
+  - docs/development-flow/development-flow-document.md:521 読み手の制限の行は「表や図から名前が抜けるか…だけで、確かめるが誤って止まったり…はしない」と書くが、表から型.メソッドが抜けると、その名前を 型.メソッド( で書いた流れの図は名前の照合で止まる（上の2件で確かめた）。書いてある制限の『ドットの import から埋め込んだ型のメソッドを出さない』も同じく流れの図を止めうる。止まらないという説明は合っていない
+  - （問題なし・制限どおり）領域の外の型の埋め込み（E17 で決めたとおり展開しない）と、公開の変数の上のメソッド（database.DefaultDB.Close( のように変数.メソッド( と書いたもの）は、照合で止まる。8章の決まり（メソッドは 型.メソッド(、外の型は sql.DB.ExecContext( と書く）に沿わない書き方なので、誤って止まるには数えない。動かしては確かめていない
+  - （問題なし・照合が甘くなる・見た目だけ）矢印の文の英字の注記（例：SQLite(WAL)）は名前( の形として照合され止まる。8章の決まりで 名前( は呼ぶ名前の形と決めているので数えない。図の箱の ID はパッケージのフォルダ名から作るので、フォルダ名が end・graph などの mermaid の語だと図が描けない（確かめるは止まらない）。動かしては確かめていない
+  - （問題なし・終わる）TypeScript の export * from の輪（a.ts と b.ts が互いに export *）を node tsapi.ts で読むと終わり、両方に A・B と互いへの矢印が出た。Go の埋め込みの輪・別名の輪は maxDepth・visited・seen で止まることをコードで読んだ（輪の埋め込みは既存のテストの cycle.go にある）。読み手が終わらなくなる入力は見つからなかった
+  - （試した入力）上の Go の試しの領域で Base.Run( は通った。区切りの字下げ・TypeScript の制限・ドットの import・独自のビルドの名前の数は 8章の制限にあるので試していない。Windows の改行（CRLF）の文書は区切りが閉じていないと出る作りだが、Prettier が LF にするので今の環境では起きない（動かしては確かめていない）
+- id: r42
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/goapi.go:268 定義の型（type Admin User）と、struct の型を書いた別名（type X = struct{ Base }）が、埋め込みから持つメソッドを出さない。正しい流れの図の Admin.Keep( で誤って止まる（動かして確かめた）
+  - .flow/flow_kit/goapi.go:510 領域の外の型（sync.Mutex）の埋め込みはメソッドを数えないので、Go では同じ深さに2つあって使えない Svc.Lock を出す（照合が甘くなる。コードを読んだだけ）
+  - .flow/flow_kit/design.py:277 フォルダ名とパッケージ名が違う（go-store と package store）と、store.Base.Nope( を照合せずに通す（照合が甘くなる。コードを読んだだけ）
+  - .flow/flow_kit/tsapi.ts:97 大文字と小文字が違う相対の import（./Poly と poly.ts）を、解けたものとして通す（照合が甘くなる。コードを読んだだけ）
+  - .flow/flow_kit/tsapi.ts:176 .tsx・.mts・.cts のファイルを読まず、そこへの import も黙って落とす（q6 で .tsx を読まないことは制限にした）
+  - .flow/flow_kit/goapi.go:172 //go:build go1.N のファイルは、動かす Go の版で読む・読まないが変わる（Nix で Go の版をそろえているので、今の開発の環境と CI では同じ）
