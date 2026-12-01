@@ -300,3 +300,60 @@
   - .flow/flow_kit/design.py:141 正規表現のリテラルの中の引用符で、TS の注釈の消し方がずれる
   - .flow/flow_kit/design.py:32 属性のない区切りや CRLF の文書で、閉じていないと誤った指摘を出す
   - .flow/flow_kit/design.py:350 pkg.Type.Method( で型がそのパッケージにあるかを見ない
+- id: r27
+  role: 実装の設計書
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow の道具・開発フローの文書・スキル・レビュー役の定義・docs/implementation の2文書・直下の package.json と pnpm-lock.yaml だけで、pc・relay・mobile・web のコードと docs/requirement・docs/basic-design・docs/detailed は変わっていない。元の設計書にも docs/implementation や flow design の記述はなく、元の設計書と違うところは見つからず、divergences が空なのと合う
+  - design_changes と design_actual は同じ2行で、差分の docs/implementation/pc/layers.md（3つの箱・矢印なし、ErrMigrationGap・Migrate・ErrInvalidPath・Open）と docs/implementation/relay/layers.md（index.ts から hub.ts への矢印1本、PcRelay と PcRelay・default）に合う。flow design diff の名前の差も同じ名前を足した名前として出す
+  - 実装の設計書は flow design check で指摘 0 件。コードを読んでも、pc/main.go は内部のパッケージを import せず、migrate.go と database.go の公開の名前、relay/src の export と import は表と図のとおり。2文書とも処理の流れの図と乖離の節はないので、順と意味を比べる図はない
+- id: r28
+  role: ルール
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 差分は .flow・docs・直下の設定（package.json・pnpm-lock.yaml・Taskfile.yml）だけで、pc・mobile・relay・web/ui・web/public のコードには触れていない。docs/implementation/pc/layers.md・relay/layers.md は docs/ の下の文書で、各領域の AGENTS.md の決まりの対象外
+  - package.json:10 の @types/node 26.6.6 は、ぴったり固定（直下 AGENTS.md の TypeScript の決まり）で、pc/frontend・mobile/frontend と同じ版がすでに pnpm-lock.yaml にあるので、7日未満の版の決まりにも当たらない。足すことは計画で q12 の答えとして示されている
+  - .flow/tsconfig.json は ../tsconfig.base.json を extends しており、tsconfig の決まりに従う
+  - .flow/flow_kit/tsapi.ts・goapi.go に nolint・oxlint-disable は無く、lint を設定の変更で黙らせていない（.oxlintrc.json・.golangci.yml は差分に無い）
+  - .flow/tests/test_design.py・test_report.py・test_schema.py は表と subTest のテーブル駆動で、モックを作る道具を使っていない
+  - go.mod の go ディレクティブ・flake.lock・既存の package.json の版は変えていない
+- id: r29
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_design.py:295-299 E6 の印のテストは、行の入力「今の relay/src の2つのファイル」ではなく、hub.ts・index.ts のほかに kind.ts・routes.ts・c.ts・a-b.ts・svc.ts など11のファイルを置いた見本（同ファイル 79-93 行）で作っている。期待の「図は index.ts → hub.ts の1本」も確かめておらず（見本の図には矢印が何本もある）、src_index_ts --> src_hub_ts があることだけを見ている。本物の docs/implementation/relay/layers.md は flow design check を通るが（指摘0件を確認した）、印の付いたテストとしては行の入力と期待をそのまま確かめていない
+  - .flow/tests/test_design.py:263-264・321-323 E17 の期待「領域の外の型の埋め込みは展開しない」を確かめるテストがない。見本の Svc（同ファイル 52 行）は *base と project.Project（どちらも領域の中）しか埋め込まず、sync.Mutex のような領域の外の型を埋め込む型がないので、展開しないこと（例：Svc.Lock が表に出ない・流れの図で止まる）を確かめていない
+  - .flow/tests/test_design.py:302-305 E14 の印の subTest は、複数行の export として export const a = 1,\n b = 2（def.ts）を見ており、行の入力の「複数行に分けて書いた export { a, b }」の形ではない。その形（c.ts の export {\n y,\n w,\n}）は同じメソッドの E6 の印の subTest（298行）で確かめているので、紐づけがずれている（軽い）
+  - ほかの確かめ：C1〜C8 は差分で満たす（.flow/flow_kit/cli.py の design サブコマンドと check_all への design.check、design.py の GEN 区切りと render の Prettier、goapi.go の go/parser と build.Context.MatchFile、tsapi.ts の typescript/unstable/sync、report.py の show・build、.claude/agents/flow-design-reviewer.md の2観点、開発フローの文書の8・10・11章、docs/implementation/pc・relay の layers.md）。E1〜E5・E7〜E13・E15・E16・E18 は印のテストが行の入力と期待を確かめている。flow selftest は64件通り、flow design check・flow trace 98 は指摘0件。解釈の引用 AGENTS.md:77 は一字一句合い、差分と食い違わない
+- id: r30
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_design.py:295-299 E6 の行（入力：今の relay/src の2つのファイル。期待：表は hub.ts の PcRelay・index.ts の PcRelay・default、図は index.ts → hub.ts の1本）に対し、印 flow:#98/E6 のテストは入力が違う。TS_FILES（同ファイル79-107行）は kind.ts・routes.ts・c.ts・svc.ts など12のファイルで、図には src_svc_ts --> src_a_b_ts などほかの矢印も出るため、assertIn で index→hub の矢印があることしか見ておらず「1本」を確かめていない。hub.ts・index.ts の2つだけで作ったときの表の全行と矢印が1本であることを assertEqual で確かめる行が要る（実の docs/implementation/relay/layers.md:13-17 は1本で、flow design check も指摘0件だが、これは印の付いたテストではない）
+  - そのほかは満たす：C1 は cli.py の design サブコマンド（gen・check・show・diff）、goapi.go:155 の parser.ParseFile、tsapi.ts:122-135 のコンパイラで tsconfig.json を開く読み方。C2 は design.py:201-213 の render（Prettier を通してから sha256）。C3 は cli.py の check_all が fast でないとき design.check を呼び、Taskfile.yml:38 の flow check を task check が流し、.github/workflows/ci.yml:31 が task check を流す。C4 は report.py の show・build と cli.py の design_for_show・design_for_report。C5 は .claude/agents/flow-design-reviewer.md の観点2つ。C6 は文書の1行目・8章・10章（部品7・確かさの表・作ったもの）・11章と SKILL.md の手順1・2・5・6。C7 は docs/implementation/pc/layers.md・relay/layers.md があり flow design check が指摘0件。C8 は docs/implementation に layers.md だけ。E1〜E5・E7〜E18 は印の付いたテストが入力と期待をそのまま確かめ、flow selftest は64件すべて通る
+- id: r31
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/tsapi.ts:75 import も export もないファイルへの副作用の import（import "./poly"）を、モジュールの記号がないので解けない import とみなし、作るも確かめるも止まる（一時のプロジェクトで動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:87 export * from "./x" のファイルの名前に内部の名前 __export が入り、出し直した名前が入らない（動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:100 解けた .json の import が deps に入り、図にラベルのない箱への矢印が出る。.css の import は解けないとして止まる（動かして確かめた）
+  - .flow/flow_kit/goapi.go:310 埋め込みの上げ方が Go の規則（同じ深さの2つの埋め込みが同じメソッドを持つと上がらない、浅いフィールドやメソッドが隠す）を見ない（コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:140 独自のビルドの名前（//go:build production など）のファイルを読まなくなった（気づき。コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:172 フォルダ名とパッケージ名が違うと、埋め込みを黙って落とす（気づき。コードを読んだだけ）
+  - .flow/flow_kit/tsapi.ts:130 Windows では path.sep が \ で、ファイルが1つも合わず表が空になる（気づき。コードを読んだだけ）
+- id: r32
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/tsapi.ts:79-83（resolveFile） 副作用だけの相対の import（import "./polyfill";）の先が export を持たないファイル（スクリプト扱い）だと、getSymbolAtLocation が undefined を返すので unresolved に入り、design.py read_ts が「相対の import ./polyfill を解けない」で止まる。一時フォルダの領域（a.ts が import "./polyfill"、polyfill.ts は const x = 1 + 1; void x;）で、pnpm exec tsc -p は通るのに node tsapi.ts は unresolved ["./polyfill"] を返した。E14 は「解けない相対の import」だけを止めるはずで、コンパイラが解ける import で止まる
+  - .flow/flow_kit/tsapi.ts:95-97（readFile の getExports） export * from "./b" を書いたファイルで、公開の名前が b にならず、コンパイラの内部の名前 __export が出る（同じ一時フォルダの c.ts で names が ["__export","ns","default"]）。api の表にコードにない名前 __export が載り、b は載らない。C1 の「export を読む」に反する。export * を含む具体例とテストはない
+  - （軽い）.flow/flow_kit/design.py unknown_flow_names Go の型の別名（type Alias = Store）の Alias.Save( を流れの図に書くと、正しいコードなのに「コードの公開の名前にない」で止まる（一時フォルダの Go の領域で確かめた）。今のコードに別名はなく、8章の制限にも書かれていない
+  - 確かめて問題がなかったもの：今の docs/implementation で flow design check が指摘0件、.flow/tests/test_design の13件が通る。export { L } で出したクラスのメソッドは表に出ない（E14 は export class だけなので反しない）。領域の中で最後のフォルダ名が同じ2つのパッケージ（a/sqlite・b/sqlite）では sqlite.Store.Delete( は止まった
+  - 動かして確かめていないもの：CRLF の文書（区切りの正規表現が \n だけを見るので「閉じていない」と出ると読んだ）、docs/implementation の下の深い階層（*/*.md だけを見るので確かめから漏れるが、schema の design_docs は2階層に限っている）

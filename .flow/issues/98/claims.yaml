@@ -139,9 +139,9 @@
   level: 確定
   stage: 受け入れ
   example: E6
-  result: "矢印 index.ts→hub.ts と、PcRelay・default などの表ができる（テストが通る）"
+  result: "図は index.ts→hub.ts の1本、表は hub.ts の PcRelay と index.ts の PcRelay・default で、一字一句そのとおり（テストが通る）"
   conditions: [C1]
-  scope: "テストの中で作った tsconfig.json と src の11のファイルの領域を、typescript 7.0.2 のコンパイラで読んだときだけ。.tsx は読まない（q6）"
+  scope: "今の relay と同じ tsconfig.json・hub.ts・index.ts を一時フォルダに置き、typescript 7.0.2 のコンパイラで読んだときだけ。.tsx は読まない（q6）"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -243,9 +243,9 @@
   level: 確定
   stage: 受け入れ
   example: E14
-  result: "def.ts は a・b・default、svc.ts は Svc・Svc.make・Svc.run で、svc.ts から a-b.ts と dir/index.ts への矢印が出る。./missing は「解けない」で止まる（テストが通る）"
+  result: "def.ts（複数行の export { a, b }）は a・b・default、all.ts（export * from）は a・b、svc.ts は Svc・Svc.make・Svc.run・shape で、svc.ts から a-b.ts・dir/index.ts・poly.ts への矢印が出て、.json・.css への矢印は出ない。./missing は「解けない」で止まる（テストが通る）"
   conditions: [C1, C3]
-  scope: "見本の def.ts・svc.ts・dir/index.ts・bad.ts だけ。private・protected・# のメソッドとゲッターは出さない"
+  scope: "見本の def.ts・all.ts・svc.ts・poly.ts・dir/index.ts・bad.ts だけ。private・protected・# のメソッドとゲッターは出さない"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -269,9 +269,9 @@
   level: 確定
   stage: 受け入れ
   example: E16
-  result: "gen.go（//go:build ignore）と x_plan9.go は出ず、x_windows.go の OnWindows は出る（テストが通る）"
+  result: "gen.go（//go:build ignore）と x_plan9.go は出ず、x_windows.go の OnWindows と x_prod.go（//go:build production）の OnProd は出る（テストが通る）"
   conditions: [C1]
-  scope: "機械の組は darwin・windows・linux・android の7つ。ほかのビルドの名前（タグ）は付けない"
+  scope: "機械の組は darwin・windows・linux・android の7つ。独自のビルドの名前は1つのファイルに8つまで、付ける・付けないの組み合わせを試す"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -282,7 +282,7 @@
   level: 確定
   stage: 受け入れ
   example: E17
-  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・ReadCloser.Read（interface の埋め込み）が出て、Svc.Close は止まる（テストが通る）"
+  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・Svc.Keep（フォルダ名と違う名前のパッケージから）・ReadCloser.Read（interface の埋め込み）・Alias.Do（別名）が出て、sync.Mutex の Lock、Both.Close（同じ深さに2つ）、Shadow.Do（フィールドが隠す）は出ない。流れの図の Svc.Close は止まる（テストが通る）"
   conditions: [C1, C3]
   scope: "埋め込んだ型が領域の中にあるときだけ。領域の外の型の埋め込みは展開しない（文書の8章）"
   no_images: 開発フローの検査のスクリプトで、画面がない
