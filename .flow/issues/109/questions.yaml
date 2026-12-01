@@ -288,4 +288,5 @@
   - label: 直してから PR にする
     next_action: 直すところを聞き、記録を直して flow report で説明文を作り直し、issue に載せ直す
   if_wrong: push の前なので、どちらを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
-  answer: null
+  answer: この説明文で PR にする
+  recommended_chosen: true
