@@ -21,6 +21,12 @@ describe("cn", () => {
       want: "shadow-press shadow-destructive",
     },
     { name: "晴天の影どうしは後ろが勝つ", inputs: ["shadow-press", "shadow-none"], want: "shadow-none" },
+    { name: "晴天の動きどうしは後ろが勝つ", inputs: ["ease-standard", "ease-exit"], want: "ease-exit" },
+    {
+      name: "晴天の動きと動きの長さを重ねると両方残る",
+      inputs: ["ease-standard", "duration-120"],
+      want: "ease-standard duration-120",
+    },
     { name: "条件の付いたクラスを外す", inputs: ["bg-muted", false, undefined], want: "bg-muted" },
   ])("$name", ({ inputs, want }) => {
     expect(cn(...inputs)).toBe(want);

@@ -19,7 +19,7 @@ web/ui/
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
-    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段と影の2つを教えたもの）
+    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段・影の2つ・動きの2つを教えたもの）
     lib/<名前>.test.ts             lib のテスト（3.6）
     lib/format.ts                 日付と時刻の整え方（2.5）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
@@ -327,7 +327,7 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 - 入れるときは `web/ui` で `pnpm exec shadcn add <土台>` を動かす（3.1 の表の「土台」の名前）。`npx` と `shadcn@latest` は使わない（版を固定するため）
 - 入れた後に、必ず次を行う
   1. `package.json` に足された部品の版を、`^` などの幅のない版に直す（公開から7日以上たった版。`pnpm-workspace.yaml` の決まりで新しすぎる版は入らない）
-  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段と影の2つを教えてあるので、部品はこちらを使う）
+  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段・影の2つ・動きの2つを教えてあるので、部品はこちらを使う）
   3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）
   4. 3.1 の表の「直すところ」をすべて直す
   5. 土台が import しているのに `package.json` に足されなかった部品（radix-ui・class-variance-authority など）は、承認を得た版で `pnpm add --save-exact` で足す
