@@ -2,9 +2,11 @@
 //
 // 引数に受けた領域のフォルダ（pc など）の .go のファイル（_test.go を除く）を読み、
 // ファイルごとの import と公開の名前（型・関数・変数・定数。メソッドとインターフェースのメソッドは 型.メソッド）を JSON で出す。
-// 埋め込みで持つ公開のメソッドも 型.メソッド で出す。埋め込んだ型が同じパッケージか領域の別のパッケージにあるときだけ展開し、
-// 領域の外の型（sync.Mutex など）の埋め込みは展開しない。
+// 埋め込みで持つ公開のメソッドも 型.メソッド で出す。Go の規則のとおり、浅いほうのフィールドやメソッドが隠し、
+// 同じ深さに同じ名前が2つ以上あるときは上げない。埋め込んだ型が同じパッケージか領域の別のパッケージにあるときだけ展開し、
+// 領域の外の型（sync.Mutex など）の埋め込みは展開しない。型の別名（type A = B）は、B のメソッドを A.メソッド でも出す。
 // ビルドの条件（//go:build とファイル名の _windows など）は、決めた機械の組（platforms）のどれかで作られるファイルだけを読む。
+// 独自のビルドの名前（//go:build production など）は、付けても付けなくてもよいとして、どれかの組み合わせで作られれば読む。
 // 機械の組を決めておくので、どの機械で動かしても同じ結果になる。
 // 標準ライブラリだけを使い、go.mod を置かずに `go run goapi.go <フォルダ>` で動かす。
 package main
@@ -14,6 +16,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/build"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -38,13 +41,23 @@ type typeRef struct {
 	name string
 }
 
-// 1つのファイルを読んだ結果。埋め込みの展開のために、型ごとの自分のメソッドと埋め込みを持つ
+// 書いたままの型の参照（qual はパッケージの名前。同じパッケージなら ""）
+type rawRef struct {
+	qual string
+	name string
+}
+
+// 1つのファイルを読んだ結果。埋め込みの展開のために、型ごとのメソッド・フィールド・埋め込み・別名を持つ
 type parsedFile struct {
 	api     fileAPI
 	dir     string
-	types   []string             // このファイルで宣言した公開の型
-	methods map[string][]string  // 受け手の型（非公開も含む）→ 公開のメソッド
-	embeds  map[string][]typeRef // 型 → 埋め込んだ型
+	pkg     string              // package の名前
+	imports [][2]string         // [別名, 領域の中のフォルダ]
+	types   []string            // このファイルで宣言した公開の型
+	methods map[string][]string // 型（非公開も含む）→ 公開のメソッド
+	fields  map[string][]string // 構造体の型 → フィールドの名前（埋め込みは型の名前）
+	embeds  map[string][]rawRef // 型 → 埋め込んだ型
+	aliases map[string]rawRef   // 別名の型 → もとの型
 }
 
 // 領域の直下で読まないフォルダ（画面と、作ったもの）
@@ -60,6 +73,24 @@ var platforms = [][2]string{
 	{"linux", "amd64"}, {"linux", "arm64"},
 	{"android", "arm64"},
 }
+
+// 独自のビルドの名前として試さない名前（OS・CPU・ツールの名前と ignore）。go1.N も試さない
+var knownTags = map[string]bool{
+	"ignore": true, "cgo": true, "gc": true, "gccgo": true, "unix": true,
+	"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true, "hurd": true, "illumos": true,
+	"ios": true, "js": true, "linux": true, "nacl": true, "netbsd": true, "openbsd": true, "plan9": true,
+	"solaris": true, "wasip1": true, "windows": true, "zos": true,
+	"386": true, "amd64": true, "amd64p32": true, "arm": true, "armbe": true, "arm64": true, "arm64be": true,
+	"loong64": true, "mips": true, "mipsle": true, "mips64": true, "mips64le": true, "mips64p32": true,
+	"mips64p32le": true, "ppc": true, "ppc64": true, "ppc64le": true, "riscv": true, "riscv64": true,
+	"s390": true, "s390x": true, "sparc": true, "sparc64": true, "wasm": true,
+}
+
+// 独自のビルドの名前の組み合わせを試す上限（2 の maxCustomTags 乗）
+const maxCustomTags = 8
+
+// 埋め込みをたどる深さの上限（ポインタの埋め込みの輪で止まらないように）
+const maxDepth = 32
 
 var moduleLine = regexp.MustCompile(`(?m)^module\s+(\S+)`)
 
@@ -134,21 +165,66 @@ func readRegion(root string) ([]fileAPI, error) {
 	return out, nil
 }
 
-// built は、決めた機械の組のどれかでそのファイルが作られるか（ビルドの条件とファイル名を見る）を返す。
+// built は、決めた機械の組のどれかで（独自のビルドの名前はどれかの組み合わせで）そのファイルが作られるかを返す。
 func built(p string) (bool, error) {
+	custom, err := customTags(p)
+	if err != nil {
+		return false, err
+	}
 	for _, pl := range platforms {
-		ctx := build.Default
-		ctx.GOOS, ctx.GOARCH = pl[0], pl[1]
-		ctx.CgoEnabled = true
-		ok, err := ctx.MatchFile(filepath.Dir(p), filepath.Base(p))
-		if err != nil {
-			return false, err
-		}
-		if ok {
-			return true, nil
+		for mask := 0; mask < 1<<len(custom); mask++ {
+			ctx := build.Default
+			ctx.GOOS, ctx.GOARCH = pl[0], pl[1]
+			ctx.CgoEnabled = true
+			ctx.BuildTags = nil
+			for i, t := range custom {
+				if mask&(1<<i) != 0 {
+					ctx.BuildTags = append(ctx.BuildTags, t)
+				}
+			}
+			ok, err := ctx.MatchFile(filepath.Dir(p), filepath.Base(p))
+			if err != nil {
+				return false, err
+			}
+			if ok {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
+}
+
+// customTags は、ファイルの //go:build の式にある独自のビルドの名前を返す（多すぎるときは先頭の maxCustomTags 個）。
+func customTags(p string) ([]string, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, g := range f.Comments {
+		if g.Pos() > f.Package {
+			break
+		}
+		for _, c := range g.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			expr, err := constraint.Parse(c.Text)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", p, err)
+			}
+			expr.Eval(func(tag string) bool {
+				if !knownTags[tag] && !strings.HasPrefix(tag, "go1.") && !seen[tag] && len(out) < maxCustomTags {
+					seen[tag] = true
+					out = append(out, tag)
+				}
+				return false
+			})
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 func readFile(p, rel, module string) (*parsedFile, error) {
@@ -156,15 +232,15 @@ func readFile(p, rel, module string) (*parsedFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := path.Dir(rel)
 	x := &parsedFile{
 		api:     fileAPI{Path: rel, Imports: []string{}, Names: []string{}},
-		dir:     dir,
+		dir:     path.Dir(rel),
+		pkg:     f.Name.Name,
 		methods: map[string][]string{},
-		embeds:  map[string][]typeRef{},
+		fields:  map[string][]string{},
+		embeds:  map[string][]rawRef{},
+		aliases: map[string]rawRef{},
 	}
-	// import の名前 → 領域の中のフォルダ（領域の外は持たない）
-	local := map[string]string{}
 	for _, im := range f.Imports {
 		v, err := strconv.Unquote(im.Path.Value)
 		if err != nil {
@@ -174,11 +250,11 @@ func readFile(p, rel, module string) (*parsedFile, error) {
 		if module == "" || !strings.HasPrefix(v, module+"/") {
 			continue
 		}
-		name := path.Base(v)
+		alias := ""
 		if im.Name != nil {
-			name = im.Name.Name
+			alias = im.Name.Name
 		}
-		local[name] = strings.TrimPrefix(v, module+"/")
+		x.imports = append(x.imports, [2]string{alias, strings.TrimPrefix(v, module+"/")})
 	}
 	sort.Strings(x.api.Imports)
 	for _, decl := range f.Decls {
@@ -186,7 +262,7 @@ func readFile(p, rel, module string) (*parsedFile, error) {
 		case *ast.FuncDecl:
 			x.readFunc(d)
 		case *ast.GenDecl:
-			x.readGen(d, local)
+			x.readGen(d)
 		}
 	}
 	return x, nil
@@ -210,11 +286,11 @@ func (x *parsedFile) readFunc(d *ast.FuncDecl) {
 	}
 }
 
-func (x *parsedFile) readGen(d *ast.GenDecl, local map[string]string) {
+func (x *parsedFile) readGen(d *ast.GenDecl) {
 	for _, s := range d.Specs {
 		switch s := s.(type) {
 		case *ast.TypeSpec:
-			x.readType(s, local)
+			x.readType(s)
 		case *ast.ValueSpec:
 			for _, n := range s.Names {
 				if n.IsExported() {
@@ -225,20 +301,38 @@ func (x *parsedFile) readGen(d *ast.GenDecl, local map[string]string) {
 	}
 }
 
-func (x *parsedFile) readType(s *ast.TypeSpec, local map[string]string) {
+func (x *parsedFile) readType(s *ast.TypeSpec) {
 	name := s.Name.Name
 	if s.Name.IsExported() {
 		x.api.Names = append(x.api.Names, name)
 		x.types = append(x.types, name)
 	}
-	var fields []*ast.Field
+	if s.Assign.IsValid() {
+		if ref, ok := written(s.Type); ok {
+			x.aliases[name] = ref
+		}
+		return
+	}
 	switch t := s.Type.(type) {
 	case *ast.StructType:
-		fields = t.Fields.List
+		for _, f := range t.Fields.List {
+			for _, n := range f.Names {
+				x.fields[name] = append(x.fields[name], n.Name)
+			}
+			if len(f.Names) != 0 {
+				continue
+			}
+			if ref, ok := written(f.Type); ok {
+				x.fields[name] = append(x.fields[name], ref.name)
+				x.embeds[name] = append(x.embeds[name], ref)
+			}
+		}
 	case *ast.InterfaceType:
-		fields = t.Methods.List
-		for _, f := range fields {
+		for _, f := range t.Methods.List {
 			if _, isFunc := f.Type.(*ast.FuncType); !isFunc {
+				if ref, ok := written(f.Type); ok {
+					x.embeds[name] = append(x.embeds[name], ref)
+				}
 				continue
 			}
 			for _, n := range f.Names {
@@ -251,18 +345,10 @@ func (x *parsedFile) readType(s *ast.TypeSpec, local map[string]string) {
 			}
 		}
 	}
-	for _, f := range fields {
-		if len(f.Names) != 0 {
-			continue
-		}
-		if ref, ok := embedded(f.Type, x.dir, local); ok {
-			x.embeds[name] = append(x.embeds[name], ref)
-		}
-	}
 }
 
-// embedded は、埋め込んだ型の参照を返す。領域の外の型と、型でないもの（~int などの制約）は false。
-func embedded(t ast.Expr, dir string, local map[string]string) (typeRef, bool) {
+// written は、書いたままの型の参照を返す（*T・T[P] も T にする）。型でないもの（~int などの制約）は false。
+func written(t ast.Expr) (rawRef, bool) {
 	for {
 		switch v := t.(type) {
 		case *ast.StarExpr:
@@ -272,64 +358,156 @@ func embedded(t ast.Expr, dir string, local map[string]string) (typeRef, bool) {
 		case *ast.IndexListExpr:
 			t = v.X
 		case *ast.Ident:
-			return typeRef{dir: dir, name: v.Name}, true
+			return rawRef{name: v.Name}, true
 		case *ast.SelectorExpr:
 			pkg, ok := v.X.(*ast.Ident)
 			if !ok {
-				return typeRef{}, false
+				return rawRef{}, false
 			}
-			to, ok := local[pkg.Name]
-			if !ok {
-				return typeRef{}, false
-			}
-			return typeRef{dir: to, name: v.Sel.Name}, true
+			return rawRef{qual: pkg.Name, name: v.Sel.Name}, true
 		default:
-			return typeRef{}, false
+			return rawRef{}, false
 		}
 	}
 }
 
-// addPromoted は、公開の型が埋め込みで持つ公開のメソッドを、その型を宣言したファイルの名前に足す。
+// region は、領域の全体の型の表（メソッド・フィールド・埋め込み・別名）。
+type region struct {
+	methods map[typeRef][]string
+	fields  map[typeRef][]string
+	embeds  map[typeRef][]typeRef
+	aliases map[typeRef]typeRef
+}
+
+// addPromoted は、公開の型が埋め込みや別名で持つ公開のメソッドを、その型を宣言したファイルの名前に足す。
 func addPromoted(files []*parsedFile) {
-	methods := map[typeRef][]string{}
-	embeds := map[typeRef][]typeRef{}
+	pkgOf := map[string]string{}
 	for _, f := range files {
+		pkgOf[f.dir] = f.pkg
+	}
+	r := region{
+		methods: map[typeRef][]string{},
+		fields:  map[typeRef][]string{},
+		embeds:  map[typeRef][]typeRef{},
+		aliases: map[typeRef]typeRef{},
+	}
+	for _, f := range files {
+		local := map[string]string{}
+		for _, im := range f.imports {
+			name := im[0]
+			if name == "" {
+				name = pkgOf[im[1]]
+			}
+			if name == "" {
+				name = path.Base(im[1])
+			}
+			local[name] = im[1]
+		}
+		resolve := func(ref rawRef) (typeRef, bool) {
+			if ref.qual == "" {
+				return typeRef{dir: f.dir, name: ref.name}, true
+			}
+			dir, ok := local[ref.qual]
+			return typeRef{dir: dir, name: ref.name}, ok
+		}
 		for t, ms := range f.methods {
-			ref := typeRef{dir: f.dir, name: t}
-			methods[ref] = append(methods[ref], ms...)
+			key := typeRef{dir: f.dir, name: t}
+			r.methods[key] = append(r.methods[key], ms...)
+		}
+		for t, fs := range f.fields {
+			key := typeRef{dir: f.dir, name: t}
+			r.fields[key] = append(r.fields[key], fs...)
 		}
 		for t, es := range f.embeds {
-			ref := typeRef{dir: f.dir, name: t}
-			embeds[ref] = append(embeds[ref], es...)
+			key := typeRef{dir: f.dir, name: t}
+			for _, e := range es {
+				if ref, ok := resolve(e); ok {
+					r.embeds[key] = append(r.embeds[key], ref)
+				}
+			}
+		}
+		for t, a := range f.aliases {
+			if ref, ok := resolve(a); ok {
+				r.aliases[typeRef{dir: f.dir, name: t}] = ref
+			}
 		}
 	}
 	for _, f := range files {
 		for _, t := range f.types {
-			own := map[string]bool{}
-			for _, m := range methods[typeRef{dir: f.dir, name: t}] {
-				own[m] = true
-			}
-			seen := map[typeRef]bool{{dir: f.dir, name: t}: true}
-			added := map[string]bool{}
-			var walk func(ref typeRef)
-			walk = func(ref typeRef) {
-				for _, e := range embeds[ref] {
-					if seen[e] {
-						continue
-					}
-					seen[e] = true
-					for _, m := range methods[e] {
-						if !own[m] && !added[m] {
-							added[m] = true
-							f.api.Names = append(f.api.Names, t+"."+m)
-						}
-					}
-					walk(e)
+			key := typeRef{dir: f.dir, name: t}
+			if target, ok := r.aliases[key]; ok {
+				for _, m := range r.methodSet(r.unalias(target)) {
+					f.api.Names = append(f.api.Names, t+"."+m)
 				}
+				continue
 			}
-			walk(typeRef{dir: f.dir, name: t})
+			for _, m := range r.promoted(key) {
+				f.api.Names = append(f.api.Names, t+"."+m)
+			}
 		}
 	}
+}
+
+// unalias は、別名をもとの型までたどる。
+func (r region) unalias(t typeRef) typeRef {
+	for i := 0; i < maxDepth; i++ {
+		next, ok := r.aliases[t]
+		if !ok {
+			return t
+		}
+		t = next
+	}
+	return t
+}
+
+// methodSet は、型が持つ公開のメソッド（自分のものと埋め込みで上がるもの）を返す。
+func (r region) methodSet(t typeRef) []string {
+	return append(append([]string{}, r.methods[t]...), r.promoted(t)...)
+}
+
+// promoted は、埋め込みで上がる公開のメソッドを、Go の規則（浅いほうが隠す・同じ深さに2つ以上なら上げない）で返す。
+func (r region) promoted(t typeRef) []string {
+	hidden := map[string]bool{}
+	for _, n := range r.methods[t] {
+		hidden[n] = true
+	}
+	for _, n := range r.fields[t] {
+		hidden[n] = true
+	}
+	var out []string
+	level := r.embeds[t]
+	for depth := 0; depth < maxDepth && len(level) > 0; depth++ {
+		count := map[string]int{}
+		isMethod := map[string]bool{}
+		var next []typeRef
+		for _, e := range level {
+			e = r.unalias(e)
+			for _, m := range r.methods[e] {
+				count[m]++
+				isMethod[m] = true
+			}
+			for _, fl := range r.fields[e] {
+				count[fl]++
+			}
+			next = append(next, r.embeds[e]...)
+		}
+		names := make([]string, 0, len(count))
+		for n := range count {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			if hidden[n] {
+				continue
+			}
+			hidden[n] = true
+			if count[n] == 1 && isMethod[n] && ast.IsExported(n) {
+				out = append(out, n)
+			}
+		}
+		level = next
+	}
+	return out
 }
 
 // receiver は、メソッドの受け手の型の名前を返す（*T・T[P] も T にする）。
