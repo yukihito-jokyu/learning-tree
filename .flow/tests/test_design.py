@@ -42,6 +42,14 @@ GO_FILES = {
     "internal/usecase/x_plan9.go": "package usecase\n\n// OnPlan9 は決めた機械の組にない。\nfunc OnPlan9() {}\n",
     "internal/usecase/x_windows.go": "package usecase\n\n// OnWindows は windows で作られる。\nfunc OnWindows() {}\n",
     "internal/usecase/x_prod.go": "//go:build production\n\npackage usecase\n\n// OnProd は独自のビルドの名前で作られる。\nfunc OnProd() {}\n",
+    "internal/usecase/old_prod.go": "// +build production\n\npackage usecase\n\n// OldProd は古い形の独自のビルドの名前で作られる。\nfunc OldProd() {}\n",
+    "internal/usecase/alrecv.go": (
+        "package usecase\n\n"
+        "// Inner は中の型。\ntype Inner struct{}\n\n"
+        "// InnerAl は Inner の別名。\ntype InnerAl = Inner\n\n"
+        "// Extra は別名を受け手にして書いたメソッド。\nfunc (InnerAl) Extra() {}\n\n"
+        "// Outer は Inner を埋め込む。\ntype Outer struct{ Inner }\n"
+    ),
     "internal/usecase/nocgo.go": "//go:build !cgo\n\npackage usecase\n\n// NoCgo は cgo なしで作られる。\nfunc NoCgo() {}\n",
     "internal/usecase/cycle.go": (
         "package usecase\n\n"
@@ -400,6 +408,9 @@ class DesignTest(unittest.TestCase):
             ("windows で作られるファイル", "internal/usecase/x_windows.go", ["OnWindows"]),
             ("独自のビルドの名前で作られるファイル", "internal/usecase/x_prod.go", ["OnProd"]),
             ("cgo なしで作られるファイル", "internal/usecase/nocgo.go", ["NoCgo"]),
+            ("// +build だけの独自のビルドの名前で作られるファイル", "internal/usecase/old_prod.go", ["OldProd"]),
+            # flow:#98/E17 別名を受け手にしたメソッドは、もとの型と埋め込んだ型にも付く
+            ("別名を受け手にしたメソッド", "internal/usecase/alrecv.go", ["Inner", "Inner.Extra", "InnerAl", "InnerAl.Extra", "Outer", "Outer.Extra"]),
             # flow:#98/E17 輪になる埋め込みでも終わり、interface の埋め込みはメソッドを合わせ、機械ごとのファイルの同じ型は1つとして数える
             ("輪になる埋め込み", "internal/usecase/cycle.go", ["CycA", "CycA.Spin", "CycB", "CycB.Spin", "CycC", "CycC.Spin"]),
             ("interface の埋め込みの同じメソッド", "internal/usecase/iface.go", ["R", "R.Close", "R.Read", "RW", "RW.Close", "RW.Read", "RW.Write", "W", "W.Close", "W.Write"]),
