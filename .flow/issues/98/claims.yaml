@@ -141,7 +141,7 @@
   example: E6
   result: "図は index.ts→hub.ts の1本、表は hub.ts の PcRelay と index.ts の PcRelay・default で、一字一句そのとおり（テストが通る）"
   conditions: [C1]
-  scope: "今の relay と同じ tsconfig.json・hub.ts・index.ts を一時フォルダに置き、typescript 7.0.2 のコンパイラで読んだときだけ。.tsx は読まない（q6）。言えるのはテストが通ることまでで、テストが行の入力と期待を表していることは仕様の2人の主張（AI一致）で言う"
+  scope: "一時フォルダに、本物と同じ hub.ts と、形の近い見本の index.ts・tsconfig.json を置き、typescript 7.0.2 のコンパイラで読んだときだけ（本物の relay/src から作った表と図が合うことは layers.md の design check の確定の主張で言う）。.tsx は読まない（q6）。言えるのはテストが通ることまでで、テストが行の入力と期待を表していることは仕様の2人の主張（AI一致）で言う"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -219,7 +219,7 @@
   example: E12
   result: "そのとおりの出力で、design check と missing_docs の指摘は0件（テストが通る）"
   conditions: [C4]
-  scope: "一時のリポジトリで流したときだけ（q5）。言えるのはテストが通ることまでで、テストが行の入力と期待を表していることは仕様の2人の主張（AI一致）で言う"
+  scope: "一時のリポジトリで流したときだけ（q5）。check は design.check と missing_docs の指摘が0件であることだけを見て、flow check 全体の指摘の数は比べていない。言えるのはテストが通ることまでで、テストが行の入力と期待を表していることは仕様の2人の主張（AI一致）で言う"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -397,7 +397,7 @@
   stage: 受け入れ
   evidence:
     kind: judgment
-    note: 開発フローの文書の884行（観点ごとの最後の結論に「問題あり」があると lint-flow のジョブが落ちる）と reviews.yaml の r41・r42 を読んだ。CI では試していない
+    note: 開発フローの文書の884行（観点ごとの最後の結論に「問題あり」があると lint-flow のジョブが落ちる）と reviews.yaml の r41・r42 を読んだ。段階のレビュー役が手元で review.pr_review_gaps を流し、壊れる入力と不具合の最後の結論が「問題あり」と出るのを見た（r45）。CI では試していない
 - claim: "最後のレビュー（r41・r42）のあとの goapi.go の直し（定義の型と、機械ごとに違う型を埋め込む同じ型）と、そのテストが E17 を表していることは、どのレビュー役も見ていない"
   level: 確かめていない
   stage: 受け入れ

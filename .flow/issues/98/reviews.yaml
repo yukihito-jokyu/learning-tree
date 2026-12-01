@@ -487,3 +487,12 @@
   - .flow/issues/98/claims.yaml:381 AI一致の主張の scope は、r37・r38 のあとに足したテストの行を仕様のレビュー役が見ていないと書く。ただ、人が見るべきもっと大事なことが主張に挙がっていない。f0a564d（定義の型と、機械ごとに違う埋め込みのメソッドの goapi.go の直し）は、r41・r42 より後のコミットで、仕様・壊れる入力・不具合のどのレビュー役も見ていない（q15 で呼び直さないと決めた）。言えるのは、同じ AI が書いたテストが通ること（確定）だけ。直し方は、「f0a564d の goapi.go の直しと、そのテストの行が E17 を表していることは、どのレビュー役も見ていない」を ⑥ 確かめていない の主張として足す
   - .flow/decisions.yaml の d7（.flow/issues/98/decisions.yaml:50）は、まだ「TypeScript の .tsx と export * from を読まない」と書いている。q7 の置き換えで export * from は読むようになった（E14 の all.ts、文書8章516行）。前の段階のレビュー（r43）が主張と一緒に挙げたが、主張（344行）だけ直されている。主張ではないので段階は変わらないが、人に見える記録が今の事実と食い違う。d7 に「export * from は q7 の置き換えで読むようになった」と書き足す
   - 合っていたもの：E1〜E18 の確定の主張は、scope を「テストが通ることまで」に絞り、テストが行を表していることは AI一致（381行）に回している。task check の scope は手元に絞った。アプリのコードの変更なしは git diff の出力（空）で確定。d6 は AI単独として挙がった。直下の Go のファイルの制限は文書8章521行に書かれた。q6・q13 の主張は今の事実に合わせて直っている
+- id: r45
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題あり
+  findings:
+  - .flow/issues/98/claims.yaml:144 E6 の確定の主張の scope は「今の relay と同じ tsconfig.json・hub.ts・index.ts を一時フォルダに置き」と言うが、テスト（.flow/tests/test_design.py:396 の test_relay_now）が置くのは TS_FILES の見本で、本物と同じなのは hub.ts だけ。tsconfig.json（147行）は extends も types もなく、module・moduleResolution などを直に書いた別物。index.ts（181行）は const route の行・注釈があり、fetch の戻りの型と satisfies ExportedHandler<Env> がなく、Response の中身も違う。コマンドが確かめたことより範囲が広い。直し方：scope を「hub.ts は今の relay と同じ、index.ts と tsconfig.json は形の近い見本を一時フォルダに置いて読んだときだけ」に絞る。本物の relay/src から作った表と図が合うことは、layers.md の design check の確定の主張が言っていると書く。段階は確定のままでよい
+  - .flow/issues/98/claims.yaml:222 E12 の確定の主張の文は「check の指摘は増えない」だが、テスト（test_design.py:648）が見ているのは design.check と missing_docs が空であることだけで、flow check 全体の指摘の数は比べていない（r37 も同じ点を挙げた）。scope は「一時のリポジトリで流したときだけ」で、この絞りを書いていない。直し方：scope に「check は design.check と missing_docs の指摘が0件であることだけで、flow check 全体の数は比べていない」を足す。段階は確定のままでよい
+  - 合っていたもの：r44 の指摘はすべて直っている。人の承認の主張（q5・q6・q9・q12・q13・q14・q15）は決めたことに絞られ、やり終えたことは確定の主張に回している。f0a564d の goapi.go の直しは ⑥ 確かめていない として挙がり、d7 に export * from を読むようになったことが書き足された。E1〜E18 の確定の主張は scope をテストが通ることまでに絞り、テストが行を表すことは r37・r38 の AI一致（scope をその版までに限る）に回している。task check の scope は手元に絞り、アプリのコードの変更なしは git diff の空の出力で確定。d6 は AI単独で挙がっている
+  - 止めない気づき：395行の「lint-flow のジョブは落ちる」は AI単独だが、flow ci が使う review.pr_review_gaps を手元で流すと「壊れる入力（差分全体）」「不具合（差分全体）」の最後の結論が「問題あり」のままと出た（このレビューを足す前の時点）。flow ci をそのまま証拠のコマンドにすると確定の主張を流し直す中で自分を呼ぶので ① にはしにくく、AI単独のままでよい。note に手元で pr_review_gaps の結果を見たことを書けば、人が見る手間が減る
