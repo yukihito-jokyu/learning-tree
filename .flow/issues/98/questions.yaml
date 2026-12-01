@@ -274,3 +274,5 @@
   - label: 直さずに9つとも制限として残し、PR の説明文の案に進む
     next_action: 9つを文書8章と decisions.yaml に制限として書く。壊れる入力と不具合の最後の結論は「問題あり」のままなので、lint-flow のジョブは落ちる。PR の説明文にそのことを書き、人が受け入れの確認で見る
   if_wrong: どれも goapi.go・tsapi.ts・design.py の中の直しで、あとから足せる。残した端は、起きるコードを書く issue で表や照合がずれて気づく
+  answer: 誤って止まる2つを直し、残りは制限として残して、壊れる入力と不具合を最後にもう1回呼ぶ
+  recommended_chosen: true
