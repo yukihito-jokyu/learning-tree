@@ -38,6 +38,23 @@ GO_FILES = {
         "// ProjectRepository はプロジェクトを保存する。\n"
         "type ProjectRepository interface {\n\tSave(p project.Project) error\n}\n"
     ),
+    "internal/usecase/gen.go": "//go:build ignore\n\npackage main\n\n// Ignored は作られない。\nfunc Ignored() {}\n",
+    "internal/usecase/x_plan9.go": "package usecase\n\n// OnPlan9 は決めた機械の組にない。\nfunc OnPlan9() {}\n",
+    "internal/usecase/x_windows.go": "package usecase\n\n// OnWindows は windows で作られる。\nfunc OnWindows() {}\n",
+    "internal/usecase/embed.go": (
+        "package usecase\n\n"
+        'import "example.com/pc/internal/domain/project"\n\n'
+        "type base struct{}\n\n"
+        "// Do は埋め込みで上がる。\n"
+        "func (base) Do() {}\n\n"
+        "func (base) hidden() {}\n\n"
+        "// Svc は base と project.Project を埋め込む。\n"
+        "type Svc struct {\n\t*base\n\tproject.Project\n}\n\n"
+        "// Reader は読む。\n"
+        "type Reader interface{ Read() error }\n\n"
+        "// ReadCloser は Reader を埋め込む。\n"
+        "type ReadCloser interface {\n\tReader\n\tClose() error\n}\n"
+    ),
     "internal/domain/build/build.go": "package build\n\n// Make は作る。\nfunc Make() {}\n",
     "testdata/x.go": "package testdata\n\nfunc Hidden() {}\n",
     "internal/domain/project/project.go": (
@@ -53,7 +70,9 @@ GO_FILES = {
         "\t\treturn Project{}, ErrInvalidName\n"
         "\t}\n"
         "\treturn Project{name: name}, nil\n"
-        "}\n"
+        "}\n\n"
+        "// Name は名前を返す。\n"
+        "func (p Project) Name() string { return p.name }\n"
     ),
 }
 
@@ -238,6 +257,12 @@ class DesignTest(unittest.TestCase):
             ("乖離の引用の形が違う", edit(FEATURE, "- 元の設計書：docs/detailed/app.md:3", "- 元の設計書: `docs/detailed/app.md:2`"), ["乖離の引用の形が違う"]),
             # flow:#98/E14 解けない相対の import は止まる
             ("TypeScript の解けない相対の import", lambda root: write(root, {"relay/src/bad.ts": 'import { x } from "./missing";\n\nexport const y = x;\n'}), ["./missing を解けない"]),
+            # flow:#98/E18 pkg.Type.Method( は Type をそのパッケージの中で照合する
+            ("流れの図のパッケージにない型", edit(FEATURE, "U->>D: New(name)", "U->>D: project.ProjectUsecase.Create(name)"), ["流れの図の「ProjectUsecase.Create」"]),
+            ("流れの図のパッケージにある型とメソッド", edit(FEATURE, "U->>D: New(name)", "U->>D: project.Project.Name() と usecase.ProjectUsecase.Create(name)"), []),
+            # flow:#98/E17 埋め込みで持つメソッドを流れの図に書いても止まらない
+            ("流れの図に埋め込みで持つメソッド", edit(FEATURE, "U->>D: New(name)", "U->>D: Svc.Do() と Svc.Name() と ReadCloser.Read()"), []),
+            ("流れの図に埋め込みで持たない非公開のメソッドの名前", edit(FEATURE, "U->>D: New(name)", "U->>D: Svc.Close()"), ["流れの図の「Svc.Close」"]),
             ("知らない kind", edit(FEATURE, 'kind="api"', 'kind="apis"'), ["kind"]),
         ]
         for name, change, wants in cases:
@@ -266,7 +291,7 @@ class DesignTest(unittest.TestCase):
             ("Go の依存の矢印", feature, ['internal_usecase["internal/usecase"]', "internal_usecase --> internal_domain_project"], ["main_go"]),
             ("Go の公開の名前（メソッドは 型.メソッド、テストと非公開は出さない）", feature,
              ["| internal/usecase | project.go | NewProjectUsecase・ProjectUsecase・ProjectUsecase.Create |",
-              "| internal/domain/project | project.go | ErrInvalidName・New・Project |"], ["helper", "TestHidden"]),
+              "| internal/domain/project | project.go | ErrInvalidName・New・Project・Project.Name |"], ["helper", "TestHidden"]),
             # flow:#98/E6 TypeScript の領域は、エラーにせず依存の図と export の表を作る
             ("TypeScript の依存の矢印と export", relay,
              ["src_index_ts --> src_hub_ts", "| src/hub.ts | hub.ts | PcRelay |", "| src/index.ts | index.ts | PcRelay・default |",
@@ -293,12 +318,20 @@ class DesignTest(unittest.TestCase):
             files = {f["path"]: f for f in design.read_region(root, "pc")}
         cases = [
             ("インターフェースのメソッドは 型.メソッド", "internal/usecase/port.go", ["ProjectRepository", "ProjectRepository.Save"]),
+            # flow:#98/E17 埋め込みで持つ公開のメソッドは 型.メソッド で出す（同じパッケージ・領域の別のパッケージ・interface）
+            ("埋め込みで持つメソッド", "internal/usecase/embed.go",
+             ["ReadCloser", "ReadCloser.Close", "ReadCloser.Read", "Reader", "Reader.Read", "Svc", "Svc.Do", "Svc.Name"]),
+            # flow:#98/E16 _windows.go は決めた機械の組で作られるので読む
+            ("windows で作られるファイル", "internal/usecase/x_windows.go", ["OnWindows"]),
             ("深いところの build という名前のパッケージも読む", "internal/domain/build/build.go", ["Make"]),
         ]
         for name, path, names in cases:
             with self.subTest(name):
                 self.assertEqual(files[path]["names"], names)
         self.assertNotIn("testdata/x.go", files)
+        # flow:#98/E16 ビルドの条件で作られないファイル（//go:build ignore・決めた機械の組にない _plan9.go）は読まない
+        self.assertNotIn("internal/usecase/gen.go", files)
+        self.assertNotIn("internal/usecase/x_plan9.go", files)
 
     def test_prettier(self) -> None:
         # flow:#98/E7 作る時点で Prettier を通すので、作ったあとに Prettier を通しても変わらず、確かめるも通る
@@ -386,6 +419,29 @@ class DesignTest(unittest.TestCase):
         self.assertEqual(
             got,
             [f"- {FEATURE}：足した名前 internal/usecase/project.go:ProjectUsecase.Make／消した名前 internal/usecase/project.go:ProjectUsecase.Create／処理の流れの図 変わった"],
+        )
+
+    def test_diff_japanese_name(self) -> None:
+        # flow:#98/E15 日本語の名前の実装の設計書でも、変えた名前だけを差に出す
+        def git(root: Path, *args: str) -> None:
+            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+        doc = "docs/implementation/pc/作る.md"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_repo(root)
+            (root / FEATURE).rename(root / doc)
+            design.gen(root, same)
+            git(root, "init", "-q")
+            git(root, "add", ".")
+            git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base")
+            edit("pc/internal/usecase/project.go", "Create(name string)", "Make(name string)")(root)
+            edit(doc, "U->>U: ProjectUsecase.Create(name)", "U->>U: ProjectUsecase.Make(name)")(root)
+            design.gen(root, same)
+            got = design.diff(root, "HEAD")
+        self.assertEqual(
+            got,
+            [f"- {doc}：足した名前 internal/usecase/project.go:ProjectUsecase.Make／消した名前 internal/usecase/project.go:ProjectUsecase.Create／処理の流れの図 変わった"],
         )
 
 
