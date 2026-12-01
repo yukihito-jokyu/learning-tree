@@ -56,3 +56,20 @@
   intent: false
   decided_by: 人
   question_id: q6
+- id: d8
+  summary: "6回目のレビュー（r25・r26）の指摘のうち、名前の照合の端の2つ（字下げした流れの図を照合しない、外の部品と同じ名前のフォルダを領域のパッケージと取り違える）は、人の答え（q9）で制限として残し、文書8章の作り方の節に書く。Go の道具の不具合4つ（ls-tree の -z、ビルドの条件、埋め込みのメソッド、pkg.Type.Method( のパッケージ）は直した"
+  topic: 実装の設計書の道具の範囲
+  step: 根拠
+  basis: "レビューの指摘を直さずに残すときは人に聞く（dev-flow スキルの手順6）。q9 で「Go の不具合4つは直し、名前の照合の端2つは制限として残す」が選ばれた。今の pc に字下げした流れの図と外の部品と同じ名前のフォルダはない"
+  reversible: true
+  intent: false
+  decided_by: 人
+  question_id: q9
+- id: d9
+  summary: "Taskfile.yml の lint に tsc -p .flow を足して1行ずれた #3・#6・#96・#97 の計画の引用（flow selftest の行）を36行から37行に、開発フローの文書の8章に2行足して11章の1行を消したためにずれた #3（767行）・#4（879行）・#93（821行）の解釈の引用の行番号を直す。引用の文は変えていない"
+  topic: 記録の引用の扱い
+  step: 影響の表
+  basis: "引用は作業の木の今のファイルと照合される（.flow/flow_kit/evidence.py）。行が動いただけで文は同じなので、行番号を直しても引用の中身と人に見える PR の中身は変わらない"
+  reversible: true
+  intent: false
+  decided_by: AI

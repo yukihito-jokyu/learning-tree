@@ -141,7 +141,7 @@
   example: E6
   result: "矢印 index.ts→hub.ts と、PcRelay・default などの表ができる（テストが通る）"
   conditions: [C1]
-  scope: "見本の hub.ts・index.ts に5つのファイルを足した領域。.tsx と export * from は読まない（q6）"
+  scope: "テストの中で作った tsconfig.json と src の11のファイルの領域を、typescript 7.0.2 のコンパイラで読んだときだけ。.tsx は読まない（q6）"
   no_images: 開発フローの検査のスクリプトで、画面がない
   evidence:
     kind: command
@@ -226,6 +226,84 @@
     run: uv run --locked --script .flow/flow.py selftest
     exit_code: 0
     compare: exit_code
+- claim: "TypeScript のコメントや文字列の中の export・import の形の文は、表にも図にも出ない"
+  level: 確定
+  stage: 受け入れ
+  example: E13
+  result: "fake.ts の表は real だけで、fake・Old・ghost は出ない（テストが通る）"
+  conditions: [C1]
+  scope: "見本の fake.ts の //・/* */ の注釈、正規表現のリテラル、文字列の中の文だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "複数行の export・export class の公開のメソッド・拡張子つきと index への import をコンパイラのとおりに読み、解けない相対の import で止まる"
+  level: 確定
+  stage: 受け入れ
+  example: E14
+  result: "def.ts は a・b・default、svc.ts は Svc・Svc.make・Svc.run で、svc.ts から a-b.ts と dir/index.ts への矢印が出る。./missing は「解けない」で止まる（テストが通る）"
+  conditions: [C1, C3]
+  scope: "見本の def.ts・svc.ts・dir/index.ts・bad.ts だけ。private・protected・# のメソッドとゲッターは出さない"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "日本語の名前の実装の設計書でも、develop との名前の差は変えた名前だけを出す"
+  level: 確定
+  stage: 受け入れ
+  example: E15
+  result: "足した名前 ProjectUsecase.Make と消した名前 ProjectUsecase.Create だけが出る（テストが通る）"
+  conditions: [C4]
+  scope: "一時のリポジトリの docs/implementation/pc/作る.md だけ"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "Go のビルドの条件で決めた機械の組で作られないファイルは読まず、_windows.go は読む"
+  level: 確定
+  stage: 受け入れ
+  example: E16
+  result: "gen.go（//go:build ignore）と x_plan9.go は出ず、x_windows.go の OnWindows は出る（テストが通る）"
+  conditions: [C1]
+  scope: "機械の組は darwin・windows・linux・android の7つ。ほかのビルドの名前（タグ）は付けない"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "Go の埋め込みで持つ公開のメソッドを 型.メソッド で出し、流れの図に書いても止まらない"
+  level: 確定
+  stage: 受け入れ
+  example: E17
+  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・ReadCloser.Read（interface の埋め込み）が出て、Svc.Close は止まる（テストが通る）"
+  conditions: [C1, C3]
+  scope: "埋め込んだ型が領域の中にあるときだけ。領域の外の型の埋め込みは展開しない（文書の8章）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
+- claim: "流れの図の pkg.Type.Method( は、Type をそのパッケージの中で照合する"
+  level: 確定
+  stage: 受け入れ
+  example: E18
+  result: "project.ProjectUsecase.Create( は「ProjectUsecase.Create」で止まり、project.Project.Name( と usecase.ProjectUsecase.Create( は止まらない（テストが通る）"
+  conditions: [C3]
+  scope: "パッケージは最後のフォルダ名で引く。同じ名前のフォルダの取り違えは制限として残す（q9）"
+  no_images: 開発フローの検査のスクリプトで、画面がない
+  evidence:
+    kind: command
+    run: uv run --locked --script .flow/flow.py selftest
+    exit_code: 0
+    compare: exit_code
 - claim: "今のコードから作った docs/implementation/pc/layers.md と docs/implementation/relay/layers.md は、確かめるの指摘が0件"
   level: 確定
   stage: 受け入れ
@@ -269,3 +347,16 @@
   evidence:
     kind: answer
     question_id: q6
+- claim: "名前の照合の端の2つ（字下げした流れの図を照合しない、外の部品と同じ名前のフォルダを取り違える）は制限として残し、Go の道具の不具合4つは直した"
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q9
+- claim: "TypeScript の読み手は型を付けた tsapi.ts にし、直下に @types/node 26.6.6 を足して、.flow を lint と型の検査（tsc -p .flow）の対象にした"
+  level: 人の承認
+  stage: 受け入れ
+  conditions: [C1]
+  evidence:
+    kind: answer
+    question_id: q12
