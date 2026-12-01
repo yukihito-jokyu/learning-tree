@@ -63,3 +63,46 @@
   - web/ui/src/components/toast.tsx:15 Toast が className を渡すと、sonner.tsx の toaster group のクラスが上書きされて消える（nit）
   - Taskfile.yml:53 task check は web/ui を tsc で型の検査をしないので、部品やテストの型の誤りが CI を通る（pre_existing）
   - web/ui/package.json:23 peerDependencies の react・react-dom をぴったりの版にしているので、画面が React のパッチの版を上げると peer の警告が出る（nit）
+- id: r7
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/package.json:3536 devDependencies に @testing-library/user-event 14.6.13 が足されている（コミット 2fc7fd4、pnpm-lock.yaml の web/ui の devDependencies にも入る）。C2 は「足す外の部品と版は、入れる前に人の承認を得たものだけにする」としているが、plan.yaml の package.json の行（承認済みの部品と版の一覧。q2）にこの部品はなく、decisions.yaml にも d1・d2 しかなく、足した理由と承認の記録が見当たらない。承認を得ていたなら計画か分かれ目の記録に残し、得ていないなら承認を得るか外す必要がある
+  - .flow/issues/109/ に明と暗のスクリーンショットがない（plan.yaml の files と最後のコミットでは置くとしている）。C6 の「明と暗の両方で見え方を確かめる（確かめられなければ未確認と報告する）」は、差分からは確かめたことを示せない。未確認として報告されているかはこの役の材料では判断できない
+  - 上の2つのほかは満たしている。C1・C3・C5：6つの部品が web/ui/src/components/ に表の名前で置かれ（button.tsx・field-error.tsx・banner.tsx・skeleton.tsx・error-state.tsx・toast.tsx）、クラスは rules 2.2・2.3 の表の書き方だけ（z-50! は d2 で記録済み、Skeleton の animate-pulse は D1 で記録済み）、globals.css は差分にない、印は src/icons/ の4つが patterns.md 3 の形（線 1.8）で exports に "./icons/*" がある。C2：next-themes は package.json になく、sonner.tsx は useTheme を使わず、cn の import は @learning-tree/ui/lib/utils。C4：fetch・bindings なし、文は props（「もう一度読み込む」だけ部品の中）。C7：TextField などは作っていない
+  - 具体例は E1〜E13 のすべてに印 flow:#109/<ID> の付いたテストがあり、行の入力と期待を確かめている（button.test.tsx 3691〜3729 行の E1〜E4、field-error.test.tsx の E5・E6、banner.test.tsx の E7・E8（形の違いも innerHTML で確かめる）、skeleton.test.tsx の E9（299ms で invisible）・E10、error-state.test.tsx の E11（Tab で移して Enter）、toast.test.tsx の E12（右下・bg-foreground・text-background・text-toast-mark・z-50!）・E13（3.9秒でまだ出て、4秒・6秒の後に消える））。pnpm --filter @learning-tree/ui test は 7 ファイル 28 件が通り、typecheck も通った
+- id: r8
+  role: 仕様
+  about: 差分全体
+  conclusion: 判断できない
+  findings:
+  - web/ui/package.json:31 C2 は「足す外の部品と版は、入れる前に人の承認を得たものだけ」とするが、@testing-library/user-event 14.6.13 は plan.yaml の files（package.json の devDependencies の一覧）にも decisions.yaml にもなく、コミット 2fc7fd4 で後から足されている。承認の有無はこの役が読めない記録にしかなく、材料から確かめられない
+  - .flow/issues/109/ C6 の明と暗の確認は、plan.yaml がスクリーンショットをここに置くとしているが画像がない。C6 は未確認なら未確認と報告すればよいので差分の不備ではないが、確認したか未確認と報告したかは材料から判断できない
+  - web/ui/src/components/toast.tsx:14 E12 と rules 2.2 の重なりは z-50 だが、実装とテスト（toast.test.tsx:46）は z-50! を確かめている。decisions.yaml の d2 で値は z-50 のまま強さだけ変えたと記録されており、C3 の「ほかの値を使わない」には反しないと見る
+  - E1〜E13 は、button.test.tsx（E1〜E4）・field-error.test.tsx（E5・E6）・banner.test.tsx（E7・E8）・skeleton.test.tsx（E9・E10）・error-state.test.tsx（E11、Tab で移って Enter で押し onRetry 1回）・toast.test.tsx（E12、E13 は 3.9秒/5.9秒で出ていて消える動きの0.2秒後に消える）に印付きであり、行の入力と期待をそのまま確かめている。pnpm --filter @learning-tree/ui test は 28件通り、typecheck も通った
+  - C1・C3・C4・C5・C7 は差分で満たす。6つは rules 3.1 のファイル名で web/ui/src/components/ にあり、error-state.tsx は rules 3.4 のひな形と同じ。印は src/icons/ の4つが strokeWidth 1.8 で patterns 3 の形、package.json の exports に icons の行がある。globals.css は差分にない。Skeleton の2秒・Toast の PC だけ・FieldError の枠は D1〜D3 の乖離として記録済み
+- id: r9
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - 既存のテスト（pnpm --filter @learning-tree/ui test で 7ファイル 28件）と型の検査（typecheck）は通った。
+  - web/ui/src/lib/utils.ts の cn に、Button の3種類のクラスの並びをそのまま通すと、なくなるのは控えめの border-transparent だけだった（後ろの border-border が勝つので意図どおり）。主と取り消しでなくなるクラスはなかった。cn(Button の土台, "text-caption") では text-button が外れて text-caption が残り、cn("text-button","text-toast-mark") と cn("shadow-card","shadow-lg") も期待どおりだった。
+  - 条件の外で気づいたこと：web/ui/src/lib/utils.ts で、cn("ease-standard","ease-exit") が "ease-standard ease-exit" と両方残る（cn("ease-in","ease-out") は "ease-out" になる）。晴天の動きの名前（ease-standard・ease-exit）を cn に教えていないため。Button の className に ease-exit を渡すと、土台の ease-standard と重なって残る。今の部品と具体例では使っておらず、受け入れ条件にも当たらないので、問題とはしない。
+  - Skeleton の境目（web/ui/src/components/skeleton.tsx）：既存のテストで 299ms は見えない、300ms は見える。消える前に外したとき（unmount）は、useEffect の後始末の clearTimeout でタイマーが残らないことをコードで読んで確かめた（動かしてはいない）。
+  - FieldError（web/ui/src/components/field-error.tsx）：trim() は全角空白（U+3000）・改行・タブも取り除くので、空白だけの文では何も出さない。コードを読んで確かめた（動かしてはいない）。
+  - Toast（web/ui/src/components/toast.tsx）：sonner 2.0.8 の dist/index.mjs 643〜679行を読んだ。消える時計は Toast ごとに持ち、別の Toast が出ても最初からやり直さない。止まるのは、ホバー・展開・ページが隠れているときだけ。同じ文を2回出すと2つ出て、どちらも4秒で消えるはずだと読める（動かしてはいない）。
+  - Button を pending のまま Enter・Space で押す場合：disabled が付き、props の後ろで上書きされない形なので onClick は呼ばれないはず。ただ、キーボードで押す一時のテストは動かせなかった（ファイルを作らない決まりと、作業フォルダの外へ書くことを止められたため）。動かして確かめられなかったのはこの1件と、上の Toast の2回・続けて出す・操作をキーボードで押す、の3つ。
+- id: r10
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - web/ui/src/components/button.tsx:46 asChild で押せないとき、見た目と aria-disabled・tabIndex=-1 は付くが、子の href と onClick は生きていて、読み上げの操作やフォーカス中の Enter で押せる。{...props} が後ろなので、使う側の tabIndex や aria-disabled が押せない値を上書きする（important。asChild と disabled の指摘は2回目）
+  - web/ui/src/components/banner.tsx:42 完了と注意の role=status は、文と一緒に差し込むと読み上げられないことが多い（nit）
+  - web/ui/src/components/button.tsx:70 asChild の待ちでは回転の印が出ず、rules 3.2 の「ボタンの中に小さな回転の印を出す」に合わない（nit）
+  - web/ui/src/components/error-state.tsx:16 role=alert が「もう一度読み込む」のボタンまで包み、読み上げに混ざる。rules 3.4 のひな形も同じ（nit）
+  - web/ui/package.json:25 peer の react がぴったりの版（nit。q11 で残すと決めたもの）
+  - web/ui/package.json:7 typecheck の tsc は web/ui の devDependencies になく、ルートの typescript に頼っている（nit）
+  - web/ui/src/components/skeleton.tsx:11 0.3秒の待ちは Skeleton ごとで、読み込みの途中で付け直すとまた見えなくなる（nit）
