@@ -282,7 +282,7 @@
   level: 確定
   stage: 受け入れ
   example: E17
-  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・Svc.Keep（フォルダ名と違う名前のパッケージから）・ReadCloser.Read（interface の埋め込み）・Alias.Do（別名）・RW.Close（2つの interface の同じメソッドを合わせる）・UsesPlat.Run（機械ごとのファイルの同じ型を1つと数える）・Inner.Extra と Outer.Extra（別名を受け手にしたメソッド）が出て、sync.Mutex の Lock、Both.Close（同じ深さに2つ）、Shadow.Do（フィールドが隠す）は出ない。輪になる埋め込み（CycA・CycB・CycC）でも読み手は終わる。流れの図の Svc.Close は止まる（テストが通る）"
+  result: "Svc.Do（同じパッケージの非公開の型から）・Svc.Name（領域の別のパッケージから）・Svc.Keep（フォルダ名と違う名前のパッケージから）・ReadCloser.Read（interface の埋め込み）・Alias.Do（別名）・RW.Close（2つの interface の同じメソッドを合わせる）・UsesPlat.Run（機械ごとのファイルの同じ型を1つと数える）・Inner.Extra と Outer.Extra（別名を受け手にしたメソッド）・Admin.Keep と Named.Read2（定義の型）・Lit.Keep（struct の型の別名）・Plat2.Do（機械ごとに違う型を埋め込む同じ型）が出て、sync.Mutex の Lock、Both.Close（同じ深さに2つ）、Shadow.Do（フィールドが隠す）は出ない。輪になる埋め込み（CycA・CycB・CycC）でも読み手は終わる。流れの図の Svc.Close は止まる（テストが通る）"
   conditions: [C1, C3]
   scope: "埋め込んだ型が領域の中にあるときだけ。領域の外の型の埋め込みは展開しない（文書の8章）"
   no_images: 開発フローの検査のスクリプトで、画面がない
@@ -372,3 +372,9 @@
   evidence:
     kind: answer
     question_id: q14
+- claim: "最後のレビューで出た、正しい図で誤って止まる2つは直し、文書8章の制限の前置きを事実に合わせ（Go の領域では抜けた 型.メソッド を図に書くと止まるので、宣言した型で書く）、照合が甘くなる4つを制限に足した。壊れる入力と不具合の最後の結論は「問題あり」のままで、lint-flow のジョブは落ちる"
+  level: 人の承認
+  stage: 受け入れ
+  evidence:
+    kind: answer
+    question_id: q15
