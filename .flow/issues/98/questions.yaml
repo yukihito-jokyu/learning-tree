@@ -298,3 +298,22 @@
   if_wrong: どれも goapi.go の中の直しで、あとから足せる。残した端は、起きるコードを書く issue で、流れの図の名前の照合が誤って止まって気づく。そのときはメソッドを宣言した型で書けば止まらない
   answer: 2つと8章の文を直し、レビューは呼び直さずに PR の説明文の案に進む
   recommended_chosen: true
+- id: q16
+  question: '#98 段階5（実装の設計書をつなぐ）を、この内容で develop への PR にしてよいですか？（PR の説明文の案は issue のコメント。CI の lint-flow のジョブは落ちる見込み）'
+  topic: PR にしてよいか
+  reason: ルールが人の承認を求めている
+  searched:
+  - AGENTS.md の作業の進め方（作業ごとに issue → 枝 → develop への PR）と完了前チェックリスト
+  - .flow/issues/93/questions.yaml の q4（PR にしてよいかの質問の前例）
+  - '#98 の reviews.yaml（仕様 r37・r38 は問題なし、壊れる入力 r41 と不具合 r42 は問題あり、段階 r47 は問題なし）と decisions.yaml（d1〜d13）'
+  - docs/development-flow/development-flow-document.md の884行（観点ごとの最後の結論に「問題あり」があると lint-flow のジョブが落ちる）
+  options:
+  - label: この内容で PR にし、lint-flow が落ちるのは受け入れの確認で見る
+    recommended: true
+    why: task check と flow claims --run が通り、仕様の2人と段階のレビューは問題なし。壊れる入力と不具合の残りは、q13〜q15 で人が決めた制限と、どのレビュー役も見ていない最後の直し（説明文の2節）で、lint-flow が落ちる理由は説明文の先頭に書いた
+    next_action: 取りまとめ役が feature/98 を push し、flow report の出力を説明文にして develop への PR を作る。lint-flow が落ちたら、落ちた理由が r41・r42 だけかを確かめる
+  - label: 壊れる入力と不具合を呼び直して、lint-flow が通る形にしてから PR にする
+    next_action: 2つの役を呼び直し、指摘が制限だけなら結論を「問題なし」にしてもらってから PR を作る。新しい端が出たら、また聞く
+  - label: go/types を使う読み手に作り直す issue を別に立ててから PR にする
+    next_action: Go の型の規則の端を go/types で直す issue を立て（#107 に足す形も可）、この PR の説明文から参照してから PR を作る
+  if_wrong: push の前なので、どれを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
