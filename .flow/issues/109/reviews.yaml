@@ -195,3 +195,13 @@
   - web/ui/src/components/toast.tsx:15 重なりは z-50 に重要度の印を付けた z-50! で書いている。値は rules.md 2.2 の z-50 のままで、sonner の CSS に勝つための印とコメント（:10）にあるので食い違いとはしない。テスト（toast.test.tsx:47）も z-50! を見ている
   - 'C2・C5: web/ui/package.json に next-themes と radix-ui はなく版はすべて幅なし、exports に ./icons/* がある。src/icons/ の4つは patterns.md 3 の形（size 22・strokeWidth 1.8・aria-hidden）のまま。C3: globals.css に差分はない。C7: components/ にあるのは6つの部品と土台の alert.tsx・sonner.tsx だけ'
   - C6 の明と暗の見え方は差分からは確かめられない（スクリーンショットはリポジトリの外）。確かめたかどうかの主張は、別に確かめる必要がある
+- id: r18
+  role: 段階
+  about: 主張の一覧
+  conclusion: 問題なし
+  findings:
+  - 見たコミットは 32c2b41（1080bf5 のあとは .flow/issues/109 の claims.yaml・reviews.yaml だけが変わっている）
+  - r14 の指摘はすべて直っている。E4・E6・E8・E13 の証拠は out=$(vitest …) && … の形になり、代入の終了コードが vitest のものなので、絞り込みが2件以上に当たっても1件落ちれば止まる。cn の主張は vitest をそのまま流す形で、文の各部（文字の段と色・shadow-press と shadow-destructive・ease-standard と ease-exit）は web/ui/src/lib/utils.test.ts の行と合い、既定の動きは計画の AI単独 の主張に分けた。package.json の主張は範囲を名前と版に絞り、q の答えとの突き合わせを scope で AI単独 にした。AI一致 の主張は r16・r17 が見た 1080bf5 を書き、そのあとにコードの変更はない。ルールの主張は r15（1080bf5）を指す。計画の推測は結果を note に足して閉じた
+  - 確定の主張（E1〜E13、package.json、cn の import、cn、icons、task check）は、主張の文とコマンドが確かめることが合い、jsdom の外のこと（押したときの沈み・ホバー・z-index が勝つこと・本物のキー）は scope で外している。task check の括弧の中身（整形・lint・web/ui と画面の型の検査・web/ui のテスト・flow check）は Taskfile.yml の check・lint・test と合う
+  - 小さな直し（段階の誤りではない）：.flow/issues/109/claims.yaml 計画の主張「task check は web/ui を tsc で型の検査をしていない…」の note が「この issue では型の検査のタスクを足さない」のままで、q11 の答えで Taskfile.yml の lint に pnpm --filter @learning-tree/ui typecheck を足した今の差分と食い違う。r14 で閉じたほかの計画の主張と同じく、q11 で足したことを note に足すとよい。解釈の主張「task check は Go のテストも TypeScript のテストも流していない」も、develop の時点のことだと書くとよい
+  - 下げすぎの候補（任意）：C7 の主張「変えたのは web/ui・Taskfile.yml・pnpm-lock.yaml・ui-implement の rules.md と記録だけ」の後半は git diff --name-only origin/develop...HEAD で機械が決められるので、そこだけ確定に分けられる（今の一覧はこの文と合う）

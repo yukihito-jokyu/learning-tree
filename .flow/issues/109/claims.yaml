@@ -16,7 +16,7 @@
   evidence:
     kind: judgment
     note: npm の公式の記録（https://registry.npmjs.org/<部品> の time）を 2026-11-30 に読んだ。lucide-react の 1.78.0 以降は公開から7日未満
-- claim: web/ui にはテストの道具がなく、task check（Taskfile.yml の check）は Go のテストも TypeScript のテストも流していない。開発フローの flow check は、具体例の行ごとに印 flow:#109/<ID> の付いたテストのファイル（.test.tsx・_test.py など）がないと止まる
+- claim: develop（3ee4d9f）の時点では、web/ui にはテストの道具がなく、task check（Taskfile.yml の check）は Go のテストも TypeScript のテストも流していない。開発フローの flow check は、具体例の行ごとに印 flow:#109/<ID> の付いたテストのファイル（.test.tsx・_test.py など）がないと止まる
   level: AI単独
   stage: 解釈
   evidence:
@@ -69,7 +69,7 @@
   stage: 計画
   evidence:
     kind: judgment
-    note: Taskfile.yml の build:frontend・lint と、pc/frontend・web/public の package.json の build（tsc && vite build）を読んだ。この issue では型の検査のタスクを足さない
+    note: Taskfile.yml の build:frontend・lint と、pc/frontend・web/public の package.json の build（tsc && vite build）を読んだ。計画の時点では足さない予定だったが、不具合のレビュー r6 の指摘と q11 の答えで、task lint に web/ui の typecheck を足した
 - claim: "解釈と計画を作った時点（develop の 3ee4d9f）では、ui-implement の rules.md 48行目は「web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う」で sonner がなく、テストの節（3.6）もなかった。q6 の答えでこの PR で直したので、引用は直したあとの行（50行目）に替え、ほかの引用は行の番号だけを直した"
   level: AI単独
   stage: 計画
