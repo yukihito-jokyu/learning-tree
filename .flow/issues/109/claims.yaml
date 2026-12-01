@@ -279,7 +279,7 @@
     run: "python3 -c \"import json;d=json.load(open('web/ui/package.json'));print(json.dumps({k:d[k] for k in ('dependencies','peerDependencies','devDependencies')},sort_keys=True))\""
     exit_code: 0
     output_sha256: b747a397290b8db9bf4550a60579424fc8341c8d3acec334aca8f4d49a353f17
-- claim: "shadcn が書いた import { cn } from \"cn\" は残っておらず、部品は @learning-tree/ui/lib/utils の cn を使っている"
+- claim: "shadcn が書いた `import { cn } from \"cn\"` は残っておらず、部品は `@learning-tree/ui/lib/utils` の cn を使っている"
   level: 確定
   stage: 受け入れ
   conditions: [C2]
