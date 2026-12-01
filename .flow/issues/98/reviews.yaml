@@ -357,3 +357,47 @@
   - （軽い）.flow/flow_kit/design.py unknown_flow_names Go の型の別名（type Alias = Store）の Alias.Save( を流れの図に書くと、正しいコードなのに「コードの公開の名前にない」で止まる（一時フォルダの Go の領域で確かめた）。今のコードに別名はなく、8章の制限にも書かれていない
   - 確かめて問題がなかったもの：今の docs/implementation で flow design check が指摘0件、.flow/tests/test_design の13件が通る。export { L } で出したクラスのメソッドは表に出ない（E14 は export class だけなので反しない）。領域の中で最後のフォルダ名が同じ2つのパッケージ（a/sqlite・b/sqlite）では sqlite.Store.Delete( は止まった
   - 動かして確かめていないもの：CRLF の文書（区切りの正規表現が \n だけを見るので「閉じていない」と出ると読んだ）、docs/implementation の下の深い階層（*/*.md だけを見るので確かめから漏れるが、schema の design_docs は2階層に限っている）
+- id: r33
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/tests/test_design.py:331 flow:#98/E14 の「拡張子つきの相対の import（./a-b.ts）がコンパイラの解いた src の .ts への矢印になる」を確かめる assertIn("src_svc_ts --> src_a_b_ts") は、誤って src/a_b.ts（箱の ID が src_a_b_ts_2）へ解いた矢印「src_svc_ts --> src_a_b_ts_2」にも部分一致で通る。見本に a-b.ts と a_b.ts の両方を置いて ID が src_a_b_ts と src_a_b_ts_2 になるため、このテストは期待する先（a-b.ts）を確かめていない。今の出力は正しく src_svc_ts --> src_a_b_ts だった（手で gen して確認）ので、行の終わりまで（改行を含めて）比べるか、src_a_b_ts_2 への矢印がないことも確かめる形にする
+  - ほかの例と条件は満たす：E1〜E5・E8・E9（test_design.py:227〜 の test_check の表）、E6（:344 test_relay_now が表と図を完全一致で比べる）、E7（:385 本物の Prettier で gen 後に整形しても同じで check も 0 件）、E10〜E12（:509〜 DesignFlowTest）、E13・E15〜E18。C3 は Taskfile.yml:38 の flow check に design.check がつながり（cli.py check_all）、CI は ci.yml:31 で task check を流す。C7 は design check の指摘 0 件、selftest 65 件が通る。解釈の引用 AGENTS.md:77 は一字一句合う
+- id: r34
+  role: 仕様
+  about: 差分全体
+  conclusion: 問題なし
+  findings:
+  - .flow/tests/test_design.py:247-259 E1〜E5・E8・E9 は gen を2回流して一字一句同じことを確かめたうえで、表の手の直し（sha256 不一致と今のコードとの差）、Create→Make の改名（表の差と流れの図の ProjectUsecase.Create）、Delete、矢印の入れ替え（指摘0件）、引用の行ずれ、design:end の削除を、それぞれ行の入力と期待のとおり確かめている
+  - .flow/tests/test_design.py:345 E6 は relay の hub.ts・index.ts（export の形は実物と同じ）から作る図と表を完全一致で比べる。実物の docs/implementation/relay/layers.md も同じ内容で、flow design check は指摘0件だった
+  - .flow/tests/test_design.py:385 E7 は本物の Prettier で gen したあと、Prettier に通しても変わらず check も0件であることを確かめる。実リポジトリでも prettier --check docs/implementation が通った
+  - .flow/tests/test_design.py:285-290,326-332,366-380,473 E13〜E18 は、コメントと文字列の中の export・import が出ないこと、複数行の export・export * from・クラスの公開のメソッド・index と拡張子つきの import・.json と .css の矢印なし・解けない import で止まること、日本語の名前の文書の名前の差、ビルドの条件、埋め込みと別名と隠し、pkg.Type.Method( の照合を、行の入力と期待のとおり確かめている
+  - .flow/tests/test_design.py:535-586 E10〜E12 は一時の git リポジトリで flow show・report を実際に流し、場面ごとの節、4節の名前の差と流れ・乖離、指さない issue と枝の issue でない記録の今までどおりの出力を確かめている
+  - C1〜C3：.flow/flow_kit/cli.py に design gen・check・show・diff があり、check_all（cli.py:353）が fast でないとき design.check を流し、Taskfile.yml:38 の flow check が task check の中で動く。goapi.go は go/parser、tsapi.ts は typescript/unstable/sync で tsconfig.json を開く。design.py の render が区切りの中を作ってから文書全体を Prettier に通して sha256 を書く
+  - C4・C5・C6：report.py の show・build は design_text・design_diff が空のとき今の出力のまま。.claude/agents/flow-design-reviewer.md は1人のまま2つの観点を足した。開発フローの文書の8章・10章（部品7・確かさの表・段階5）・11章と dev-flow スキルの手順1・2・5・6が直っている
+  - C7・C8：docs/implementation は pc/layers.md と relay/layers.md だけで、design check は指摘0件。機能ごとの文書、mobile・web の道具、予定と実際の機械の比べは足していない。flow selftest は65件すべて通り、flow trace 98 は指摘0件
+  - 根拠の引用 AGENTS.md:77（作る前に承認を得る）と差分は食い違わない（計画の files にない作り物は差分にない）
+- id: r35
+  role: 不具合
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/goapi.go:330 2つの interface を埋め込んだ interface で、両方にある同じメソッド（RW の Close）が落ちる。interface はメソッドの集合を合わせる規則なのに、struct の「同じ深さに2つなら上げない」を当てている（動かして確かめた）
+  - .flow/flow_kit/goapi.go:178 //go:build !cgo のファイルを読まない。cgo を付けない組み合わせを試していない（動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:64 export { Foo } や export { Bar as Baz } from で出したクラスの公開のメソッドが出ない（動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:82 動的な import("./x") と import x = require("./x") を依存として読まず、解けないものも止めない（動かして確かめた）
+  - .flow/flow_kit/tsapi.ts:176 tsconfig の include・exclude から外れた src のファイルが黙って消える。references だけの tsconfig では空になる（コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:407 ドットの import から埋め込んだ型のメソッドが出ない（コードを読んだだけ）
+  - .flow/flow_kit/goapi.go:218 独自のビルドの名前が8つより多いと、黙って切り捨てる（コードを読んだだけ）
+  - .flow/flow_kit/design.py:277 最後のフォルダ名が同じパッケージの名前をまとめて照合する（前からある。q6 で制限として残したもの）
+- id: r36
+  role: 壊れる入力
+  about: 差分全体
+  conclusion: 問題あり
+  findings:
+  - .flow/flow_kit/goapi.go:413-421,469-510 同じ型とメソッドを機械ごとのファイル（base_windows.go と //go:build !windows の base_other.go。どちらも type Base struct{} と func (Base) Run()）に書くと、r.methods と r.fields が2つのファイルの分を足し合わせるため Run が2回数えられ、count[n]==1 にならない。結果、type Svc struct{ Base } の Svc.Run が表に出ず（Go ではどの機械でも Svc は Run を持つ）、type Alias = Base は Alias.Run が2回出て表が「Alias・Alias.Run・Alias.Run・Svc」になる。流れの図に Svc.Run( や x.Svc.Run( を書くと unknown_flow_names が ['Svc.Run'] を返し、確かめるが誤って止まる。E16（_windows.go は出る）と E17（埋め込みで持つ公開のメソッドが 型.メソッド で表に出て、流れの図に書いても止まらない）の組み合わせで条件に反する。scratchpad の一時フォルダで go run goapi.go と design.read_go・unknown_flow_names を動かして確かめた
+  - .flow/flow_kit/goapi.go:477-509 ポインタの埋め込みが輪になり、各型が2つずつ埋め込む型（type A struct{ *B; *C }・type B struct{ *A; *C }・type C struct{ *A; *B }。go build は通る）で、level を型の重複を除かずに次の深さへ渡すため深さごとに2倍に増え、maxDepth 32 まで約2^32 件をたどる。go run goapi.go が60秒たっても終わらなかった（打ち切って確かめた）。flow design gen・check と task check・CI が止まらなくなる。maxDepth は輪で止まらないための上限として書かれているが、件数の爆発は防いでいない
+  - .flow/flow_kit/design.py:170,436-444 TypeScript の文字列の export 名（export { a as "x|y", a as "p・q" }。tsapi.ts はそのまま names に返す）が表の行にそのまま入り、| で表の列が4つ以上になる。names_in は列が3でない行を捨てるので、そのファイルの名前（Hub・default も含めすべて）が名前の差から消える（試した結果 []）。また名前を「・」で区切って読むので p・q は p と q の2つの名前になる。E15（名前の差は変えた名前だけを出す）に反しうる。名前の中の | と ・ を扱っていない。build と names_in を直接動かして確かめた（tsapi.ts の出力も node で確かめた）
+  - 参考（条件の外）：class Hub { run() {} } export { Hub } や export default D（宣言のあとで export）は、クラスのメソッドが表に出ない（tsapi.ts の classMethods は class の文に export の修飾があるときだけ見る）。E14 は「export class の中」と書いているので反してはいないが、同じクラスでも書き方で表が変わる
+  - 試して条件を満たしたもの：区切りの end を消す・<!--design:end（空白なし）・sha256= を空にする・開きを字下げする（どれも marker_problems か sha256 の不一致で止まる）、引用の行番号 0・行数を超える番号・コロンが半角の引用（どれも指摘して止まる）はコードを読んで確かめた。確かめていないもの：Windows の改行（CRLF）の文書で gen を流したときの振る舞いは動かしていない
