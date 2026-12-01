@@ -42,6 +42,34 @@ GO_FILES = {
     "internal/usecase/x_plan9.go": "package usecase\n\n// OnPlan9 は決めた機械の組にない。\nfunc OnPlan9() {}\n",
     "internal/usecase/x_windows.go": "package usecase\n\n// OnWindows は windows で作られる。\nfunc OnWindows() {}\n",
     "internal/usecase/x_prod.go": "//go:build production\n\npackage usecase\n\n// OnProd は独自のビルドの名前で作られる。\nfunc OnProd() {}\n",
+    "internal/usecase/nocgo.go": "//go:build !cgo\n\npackage usecase\n\n// NoCgo は cgo なしで作られる。\nfunc NoCgo() {}\n",
+    "internal/usecase/cycle.go": (
+        "package usecase\n\n"
+        "// CycA は輪になる埋め込みの1つ目。\n"
+        "type CycA struct {\n\t*CycB\n\t*CycC\n}\n\n"
+        "// Spin は回る。\n"
+        "func (CycA) Spin() {}\n\n"
+        "// CycB は輪になる埋め込みの2つ目。\n"
+        "type CycB struct {\n\t*CycA\n\t*CycC\n}\n\n"
+        "// CycC は輪になる埋め込みの3つ目。\n"
+        "type CycC struct {\n\t*CycA\n\t*CycB\n}\n"
+    ),
+    "internal/usecase/iface.go": (
+        "package usecase\n\n"
+        "// R は読んで閉じる。\n"
+        "type R interface {\n\tClose() error\n\tRead()\n}\n\n"
+        "// W は書いて閉じる。\n"
+        "type W interface {\n\tClose() error\n\tWrite()\n}\n\n"
+        "// RW は R と W を合わせる。\n"
+        "type RW interface {\n\tR\n\tW\n}\n"
+    ),
+    "internal/usecase/plat_windows.go": "package usecase\n\n// Plat は機械ごとのファイルに書く。\ntype Plat struct{}\n\n// Run は動く。\nfunc (Plat) Run() {}\n",
+    "internal/usecase/plat_other.go": (
+        "//go:build !windows\n\npackage usecase\n\n"
+        "// Plat は機械ごとのファイルに書く。\ntype Plat struct{}\n\n// Run は動く。\nfunc (Plat) Run() {}\n\n"
+        "// UsesPlat は Plat を埋め込む。\ntype UsesPlat struct{ Plat }\n\n"
+        "// PlatAlias は Plat の別名。\ntype PlatAlias = Plat\n"
+    ),
     "internal/domain/go-store/store.go": "package store\n\n// Base は保つ。\ntype Base struct{}\n\n// Keep は保つ。\nfunc (Base) Keep() {}\n",
     "internal/usecase/embed.go": (
         "package usecase\n\n"
@@ -328,7 +356,7 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E14 複数行の export・クラスの公開のメソッド・拡張子つきと index への import
             ("TypeScript の複数行の export とクラスのメソッドと import の解き方", relay,
              ["| src/def.ts | def.ts | a・b・default |",
-              "src_svc_ts --> src_a_b_ts", "src_svc_ts --> src_dir_index_ts"], ["foo", "hide", "sec", "Svc.constructor"]),
+              "src_svc_ts --> src_a_b_ts\n", "src_svc_ts --> src_dir_index_ts\n"], ["foo", "hide", "sec", "Svc.constructor", "src_svc_ts --> src_a_b_ts_2"]),
             # flow:#98/E14 export * from で出し直した名前・モジュールでないファイルへの import・.json と .css の import
             ("TypeScript の export * from と副作用の import と .json・.css", relay,
              ["| src/all.ts | all.ts | a・b |", "src_svc_ts --> src_poly_ts", "| src/svc.ts | svc.ts | Svc・Svc.make・Svc.run・shape |"],
@@ -371,6 +399,11 @@ class DesignTest(unittest.TestCase):
             # flow:#98/E16 _windows.go は決めた機械の組で作られ、独自のビルドの名前のファイルも付ければ作られるので読む
             ("windows で作られるファイル", "internal/usecase/x_windows.go", ["OnWindows"]),
             ("独自のビルドの名前で作られるファイル", "internal/usecase/x_prod.go", ["OnProd"]),
+            ("cgo なしで作られるファイル", "internal/usecase/nocgo.go", ["NoCgo"]),
+            # flow:#98/E17 輪になる埋め込みでも終わり、interface の埋め込みはメソッドを合わせ、機械ごとのファイルの同じ型は1つとして数える
+            ("輪になる埋め込み", "internal/usecase/cycle.go", ["CycA", "CycA.Spin", "CycB", "CycB.Spin", "CycC", "CycC.Spin"]),
+            ("interface の埋め込みの同じメソッド", "internal/usecase/iface.go", ["R", "R.Close", "R.Read", "RW", "RW.Close", "RW.Read", "RW.Write", "W", "W.Close", "W.Write"]),
+            ("機械ごとのファイルの同じ型", "internal/usecase/plat_other.go", ["Plat", "Plat.Run", "PlatAlias", "PlatAlias.Run", "UsesPlat", "UsesPlat.Run"]),
             ("深いところの build という名前のパッケージも読む", "internal/domain/build/build.go", ["Make"]),
         ]
         for name, path, names in cases:
