@@ -50,6 +50,18 @@ GO_FILES = {
         "// Extra は別名を受け手にして書いたメソッド。\nfunc (InnerAl) Extra() {}\n\n"
         "// Outer は Inner を埋め込む。\ntype Outer struct{ Inner }\n"
     ),
+    "internal/usecase/deftype.go": (
+        "package usecase\n\n"
+        "// Keeper は保つ。\ntype Keeper struct{}\n\n// Keep は保つ。\nfunc (Keeper) Keep() {}\n\n"
+        "// User は Keeper を埋め込む。\ntype User struct{ Keeper }\n\n"
+        "// Admin は User を元にした定義の型。\ntype Admin User\n\n"
+        "// Reader2 は読む。\ntype Reader2 interface{ Read2() error }\n\n"
+        "// Named は Reader2 を元にした定義の型。\ntype Named Reader2\n\n"
+        "// Lit は struct の型を書いた別名。\ntype Lit = struct{ Keeper }\n"
+    ),
+    "internal/usecase/plat2.go": "package usecase\n\n// L は linux の部品。\ntype L struct{}\n\n// Do は動く。\nfunc (L) Do() {}\n\n// W は windows の部品。\ntype W struct{}\n\n// Do は動く。\nfunc (W) Do() {}\n",
+    "internal/usecase/plat2_linux.go": "package usecase\n\n// Plat2 は linux では L を埋め込む。\ntype Plat2 struct{ L }\n",
+    "internal/usecase/plat2_windows.go": "package usecase\n\n// Plat2 は windows では W を埋め込む。\ntype Plat2 struct{ W }\n",
     "internal/usecase/nocgo.go": "//go:build !cgo\n\npackage usecase\n\n// NoCgo は cgo なしで作られる。\nfunc NoCgo() {}\n",
     "internal/usecase/cycle.go": (
         "package usecase\n\n"
@@ -411,6 +423,12 @@ class DesignTest(unittest.TestCase):
             ("// +build だけの独自のビルドの名前で作られるファイル", "internal/usecase/old_prod.go", ["OldProd"]),
             # flow:#98/E17 別名を受け手にしたメソッドは、もとの型と埋め込んだ型にも付く
             ("別名を受け手にしたメソッド", "internal/usecase/alrecv.go", ["Inner", "Inner.Extra", "InnerAl", "InnerAl.Extra", "Outer", "Outer.Extra"]),
+            # flow:#98/E17 定義の型は元の型の埋め込みと interface のメソッドを持ち、struct の型を書いた別名も埋め込みのメソッドを持つ
+            ("定義の型と struct の型の別名", "internal/usecase/deftype.go",
+             ["Admin", "Admin.Keep", "Keeper", "Keeper.Keep", "Lit", "Lit.Keep", "Named", "Named.Read2", "Reader2", "Reader2.Read2", "User", "User.Keep"]),
+            # flow:#98/E17 機械ごとのファイルで同じ型に違う型を埋め込んでも、どちらのファイルでもメソッドを持つ
+            ("機械ごとに違う型を埋め込む同じ型（linux）", "internal/usecase/plat2_linux.go", ["Plat2", "Plat2.Do"]),
+            ("機械ごとに違う型を埋め込む同じ型（windows）", "internal/usecase/plat2_windows.go", ["Plat2", "Plat2.Do"]),
             # flow:#98/E17 輪になる埋め込みでも終わり、interface の埋め込みはメソッドを合わせ、機械ごとのファイルの同じ型は1つとして数える
             ("輪になる埋め込み", "internal/usecase/cycle.go", ["CycA", "CycA.Spin", "CycB", "CycB.Spin", "CycC", "CycC.Spin"]),
             ("interface の埋め込みの同じメソッド", "internal/usecase/iface.go", ["R", "R.Close", "R.Read", "RW", "RW.Close", "RW.Read", "RW.Write", "W", "W.Close", "W.Write"]),
