@@ -145,7 +145,7 @@
   example: E4
   result: "disabled・aria-busy が付き、animate-spin の印が1つ出て、onClick は0回（待ちでないときは1回）（テストが通る）"
   conditions: [C1, C4]
-  scope: "asChild のときは回転の印を出さない作り（テストはない）"
+  scope: "q12 の答えで asChild を外したので、Button は標準の button だけを出す"
   no_images: 部品の単体のテストで確かめた。明と暗のスクリーンショットは手元の一時フォルダにだけ置き、リポジトリに入れない（見え方は別の主張に書いた）
   evidence:
     kind: command
@@ -269,7 +269,7 @@
     run: "cd web/ui && pnpm exec vitest run src/components/toast.test.tsx -t 'Toast の消えるまで' | grep -q ' passed'"
     exit_code: 0
     compare: exit_code
-- claim: "web/ui の package.json の依存は、q2・q3・q7・q9・q10 で認めてもらった部品だけで、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
+- claim: "web/ui の package.json の依存は、q2・q3・q7・q9・q10・q13 で認めてもらった部品だけで（radix-ui は q12 の答えで消した）、どれも幅のない版になっている。next-themes・clsx・tailwind-merge は入っていない"
   level: 確定
   stage: 受け入れ
   conditions: [C2]
@@ -278,7 +278,7 @@
     kind: command
     run: "python3 -c \"import json;d=json.load(open('web/ui/package.json'));print(json.dumps({k:d[k] for k in ('dependencies','peerDependencies','devDependencies')},sort_keys=True))\""
     exit_code: 0
-    output_sha256: 623e324ae631dd8972459b46ce63ac49dfad8f6d2b2b13d9cb5097363079f260
+    output_sha256: b747a397290b8db9bf4550a60579424fc8341c8d3acec334aca8f4d49a353f17
 - claim: "shadcn が書いた import { cn } from \"cn\" は残っておらず、部品は @learning-tree/ui/lib/utils の cn を使っている"
   level: 確定
   stage: 受け入れ
@@ -289,11 +289,11 @@
     run: "! grep -rln 'from \"cn\"' web/ui/src/components"
     exit_code: 0
     compare: exit_code
-- claim: "lib/utils の cn は、晴天の文字の8段と影の2つを教えたので、text-label と text-destructive、shadow-press と shadow-destructive を重ねても両方残る。教えない cn 0.5.2 の既定では text-label が消える"
+- claim: "lib/utils の cn は、晴天の文字の8段・影の2つ・動きの2つを教えたので、text-label と text-destructive、shadow-press と shadow-destructive を重ねても両方残り、ease-standard と ease-exit は後ろが勝つ。教えない cn 0.5.2 の既定では text-label が消える"
   level: 確定
   stage: 受け入れ
   conditions: [C3]
-  scope: lib/utils.test.ts の7行。影は壊れる入力のレビュー r5 の指摘で足した。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
+  scope: lib/utils.test.ts の9行。影は壊れる入力のレビュー r5 の指摘で、動きは r9 と q13 の答えで足した。既定の cn で消えることは、一時的なテストで1回だけ確かめた（そのテストは残していない。ここは AI単独）
   evidence:
     kind: command
     run: "cd web/ui && pnpm exec vitest run src/lib/utils.test.ts | grep -q ' passed'"
@@ -339,3 +339,9 @@
   evidence:
     kind: judgment
     note: 不具合のレビュー r6 の指摘と q11 の答え。フォーカスが外れることは手元のブラウザでは確かめていない
+- claim: "q13 の答えで、不具合のレビュー r10 の小さな指摘のうち3つを直さずに残した。ErrorState の role=alert は「もう一度読み込む」のボタンまで包む（rules 3.4 のひな形と同じ形）。完了と注意の Banner の role=status は、文と一緒に差し込むと読み上げられないことがある。Skeleton の0.3秒の待ちは Skeleton ごとで、読み込みの途中で付け直すとまた見えなくなる"
+  level: AI単独
+  stage: 受け入れ
+  evidence:
+    kind: judgment
+    note: 不具合のレビュー r10 の指摘と q13 の答え。読み上げソフトでは確かめていない

@@ -17,6 +17,8 @@ files:
   - "web/public/src/main.tsx（一時的に直す。6つを並べて出し、pnpm dev で data-theme を明と暗に切り替えてスクリーンショットを撮る。コミットしない）"
   - ".flow/issues/109/（記録。明と暗のスクリーンショットは、取りまとめ役の指示で手元の一時フォルダにだけ置き、リポジトリに入れない。見え方は claims.yaml の主張に書く）"
   - "web/ui/package.json（q10 の答えで、devDependencies に `@testing-library/user-event` 14.6.13 をぴったりの版で足す。E11 を Tab と Enter で押して確かめるため）"
+  - "web/ui/src/components/button.tsx（q12 の答えで asChild と Slot を外す。radix-ui を package.json から消す。骨組みの asChild の行はこの答えの前のもの）"
+  - "web/ui/package.json（q13 の答えで devDependencies に typescript 7.0.2 をぴったりの版で足す）と web/ui/src/lib/utils.ts（cn に ease-standard・ease-exit を教える）"
   - "web/ui/package.json の scripts に typecheck（tsc --noEmit）を足し、Taskfile.yml の lint の最後から呼ぶ（q11 の答え。不具合のレビュー r6 の指摘）"
 # コードの骨組み（型・関数の名前と呼び出しの流れ）
 skeleton: |
@@ -159,6 +161,9 @@ commits:
   - "🎉 晴天の Toast の作成 #109（shadcn add sonner。sonner 2.0.8 が足されなければ q2 の版で足す。next-themes を消す、sonner.tsx・toast.tsx・toast.test.tsx）"
   - "🚨 E11 のテストを Enter で押す形に直す #109（q10。user-event 14.6.13）"
   - "🔧 web/ui の型の検査を task lint に足す #109（q11）"
+  - "🔥 Button から asChild を外す #109（q12。2回続いた asChild の押せない状態の指摘による）"
+  - "🔧 使わない radix-ui を消し、型の検査の typescript を足す #109（q12・q13。typescript 7.0.2 はルートと同じ版）"
+  - "🐛 cn に晴天の動きの名前を教える #109（q13）"
   - "📚 共通の部品の開発フローの記録を更新 #109（.flow/issues/109/ の主張・レビューの結論・明と暗のスクリーンショット）"
 # 実装の設計書の変わる予定と、実際に変えたこと
 design_changes: []
