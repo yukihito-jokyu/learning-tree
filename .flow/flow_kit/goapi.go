@@ -197,7 +197,7 @@ func built(p string) (bool, error) {
 	return false, nil
 }
 
-// customTags は、ファイルの //go:build の式にある独自のビルドの名前を返す（多すぎるときは先頭の maxCustomTags 個）。
+// customTags は、ファイルの //go:build（と古い形の // +build）の式にある独自のビルドの名前を返す（多すぎるときは先頭の maxCustomTags 個）。
 func customTags(p string) ([]string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.PackageClauseOnly|parser.ParseComments)
 	if err != nil {
@@ -210,7 +210,7 @@ func customTags(p string) ([]string, error) {
 			break
 		}
 		for _, c := range g.List {
-			if !constraint.IsGoBuild(c.Text) {
+			if !constraint.IsGoBuild(c.Text) && !constraint.IsPlusBuild(c.Text) {
 				continue
 			}
 			expr, err := constraint.Parse(c.Text)
@@ -413,7 +413,7 @@ func addPromoted(files []*parsedFile) {
 			if target, ok := r.aliases[key]; ok {
 				extra = r.methodSet(r.unalias(target))
 			} else {
-				extra = r.promoted(key)
+				extra = r.methodSet(key)
 			}
 			for _, m := range extra {
 				f.api.Names = addUnique(f.api.Names, t+"."+m)
@@ -476,6 +476,13 @@ func newRegion(files []*parsedFile) region {
 		}
 		for t := range f.ifaces {
 			r.ifaces[typeRef{dir: f.dir, name: t}] = true
+		}
+	}
+	// 別名を受け手にして書いたメソッドは、もとの型のメソッドとして持つ（埋め込んだ型にも上がる）
+	for a := range r.aliases {
+		if ms, ok := r.methods[a]; ok {
+			target := r.unalias(a)
+			r.methods[target] = addUnique(r.methods[target], ms...)
 		}
 	}
 	return r
