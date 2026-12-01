@@ -6,7 +6,7 @@ import { cn } from "@learning-tree/ui/lib/utils";
 
 // 晴天の Button（rules 3.2）。主・控えめ・取り消しの3種類だけを持つ
 export const buttonVariants = cva(
-  "inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-5 text-button whitespace-nowrap transition duration-120 ease-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-5 text-button whitespace-nowrap transition duration-120 ease-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {

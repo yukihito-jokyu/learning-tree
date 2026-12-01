@@ -19,7 +19,7 @@ export function Toast() {
             "flex w-full items-center gap-3 rounded-md bg-foreground p-4 font-sans text-label text-background shadow-card",
           icon: "text-toast-mark",
           actionButton:
-            "ml-auto min-h-11 rounded-sm px-3 text-label text-background underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+            "ml-auto min-h-11 rounded-sm px-3 text-label text-background underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-foreground",
         },
       }}
     />
