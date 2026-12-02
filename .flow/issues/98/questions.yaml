@@ -317,3 +317,5 @@
   - label: go/types を使う読み手に作り直す issue を別に立ててから PR にする
     next_action: Go の型の規則の端を go/types で直す issue を立て（#107 に足す形も可）、この PR の説明文から参照してから PR を作る
   if_wrong: push の前なので、どれを選んでもコミットを足すだけで戻せる。PR にしたあとで直すときは、同じ枝にコミットを足す
+  answer: この内容で PR にし、lint-flow が落ちるのは受け入れの確認で見る
+  recommended_chosen: true
