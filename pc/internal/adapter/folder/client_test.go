@@ -148,6 +148,38 @@ func TestClient_Remove(t *testing.T) {
 	}
 }
 
+func TestClient_RemoveAll(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		path func(t *testing.T) string
+	}{
+		{name: "中身があるフォルダを中身ごと消す", path: func(t *testing.T) string { t.Helper(); return folderPath(t, true) }},
+		{name: "空のフォルダを消す", path: func(t *testing.T) string { t.Helper(); return folderPath(t, false) }},
+		{
+			name: "無いフォルダなら何もせず nil を返す",
+			path: func(t *testing.T) string { t.Helper(); return filepath.Join(t.TempDir(), "missing") },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := tt.path(t)
+
+			if err := NewClient().RemoveAll(t.Context(), path); err != nil {
+				t.Fatalf("RemoveAll() error = %v", err)
+			}
+
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("フォルダが残った: Stat() error = %v", err)
+			}
+		})
+	}
+}
+
 // filePath は、フォルダではなくファイルのパスを作る。
 func filePath(t *testing.T) string {
 	t.Helper()

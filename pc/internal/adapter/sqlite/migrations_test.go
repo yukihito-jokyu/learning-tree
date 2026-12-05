@@ -18,15 +18,17 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 2 {
-		t.Errorf("user_version = %d, want 2", got)
+	if got := userVersion(t, db); got != 3 {
+		t.Errorf("user_version = %d, want 3", got)
 	}
 
 	want := []string{
 		"app_settings",
+		"folder_deletions",
 		"idx_projects_opened",
 		"projects",
 		"sqlite_autoindex_app_settings_1",
+		"sqlite_autoindex_folder_deletions_1",
 		"sqlite_autoindex_projects_1",
 		"sqlite_autoindex_projects_2",
 	}

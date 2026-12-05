@@ -74,3 +74,12 @@ func (*Client) Remove(_ context.Context, path string) error {
 
 	return nil
 }
+
+// RemoveAll は、path のフォルダを中身ごと消す。path が無いときは何もしない（消し直しで同じ結果にするため）。
+func (*Client) RemoveAll(_ context.Context, path string) error {
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("remove folder: %w", err)
+	}
+
+	return nil
+}

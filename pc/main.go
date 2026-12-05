@@ -143,13 +143,21 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	res.db = db
 
 	settingRepo := sqlite.NewAppSettingRepository(db)
+	folderDeletionRepo := sqlite.NewFolderDeletionRepository(db)
 	folders := folder.NewClient()
+
+	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
+	// 消せなかったものは次の起動でまた消すので、起動は止めない
+	if err := usecase.NewFolderDeletionUsecase(folders, folderDeletionRepo).Retry(ctx); err != nil {
+		slog.WarnContext(ctx, "retry folder deletions failed", "error", err)
+	}
 
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projects := usecase.NewProjectUsecase(
 		sqlite.NewProjectRepository(db),
 		settingRepo,
 		folders,
+		folderDeletionRepo,
 		sqlite.NewTxManager(db),
 	)
 
