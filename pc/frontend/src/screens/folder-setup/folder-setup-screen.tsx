@@ -12,6 +12,14 @@ const folderFieldId = "projects-root";
 const folderErrorId = "projects-root-error";
 const invalidFolderCode = "APP_SETTING_INVALID_VALUE";
 
+// Wails v3 の Windows の取り消し（ErrorCancelled）の文。中核はエラーを
+// "Invalid dialog call: Dialog.OpenFile failed, error getting selection: cancelled by user" の文だけで返し、型や符号は付けない
+const dialogCancelledSuffix = "cancelled by user";
+
+function isDialogCancelled(error: unknown): boolean {
+  return error instanceof Error && error.message.endsWith(dialogCancelledSuffix);
+}
+
 type FolderSetupScreenProps = {
   // 保存する設定の名前
   projectsRootKey: string;
@@ -33,13 +41,16 @@ export function FolderSetupScreen({ projectsRootKey }: FolderSetupScreenProps) {
         CanChooseFiles: false,
         CanCreateDirectories: true,
       });
-      // 窓を閉じただけのときは空の文字が返る。選び直しにせず、前の選択を残す
+      // 窓を閉じただけのとき、macOS は空の文字を返す。選び直しにせず、前の選択を残す
       if (picked !== "") {
         setFolder(picked);
         mutation.reset();
       }
     } catch (error) {
-      setPickError(error);
+      // Windows は窓を閉じると取り消しのエラーで返す。macOS の空の文字と同じく何もしない
+      if (!isDialogCancelled(error)) {
+        setPickError(error);
+      }
     }
   };
 
