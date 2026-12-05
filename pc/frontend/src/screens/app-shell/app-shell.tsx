@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
 import { GlobeIcon } from "@learning-tree/ui/icons/globe";
 import { LayoutTemplateIcon } from "@learning-tree/ui/icons/layout-template";
-import { ListOrderedIcon } from "@learning-tree/ui/icons/list-ordered";
-import { SettingsIcon } from "@learning-tree/ui/icons/settings";
+import { LstIcon } from "@learning-tree/ui/icons/lst";
+import { UserIcon } from "@learning-tree/ui/icons/user";
 import { NavLink } from "./nav-link";
 
 type AppShellProps = {
@@ -26,13 +26,13 @@ export function AppShell({ children }: AppShellProps) {
         <NavLink to="/templates" icon={<LayoutTemplateIcon />}>
           テンプレート
         </NavLink>
-        <NavLink to="/queue" icon={<ListOrderedIcon />}>
+        <NavLink to="/queue" icon={<LstIcon />}>
           作成キュー
         </NavLink>
         <NavLink to="/publish" icon={<GlobeIcon />}>
           Web公開
         </NavLink>
-        <NavLink to="/settings" icon={<SettingsIcon />}>
+        <NavLink to="/settings" icon={<UserIcon />}>
           設定
         </NavLink>
       </nav>
