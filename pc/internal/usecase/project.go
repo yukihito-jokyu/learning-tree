@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path/filepath"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -241,13 +240,9 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 			return fmt.Errorf("find project: %w", err)
 		}
 
-		// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（projects_root/<id>）の形でなければ、
+		// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（名前がこの ID）の形でなければ、
 		// 行もフォルダも消さずに止める（画面には SAVE_FAILED が返る）
-		if filepath.Base(p.FolderPath()) != id.String() {
-			return fmt.Errorf("check project folder %q: %w", p.FolderPath(), folderdeletion.ErrInvalidPath)
-		}
-
-		deletion, err = folderdeletion.New(p.FolderPath(), uc.now())
+		deletion, err = folderdeletion.NewForProject(id, p.FolderPath(), uc.now())
 		if err != nil {
 			return fmt.Errorf("check project folder %q: %w", p.FolderPath(), err)
 		}

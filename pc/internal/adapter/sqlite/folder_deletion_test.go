@@ -47,9 +47,12 @@ func TestFolderDeletionRepository(t *testing.T) {
 			},
 		},
 		{
-			name: "消せなかった回数を1増やす",
+			name: "消せなかった回数を書き換える",
 			op: func(ctx context.Context, repo *FolderDeletionRepository) error {
-				return repo.RecordFailure(ctx, pathA)
+				d := folderdeletion.Reconstruct(pathA, base.Add(time.Hour), 0)
+				d.RecordFailure()
+
+				return repo.Update(ctx, d)
 			},
 			want: []folderDeletionRow{
 				{Path: pathB, CreatedAt: base.UnixMilli()},
@@ -62,9 +65,9 @@ func TestFolderDeletionRepository(t *testing.T) {
 			want: []folderDeletionRow{{Path: pathA, CreatedAt: base.Add(time.Hour).UnixMilli()}},
 		},
 		{
-			name: "無いパスの回数を増やそうとしたら ErrNotFound を返す",
+			name: "無いパスを書き換えようとしたら ErrNotFound を返す",
 			op: func(ctx context.Context, repo *FolderDeletionRepository) error {
-				return repo.RecordFailure(ctx, "/r/x")
+				return repo.Update(ctx, folderdeletion.Reconstruct("/r/x", base, 1))
 			},
 			wantErr: folderdeletion.ErrNotFound,
 		},
@@ -204,8 +207,8 @@ func TestProjectDeletion_Rollback(t *testing.T) {
 func TestFolderDeletionRepository_RawRow(t *testing.T) {
 	t.Parallel()
 
-	// 壊れた行（プロジェクトのフォルダの形でないパス）も、保存した値のまま読める。パスを確かめるのは読む側。
-	// 回数が上限の行は、それ以上増やさない
+	// 壊れた行（プロジェクトのフォルダの形でないパス）も、検証せずに戻して読める（消す前に CheckRemovable で確かめる）。
+	// 回数が上限の行は、RecordFailure がそれ以上増やさないので、上限のまま書き戻る
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
@@ -215,8 +218,20 @@ func TestFolderDeletionRepository_RawRow(t *testing.T) {
 	}
 
 	repo := NewFolderDeletionRepository(db)
-	if err := repo.RecordFailure(t.Context(), "/r"); err != nil {
-		t.Fatalf("RecordFailure() error = %v", err)
+
+	deletions, err := repo.List(t.Context())
+	if err != nil || len(deletions) != 1 {
+		t.Fatalf("List() = %d 行, error = %v, want 1 行", len(deletions), err)
+	}
+
+	if err := deletions[0].CheckRemovable(); !errors.Is(err, folderdeletion.ErrInvalidPath) {
+		t.Errorf("CheckRemovable() error = %v, want %v", err, folderdeletion.ErrInvalidPath)
+	}
+
+	deletions[0].RecordFailure()
+
+	if err := repo.Update(t.Context(), deletions[0]); err != nil {
+		t.Fatalf("Update() error = %v", err)
 	}
 
 	want := []folderDeletionRow{{Path: "/r", Attempts: math.MaxInt64}}
@@ -250,7 +265,7 @@ func listFolderDeletions(t *testing.T, repo *FolderDeletionRepository) []folderD
 	for _, d := range deletions {
 		rows = append(
 			rows,
-			folderDeletionRow{Path: d.Path, CreatedAt: d.CreatedAt.UnixMilli(), Attempts: d.Attempts},
+			folderDeletionRow{Path: d.Path(), CreatedAt: d.CreatedAt().UnixMilli(), Attempts: d.Attempts()},
 		)
 	}
 

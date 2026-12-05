@@ -3,7 +3,6 @@ package usecase
 import (
 	"context"
 	"errors"
-	"math"
 	"slices"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -102,9 +101,9 @@ func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
 	return nil
 }
 
-// fakeFolderDeletionRepository は、後で消すフォルダの行を、保存した値のまま順に持つ記録。
+// fakeFolderDeletionRepository は、後で消すフォルダを順に持つ記録。
 type fakeFolderDeletionRepository struct {
-	deletions []folderdeletion.Record
+	deletions []*folderdeletion.FolderDeletion
 	err       error // 設定すると全メソッドがこのエラーを返す
 	createErr error // 設定すると Create がこのエラーを返す
 }
@@ -118,32 +117,32 @@ func (r *fakeFolderDeletionRepository) Create(_ context.Context, d *folderdeleti
 		return r.createErr
 	}
 
-	r.deletions = append(
-		r.deletions,
-		folderdeletion.Record{Path: d.Path(), CreatedAt: d.CreatedAt(), Attempts: d.Attempts()},
-	)
+	r.deletions = append(r.deletions, folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts()))
 
 	return nil
 }
 
-func (r *fakeFolderDeletionRepository) List(context.Context) ([]folderdeletion.Record, error) {
+func (r *fakeFolderDeletionRepository) List(context.Context) ([]*folderdeletion.FolderDeletion, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
 
-	return slices.Clone(r.deletions), nil
+	out := make([]*folderdeletion.FolderDeletion, 0, len(r.deletions))
+	for _, d := range r.deletions {
+		out = append(out, folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts()))
+	}
+
+	return out, nil
 }
 
-func (r *fakeFolderDeletionRepository) RecordFailure(_ context.Context, path string) error {
+func (r *fakeFolderDeletionRepository) Update(_ context.Context, d *folderdeletion.FolderDeletion) error {
 	if r.err != nil {
 		return r.err
 	}
 
 	for i, saved := range r.deletions {
-		if saved.Path == path {
-			if saved.Attempts < math.MaxInt64 {
-				r.deletions[i].Attempts++
-			}
+		if saved.Path() == d.Path() {
+			r.deletions[i] = folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts())
 
 			return nil
 		}
@@ -161,7 +160,7 @@ func (r *fakeFolderDeletionRepository) Delete(_ context.Context, path string) er
 
 	r.deletions = slices.DeleteFunc(
 		r.deletions,
-		func(d folderdeletion.Record) bool { return d.Path == path },
+		func(d *folderdeletion.FolderDeletion) bool { return d.Path() == path },
 	)
 	if len(r.deletions) == n {
 		return folderdeletion.ErrNotFound

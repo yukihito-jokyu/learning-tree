@@ -16,16 +16,16 @@ func TestFolderDeletionUsecase_Retry(t *testing.T) {
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	folderA := "/r/0b6c1d4e-8f3a-4c2b-9d1e-2f3a4b5c6d7e"
 	folderB := "/r/1c7d2e5f-9a4b-4d3c-8e2f-3a4b5c6d7e8f"
-	saved := func() []folderdeletion.Record {
-		return []folderdeletion.Record{
-			{Path: folderA, CreatedAt: base},
-			{Path: folderB, CreatedAt: base, Attempts: 2},
+	saved := func() []*folderdeletion.FolderDeletion {
+		return []*folderdeletion.FolderDeletion{
+			folderdeletion.Reconstruct(folderA, base, 0),
+			folderdeletion.Reconstruct(folderB, base, 2),
 		}
 	}
 
 	tests := []struct {
 		name         string
-		saved        []folderdeletion.Record
+		saved        []*folderdeletion.FolderDeletion
 		repoErr      error
 		removeAllErr error
 		wantRemoved  []string
@@ -47,10 +47,10 @@ func TestFolderDeletionUsecase_Retry(t *testing.T) {
 		},
 		{
 			name: "パスがプロジェクトのフォルダの形でない行は、消さずに回数を1増やして残し、ほかの行は消す",
-			saved: []folderdeletion.Record{
-				{Path: "/r", CreatedAt: base},
-				{Path: folderA, CreatedAt: base},
-				{Path: "/r/notes", CreatedAt: base, Attempts: 4},
+			saved: []*folderdeletion.FolderDeletion{
+				folderdeletion.Reconstruct("/r", base, 0),
+				folderdeletion.Reconstruct(folderA, base, 0),
+				folderdeletion.Reconstruct("/r/notes", base, 4),
 			},
 			wantRemoved: []string{folderA},
 			wantLeft:    map[string]int64{"/r": 1, "/r/notes": 5},
@@ -92,7 +92,7 @@ func checkLeft(t *testing.T, deletions *fakeFolderDeletionRepository, want map[s
 
 	left := map[string]int64{}
 	for _, d := range deletions.deletions {
-		left[d.Path] = d.Attempts
+		left[d.Path()] = d.Attempts()
 	}
 
 	if !maps.Equal(left, want) {

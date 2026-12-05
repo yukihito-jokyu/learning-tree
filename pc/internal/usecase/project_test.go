@@ -611,8 +611,8 @@ func checkScheduled(
 	}
 
 	d := deletions.deletions[0]
-	if d.Path != created[0] || !d.CreatedAt.Equal(now) || d.Attempts != 0 {
-		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, 0)", d.Path, d.CreatedAt, d.Attempts, created[0], now)
+	if d.Path() != created[0] || !d.CreatedAt().Equal(now) || d.Attempts() != 0 {
+		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, 0)", d.Path(), d.CreatedAt(), d.Attempts(), created[0], now)
 	}
 }
 
@@ -705,7 +705,7 @@ func checkLeftDeletion(t *testing.T, deletions *fakeFolderDeletionRepository, pa
 	}
 
 	d := deletions.deletions[0]
-	if d.Path != path || !d.CreatedAt.Equal(now) || d.Attempts != want {
-		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, %d)", d.Path, d.CreatedAt, d.Attempts, path, now, want)
+	if d.Path() != path || !d.CreatedAt().Equal(now) || d.Attempts() != want {
+		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, %d)", d.Path(), d.CreatedAt(), d.Attempts(), path, now, want)
 	}
 }
