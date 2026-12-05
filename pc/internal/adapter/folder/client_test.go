@@ -3,6 +3,7 @@ package folder
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -126,7 +127,12 @@ func TestClient_Remove(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "空のフォルダを消せる"},
-		{name: "中身があるフォルダは消さずにエラーを返す", withFile: true, wantErr: errAny},
+		{
+			// 中核は、この理由のときだけ後で消すフォルダに入れない（利用者のファイルを消さないため）
+			name:     "中身があるフォルダは消さずに、fs.ErrExist として見分けられるエラーを返す",
+			withFile: true,
+			wantErr:  fs.ErrExist,
+		},
 	}
 
 	for _, tt := range tests {
@@ -143,6 +149,38 @@ func TestClient_Remove(t *testing.T) {
 			_, statErr := os.Stat(path)
 			if gone := errors.Is(statErr, os.ErrNotExist); gone != (tt.wantErr == nil) {
 				t.Errorf("フォルダが消えたか = %v, want %v", gone, tt.wantErr == nil)
+			}
+		})
+	}
+}
+
+func TestClient_RemoveAll(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		path func(t *testing.T) string
+	}{
+		{name: "中身があるフォルダを中身ごと消す", path: func(t *testing.T) string { t.Helper(); return folderPath(t, true) }},
+		{name: "空のフォルダを消す", path: func(t *testing.T) string { t.Helper(); return folderPath(t, false) }},
+		{
+			name: "無いフォルダなら何もせず nil を返す",
+			path: func(t *testing.T) string { t.Helper(); return filepath.Join(t.TempDir(), "missing") },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := tt.path(t)
+
+			if err := NewClient().RemoveAll(t.Context(), path); err != nil {
+				t.Fatalf("RemoveAll() error = %v", err)
+			}
+
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("フォルダが残った: Stat() error = %v", err)
 			}
 		})
 	}

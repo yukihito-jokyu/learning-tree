@@ -67,8 +67,18 @@ func (*Client) Create(_ context.Context, path string) error {
 }
 
 // Remove は、空のフォルダを消す。中身があるときは消さずにエラーを返す（利用者のファイルを消さないため）。
+// そのエラーは、OS の ENOTEMPTY（Windows では ERROR_DIR_NOT_EMPTY）を包むので、errors.Is(err, fs.ErrExist) で見分けられる。
 func (*Client) Remove(_ context.Context, path string) error {
 	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("remove folder: %w", err)
+	}
+
+	return nil
+}
+
+// RemoveAll は、path のフォルダを中身ごと消す。path が無いときは何もしない（消し直しで同じ結果にするため）。
+func (*Client) RemoveAll(_ context.Context, path string) error {
+	if err := os.RemoveAll(path); err != nil {
 		return fmt.Errorf("remove folder: %w", err)
 	}
 

@@ -11,6 +11,11 @@ type projectUsecase interface {
 	Create(ctx context.Context, in usecase.CreateProjectInput) (*usecase.ProjectOutput, error)
 	Update(ctx context.Context, in usecase.UpdateProjectInput) (*usecase.ProjectOutput, error)
 	List(ctx context.Context) (*usecase.ProjectListOutput, error)
+	PreviewDelete(
+		ctx context.Context,
+		in usecase.PreviewDeleteProjectInput,
+	) (*usecase.PreviewDeleteProjectOutput, error)
+	Delete(ctx context.Context, in usecase.DeleteProjectInput) error
 }
 
 // ProjectService は画面から呼ぶプロジェクトの操作。
@@ -65,4 +70,26 @@ func (s *ProjectService) List(ctx context.Context) (*ProjectListResponse, error)
 	res := newProjectListResponse(out)
 
 	return &res, nil
+}
+
+// PreviewDelete は、削除すると一緒に消える元の動画と派生の本数を返す（設計書の「プロジェクトを削除する」の confirm=false）。
+func (s *ProjectService) PreviewDelete(
+	ctx context.Context,
+	req PreviewDeleteProjectRequest,
+) (*PreviewDeleteProjectResponse, error) {
+	out, err := s.uc.PreviewDelete(ctx, usecase.PreviewDeleteProjectInput{ProjectID: req.ProjectID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &PreviewDeleteProjectResponse{RootCount: out.RootCount, DerivedCount: out.DerivedCount}, nil
+}
+
+// Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
+func (s *ProjectService) Delete(ctx context.Context, req DeleteProjectRequest) error {
+	if err := s.uc.Delete(ctx, usecase.DeleteProjectInput{ProjectID: req.ProjectID}); err != nil {
+		return toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return nil
 }

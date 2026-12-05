@@ -52,6 +52,7 @@
 | 名前・題を変える | `Rename` | `RenameVideo` |
 | 直す・保存する（中身を書き換える） | `Update` | `UpdateTemplate` |
 | 削除する | `Delete` | `DeleteVideo` |
+| 削除の前に数える（削除の境界の confirm=false） | `PreviewDelete` | `PreviewDeleteProject` |
 | 元に戻す | `Restore` | `RestoreVideo` |
 | 複製する | `Duplicate` | `DuplicateTemplate` |
 | 並べ替える | `Reorder` | `ReorderRequests` |
@@ -117,6 +118,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|---|
 | アプリの設定 | `app_settings` | `app_setting` | pc |
 | プロジェクト | `projects` | `project` | pc |
+| 後で消すフォルダ | `folder_deletions` | `folder_deletion` | pc |
 
 ### 2.2 機能
 
@@ -127,6 +129,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを作る・直す（`op=create`） | `project` | `Create` | `useCreateProjectMutation` |
 | 記録を読み取る（`op=projects`） | `project` | `List` | — |
 | プロジェクトを作る・直す（`op=update`） | `project` | `Update` | `useUpdateProjectMutation` |
+| プロジェクトを削除する（`confirm=false`） | `project` | `PreviewDelete` | —（`projectDeletePreviewQueryOptions` で読む） |
+| プロジェクトを削除する（`confirm=true`） | `project` | `Delete` | `useDeleteProjectMutation` |
+| 起動時の回復（回復「プロジェクトの削除で、記録を消した後、フォルダを消す前に止まった」） | `folder_deletion` | `Retry` | —（`main.go` が起動のときに呼ぶ） |
 
 ### 2.3 画面
 

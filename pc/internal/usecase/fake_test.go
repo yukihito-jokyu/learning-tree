@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 )
 
@@ -49,13 +50,15 @@ func (r *fakeAppSettingRepository) Save(_ context.Context, s *appsetting.AppSett
 }
 
 // fakeFolderClient は、writable に入れたパスだけを書き込める既存のフォルダとみなす。
-// Create と Remove は、作ったフォルダを created に持つ。
+// Create と Remove は、作ったフォルダを created に持つ。RemoveAll は、消したフォルダを removedAll に持つ。
 type fakeFolderClient struct {
-	writable  []string
-	called    int
-	created   []string
-	createErr error // 設定すると Create がこのエラーを返す
-	removeErr error // 設定すると Remove がこのエラーを返す
+	writable     []string
+	called       int
+	created      []string
+	removedAll   []string
+	createErr    error // 設定すると Create がこのエラーを返す
+	removeErr    error // 設定すると Remove がこのエラーを返す
+	removeAllErr error // 設定すると RemoveAll がこのエラーを返す
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -88,12 +91,91 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 	return nil
 }
 
+func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
+	if c.removeAllErr != nil {
+		return c.removeAllErr
+	}
+
+	c.removedAll = append(c.removedAll, path)
+
+	return nil
+}
+
+// fakeFolderDeletionRepository は、後で消すフォルダを順に持つ記録。
+type fakeFolderDeletionRepository struct {
+	deletions []*folderdeletion.FolderDeletion
+	err       error // 設定すると全メソッドがこのエラーを返す
+	createErr error // 設定すると Create がこのエラーを返す
+}
+
+func (r *fakeFolderDeletionRepository) Create(_ context.Context, d *folderdeletion.FolderDeletion) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
+	}
+
+	r.deletions = append(r.deletions, folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts()))
+
+	return nil
+}
+
+func (r *fakeFolderDeletionRepository) List(context.Context) ([]*folderdeletion.FolderDeletion, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	out := make([]*folderdeletion.FolderDeletion, 0, len(r.deletions))
+	for _, d := range r.deletions {
+		out = append(out, folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts()))
+	}
+
+	return out, nil
+}
+
+func (r *fakeFolderDeletionRepository) Update(_ context.Context, d *folderdeletion.FolderDeletion) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, saved := range r.deletions {
+		if saved.Path() == d.Path() {
+			r.deletions[i] = folderdeletion.Reconstruct(d.Path(), d.CreatedAt(), d.Attempts())
+
+			return nil
+		}
+	}
+
+	return folderdeletion.ErrNotFound
+}
+
+func (r *fakeFolderDeletionRepository) Delete(_ context.Context, path string) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	n := len(r.deletions)
+
+	r.deletions = slices.DeleteFunc(
+		r.deletions,
+		func(d *folderdeletion.FolderDeletion) bool { return d.Path() == path },
+	)
+	if len(r.deletions) == n {
+		return folderdeletion.ErrNotFound
+	}
+
+	return nil
+}
+
 // fakeProjectRepository は、足したプロジェクトを順に持つ記録。List はこの順のまま返す。
 type fakeProjectRepository struct {
 	projects  []*project.Project
 	updated   int   // Update で書き換えた回数
 	err       error // 設定すると全メソッドがこのエラーを返す
 	updateErr error // 設定すると Update がこのエラーを返す
+	deleteErr error // 設定すると Delete がこのエラーを返す
 }
 
 func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) error {
@@ -150,6 +232,21 @@ func (r *fakeProjectRepository) List(context.Context) ([]*project.Project, error
 	}
 
 	return r.projects, nil
+}
+
+func (r *fakeProjectRepository) Delete(_ context.Context, id project.ID) error {
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+
+	n := len(r.projects)
+
+	r.projects = slices.DeleteFunc(r.projects, func(p *project.Project) bool { return p.ID() == id })
+	if len(r.projects) == n {
+		return project.ErrNotFound
+	}
+
+	return nil
 }
 
 // fakeTxManager は、fn をそのまま呼ぶ。

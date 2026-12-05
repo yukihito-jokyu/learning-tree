@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@learning-tree/ui/components/button";
@@ -11,6 +12,7 @@ import { ProjectList } from "./project-list";
 // プロジェクトの画面。作ったプロジェクトの一覧を出し、1つを選ぶとそのプロジェクトの画面を開く
 export function ProjectsScreen() {
   const { data, error, isPending, refetch } = useQuery(projectListQueryOptions());
+  const createLinkRef = useRef<HTMLAnchorElement>(null);
 
   const body = () => {
     if (isPending) {
@@ -35,14 +37,14 @@ export function ProjectsScreen() {
         />
       );
     }
-    return <ProjectList projects={data} />;
+    return <ProjectList projects={data} createLinkRef={createLinkRef} />;
   };
 
   return (
     <div className="flex max-w-300 flex-col gap-6 p-8">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-title">プロジェクト</h1>
-        <Link to="/projects/new" className={buttonVariants()}>
+        <Link ref={createLinkRef} to="/projects/new" className={buttonVariants()}>
           プロジェクトを作る
         </Link>
       </div>

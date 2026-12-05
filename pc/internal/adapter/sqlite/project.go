@@ -164,6 +164,30 @@ func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error
 	return projects, errors.Join(err, closeRows(rows))
 }
 
+// Delete は ID のプロジェクトの行を消す。行が無ければ project.ErrNotFound を返す。
+func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
+	const q = `
+		DELETE FROM projects
+		WHERE id = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, id.String())
+	if err != nil {
+		return fmt.Errorf("delete project: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count deleted projects: %w", err)
+	}
+
+	if n == 0 {
+		return project.ErrNotFound
+	}
+
+	return nil
+}
+
 // scanner は *sql.Row と *sql.Rows の共通の部分。
 type scanner interface {
 	Scan(dest ...any) error

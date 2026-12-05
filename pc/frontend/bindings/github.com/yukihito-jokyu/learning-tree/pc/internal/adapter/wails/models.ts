@@ -34,6 +34,29 @@ export interface CreateProjectResponse {
 }
 
 /**
+ * DeleteProjectRequest はプロジェクトを削除するときの入力（設計書の「プロジェクトを削除する」の confirm=true）。
+ */
+export interface DeleteProjectRequest {
+    "projectId": string;
+}
+
+/**
+ * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
+ * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
+ */
+export interface PreviewDeleteProjectRequest {
+    "projectId": string;
+}
+
+/**
+ * PreviewDeleteProjectResponse は画面に返す、削除すると一緒に消える本数（設計書の「プロジェクトを削除する」の preview の項目）。
+ */
+export interface PreviewDeleteProjectResponse {
+    "rootCount": number;
+    "derivedCount": number;
+}
+
+/**
  * ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
  */
 export interface ProjectListResponse {
