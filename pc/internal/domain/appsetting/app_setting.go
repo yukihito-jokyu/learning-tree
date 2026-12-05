@@ -6,9 +6,20 @@ import (
 	"unicode/utf8"
 )
 
-// KeyProjectsRoot は、プロジェクトのフォルダを置く場所（作業フォルダ）の設定の名前。値は絶対パス。
-// 設計書の名前のうち、今受けるのはこれだけ。ほかの名前は、名前ごとの検査を作るときに足す。
-const KeyProjectsRoot Key = "projects_root"
+// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
+const (
+	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
+	KeyTheme Key = "theme"
+	// KeyProjectsRoot は、プロジェクトのフォルダを置く場所（作業フォルダ）の設定の名前。値は絶対パス。
+	KeyProjectsRoot Key = "projects_root"
+)
+
+// 明暗の設定の値。system は端末の明暗に合わせる。
+const (
+	themeSystem = "system"
+	themeLight  = "light"
+	themeDark   = "dark"
+)
 
 // maxValueLength は、値の文字数の上限（設計書の「設定を保存する」の最大サイズ）。
 const maxValueLength = 1000
@@ -52,7 +63,7 @@ func (s *AppSetting) Value() string { return s.value }
 func (k Key) String() string { return string(k) }
 
 func (k Key) accepted() bool {
-	return k == KeyProjectsRoot
+	return k == KeyTheme || k == KeyProjectsRoot
 }
 
 func validateValue(key Key, value string) error {
@@ -60,8 +71,16 @@ func validateValue(key Key, value string) error {
 		return ErrInvalidValue
 	}
 
-	if key == KeyProjectsRoot && !filepath.IsAbs(value) {
-		return ErrInvalidValue
+	switch key {
+	case KeyTheme:
+		if value != themeSystem && value != themeLight && value != themeDark {
+			return ErrInvalidValue
+		}
+
+	case KeyProjectsRoot:
+		if !filepath.IsAbs(value) {
+			return ErrInvalidValue
+		}
 	}
 
 	return nil

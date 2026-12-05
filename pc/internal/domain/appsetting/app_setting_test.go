@@ -45,11 +45,32 @@ func TestNew(t *testing.T) {
 			value:   absPath(1001),
 			wantErr: appsetting.ErrInvalidValue,
 		},
+		{name: "theme に system を渡すと作れる", key: "theme", value: "system"},
+		{name: "theme に light を渡すと作れる", key: "theme", value: "light"},
+		{name: "theme に dark を渡すと作れる", key: "theme", value: "dark"},
+		{
+			name:    "theme に決まった値にない auto を渡すと ErrInvalidValue",
+			key:     "theme",
+			value:   "auto",
+			wantErr: appsetting.ErrInvalidValue,
+		},
+		{
+			name:    "theme が大文字の Dark だと ErrInvalidValue",
+			key:     "theme",
+			value:   "Dark",
+			wantErr: appsetting.ErrInvalidValue,
+		},
+		{
+			name:    "theme が空だと ErrInvalidValue",
+			key:     "theme",
+			value:   "",
+			wantErr: appsetting.ErrInvalidValue,
+		},
 		{
 			// flow:#13/E16
-			name:    "名前が theme（設計書にはあるが、まだ受けない名前）なら ErrInvalidKey",
-			key:     "theme",
-			value:   "dark",
+			name:    "名前が relay_url（設計書にはあるが、まだ受けない名前）なら ErrInvalidKey",
+			key:     "relay_url",
+			value:   "wss://example.com",
 			wantErr: appsetting.ErrInvalidKey,
 		},
 		{
