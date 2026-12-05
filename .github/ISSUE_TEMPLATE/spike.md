@@ -1,6 +1,6 @@
 ---
 name: spike
-about: 危ないところを使い捨ての枝で試す issue（開発フロー）
+about: 試せば決まる分かれ道を、使い捨ての試作で確かめて決める issue
 title: ""
 labels: spike
 ---
