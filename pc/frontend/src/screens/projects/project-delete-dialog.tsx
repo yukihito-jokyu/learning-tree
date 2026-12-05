@@ -8,12 +8,15 @@ import { projectDeletePreviewQueryOptions, useDeleteProjectMutation } from "../.
 
 type ProjectDeleteDialogProps = {
   project: ProjectResponse;
+  // 「やめる」と Esc で呼ぶ
   onClose: () => void;
+  // 削除できたときに呼ぶ。閉じて、フォーカスの行き先を決めるのは使う側
+  onDeleted: () => void;
 };
 
 // 削除の確かめ。先に一緒に消える本数を数え、フォルダの中のファイルが消えることと元に戻せないことを示す（ui.md）。
 // 「削除する」で同じ ID のプロジェクトを削除し、消せたら閉じて知らせる。失敗は閉じずに Banner で出す
-export function ProjectDeleteDialog({ project, onClose }: ProjectDeleteDialogProps) {
+export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDeleteDialogProps) {
   const preview = useQuery(projectDeletePreviewQueryOptions(project.id));
   const mutation = useDeleteProjectMutation();
 
@@ -50,7 +53,7 @@ export function ProjectDeleteDialog({ project, onClose }: ProjectDeleteDialogPro
           {
             onSuccess: () => {
               showToast({ message: "削除しました" });
-              onClose();
+              onDeleted();
             },
           },
         );

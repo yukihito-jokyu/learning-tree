@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@learning-tree/ui/components/button";
 
@@ -21,7 +21,8 @@ type DialogProps = {
 };
 
 // 晴天の Dialog（rules 3.1）。HTML の dialog を showModal で開き、背後を scrim で覆ってほかの場所を押せなくする。
-// 開くと最初のボタン（やめる）にフォーカスが移り、閉じるとブラウザが開く前の場所へフォーカスを戻す
+// 開くと最初のボタン（やめる）にフォーカスが移り、閉じる（open を false にする・外す）とブラウザが開く前の場所へフォーカスを戻す。
+// 開く前の場所が閉じるときに無くなっていたら（削除した行のボタンなど）、行き先は使う側が決めてフォーカスを移す
 export function Dialog({
   open,
   title,
@@ -47,6 +48,18 @@ export function Dialog({
       dialog.close();
     }
   }, [open]);
+
+  // 開いたまま外されるときも、DOM から外れる前に close を通す。ブラウザが開く前の場所へフォーカスを戻すのは
+  // close の手順の中だけで、開いた dialog を DOM から外してもフォーカスは戻らず body へ落ちるため。
+  // 外すときの layout effect の片付けは、DOM から外す前に走る
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      if (dialog?.open === true) {
+        dialog.close();
+      }
+    };
+  }, []);
 
   return (
     <dialog

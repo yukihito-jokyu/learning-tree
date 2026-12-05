@@ -3,13 +3,26 @@ import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Dialog } from "@learning-tree/ui/components/dialog";
 
-// jsdom は dialog の showModal と close を持たないので、open の属性を付け外しするだけのものを置く
+// jsdom は dialog の showModal と close を持たないので、仕様のフォーカスの動きだけをまねたものを置く。
+// showModal は開く前の場所を覚えて最初のボタンへ、close は覚えた場所へフォーカスを戻す。
+// 開いた dialog を DOM から外したときは、仕様と同じく何もしない（フォーカスは body へ落ちる）
+const openers = new WeakMap<HTMLDialogElement, Element | null>();
+// close を呼んだとき、dialog がまだ DOM の中にあったか
+const closedWhileConnected: boolean[] = [];
+
 function showModal(this: HTMLDialogElement) {
+  openers.set(this, document.activeElement);
   this.setAttribute("open", "");
+  this.querySelector("button")?.focus();
 }
 
 function close(this: HTMLDialogElement) {
+  closedWhileConnected.push(this.isConnected);
   this.removeAttribute("open");
+  const opener = openers.get(this);
+  if (opener instanceof HTMLElement && opener.isConnected) {
+    opener.focus();
+  }
 }
 
 beforeAll(() => {
@@ -17,7 +30,10 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = close;
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  closedWhileConnected.length = 0;
+});
 
 type Handlers = { onConfirm: () => void; onCancel: () => void };
 
@@ -105,5 +121,46 @@ describe("Dialog の操作", () => {
       </Dialog>,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// 開く前の場所（削除のボタン）と、出し入れできる Dialog
+function Screen({ dialogShown, open }: { dialogShown: boolean; open: boolean }) {
+  return (
+    <>
+      <button type="button">削除</button>
+      {dialogShown ? (
+        <Dialog
+          open={open}
+          title="題"
+          confirmLabel="削除する"
+          onConfirm={vi.fn<() => void>()}
+          onCancel={vi.fn<() => void>()}
+        >
+          本文
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+describe("Dialog を閉じた後のフォーカス", () => {
+  it.each([
+    { name: "open を false にすると、開く前の場所へフォーカスを戻す", next: { dialogShown: true, open: false } },
+    {
+      name: "開いたまま外しても、DOM から外す前に close を通して、開く前の場所へフォーカスを戻す",
+      next: { dialogShown: false, open: true },
+    },
+  ])("$name", ({ next }) => {
+    const { rerender } = render(<Screen dialogShown={false} open={false} />);
+    const opener = screen.getByRole("button", { name: "削除" });
+    opener.focus();
+
+    rerender(<Screen dialogShown open />);
+    expect(document.activeElement?.textContent).toBe("やめる");
+
+    rerender(<Screen {...next} />);
+    expect(closedWhileConnected).toStrictEqual([true]);
+    expect(document.activeElement).toBe(opener);
   });
 });
