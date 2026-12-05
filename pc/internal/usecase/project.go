@@ -93,6 +93,7 @@ func NewProjectUsecase(
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
 // 検査は、文字数、フォルダの作成、の順に行う。作業フォルダの下に ID のフォルダを作ってから行を足し、
 // 行を足せなかったら作ったフォルダを消し、それも消せなければ、後で消すフォルダ（folder_deletions）に入れて次の起動で消す。
+// ただし、中身があって消せなかったとき（fs.ErrExist）は、利用者のファイルを消さないよう、後で消すフォルダにも入れない。
 func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*ProjectOutput, error) {
 	settings, err := uc.settings.List(ctx)
 	if err != nil {
@@ -123,11 +124,14 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 	if err := uc.projects.Create(ctx, p); err != nil {
 		err = fmt.Errorf("create project: %w", err)
 		if rmErr := uc.folders.Remove(ctx, p.FolderPath()); rmErr != nil {
-			return nil, errors.Join(
-				err,
-				fmt.Errorf("remove project folder: %w", rmErr),
-				uc.scheduleFolderDeletion(ctx, p.FolderPath()),
-			)
+			rmErr = fmt.Errorf("remove project folder: %w", rmErr)
+
+			// 中身があって消せなかったときは、利用者のファイルかもしれないので、後で中身ごと消す印も付けない
+			if errors.Is(rmErr, fs.ErrExist) {
+				return nil, errors.Join(err, rmErr)
+			}
+
+			return nil, errors.Join(err, rmErr, uc.scheduleFolderDeletion(ctx, p.FolderPath()))
 		}
 
 		return nil, err

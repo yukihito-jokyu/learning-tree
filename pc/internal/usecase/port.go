@@ -21,7 +21,7 @@ type FolderClient interface {
 	CheckWritable(ctx context.Context, path string) error
 	// Create は、path のフォルダを新しく作る。親のフォルダが無いときと、path がもうあるときはエラーを返す。
 	Create(ctx context.Context, path string) error
-	// Remove は、Create で作った空のフォルダを消す。中身があるときは消さずにエラーを返す。
+	// Remove は、Create で作った空のフォルダを消す。中身があるときは消さずに、fs.ErrExist を包んだエラーを返す。
 	Remove(ctx context.Context, path string) error
 	// RemoveAll は、path のフォルダを中身ごと消す。path が無いときは何もせず、エラーも返さない。
 	RemoveAll(ctx context.Context, path string) error

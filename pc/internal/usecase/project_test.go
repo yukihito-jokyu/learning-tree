@@ -105,6 +105,14 @@ func TestProjectUsecase_Create(t *testing.T) {
 			wantErr:       errRemove,
 		},
 		{
+			name:      "行を足せず、フォルダに中身があって消せなければ、両方のエラーを返し、後で消すフォルダには入れない",
+			saved:     map[string]string{"projects_root": folderA},
+			repoErr:   errFake,
+			removeErr: fmt.Errorf("remove folder: %w", &fs.PathError{Op: "remove", Path: "/x/y", Err: errNotEmpty}),
+			input:     CreateProjectInput{Name: "線形代数"},
+			wantErr:   errNotEmpty,
+		},
+		{
 			name:        "後で消すフォルダにも入れられなければ、その失敗も返す",
 			saved:       map[string]string{"projects_root": folderA},
 			repoErr:     errFake,
@@ -576,9 +584,11 @@ func checkUpdated(t *testing.T, projects *fakeProjectRepository, want ProjectOut
 }
 
 // errRemove は、フォルダを消せなかった失敗。errSchedule は、後で消すフォルダに入れられなかった失敗。
+// errNotEmpty は、中身があってフォルダを消せなかった失敗（OS の ENOTEMPTY と同じく fs.ErrExist に当たる）。
 var (
 	errRemove   = errors.New("fake remove failure")
 	errSchedule = errors.New("fake schedule failure")
+	errNotEmpty = fmt.Errorf("directory not empty: %w", fs.ErrExist)
 )
 
 // checkScheduled は、want なら作ったフォルダ（created の1つ）を時刻 now で後で消すフォルダに入れたこと、

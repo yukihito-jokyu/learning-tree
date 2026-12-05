@@ -3,6 +3,7 @@ package folder
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -126,7 +127,12 @@ func TestClient_Remove(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "空のフォルダを消せる"},
-		{name: "中身があるフォルダは消さずにエラーを返す", withFile: true, wantErr: errAny},
+		{
+			// 中核は、この理由のときだけ後で消すフォルダに入れない（利用者のファイルを消さないため）
+			name:     "中身があるフォルダは消さずに、fs.ErrExist として見分けられるエラーを返す",
+			withFile: true,
+			wantErr:  fs.ErrExist,
+		},
 	}
 
 	for _, tt := range tests {
