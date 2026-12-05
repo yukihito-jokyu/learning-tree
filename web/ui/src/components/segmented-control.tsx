@@ -19,6 +19,7 @@ type SegmentedControlProps<T extends string> = {
 
 // 晴天の SegmentedControl（rules 3.1）。HTML の radio を使うので、矢印のキーで選び直せる
 // 選択中は地を bg-card にして小さな影と太字で示し、primary で示さない
+// 選択肢1つの高さは押せるものの最小（touch-min の 44px。rules 2.2）にする
 export function SegmentedControl<T extends string>({
   legend,
   name,
@@ -37,7 +38,7 @@ export function SegmentedControl<T extends string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors duration-120 ease-standard has-checked:bg-card has-checked:font-bold has-checked:text-foreground has-checked:shadow-card has-focus-visible:ring-2 has-focus-visible:ring-ring dark:has-checked:shadow-none"
+          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors duration-120 ease-standard has-checked:bg-card has-checked:font-bold has-checked:text-foreground has-checked:shadow-card has-focus-visible:ring-2 has-focus-visible:ring-ring dark:has-checked:shadow-none"
         >
           <input
             type="radio"

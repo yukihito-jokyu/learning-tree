@@ -15,7 +15,11 @@ type Sort = (typeof options)[number]["value"];
 
 describe("SegmentedControl の選択", () => {
   it.each([
-    { name: "value の選択肢だけが選ばれ、太字と bg-card で示す", value: "opened" as const, want: "最近開いた順" },
+    {
+      name: "value の選択肢だけが選ばれ、太字と bg-card で示し、高さは押せるものの最小の 44px にする",
+      value: "opened" as const,
+      want: "最近開いた順",
+    },
     { name: "value を変えると、選ばれている選択肢も変わる", value: "name" as const, want: "名前順" },
   ])("$name", ({ value, want }) => {
     render(
@@ -30,7 +34,7 @@ describe("SegmentedControl の選択", () => {
     expect(screen.getByRole("radiogroup", { name: "並び順" })).toBeTruthy();
     const checked = screen.getAllByRole<HTMLInputElement>("radio").filter((radio) => radio.checked);
     expect(checked.map((radio) => radio.labels?.[0]?.textContent)).toEqual([want]);
-    for (const name of ["has-checked:bg-card", "has-checked:font-bold", "text-muted-foreground"]) {
+    for (const name of ["has-checked:bg-card", "has-checked:font-bold", "text-muted-foreground", "min-h-11"]) {
       expect(screen.getByText(want).classList).toContain(name);
     }
   });
