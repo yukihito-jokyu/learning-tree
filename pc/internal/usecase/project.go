@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -70,7 +71,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 	}
 
 	if err := uc.folders.Create(ctx, p.FolderPath()); err != nil {
-		return nil, &FolderError{Reason: err.Error()}
+		return nil, &FolderError{Reason: osReason(err)}
 	}
 
 	if err := uc.projects.Create(ctx, p); err != nil {
@@ -83,6 +84,15 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 	}
 
 	return &ProjectOutput{ID: p.ID().String(), Revision: p.Revision()}, nil
+}
+
+// osReason は、フォルダの操作のエラーから OS の返した理由だけを取り出す。パスや包みの文は画面に出さない。
+func osReason(err error) string {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err.Error()
+	}
+
+	return err.Error()
 }
 
 // findSetting は、設定の一覧から key の値を返す。無ければ空。

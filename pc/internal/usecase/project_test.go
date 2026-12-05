@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -62,6 +64,17 @@ func TestProjectUsecase_Create(t *testing.T) {
 			createErr:  errFake,
 			input:      CreateProjectInput{Name: "線形代数"},
 			wantReason: errFake.Error(),
+			wantErr:    errAnyFolder,
+		},
+		{
+			name:  "フォルダの操作が PathError で失敗したら、パスと包みの文を除いた OS の理由だけを返す",
+			saved: map[string]string{"projects_root": folderA},
+			createErr: fmt.Errorf(
+				"create folder: %w",
+				&fs.PathError{Op: "mkdir", Path: "/x/y", Err: fs.ErrPermission},
+			),
+			input:      CreateProjectInput{Name: "線形代数"},
+			wantReason: fs.ErrPermission.Error(),
 			wantErr:    errAnyFolder,
 		},
 		{
