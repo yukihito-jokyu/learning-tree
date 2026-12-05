@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FieldError } from "@learning-tree/ui/components/field-error";
@@ -32,6 +32,16 @@ function splitErrors(saveError: unknown, pickError: unknown) {
 export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
   const [pickError, setPickError] = useState<unknown>(null);
   const mutation = useUpdateAppSettingMutation();
+  const pickButtonRef = useRef<HTMLButtonElement>(null);
+  const wasPending = useRef(false);
+
+  // 保存の間はボタンが押せなくなり、フォーカスが外れる。保存が終わったら、成功でも失敗でもボタンに戻す
+  useEffect(() => {
+    if (wasPending.current && !mutation.isPending) {
+      pickButtonRef.current?.focus();
+    }
+    wasPending.current = mutation.isPending;
+  }, [mutation.isPending]);
 
   const pickAndSave = async () => {
     setPickError(null);
@@ -85,10 +95,13 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
           )}
         />
         {fieldText === null ? null : (
-          <FieldError
-            id={folderErrorId}
-            message={`${fieldText.title}${fieldText.description}作業フォルダは ${projectsRoot} のままです。`}
-          />
+          // FieldError は知らせの領域を持たない。フォーカスはボタンにあるので、Banner と同じく alert で読み上げさせる
+          <div role="alert">
+            <FieldError
+              id={folderErrorId}
+              message={`${fieldText.title}${fieldText.description}作業フォルダは ${projectsRoot} のままです。`}
+            />
+          </div>
         )}
         <p id={noteId} className="text-label text-muted-foreground">
           変えても、今あるプロジェクトのフォルダは動かしません。新しく作るプロジェクトから新しい場所を使います。
@@ -96,6 +109,7 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
       </div>
       <div>
         <Button
+          ref={pickButtonRef}
           variant="outline"
           pending={mutation.isPending}
           onClick={() => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FieldError } from "@learning-tree/ui/components/field-error";
@@ -17,6 +17,16 @@ export function FolderSetupScreen() {
   const [folder, setFolder] = useState("");
   const [pickError, setPickError] = useState<unknown>(null);
   const mutation = useUpdateAppSettingMutation();
+  const pickButtonRef = useRef<HTMLButtonElement>(null);
+  const wasPending = useRef(false);
+
+  // 保存の間はボタンが押せなくなり、フォーカスが外れる。失敗して画面に残ったら、選び直せるように「フォルダを選ぶ」へ戻す
+  useEffect(() => {
+    if (wasPending.current && !mutation.isPending) {
+      pickButtonRef.current?.focus();
+    }
+    wasPending.current = mutation.isPending;
+  }, [mutation.isPending]);
 
   const pickFolder = async () => {
     setPickError(null);
@@ -78,11 +88,15 @@ export function FolderSetupScreen() {
             )}
           />
           {fieldText === null ? null : (
-            <FieldError id={folderErrorId} message={`${fieldText.title}${fieldText.description}`} />
+            // FieldError は知らせの領域を持たない。フォーカスはボタンにあるので、Banner と同じく alert で読み上げさせる
+            <div role="alert">
+              <FieldError id={folderErrorId} message={`${fieldText.title}${fieldText.description}`} />
+            </div>
           )}
         </div>
         <div className="flex gap-3">
           <Button
+            ref={pickButtonRef}
             variant="outline"
             disabled={mutation.isPending}
             onClick={() => {
