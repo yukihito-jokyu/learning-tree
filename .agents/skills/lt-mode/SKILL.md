@@ -1,6 +1,6 @@
 ---
 name: lt-mode
-description: 学習ツリーの作業の入口。依頼を手順書（機能・不具合・調査・リファクタリング・試作・PR を出す・PR を見守る・自律実行）に振り分け、原則を引いて判断し、戻せる作業は聞かずに進めて確かめた結果を見せる。/lt-mode で呼ぶ。
+description: 学習ツリーの作業の入口。依頼を手順書（機能・不具合・調査・リファクタリング・試作・PR を出す・見直して merge する・PR を見守る・自律実行）に振り分け、原則を引いて判断し、戻せる作業は聞かずに進めて確かめた結果を見せる。/lt-mode で呼ぶ。
 disable-model-invocation: true
 ---
 
@@ -31,6 +31,7 @@ pstack の poteto-mode の考え方を、このプロジェクト向けに作り
 | 振る舞いを変えずに構造だけ直す | [refactoring](playbooks/refactoring.md) |
 | 試して決める（spike） | [prototype](playbooks/prototype.md) |
 | PR を出す（ほかの手順書の最後に必ず通る） | [opening-a-pr](playbooks/opening-a-pr.md) |
+| PR を見直し、直して develop へ merge し、次の issue に移る（PR を出した後に必ず通る） | [review](playbooks/review.md) |
 | PR を merge できる状態まで見守る | [babysit](playbooks/babysit.md) |
 | 人が離れている間に長い作業を進める | [autonomous-run](playbooks/autonomous-run.md) |
 
@@ -95,7 +96,7 @@ pstack の poteto-mode の考え方を、このプロジェクト向けに作り
 
 ## 任せる範囲
 
-**聞かずに進める**：戻せる作業は全部。issue・枝・コミット・push・PR の作成、issue と PR へのコメント、作業役の起動。
+**聞かずに進める**：戻せる作業は全部。issue・枝・コミット・push・PR の作成、issue と PR へのコメント、作業役の起動。[見直す](playbooks/review.md) の条件を満たした PR の develop への merge と、次の issue への移り。
 
 **必ず止まって聞く**：戻せない操作。共有の枝への force-push、配備、データの削除、main への merge、外の人への連絡。AGENTS.md が人の承認を求めるもの（外の部品を足す、`minimumReleaseAgeExclude` に例外を足す）も同じく止まる。
 

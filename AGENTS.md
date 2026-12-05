@@ -76,7 +76,7 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 
 - 作業は入口のスキル [lt-mode](.agents/skills/lt-mode/SKILL.md)（`/lt-mode`）で進める。依頼を手順書に振り分け、原則を引いて判断する
 - 戻せる作業（issue・枝・コミット・push・PR の作成など）は聞かずに進め、確かめた結果を見せる。止まって聞くのは、共有の枝への force-push・配備・データの削除・main への merge・外の人への連絡と、この文書が承認を求めるもの（外の部品の追加・版の例外）だけ
-- 作業ごとに issue → 枝 `feature/<issue番号>` → develop への PR。main へ入れるのは人が確かめてから
+- 作業ごとに issue → 枝 `feature/<issue番号>` → develop への PR → AI の見直しと直し → develop への merge → 次の issue。見直しで人に聞く指摘が残ったら merge しない。main へ入れるのは人が確かめてから
 - コミットは [commit スキル](.agents/skills/commit/SKILL.md)、PR は [pr スキル](.agents/skills/pr/SKILL.md) に従う
 - 道具や部品の版を決めるときは、公式の資料（手当ての期間など）の根拠を示してから決める
 - スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのリンク
