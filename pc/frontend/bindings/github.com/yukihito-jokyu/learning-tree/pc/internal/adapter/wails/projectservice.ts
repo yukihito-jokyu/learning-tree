@@ -27,3 +27,10 @@ export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$
 export function List(): $CancellablePromise<$models.ProjectListResponse | null> {
     return $Call.ByID(869430870);
 }
+
+/**
+ * Update はプロジェクトの名前と説明を直す（設計書の「プロジェクトを作る・直す」の op=update）。
+ */
+export function Update(req: $models.UpdateProjectRequest): $CancellablePromise<$models.UpdateProjectResponse | null> {
+    return $Call.ByID(597797747, req);
+}

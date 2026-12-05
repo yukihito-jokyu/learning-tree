@@ -36,11 +36,28 @@ type CreateProjectResponse struct {
 	Revision  int64  `json:"revision"`
 }
 
+// UpdateProjectRequest はプロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
+// 既定のテンプレート（#26）と声はまだ受けない。
+type UpdateProjectRequest struct {
+	ProjectID        string  `json:"projectId"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	ExpectedRevision int64   `json:"expectedRevision"`
+}
+
+// UpdateProjectResponse は画面に返す、直したプロジェクトの ID と保存後の版（設計書の「プロジェクトを作る・直す」の success の項目）。
+type UpdateProjectResponse struct {
+	ProjectID string `json:"projectId"`
+	Revision  int64  `json:"revision"`
+}
+
 // ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
+// 一覧の画面から直すので、直すときに送る版（revision）も入れる。
 type ProjectResponse struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	Revision    int64  `json:"revision"`
 	CreatedAt   int64  `json:"createdAt"`
 	OpenedAt    int64  `json:"openedAt"`
 }
@@ -55,6 +72,7 @@ func newProjectResponse(out usecase.ProjectOutput) ProjectResponse {
 		ID:          out.ID,
 		Name:        out.Name,
 		Description: out.Description,
+		Revision:    out.Revision,
 		CreatedAt:   out.CreatedAt.UnixMilli(),
 		OpenedAt:    out.OpenedAt.UnixMilli(),
 	}
