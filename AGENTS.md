@@ -74,7 +74,8 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 
 ## 作業の進め方
 
-- 作る前に、何を・どこに・どう作るか（コミットの分け方も含む）を示して人の承認を得る。示していないものは作らない
+- 作業は入口のスキル [lt-mode](.agents/skills/lt-mode/SKILL.md)（`/lt-mode`）で進める。依頼を手順書に振り分け、原則を引いて判断する
+- 戻せる作業（issue・枝・コミット・push・PR の作成など）は聞かずに進め、確かめた結果を見せる。止まって聞くのは、共有の枝への force-push・配備・データの削除・main への merge・外の人への連絡と、この文書が承認を求めるもの（外の部品の追加・版の例外）だけ
 - 作業ごとに issue → 枝 `feature/<issue番号>` → develop への PR。main へ入れるのは人が確かめてから
 - コミットは [commit スキル](.agents/skills/commit/SKILL.md)、PR は [pr スキル](.agents/skills/pr/SKILL.md) に従う
 - 道具や部品の版を決めるときは、公式の資料（手当ての期間など）の根拠を示してから決める
@@ -82,15 +83,18 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 
 ## スキル
 
+- 入口は lt-mode。手順書は `.agents/skills/lt-mode/playbooks/`、原則は `.agents/skills/principle-*/`
+- 領域の葉のスキル：pc-implement・mobile-implement・relay-implement・ui-implement・public-implement
 - CI のワークフローを作る・直すときは gha-workflow、見直すときは gha-review を使う。直した後は `uv run --locked --script .gha/gha.py check` を通す
 - 業務の概念と関係を図にするときは drawio-domain-model を使う
+- 日本語の文章を書く・直すときは japanese-writing を使う
 
 ## やってはいけないこと
 
 - 依頼なしに `go.mod` の `go` ディレクティブ、`flake.lock`、`package.json` の版を変える
 - Nix の環境の外の道具（Homebrew の golangci-lint など）を使う。例外は wails3 だけで、`go install` で入れる
 - 理由を書かずに `nolint` で指摘を消す。oxlint の `oxlint-disable` も同じで、ルールの名前と理由を書いたときだけ使う
-- 依頼されていない範囲の作り直し（必要なら提案して承認を待つ）
+- 依頼されていない範囲の作り直し（必要なら提案する）
 - `task check` が通らない状態での完了報告
 
 ## 完了前チェックリスト
