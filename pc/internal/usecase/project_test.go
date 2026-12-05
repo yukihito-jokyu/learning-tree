@@ -116,7 +116,7 @@ func TestProjectUsecase_Create(t *testing.T) {
 			settings := &fakeAppSettingRepository{settings: tt.saved, err: tt.settingsErr}
 			folders := &fakeFolderClient{createErr: tt.createErr, removeErr: tt.removeErr}
 			projects := &fakeProjectRepository{err: tt.repoErr}
-			uc := NewProjectUsecase(projects, settings, folders)
+			uc := NewProjectUsecase(projects, settings, folders, fakeTxManager{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -137,6 +137,127 @@ func TestProjectUsecase_Create(t *testing.T) {
 			}
 
 			checkCreatedProject(t, got, projects, folders, tt.wantVoice)
+		})
+	}
+}
+
+func TestProjectUsecase_List(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	a := reconstructProject(project.NewID(), "線形代数", base, base.Add(time.Hour))
+	b := reconstructProject(project.NewID(), "微分", base, base)
+
+	tests := []struct {
+		name    string
+		saved   []*project.Project
+		repoErr error
+		want    []ProjectOutput
+		wantErr error
+	}{
+		{
+			name:  "記録の順のまま、画面に出す値を返す",
+			saved: []*project.Project{a, b},
+			want: []ProjectOutput{
+				{ID: a.ID().String(), Name: "線形代数", Revision: 2, CreatedAt: base, OpenedAt: base.Add(time.Hour)},
+				{ID: b.ID().String(), Name: "微分", Revision: 2, CreatedAt: base, OpenedAt: base},
+			},
+		},
+		{name: "1つも無ければ空の一覧を返す", want: []ProjectOutput{}},
+		{name: "読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			projects := &fakeProjectRepository{projects: tt.saved, err: tt.repoErr}
+			uc := NewProjectUsecase(projects, &fakeAppSettingRepository{}, &fakeFolderClient{}, fakeTxManager{})
+
+			got, err := uc.List(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("List() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !slices.Equal(got.Items, tt.want) {
+				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
+			}
+		})
+	}
+}
+
+func TestProjectUsecase_Open(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := created.Add(24 * time.Hour)
+
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+	opened := ProjectOutput{ID: id, Name: "線形代数", Revision: 2, CreatedAt: created, OpenedAt: now}
+
+	tests := []struct {
+		name      string
+		repoErr   error
+		updateErr error
+		input     OpenProjectInput
+		want      ProjectOutput
+		wantErr   error
+	}{
+		{name: "開いた時刻を今にして保存し、そのプロジェクトを返す", input: OpenProjectInput{ProjectID: id}, want: opened},
+		{name: "大文字の ID でも開ける", input: OpenProjectInput{ProjectID: strings.ToUpper(id)}, want: opened},
+		{
+			name:    "ID の形が正しくなければ ErrInvalidProjectID を返す",
+			input:   OpenProjectInput{ProjectID: "x"},
+			wantErr: project.ErrInvalidProjectID,
+		},
+		{
+			name:    "無いプロジェクトなら ErrNotFound を返す",
+			input:   OpenProjectInput{ProjectID: "11111111-1111-4111-8111-111111111111"},
+			wantErr: project.ErrNotFound,
+		},
+		{name: "読めなければエラーを包んで返す", repoErr: errFake, input: OpenProjectInput{ProjectID: id}, wantErr: errFake},
+		{
+			name:      "開いた時刻を保存できなければエラーを包んで返す",
+			updateErr: errFake,
+			input:     OpenProjectInput{ProjectID: id},
+			wantErr:   errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := reconstructProject(project.ID(id), "線形代数", created, created)
+			projects := &fakeProjectRepository{
+				projects:  []*project.Project{p},
+				err:       tt.repoErr,
+				updateErr: tt.updateErr,
+			}
+			uc := NewProjectUsecase(projects, &fakeAppSettingRepository{}, &fakeFolderClient{}, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Open(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Open() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if *got != tt.want {
+				t.Errorf("Open() = %+v, want %+v", *got, tt.want)
+			}
+
+			if !slices.Equal(projects.updated, []project.ID{project.ID(id)}) {
+				t.Errorf("開いた時刻を保存したプロジェクト = %v, want [%s]", projects.updated, id)
+			}
 		})
 	}
 }
@@ -165,7 +286,15 @@ func checkCreatedProject(
 	}
 
 	p := projects.projects[0]
-	if want := (ProjectOutput{ID: p.ID().String(), Revision: 0}); *got != want {
+
+	want := ProjectOutput{
+		ID:          p.ID().String(),
+		Name:        p.Name(),
+		Description: p.Description(),
+		CreatedAt:   p.CreatedAt(),
+		OpenedAt:    p.OpenedAt(),
+	}
+	if *got != want {
 		t.Errorf("Create() = %+v, want %+v", *got, want)
 	}
 
@@ -177,4 +306,18 @@ func checkCreatedProject(
 	if p.Voice() != wantVoice {
 		t.Errorf("Voice() = %q, want %q", p.Voice(), wantVoice)
 	}
+}
+
+// reconstructProject は、版 2 で説明の無いプロジェクトを fake に入れるために作る。
+func reconstructProject(id project.ID, name string, createdAt, openedAt time.Time) *project.Project {
+	return project.Reconstruct(project.Record{
+		ID:         id,
+		Name:       name,
+		FolderPath: "/r/" + id.String(),
+		Voice:      "voicevox:3",
+		Revision:   2,
+		CreatedAt:  createdAt,
+		UpdatedAt:  createdAt,
+		OpenedAt:   openedAt,
+	})
 }

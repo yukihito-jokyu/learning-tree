@@ -25,11 +25,36 @@ export interface CreateProjectRequest {
 }
 
 /**
+ * OpenProjectRequest はプロジェクトを開くときの入力。
+ */
+export interface OpenProjectRequest {
+    "projectId": string;
+}
+
+/**
+ * ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
+ */
+export interface ProjectListResponse {
+    "items": ProjectSummaryResponse[] | null;
+}
+
+/**
  * ProjectResponse は画面に返す、保存したプロジェクトの ID と版。
  */
 export interface ProjectResponse {
     "projectId": string;
     "revision": number;
+}
+
+/**
+ * ProjectSummaryResponse は、一覧と開いた画面に出すプロジェクト（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
+ */
+export interface ProjectSummaryResponse {
+    "id": string;
+    "name": string;
+    "description": string;
+    "createdAt": number;
+    "openedAt": number;
 }
 
 /**

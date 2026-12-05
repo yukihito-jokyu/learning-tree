@@ -9,6 +9,8 @@ import (
 // projectUsecase は ProjectService が使うプロジェクトの操作。
 type projectUsecase interface {
 	Create(ctx context.Context, in usecase.CreateProjectInput) (*usecase.ProjectOutput, error)
+	List(ctx context.Context) (*usecase.ProjectListOutput, error)
+	Open(ctx context.Context, in usecase.OpenProjectInput) (*usecase.ProjectOutput, error)
 }
 
 // ProjectService は画面から呼ぶプロジェクトの操作。
@@ -35,4 +37,28 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 	}
 
 	return &ProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
+}
+
+// List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。
+func (s *ProjectService) List(ctx context.Context) (*ProjectListResponse, error) {
+	out, err := s.uc.List(ctx)
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackInternal)
+	}
+
+	res := newProjectListResponse(out)
+
+	return &res, nil
+}
+
+// Open はプロジェクトを開いた時刻を残し、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
+func (s *ProjectService) Open(ctx context.Context, req OpenProjectRequest) (*ProjectSummaryResponse, error) {
+	out, err := s.uc.Open(ctx, usecase.OpenProjectInput{ProjectID: req.ProjectID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	res := newProjectSummaryResponse(*out)
+
+	return &res, nil
 }

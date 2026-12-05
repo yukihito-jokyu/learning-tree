@@ -88,10 +88,19 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 	return nil
 }
 
-// fakeProjectRepository は、足したプロジェクトを順に持つ記録。
+// fakeTxManager は、fn をそのまま動かす。
+type fakeTxManager struct{}
+
+func (fakeTxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+// fakeProjectRepository は、足したプロジェクトを順に持つ記録。List はこの順のまま返す。
 type fakeProjectRepository struct {
-	projects []*project.Project
-	err      error // 設定すると全メソッドがこのエラーを返す
+	projects  []*project.Project
+	err       error        // 設定すると全メソッドがこのエラーを返す
+	updateErr error        // 設定すると UpdateOpenedAt がこのエラーを返す
+	updated   []project.ID // UpdateOpenedAt で保存したプロジェクトを順に残す
 }
 
 func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) error {
@@ -100,6 +109,42 @@ func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) er
 	}
 
 	r.projects = append(r.projects, p)
+
+	return nil
+}
+
+func (r *fakeProjectRepository) List(context.Context) ([]*project.Project, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.projects, nil
+}
+
+func (r *fakeProjectRepository) FindByID(_ context.Context, id project.ID) (*project.Project, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, p := range r.projects {
+		if p.ID() == id {
+			return p, nil
+		}
+	}
+
+	return nil, project.ErrNotFound
+}
+
+func (r *fakeProjectRepository) UpdateOpenedAt(_ context.Context, p *project.Project) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	r.updated = append(r.updated, p.ID())
 
 	return nil
 }

@@ -21,10 +21,24 @@ type CreateProjectInput struct {
 	Description string
 }
 
-// ProjectOutput は、保存したプロジェクトの ID と版。
+// OpenProjectInput は、プロジェクトを開くときの入力。
+type OpenProjectInput struct {
+	ProjectID string
+}
+
+// ProjectOutput は、プロジェクトの一覧と画面に出す値と版。
 type ProjectOutput struct {
-	ID       string
-	Revision int64
+	ID          string
+	Name        string
+	Description string
+	Revision    int64
+	CreatedAt   time.Time
+	OpenedAt    time.Time
+}
+
+// ProjectListOutput は、プロジェクトの一覧。
+type ProjectListOutput struct {
+	Items []ProjectOutput
 }
 
 // ProjectUsecase はプロジェクトの操作。
@@ -32,6 +46,7 @@ type ProjectUsecase struct {
 	projects ProjectRepository
 	settings AppSettingRepository
 	folders  FolderClient
+	tx       TxManager
 	now      func() time.Time
 }
 
@@ -40,8 +55,9 @@ func NewProjectUsecase(
 	projects ProjectRepository,
 	settings AppSettingRepository,
 	folders FolderClient,
+	tx TxManager,
 ) *ProjectUsecase {
-	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, now: time.Now}
+	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, tx: tx, now: time.Now}
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
@@ -83,7 +99,70 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 		return nil, err
 	}
 
-	return &ProjectOutput{ID: p.ID().String(), Revision: p.Revision()}, nil
+	out := newProjectOutput(p)
+
+	return &out, nil
+}
+
+// List は、すべてのプロジェクトを最近開いた順に返す（設計書の「記録を読み取る」の op=projects）。
+// 名前の検索と並べ替えは画面が行う（件数が少ないため全件を返す。data.md の索引の採用理由）。
+func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) {
+	projects, err := uc.projects.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	out := ProjectListOutput{Items: make([]ProjectOutput, 0, len(projects))}
+	for _, p := range projects {
+		out.Items = append(out.Items, newProjectOutput(p))
+	}
+
+	return &out, nil
+}
+
+// Open は、プロジェクトを開いた時刻を残して、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
+func (uc *ProjectUsecase) Open(ctx context.Context, in OpenProjectInput) (*ProjectOutput, error) {
+	id, err := project.ParseID(in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+
+	var p *project.Project
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		found, findErr := uc.projects.FindByID(ctx, id)
+		if findErr != nil {
+			return fmt.Errorf("find project: %w", findErr)
+		}
+
+		found.Open(uc.now())
+
+		if updateErr := uc.projects.UpdateOpenedAt(ctx, found); updateErr != nil {
+			return fmt.Errorf("update project opened_at: %w", updateErr)
+		}
+
+		p = found
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open project: %w", err)
+	}
+
+	out := newProjectOutput(p)
+
+	return &out, nil
+}
+
+func newProjectOutput(p *project.Project) ProjectOutput {
+	return ProjectOutput{
+		ID:          p.ID().String(),
+		Name:        p.Name(),
+		Description: p.Description(),
+		Revision:    p.Revision(),
+		CreatedAt:   p.CreatedAt(),
+		OpenedAt:    p.OpenedAt(),
+	}
 }
 
 // osReason は、フォルダの操作のエラーから OS の返した理由だけを取り出す。パスや包みの文は画面に出さない。

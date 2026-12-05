@@ -20,3 +20,17 @@ import * as $models from "./models.js";
 export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$models.ProjectResponse | null> {
     return $Call.ByID(302028814, req);
 }
+
+/**
+ * List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。
+ */
+export function List(): $CancellablePromise<$models.ProjectListResponse | null> {
+    return $Call.ByID(869430870);
+}
+
+/**
+ * Open はプロジェクトを開いた時刻を残し、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
+ */
+export function Open(req: $models.OpenProjectRequest): $CancellablePromise<$models.ProjectSummaryResponse | null> {
+    return $Call.ByID(3294234338, req);
+}

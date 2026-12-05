@@ -30,6 +30,19 @@ type Project struct {
 	openedAt    time.Time
 }
 
+// Record は、保存したプロジェクトの1行の値。Reconstruct に渡す。
+type Record struct {
+	ID          ID
+	Name        string
+	Description string
+	FolderPath  string
+	Voice       string
+	Revision    int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	OpenedAt    time.Time
+}
+
 // New は不変条件を検証してプロジェクトを作る。
 // 名前は前後の空白を除いて1〜100文字、説明は前後の空白を除いて1000文字以下でなければならない。
 // フォルダは projectsRoot（検証済みの作業フォルダの絶対パス）の下の ID の名前にする。
@@ -63,6 +76,27 @@ func New(name, description, projectsRoot, defaultVoice string, now time.Time) (*
 		updatedAt:   now,
 		openedAt:    now,
 	}, nil
+}
+
+// Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
+func Reconstruct(r Record) *Project {
+	return &Project{
+		id:          r.ID,
+		name:        r.Name,
+		description: r.Description,
+		folderPath:  r.FolderPath,
+		voice:       r.Voice,
+		revision:    r.Revision,
+		createdAt:   r.CreatedAt,
+		updatedAt:   r.UpdatedAt,
+		openedAt:    r.OpenedAt,
+	}
+}
+
+// Open は、プロジェクト（のマップ）を開いた時刻を残す。一覧の最近開いた順に使う。
+// 開くのは中身の変更ではないので、版と変えた時刻は変えない（直す画面の版の検査に響かせないため）。
+func (p *Project) Open(now time.Time) {
+	p.openedAt = now
 }
 
 // ID は識別子を返す。
