@@ -15,5 +15,7 @@ export type {
     CreateProjectResponse,
     ProjectListResponse,
     ProjectResponse,
-    UpdateAppSettingRequest
+    UpdateAppSettingRequest,
+    UpdateProjectRequest,
+    UpdateProjectResponse
 } from "./models.js";

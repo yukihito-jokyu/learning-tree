@@ -49,14 +49,9 @@ type Record struct {
 // 声は defaultVoice（保存済みの既定の声）にし、空なら fallbackVoice にする。
 // 作ったときは開いたことにする（作るとそのままマップを開くため）。
 func New(name, description, projectsRoot, defaultVoice string, now time.Time) (*Project, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
-		return nil, ErrInvalidName
-	}
-
-	description = strings.TrimSpace(description)
-	if utf8.RuneCountInString(description) > maxDescriptionLength {
-		return nil, ErrInvalidDescription
+	name, description, err := normalizeNameAndDescription(name, description)
+	if err != nil {
+		return nil, err
 	}
 
 	voice := defaultVoice
@@ -93,6 +88,22 @@ func Reconstruct(r Record) *Project {
 	}
 }
 
+// Update は名前と説明を直す。New と同じ規則で検証し、通ったら最後に変えた時刻を now にして版を1つ進める。
+// 検証に落ちたときは何も変えない。
+func (p *Project) Update(name, description string, now time.Time) error {
+	name, description, err := normalizeNameAndDescription(name, description)
+	if err != nil {
+		return err
+	}
+
+	p.name = name
+	p.description = description
+	p.updatedAt = now
+	p.revision++
+
+	return nil
+}
+
 // ID は識別子を返す。
 func (p *Project) ID() ID { return p.id }
 
@@ -119,3 +130,27 @@ func (p *Project) UpdatedAt() time.Time { return p.updatedAt }
 
 // OpenedAt は最後に開いた時刻を返す。
 func (p *Project) OpenedAt() time.Time { return p.openedAt }
+
+// ValidateNameAndDescription は、名前と説明が New・Update と同じ規則に合うかを確かめる。
+// 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数が revision より先）。
+func ValidateNameAndDescription(name, description string) error {
+	_, _, err := normalizeNameAndDescription(name, description)
+
+	return err
+}
+
+// normalizeNameAndDescription は、名前と説明の前後の空白を除いてから検証する。
+// 名前は1〜100文字、説明は1000文字以下。両方が正しくなければ名前の誤りを返す。
+func normalizeNameAndDescription(name, description string) (string, string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
+		return "", "", ErrInvalidName
+	}
+
+	description = strings.TrimSpace(description)
+	if utf8.RuneCountInString(description) > maxDescriptionLength {
+		return "", "", ErrInvalidDescription
+	}
+
+	return name, description, nil
+}

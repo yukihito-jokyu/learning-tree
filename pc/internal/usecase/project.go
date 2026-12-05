@@ -21,6 +21,14 @@ type CreateProjectInput struct {
 	Description string
 }
 
+// UpdateProjectInput は、プロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
+type UpdateProjectInput struct {
+	ProjectID        string
+	Name             string
+	Description      string
+	ExpectedRevision int64
+}
+
 // ProjectOutput は、プロジェクトの一覧と画面に出す値と版。
 type ProjectOutput struct {
 	ID          string
@@ -41,6 +49,7 @@ type ProjectUsecase struct {
 	projects ProjectRepository
 	settings AppSettingRepository
 	folders  FolderClient
+	tx       TxManager
 	now      func() time.Time
 }
 
@@ -49,8 +58,9 @@ func NewProjectUsecase(
 	projects ProjectRepository,
 	settings AppSettingRepository,
 	folders FolderClient,
+	tx TxManager,
 ) *ProjectUsecase {
-	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, now: time.Now}
+	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, tx: tx, now: time.Now}
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
@@ -93,6 +103,51 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 	}
 
 	out := newProjectOutput(p)
+
+	return &out, nil
+}
+
+// Update は、プロジェクトの名前と説明を直して保存する（設計書の「プロジェクトを作る・直す」の op=update）。
+// 設計書の検査順（ID の形・文字数 → revision）のとおり、入力だけで決まる検査を先にし、
+// その後に1つのトランザクションの中で、取る、版を比べる、直す、保存する、の順に行う。
+// 画面が持っている版と保存した版が違えば、直さずに ErrRevisionConflict を返す。
+func (uc *ProjectUsecase) Update(ctx context.Context, in UpdateProjectInput) (*ProjectOutput, error) {
+	id, parseErr := project.ParseID(in.ProjectID)
+	if parseErr != nil {
+		return nil, parseErr
+	}
+
+	if err := project.ValidateNameAndDescription(in.Name, in.Description); err != nil {
+		return nil, err
+	}
+
+	var out ProjectOutput
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		p, err := uc.projects.FindByID(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find project: %w", err)
+		}
+
+		if p.Revision() != in.ExpectedRevision {
+			return ErrRevisionConflict
+		}
+
+		if err := p.Update(in.Name, in.Description, uc.now()); err != nil {
+			return err
+		}
+
+		if err := uc.projects.Update(ctx, p); err != nil {
+			return fmt.Errorf("update project: %w", err)
+		}
+
+		out = newProjectOutput(p)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
 
 	return &out, nil
 }

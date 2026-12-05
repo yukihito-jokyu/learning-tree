@@ -150,6 +150,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		sqlite.NewProjectRepository(db),
 		settingRepo,
 		folders,
+		sqlite.NewTxManager(db),
 	)
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))

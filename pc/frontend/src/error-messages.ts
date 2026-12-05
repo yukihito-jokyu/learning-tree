@@ -17,6 +17,18 @@ const messages: Record<string, ErrorText> = {
     title: "説明が長すぎます。",
     description: "1000文字以下にしてください。",
   },
+  PROJECT_INVALID_PROJECT_ID: {
+    title: "プロジェクトが見つかりませんでした。",
+    description: "プロジェクトの一覧から選び直してください。",
+  },
+  PROJECT_NOT_FOUND: {
+    title: "プロジェクトが見つかりませんでした。",
+    description: "プロジェクトの一覧から選び直してください。",
+  },
+  REVISION_CONFLICT: {
+    title: "別の画面で変わりました。",
+    description: "新しい内容を読み直しました。確かめてから、もう一度保存してください。",
+  },
   FOLDER_FAILED: {
     title: "プロジェクトのフォルダを作れませんでした。",
     description: "作業フォルダに書き込めるかを確かめてから、もう一度お試しください。",

@@ -9,6 +9,7 @@ import (
 // projectUsecase は ProjectService が使うプロジェクトの操作。
 type projectUsecase interface {
 	Create(ctx context.Context, in usecase.CreateProjectInput) (*usecase.ProjectOutput, error)
+	Update(ctx context.Context, in usecase.UpdateProjectInput) (*usecase.ProjectOutput, error)
 	List(ctx context.Context) (*usecase.ProjectListOutput, error)
 }
 
@@ -36,6 +37,22 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 	}
 
 	return &CreateProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
+}
+
+// Update はプロジェクトの名前と説明を直す（設計書の「プロジェクトを作る・直す」の op=update）。
+func (s *ProjectService) Update(ctx context.Context, req UpdateProjectRequest) (*UpdateProjectResponse, error) {
+	in := usecase.UpdateProjectInput{ProjectID: req.ProjectID, Name: req.Name, ExpectedRevision: req.ExpectedRevision}
+	// 説明の null は空とする（設計書）
+	if req.Description != nil {
+		in.Description = *req.Description
+	}
+
+	out, err := s.uc.Update(ctx, in)
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &UpdateProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
 }
 
 // List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。

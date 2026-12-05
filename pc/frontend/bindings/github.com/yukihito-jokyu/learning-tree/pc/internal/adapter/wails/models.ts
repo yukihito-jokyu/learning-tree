@@ -42,11 +42,13 @@ export interface ProjectListResponse {
 
 /**
  * ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
+ * 一覧の画面から直すので、直すときに送る版（revision）も入れる。
  */
 export interface ProjectResponse {
     "id": string;
     "name": string;
     "description": string;
+    "revision": number;
     "createdAt": number;
     "openedAt": number;
 }
@@ -57,4 +59,23 @@ export interface ProjectResponse {
 export interface UpdateAppSettingRequest {
     "key": string;
     "value": string;
+}
+
+/**
+ * UpdateProjectRequest はプロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
+ * 既定のテンプレート（#26）と声はまだ受けない。
+ */
+export interface UpdateProjectRequest {
+    "projectId": string;
+    "name": string;
+    "description": string | null;
+    "expectedRevision": number;
+}
+
+/**
+ * UpdateProjectResponse は画面に返す、直したプロジェクトの ID と保存後の版（設計書の「プロジェクトを作る・直す」の success の項目）。
+ */
+export interface UpdateProjectResponse {
+    "projectId": string;
+    "revision": number;
 }

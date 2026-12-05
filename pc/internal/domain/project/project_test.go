@@ -145,6 +145,174 @@ func TestReconstruct(t *testing.T) {
 	}
 }
 
+// updatedState は、Update で変わりうる値。
+type updatedState struct {
+	name, description string
+	revision          int64
+	updatedAt         time.Time
+}
+
+func (s updatedState) equal(o updatedState) bool {
+	return s.name == o.name && s.description == o.description && s.revision == o.revision &&
+		s.updatedAt.Equal(o.updatedAt)
+}
+
+func TestProject_Update(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := created.Add(time.Hour)
+
+	tests := []struct {
+		name            string
+		inName          string
+		inDescription   string
+		wantName        string
+		wantDescription string
+		wantErr         error
+	}{
+		{
+			name:            "名前と説明を直すと、版が1つ進み、最後に変えた時刻が今になる",
+			inName:          "微分積分",
+			inDescription:   "極限と導関数",
+			wantName:        "微分積分",
+			wantDescription: "極限と導関数",
+		},
+		{
+			name:            "名前と説明の前後の空白を除き、説明を空にもできる",
+			inName:          " 微分積分　",
+			inDescription:   " ",
+			wantName:        "微分積分",
+			wantDescription: "",
+		},
+		{
+			name:            "名前がちょうど100文字、説明がちょうど1000文字なら直せる",
+			inName:          strings.Repeat("あ", 100),
+			inDescription:   strings.Repeat("あ", 1000),
+			wantName:        strings.Repeat("あ", 100),
+			wantDescription: strings.Repeat("あ", 1000),
+		},
+		{name: "名前が空白だけなら ErrInvalidName", inName: " \t", wantErr: project.ErrInvalidName},
+		{name: "名前が101文字なら ErrInvalidName", inName: strings.Repeat("あ", 101), wantErr: project.ErrInvalidName},
+		{
+			name:          "説明が1001文字なら ErrInvalidDescription",
+			inName:        "微分積分",
+			inDescription: strings.Repeat("あ", 1001),
+			wantErr:       project.ErrInvalidDescription,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := project.Reconstruct(project.Record{
+				ID: project.NewID(), Name: "線形代数", Description: "行列", FolderPath: "/r/x", Voice: "voicevox:3",
+				Revision: 3, CreatedAt: created, UpdatedAt: created, OpenedAt: created,
+			})
+
+			err := p.Update(tt.inName, tt.inDescription, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			// 検証に落ちたときは何も変えない
+			want := updatedState{name: "線形代数", description: "行列", revision: 3, updatedAt: created}
+			if tt.wantErr == nil {
+				want = updatedState{name: tt.wantName, description: tt.wantDescription, revision: 4, updatedAt: now}
+			}
+
+			got := updatedState{
+				name:        p.Name(),
+				description: p.Description(),
+				revision:    p.Revision(),
+				updatedAt:   p.UpdatedAt(),
+			}
+			if !got.equal(want) {
+				t.Errorf("Update() 後 = %+v, want %+v", got, want)
+			}
+
+			if !p.CreatedAt().Equal(created) || !p.OpenedAt().Equal(created) {
+				t.Errorf("作った時刻か開いた時刻が変わった: (%v, %v)", p.CreatedAt(), p.OpenedAt())
+			}
+		})
+	}
+}
+
+func TestValidateNameAndDescription(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		inName      string
+		description string
+		wantErr     error
+	}{
+		{name: "名前が100文字・説明が1000文字なら通る", inName: strings.Repeat("あ", 100), description: strings.Repeat("あ", 1000)},
+		{name: "名前が空白だけなら ErrInvalidName", inName: "  ", wantErr: project.ErrInvalidName},
+		{name: "名前が101文字なら ErrInvalidName", inName: strings.Repeat("あ", 101), wantErr: project.ErrInvalidName},
+		{
+			name:        "説明が1001文字なら ErrInvalidDescription",
+			inName:      "a",
+			description: strings.Repeat("あ", 1001),
+			wantErr:     project.ErrInvalidDescription,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := project.ValidateNameAndDescription(tt.inName, tt.description); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ValidateNameAndDescription() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    project.ID
+		wantErr error
+	}{
+		{
+			name:  "小文字の UUID はそのまま ID になる",
+			input: "0f8fad5b-d9cb-469f-a165-70867728950e",
+			want:  project.ID("0f8fad5b-d9cb-469f-a165-70867728950e"),
+		},
+		{
+			name:  "大文字の UUID は小文字にそろえる",
+			input: "0F8FAD5B-D9CB-469F-A165-70867728950E",
+			want:  project.ID("0f8fad5b-d9cb-469f-a165-70867728950e"),
+		},
+		{name: "空なら ErrInvalidProjectID", input: "", wantErr: project.ErrInvalidProjectID},
+		{name: "UUID の形でなければ ErrInvalidProjectID", input: "not-a-uuid", wantErr: project.ErrInvalidProjectID},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := project.ParseID(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseID() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if got != tt.want {
+				t.Errorf("ParseID() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // checkCreated は、作ったばかりのプロジェクトの ID・フォルダ・版・時刻を確かめる。
 func checkCreated(t *testing.T, p *project.Project, root string, now time.Time) {
 	t.Helper()
