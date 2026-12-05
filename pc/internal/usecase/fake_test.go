@@ -90,8 +90,10 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 
 // fakeProjectRepository は、足したプロジェクトを順に持つ記録。List はこの順のまま返す。
 type fakeProjectRepository struct {
-	projects []*project.Project
-	err      error // 設定すると全メソッドがこのエラーを返す
+	projects  []*project.Project
+	updated   int   // Update で書き換えた回数
+	err       error // 設定すると全メソッドがこのエラーを返す
+	updateErr error // 設定すると Update がこのエラーを返す
 }
 
 func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) error {
@@ -104,10 +106,70 @@ func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) er
 	return nil
 }
 
+func (r *fakeProjectRepository) FindByID(_ context.Context, id project.ID) (*project.Project, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, p := range r.projects {
+		if p.ID() == id {
+			// 記録から読むたびに別の値になるよう、写しを返す
+			return reconstructCopy(p), nil
+		}
+	}
+
+	return nil, project.ErrNotFound
+}
+
+func (r *fakeProjectRepository) Update(_ context.Context, p *project.Project) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	for i, saved := range r.projects {
+		if saved.ID() != p.ID() {
+			continue
+		}
+
+		if saved.Revision() != p.Revision()-1 {
+			return ErrRevisionConflict
+		}
+
+		r.projects[i] = reconstructCopy(p)
+		r.updated++
+
+		return nil
+	}
+
+	return project.ErrNotFound
+}
+
 func (r *fakeProjectRepository) List(context.Context) ([]*project.Project, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
 
 	return r.projects, nil
+}
+
+// fakeTxManager は、fn をそのまま呼ぶ。
+type fakeTxManager struct{}
+
+func (fakeTxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+// reconstructCopy は、p と同じ値の別のプロジェクトを作る。
+func reconstructCopy(p *project.Project) *project.Project {
+	return project.Reconstruct(project.Record{
+		ID:          p.ID(),
+		Name:        p.Name(),
+		Description: p.Description(),
+		FolderPath:  p.FolderPath(),
+		Voice:       p.Voice(),
+		Revision:    p.Revision(),
+		CreatedAt:   p.CreatedAt(),
+		UpdatedAt:   p.UpdatedAt(),
+		OpenedAt:    p.OpenedAt(),
+	})
 }

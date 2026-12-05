@@ -3,12 +3,14 @@ package sqlite
 
 import (
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
 func TestProjectRepository_Create(t *testing.T) {
@@ -99,6 +101,108 @@ func TestProjectRepository_List(t *testing.T) {
 
 			if gotIDs, want := projectIDs(got), tt.want(ids); !slices.Equal(gotIDs, want) {
 				t.Errorf("List() の順 = %v, want %v", gotIDs, want)
+			}
+		})
+	}
+}
+
+func TestProjectRepository_FindByID(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		missing bool // 保存していない ID で探す
+		wantErr error
+	}{
+		{name: "保存したプロジェクトのすべての値を読み直せる"},
+		{name: "無い ID なら ErrNotFound", missing: true, wantErr: project.ErrNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewProjectRepository(db)
+			saved := createProject(t, repo, now)
+
+			id := saved.ID()
+			if tt.missing {
+				id = project.NewID()
+			}
+
+			got, err := repo.FindByID(t.Context(), id)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("FindByID() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if got.ID() != saved.ID() || got.Name() != saved.Name() || got.Description() != saved.Description() ||
+				got.FolderPath() != saved.FolderPath() || got.Voice() != saved.Voice() || got.Revision() != 0 ||
+				!got.CreatedAt().Equal(now) || !got.UpdatedAt().Equal(now) || !got.OpenedAt().Equal(now) {
+				t.Errorf("FindByID() = %+v, want 保存した値", got)
+			}
+		})
+	}
+}
+
+func TestProjectRepository_Update(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := created.Add(time.Hour)
+
+	tests := []struct {
+		name    string
+		stale   bool // 取った後に別の変更を先に保存しておく
+		wantErr error
+	}{
+		{name: "名前・説明・版・最後に変えた時刻を書き換え、ほかの列は変えない"},
+		{
+			name:    "取った後に別の変更が保存されていたら ErrRevisionConflict で、行を変えない",
+			stale:   true,
+			wantErr: usecase.ErrRevisionConflict,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewProjectRepository(db)
+			saved := createProject(t, repo, created)
+
+			p := findProject(t, repo, saved.ID())
+			if tt.stale {
+				updateProject(t, repo, findProject(t, repo, saved.ID()), "先の変更", created)
+			}
+
+			before := readProjectRow(t, db, saved.ID())
+
+			if err := repo.Update(t.Context(), updated(t, p, "微分積分", "極限", now)); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			want := projectRow{
+				name: "微分積分", description: "極限", folderPath: saved.FolderPath(), voice: "voicevox:3",
+				revision: 1, createdAt: created.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: created.UnixMilli(),
+			}
+			if tt.wantErr != nil {
+				want = before
+			}
+
+			if got := readProjectRow(t, db, saved.ID()); got != want {
+				t.Errorf("行 = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -216,6 +320,38 @@ func createProject(t *testing.T, repo *ProjectRepository, now time.Time) *projec
 	p := newProject(t, "線形代数", now)
 	if err := repo.Create(t.Context(), p); err != nil {
 		t.Fatalf("Create() error = %v", err)
+	}
+
+	return p
+}
+
+// findProject は id のプロジェクトを記録から取る。
+func findProject(t *testing.T, repo *ProjectRepository, id project.ID) *project.Project {
+	t.Helper()
+
+	p, err := repo.FindByID(t.Context(), id)
+	if err != nil {
+		t.Fatalf("FindByID() error = %v", err)
+	}
+
+	return p
+}
+
+// updateProject は p の名前を name に直して保存する。
+func updateProject(t *testing.T, repo *ProjectRepository, p *project.Project, name string, now time.Time) {
+	t.Helper()
+
+	if err := repo.Update(t.Context(), updated(t, p, name, "", now)); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+}
+
+// updated は p の名前と説明を直して返す。
+func updated(t *testing.T, p *project.Project, name, description string, now time.Time) *project.Project {
+	t.Helper()
+
+	if err := p.Update(name, description, now); err != nil {
+		t.Fatal(err)
 	}
 
 	return p
