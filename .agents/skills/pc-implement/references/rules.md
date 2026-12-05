@@ -744,10 +744,12 @@ frontend/src/
     <名詞>-<役割>.tsx               この画面だけの部品（`project-table.tsx` の `ProjectTable`）。1ファイルに1部品
   queries/<集約>.ts                 中核からの取得と変更（10.3）
   error-messages.ts                エラーのコード → 利用者に見せる文
+  <名詞>.ts                         いくつかの画面で使う、画面の部品でも bindings の取得でもない処理（`projects-root.ts`）
 ```
 
 - ファイル名は kebab-case（lint で止まる）。例外は `routes/` の中で、道具が決める名前（`__root.tsx`・`$projectId`）を使う
 - 住所と `screens/` のフォルダの名前は naming.md の 1.6 で決める（聞いて決める）
+- いくつかの画面で使う、画面の部品でも bindings の取得でもない処理は `src/` 直下に `<名詞>.ts` で置く（`error-messages.ts`・`projects-root.ts`）。1つの画面だけで使うものは、その画面のフォルダに置く
 - `lib`・`utils`・`common`・`helpers`・`shared`・`components` のフォルダを作らない。部品は web/ui か、使う画面のフォルダに置く
 
 ### 10.2 画面の切り替え（TanStack Router）

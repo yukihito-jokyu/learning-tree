@@ -5,9 +5,8 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { appSettingListQueryOptions } from "../../queries/app-setting";
+import { projectsRootKey } from "../../projects-root";
 import { FolderSetupScreen } from "./folder-setup-screen";
-
-const projectsRootKey = "projects_root";
 
 type FolderSetupGateProps = {
   // 作業フォルダが決まっているときに出す中身
@@ -47,7 +46,7 @@ export function FolderSetupGate({ children }: FolderSetupGateProps) {
   }
 
   if (!data.some((setting) => setting.key === projectsRootKey)) {
-    return <FolderSetupScreen projectsRootKey={projectsRootKey} />;
+    return <FolderSetupScreen />;
   }
 
   return children;
