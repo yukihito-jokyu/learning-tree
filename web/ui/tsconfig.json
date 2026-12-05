@@ -7,5 +7,5 @@
       "@learning-tree/ui/*": ["./src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "vite.config.ts"]
 }
