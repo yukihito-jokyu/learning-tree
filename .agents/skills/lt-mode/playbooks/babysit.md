@@ -12,7 +12,7 @@ PR を merge できる状態まで見守るときに使う。
    - **CI**：落ちたログを `gh run view <run-id> --log-failed` で読む。たまたまの失敗には1回だけやり直しをかける（`gh run rerun <run-id> --failed`）。この差分が原因の失敗だけをコミットで直す。直すときは [不具合を直す](bug-fix.md) の考え方で原因をたどる。
 4. 直しはコミットを [commit スキル](../../commit/SKILL.md) で作り、`task check` を通して push してから、指摘に返信する。返信にはコミットを書く。返信は `gh api --method POST repos/<owner>/<repo>/pulls/<番号>/comments/<comment-id>/replies --input <payload.json>` で送り、指摘の文から組み立てたシェルを使わない。
 5. `直し続ける` では、CI が通り、衝突が無く、未解決の指摘が無くなるまで2〜4を繰り返す。
-6. merge はしない。人の承認を待つのは待ちであって、見守りは merge の許しにならない。
+6. merge は [見直す](review.md) の9の条件を満たしたときだけ行う。「聞く」に分けた指摘があれば merge せずに止まる。main への merge は人だけが行う。
 
 #### ボットの指摘
 
