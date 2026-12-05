@@ -5,6 +5,7 @@ import { SegmentedControl } from "@learning-tree/ui/components/segmented-control
 import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
 import { SearchIcon } from "@learning-tree/ui/icons/search";
 import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { ProjectDeleteDialog } from "./project-delete-dialog";
 import { ProjectRow } from "./project-row";
 import { filterAndSort, projectSorts } from "./project-sort";
 import type { ProjectSort } from "./project-sort";
@@ -18,6 +19,8 @@ type ProjectListProps = {
 export function ProjectList({ projects }: ProjectListProps) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ProjectSort>("opened");
+  // 削除の確かめを開いているプロジェクト。閉じているときは null
+  const [deleting, setDeleting] = useState<ProjectResponse | null>(null);
 
   if (projects.length === 0) {
     return (
@@ -59,9 +62,18 @@ export function ProjectList({ projects }: ProjectListProps) {
       ) : (
         <ul aria-label="プロジェクトの一覧" className="overflow-hidden rounded-lg border-b border-border bg-card">
           {shown.map((project) => (
-            <ProjectRow key={project.id} project={project} />
+            <ProjectRow key={project.id} project={project} onDelete={setDeleting} />
           ))}
         </ul>
+      )}
+      {deleting === null ? null : (
+        <ProjectDeleteDialog
+          key={deleting.id}
+          project={deleting}
+          onClose={() => {
+            setDeleting(null);
+          }}
+        />
       )}
     </div>
   );

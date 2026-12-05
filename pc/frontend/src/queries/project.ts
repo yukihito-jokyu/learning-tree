@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateProjectRequest,
+  DeleteProjectRequest,
   UpdateProjectRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -8,6 +9,7 @@ import { ProjectService } from "../../bindings/github.com/yukihito-jokyu/learnin
 export const projectKeys = {
   all: ["project"] as const,
   list: () => [...projectKeys.all, "list"] as const,
+  deletePreview: (projectId: string) => [...projectKeys.all, "delete-preview", projectId] as const,
 };
 
 export function projectListQueryOptions() {
@@ -17,6 +19,22 @@ export function projectListQueryOptions() {
       const res = await ProjectService.List();
       return res?.items ?? [];
     },
+  });
+}
+
+// 削除すると一緒に消える本数（設計書の「プロジェクトを削除する」の confirm=false）。確かめを開くたびに数え直す
+export function projectDeletePreviewQueryOptions(projectId: string) {
+  return queryOptions({
+    queryKey: projectKeys.deletePreview(projectId),
+    queryFn: async () => {
+      const res = await ProjectService.PreviewDelete({ projectId });
+      if (res === null) {
+        throw new Error("本数の答えが空だった");
+      }
+      return res;
+    },
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 
@@ -37,6 +55,18 @@ export function useUpdateProjectMutation() {
     mutationFn: (request: UpdateProjectRequest) => ProjectService.Update(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.all });
+    },
+  });
+}
+
+// 消した結果がどうであれ一覧を読み直す（もう無かったときも一覧から消す）。
+// 消したプロジェクトの本数を数え直さないよう、読み直すのは一覧だけにする
+export function useDeleteProjectMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: DeleteProjectRequest) => ProjectService.Delete(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: projectKeys.list() });
     },
   });
 }

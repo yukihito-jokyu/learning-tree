@@ -22,10 +22,24 @@ export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$
 }
 
 /**
+ * Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
+ */
+export function Delete(req: $models.DeleteProjectRequest): $CancellablePromise<void> {
+    return $Call.ByID(2561324389, req);
+}
+
+/**
  * List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。
  */
 export function List(): $CancellablePromise<$models.ProjectListResponse | null> {
     return $Call.ByID(869430870);
+}
+
+/**
+ * PreviewDelete は、削除すると一緒に消える元の動画と派生の本数を返す（設計書の「プロジェクトを削除する」の confirm=false）。
+ */
+export function PreviewDelete(req: $models.PreviewDeleteProjectRequest): $CancellablePromise<$models.PreviewDeleteProjectResponse | null> {
+    return $Call.ByID(1358332113, req);
 }
 
 /**
