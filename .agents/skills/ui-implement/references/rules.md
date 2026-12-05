@@ -167,7 +167,7 @@ export function formatTime(ms: number): string {
 | TextField | `text-field.tsx` | input・label | ラベルは上（`text-caption font-bold`）。枠 `border-input` の 1px、地 `bg-background`、`rounded-md`、高さ `h-11`。フォーカスで枠が `primary` と輪 |
 | FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |
 | Checkbox | `checkbox.tsx` | checkbox | 枠 `border-input`、選ぶと地 `bg-primary`・印 `text-primary-foreground`、`rounded-[6px]`。`<label>` で包み、行の高さ `min-h-11` |
-| Radio | `radio.tsx` | radio-group | Checkbox の丸い版。`radiogroup` にまとめて名前を付ける。2〜5個 |
+| Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個 |
 | Switch | `switch.tsx` | switch | オフ `bg-input`、オン `bg-primary`、つまみは白、`duration-200`。完全な丸はこの部品だけ |
 | Select | `select.tsx` | select | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印。6個以上 |
 | FeatureCard | `feature-card.tsx` | card | 地 `bg-card`、枠 `border-border`、`rounded-xl`、`shadow-card`。地を `primary` で塗らない。主ボタンは1つ |
