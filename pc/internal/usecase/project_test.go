@@ -225,6 +225,22 @@ func TestProjectUsecase_Update(t *testing.T) {
 			},
 		},
 		{
+			name:    "版が古くても名前が空白だけなら、設計書の検査順のとおり ErrInvalidName を先に返す",
+			input:   UpdateProjectInput{ProjectID: id.String(), Name: "  ", ExpectedRevision: 1},
+			wantErr: project.ErrInvalidName,
+		},
+		{
+			name:    "無いプロジェクトでも説明が長すぎれば、記録を読む前に ErrInvalidDescription を返す",
+			repoErr: project.ErrNotFound,
+			input: UpdateProjectInput{
+				ProjectID:        id.String(),
+				Name:             "a",
+				Description:      strings.Repeat("あ", 1001),
+				ExpectedRevision: 2,
+			},
+			wantErr: project.ErrInvalidDescription,
+		},
+		{
 			name:    "画面が持っている版が古ければ ErrRevisionConflict を返し、保存しない",
 			input:   UpdateProjectInput{ProjectID: id.String(), Name: "微分積分", ExpectedRevision: 1},
 			wantErr: ErrRevisionConflict,

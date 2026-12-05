@@ -108,12 +108,17 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 }
 
 // Update は、プロジェクトの名前と説明を直して保存する（設計書の「プロジェクトを作る・直す」の op=update）。
-// 1つのトランザクションの中で、取る、版を比べる、直す、保存する、の順に行う。
+// 設計書の検査順（ID の形・文字数 → revision）のとおり、入力だけで決まる検査を先にし、
+// その後に1つのトランザクションの中で、取る、版を比べる、直す、保存する、の順に行う。
 // 画面が持っている版と保存した版が違えば、直さずに ErrRevisionConflict を返す。
 func (uc *ProjectUsecase) Update(ctx context.Context, in UpdateProjectInput) (*ProjectOutput, error) {
 	id, parseErr := project.ParseID(in.ProjectID)
 	if parseErr != nil {
 		return nil, parseErr
+	}
+
+	if err := project.ValidateNameAndDescription(in.Name, in.Description); err != nil {
+		return nil, err
 	}
 
 	var out ProjectOutput

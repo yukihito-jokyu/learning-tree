@@ -131,6 +131,14 @@ func (p *Project) UpdatedAt() time.Time { return p.updatedAt }
 // OpenedAt は最後に開いた時刻を返す。
 func (p *Project) OpenedAt() time.Time { return p.openedAt }
 
+// ValidateNameAndDescription は、名前と説明が New・Update と同じ規則に合うかを確かめる。
+// 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数が revision より先）。
+func ValidateNameAndDescription(name, description string) error {
+	_, _, err := normalizeNameAndDescription(name, description)
+
+	return err
+}
+
 // normalizeNameAndDescription は、名前と説明の前後の空白を除いてから検証する。
 // 名前は1〜100文字、説明は1000文字以下。両方が正しくなければ名前の誤りを返す。
 func normalizeNameAndDescription(name, description string) (string, string, error) {

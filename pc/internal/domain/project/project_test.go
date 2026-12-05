@@ -239,6 +239,37 @@ func TestProject_Update(t *testing.T) {
 	}
 }
 
+func TestValidateNameAndDescription(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		inName      string
+		description string
+		wantErr     error
+	}{
+		{name: "名前が100文字・説明が1000文字なら通る", inName: strings.Repeat("あ", 100), description: strings.Repeat("あ", 1000)},
+		{name: "名前が空白だけなら ErrInvalidName", inName: "  ", wantErr: project.ErrInvalidName},
+		{name: "名前が101文字なら ErrInvalidName", inName: strings.Repeat("あ", 101), wantErr: project.ErrInvalidName},
+		{
+			name:        "説明が1001文字なら ErrInvalidDescription",
+			inName:      "a",
+			description: strings.Repeat("あ", 1001),
+			wantErr:     project.ErrInvalidDescription,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := project.ValidateNameAndDescription(tt.inName, tt.description); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ValidateNameAndDescription() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestParseID(t *testing.T) {
 	t.Parallel()
 

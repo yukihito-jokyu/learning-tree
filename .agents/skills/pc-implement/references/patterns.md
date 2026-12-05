@@ -264,7 +264,7 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 
 1. **domain**：設計書の境界の動詞のメソッド（naming.md 1.3。`op=update` なら `Update`、名前・題を変えるだけの境界なら `Rename`）を足す。`New` と同じ検証関数を使い、最後に `revision` を1増やす（rules 2.1・2.5）
 2. **domain のテスト**：エラーのケースで状態と `revision` が変わっていないこと、成功で `revision` が1増えることを確かめる
-3. **usecase**：port に `Update(ctx, p)` を足す。メソッドを `TxManager.Do` の中で「取る → `ExpectedRevision` を比べる → 変える → 保存する」の順に書く。画面の外から変わる集約なら、コミットの後に `Notifier` で知らせる（rules 4.4）
+3. **usecase**：port に `Update(ctx, p)` を足す。メソッドは、設計書の「検査順」で revision より前にある入力の検査（ID の形・文字数）を先に済ませてから、`TxManager.Do` の中で「取る → `ExpectedRevision` を比べる → 変える → 保存する」の順に書く（rules 2.5）。画面の外から変わる集約なら、コミットの後に `Notifier` で知らせる（rules 4.4）
 4. **sqlite**：revision 付きの `UPDATE`（rules 2.5）を書く
 5. **wails**：`Update<集約>Request`（設計書の要求の項目を camelCase にしたもの。`expectedRevision` を含み、`op` は含まない）とメソッドを足す（rules 4.1・4.2）
 6. bindings を作り直し、画面の `queries/<集約>.ts` に `useUpdate<集約>Mutation` を足す
