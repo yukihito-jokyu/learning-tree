@@ -1,0 +1,188 @@
+// adapter 同士の import を止める lint（depguard）があるので、同じパッケージからテストする。
+package sqlite
+
+import (
+	"database/sql"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+)
+
+func TestProjectRepository_Create(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		saved int // 先に同じ作業フォルダの下に作っておく数
+	}{
+		{name: "行を1つ足し、すべての列を読み直せる"},
+		{name: "同じ作業フォルダの下に2つ目を足せる", saved: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewProjectRepository(db)
+
+			for range tt.saved {
+				if err := repo.Create(t.Context(), newProject(t, "先の", now)); err != nil {
+					t.Fatalf("Create() error = %v", err)
+				}
+			}
+
+			p := newProject(t, "線形代数", now)
+			if err := repo.Create(t.Context(), p); err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+
+			want := projectRow{
+				name: "線形代数", description: "行列", folderPath: p.FolderPath(), voice: "voicevox:3",
+				revision: 0, createdAt: now.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: now.UnixMilli(),
+			}
+			if got := readProjectRow(t, db, p.ID()); got != want {
+				t.Errorf("行 = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestMigrations_ProjectsCheck(t *testing.T) {
+	t.Parallel()
+
+	const (
+		id1 = "00000000-0000-4000-8000-000000000001"
+		id2 = "00000000-0000-4000-8000-000000000002"
+	)
+
+	tests := []struct {
+		name        string
+		id          string
+		pname       string
+		description string
+		folderPath  string
+		voice       string
+		revision    int64
+		wantFail    bool
+	}{
+		{name: "正しい行は入る", id: id2, pname: "a", folderPath: "/r/2", voice: "voxcpm2:"},
+		{name: "名前が100文字なら入る", id: id2, pname: strings.Repeat("あ", 100), folderPath: "/r/2", voice: "voicevox:3"},
+		{
+			name:       "名前が101文字なら入らない",
+			id:         id2,
+			pname:      strings.Repeat("あ", 101),
+			folderPath: "/r/2",
+			voice:      "voicevox:3",
+			wantFail:   true,
+		},
+		{name: "名前が空なら入らない", id: id2, pname: "", folderPath: "/r/2", voice: "voicevox:3", wantFail: true},
+		{
+			name:        "説明が1000文字なら入る",
+			id:          id2,
+			pname:       "a",
+			description: strings.Repeat("あ", 1000),
+			folderPath:  "/r/2",
+			voice:       "voicevox:3",
+		},
+		{
+			name:        "説明が1001文字なら入らない",
+			id:          id2,
+			pname:       "a",
+			description: strings.Repeat("あ", 1001),
+			folderPath:  "/r/2",
+			voice:       "voicevox:3",
+			wantFail:    true,
+		},
+		{name: "フォルダが先の行と同じなら入らない", id: id2, pname: "a", folderPath: "/r/1", voice: "voicevox:3", wantFail: true},
+		{name: "声が決まった形でなければ入らない", id: id2, pname: "a", folderPath: "/r/2", voice: "VOICEVOX:3", wantFail: true},
+		{name: "版が負なら入らない", id: id2, pname: "a", folderPath: "/r/2", voice: "voicevox:3", revision: -1, wantFail: true},
+		{name: "ID が36文字でなければ入らない", id: "x", pname: "a", folderPath: "/r/2", voice: "voicevox:3", wantFail: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			const q = `
+				INSERT INTO projects (
+					id, name, description, folder_path, voice, revision, created_at, updated_at, opened_at
+				)
+				VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0)
+			`
+
+			if _, err := db.ExecContext(t.Context(), q, id1, "先", "", "/r/1", "voicevox:3", 0); err != nil {
+				t.Fatalf("先の行の INSERT error = %v", err)
+			}
+
+			_, err := db.ExecContext(
+				t.Context(),
+				q,
+				tt.id,
+				tt.pname,
+				tt.description,
+				tt.folderPath,
+				tt.voice,
+				tt.revision,
+			)
+			if (err != nil) != tt.wantFail {
+				t.Errorf("INSERT error = %v, wantFail %v", err, tt.wantFail)
+			}
+		})
+	}
+}
+
+// projectRow は、読み直した projects の1行（ID を除く）。
+type projectRow struct {
+	name, description, folderPath, voice string
+	revision, createdAt, updatedAt       int64
+	openedAt                             int64
+}
+
+func newProject(t *testing.T, name string, now time.Time) *project.Project {
+	t.Helper()
+
+	p, err := project.New(name, "行列", "/Users/a/学習", "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return p
+}
+
+func readProjectRow(t *testing.T, db *sql.DB, id project.ID) projectRow {
+	t.Helper()
+
+	const q = `
+		SELECT
+			name,
+			description,
+			folder_path,
+			voice,
+			revision,
+			created_at,
+			updated_at,
+			opened_at
+		FROM projects
+		WHERE id = ?
+	`
+
+	var r projectRow
+
+	err := db.QueryRowContext(t.Context(), q, id.String()).
+		Scan(&r.name, &r.description, &r.folderPath, &r.voice, &r.revision, &r.createdAt, &r.updatedAt, &r.openedAt)
+	if err != nil {
+		t.Fatalf("SELECT error = %v", err)
+	}
+
+	return r
+}

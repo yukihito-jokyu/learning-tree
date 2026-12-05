@@ -1,0 +1,180 @@
+package usecase
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+)
+
+// errAnyFolder は、FolderError が返ることを期待する印。
+var errAnyFolder = errors.New("any folder error")
+
+func TestProjectUsecase_Create(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name           string
+		saved          map[string]string
+		settingsErr    error
+		createErr      error // フォルダを作るときの失敗
+		repoErr        error
+		removeErr      error
+		input          CreateProjectInput
+		wantVoice      string
+		wantReason     string // FolderError の理由
+		wantFolderGone bool   // 失敗の後に作ったフォルダが残っていないこと
+		wantErr        error
+	}{
+		{
+			name:      "作業フォルダの下に ID のフォルダを作り、行を足して、ID と版 0 を返す",
+			saved:     map[string]string{"projects_root": folderA},
+			input:     CreateProjectInput{Name: "線形代数", Description: "行列"},
+			wantVoice: "voicevox:3",
+		},
+		{
+			name:      "既定の声を保存してあれば、その声で作る",
+			saved:     map[string]string{"projects_root": folderA, "default_voice": "omnivoice:my-voice"},
+			input:     CreateProjectInput{Name: "線形代数"},
+			wantVoice: "omnivoice:my-voice",
+		},
+		{
+			name:    "名前が空なら ErrInvalidName を返し、フォルダも行も作らない",
+			saved:   map[string]string{"projects_root": folderA},
+			input:   CreateProjectInput{Name: " "},
+			wantErr: project.ErrInvalidName,
+		},
+		{
+			name:    "説明が1001文字なら ErrInvalidDescription を返す",
+			saved:   map[string]string{"projects_root": folderA},
+			input:   CreateProjectInput{Name: "a", Description: strings.Repeat("あ", 1001)},
+			wantErr: project.ErrInvalidDescription,
+		},
+		{
+			name:       "フォルダを作れなければ、OS の理由を付けた FolderError を返し、行を作らない",
+			saved:      map[string]string{"projects_root": folderA},
+			createErr:  errFake,
+			input:      CreateProjectInput{Name: "線形代数"},
+			wantReason: errFake.Error(),
+			wantErr:    errAnyFolder,
+		},
+		{
+			name:  "フォルダの操作が PathError で失敗したら、パスと包みの文を除いた OS の理由だけを返す",
+			saved: map[string]string{"projects_root": folderA},
+			createErr: fmt.Errorf(
+				"create folder: %w",
+				&fs.PathError{Op: "mkdir", Path: "/x/y", Err: fs.ErrPermission},
+			),
+			input:      CreateProjectInput{Name: "線形代数"},
+			wantReason: fs.ErrPermission.Error(),
+			wantErr:    errAnyFolder,
+		},
+		{
+			name:       "作業フォルダが決まっていなければ FolderError を返す",
+			saved:      map[string]string{},
+			input:      CreateProjectInput{Name: "線形代数"},
+			wantReason: reasonNoProjectsRoot,
+			wantErr:    errAnyFolder,
+		},
+		{
+			name:           "行を足せなければ、作ったフォルダを消し、エラーを包んで返す",
+			saved:          map[string]string{"projects_root": folderA},
+			repoErr:        errFake,
+			input:          CreateProjectInput{Name: "線形代数"},
+			wantFolderGone: true,
+			wantErr:        errFake,
+		},
+		{
+			name:      "行を足せず、フォルダも消せなければ、両方のエラーを返す",
+			saved:     map[string]string{"projects_root": folderA},
+			repoErr:   errFake,
+			removeErr: errRemove,
+			input:     CreateProjectInput{Name: "線形代数"},
+			wantErr:   errRemove,
+		},
+		{
+			name:        "設定を読めなければ、エラーを包んで返す",
+			saved:       map[string]string{},
+			settingsErr: errFake,
+			input:       CreateProjectInput{Name: "線形代数"},
+			wantErr:     errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			settings := &fakeAppSettingRepository{settings: tt.saved, err: tt.settingsErr}
+			folders := &fakeFolderClient{createErr: tt.createErr, removeErr: tt.removeErr}
+			projects := &fakeProjectRepository{err: tt.repoErr}
+			uc := NewProjectUsecase(projects, settings, folders)
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Create(t.Context(), tt.input)
+			if !matchCreateErr(err, tt.wantErr, tt.wantReason) {
+				t.Fatalf("Create() error = %v, wantErr %v (reason %q)", err, tt.wantErr, tt.wantReason)
+			}
+
+			if tt.wantFolderGone && len(folders.created) != 0 {
+				t.Errorf("作ったフォルダが残った: %v", folders.created)
+			}
+
+			if tt.wantErr != nil {
+				if len(projects.projects) != 0 {
+					t.Errorf("失敗したのに行を足した: %d", len(projects.projects))
+				}
+
+				return
+			}
+
+			checkCreatedProject(t, got, projects, folders, tt.wantVoice)
+		})
+	}
+}
+
+// errRemove は、フォルダを消せなかった失敗。
+var errRemove = errors.New("fake remove failure")
+
+// matchCreateErr は、err が want に合うかを返す。want が errAnyFolder なら、reason の FolderError であれば合う。
+func matchCreateErr(err, want error, reason string) bool {
+	if errors.Is(want, errAnyFolder) {
+		folder, ok := errors.AsType[*FolderError](err)
+		return ok && folder.Reason == reason
+	}
+
+	return errors.Is(err, want)
+}
+
+// checkCreatedProject は、返した Output と、足した行と、作ったフォルダが合っているかを確かめる。
+func checkCreatedProject(
+	t *testing.T, got *ProjectOutput, projects *fakeProjectRepository, folders *fakeFolderClient, wantVoice string,
+) {
+	t.Helper()
+
+	if len(projects.projects) != 1 {
+		t.Fatalf("足した行の数 = %d, want 1", len(projects.projects))
+	}
+
+	p := projects.projects[0]
+	if want := (ProjectOutput{ID: p.ID().String(), Revision: 0}); *got != want {
+		t.Errorf("Create() = %+v, want %+v", *got, want)
+	}
+
+	wantFolder := filepath.Join(folderA, p.ID().String())
+	if p.FolderPath() != wantFolder || !slices.Equal(folders.created, []string{wantFolder}) {
+		t.Errorf("フォルダ = %q（作った %v）, want %q", p.FolderPath(), folders.created, wantFolder)
+	}
+
+	if p.Voice() != wantVoice {
+		t.Errorf("Voice() = %q, want %q", p.Voice(), wantVoice)
+	}
+}

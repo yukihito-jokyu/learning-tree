@@ -211,11 +211,11 @@ var (
 
 設計書の表に `revision` の列がある集約は、次の形にする（設計書の判断「PCアプリの画面とPCの中核の間の境界…」の（4））。
 
-- domain に `revision int64` を持ち、getter `Revision()` で公開する。`New` は `1` にし、`Reconstruct` で受け取る
+- domain に `revision int64` を持ち、getter `Revision()` で公開する。`New` は設計書の data.md の既定値（`0`）にし、`Reconstruct` で受け取る
 - 中身を変えるメソッド（`Rename` など）は、検証に通ったら最後に `p.revision++` する。検証に落ちたときは変えない
 - 画面とスマホは、直すときに `expectedRevision` を送る。usecase は、取った集約の `Revision()` が `ExpectedRevision` と違えば、変える前に `ErrRevisionConflict`（3.6）を返す
 - sqlite の `UPDATE` は `SET …, revision = ? WHERE id = ? AND revision = ?` にし、新しい値と `p.Revision() - 1` を渡す。`RowsAffected()` が 0 なら `usecase.ErrRevisionConflict` を返す（同じトランザクションの中で取ってから直すので、行が無いことはない）
-- 移行の列は `revision INTEGER NOT NULL CHECK (revision >= 1)`
+- 移行の列は `revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0)`（data.md のとおり）
 
 ---
 

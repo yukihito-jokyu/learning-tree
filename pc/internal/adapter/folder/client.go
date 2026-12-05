@@ -1,4 +1,4 @@
-// Package folder は、OS のフォルダを調べる。
+// Package folder は、OS のフォルダを調べ、作り、消す。
 package folder
 
 import (
@@ -10,8 +10,13 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-// checkPattern は、書き込めるかを確かめるために一時に作るファイルの名前の形。
-const checkPattern = ".learning-tree-check-*"
+const (
+	// checkPattern は、書き込めるかを確かめるために一時に作るファイルの名前の形。
+	checkPattern = ".learning-tree-check-*"
+
+	// dirPerm は、作るフォルダの権限。
+	dirPerm = 0o750
+)
 
 var _ usecase.FolderClient = (*Client)(nil)
 
@@ -47,6 +52,24 @@ func (*Client) CheckWritable(_ context.Context, path string) error {
 
 	if err := errors.Join(f.Close(), os.Remove(name)); err != nil {
 		return fmt.Errorf("remove check file: %w", err)
+	}
+
+	return nil
+}
+
+// Create は、path のフォルダを新しく作る。親のフォルダは作らず、path がもうあるときはエラーを返す。
+func (*Client) Create(_ context.Context, path string) error {
+	if err := os.Mkdir(path, dirPerm); err != nil {
+		return fmt.Errorf("create folder: %w", err)
+	}
+
+	return nil
+}
+
+// Remove は、空のフォルダを消す。中身があるときは消さずにエラーを返す（利用者のファイルを消さないため）。
+func (*Client) Remove(_ context.Context, path string) error {
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("remove folder: %w", err)
 	}
 
 	return nil

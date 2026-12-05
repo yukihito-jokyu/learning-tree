@@ -116,6 +116,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設計書の名前 | 表 | 集約名 | アプリ |
 |---|---|---|---|
 | アプリの設定 | `app_settings` | `app_setting` | pc |
+| プロジェクト | `projects` | `project` | pc |
 
 ### 2.2 機能
 
@@ -123,6 +124,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|---|
 | 記録を読み取る（`op=settings`） | `app_setting` | `List` | — |
 | 設定を保存する | `app_setting` | `Update` | `useUpdateAppSettingMutation` |
+| プロジェクトを作る・直す（`op=create`） | `project` | `Create` | `useCreateProjectMutation` |
 
 ### 2.3 画面
 
@@ -136,6 +138,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キュー（中身は #30） | pc | `/queue` | `screens/queue/` | 左のメニュー |
 | Web公開（中身は #86） | pc | `/publish` | `screens/publish/` | 左のメニュー |
 | 設定（中身は #16） | pc | `/settings` | `screens/settings/` | 左のメニュー |
+| プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | `/projects/new` | `screens/project-create/` | なし（`/projects` の「プロジェクトを作る」） |
+| プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（作った後に開く） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -153,3 +157,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | `APP_SETTING_INVALID_KEY` | `appsetting.ErrInvalidKey` | この設定はまだ保存できません。 |
 | `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
+| `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
+| `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
+| `FOLDER_FAILED` | 設計書の「プロジェクトを作る・直す」（`usecase.FolderError`） | プロジェクトのフォルダを作れませんでした。 |

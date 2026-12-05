@@ -164,7 +164,7 @@ export function formatTime(ms: number): string {
 | Button | `button.tsx` | button | 3.2 |
 | SegmentedControl | `segmented-control.tsx` | toggle-group | 台は `bg-muted`、選択中は `bg-card` と小さな影と `font-bold`、それ以外は `text-muted-foreground`。`type="single"`。選択を `primary` で示さない。2〜4個 |
 | SearchField | `search-field.tsx` | input | 地 `bg-card`、枠 `border-border`、`rounded-lg`、`shadow-card`（暗は影なし）。虫眼鏡（`search`）と絞り込みボタン（`filt`。`aria-label` 必須、色は `foreground`）を中に置く。見えないラベル（`sr-only`） |
-| TextField | `text-field.tsx` | input・label | ラベルは上（`text-caption font-bold`）。枠 `border-input` の 1px、地 `bg-background`、`rounded-md`、高さ `h-11`。フォーカスで枠が `primary` と輪 |
+| TextField | `text-field.tsx` | なし（shadcn の label は radix-ui などの外の部品が増え、HTML の label と input で足りるため） | ラベルは上（`text-caption font-bold`）。枠 `border-input` の 1px、地 `bg-background`、`rounded-md`、高さ `h-11`。フォーカスで枠が `primary` と輪。誤りは FieldError で下に出す |
 | FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |
 | Checkbox | `checkbox.tsx` | checkbox | 枠 `border-input`、選ぶと地 `bg-primary`・印 `text-primary-foreground`、`rounded-[6px]`。`<label>` で包み、行の高さ `min-h-11` |
 | Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個 |
