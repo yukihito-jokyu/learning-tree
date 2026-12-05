@@ -36,7 +36,14 @@ export function AppShell({ children }: AppShellProps) {
           設定
         </NavLink>
       </nav>
-      <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+      {/* 輪は窓の端で切れないよう内側に描く */}
+      <main
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WKWebView はスクロールする要素を自動で Tab の止まり先にしない。押せるものが無い画面でも Tab で止まり矢印でスクロールできるようにする（role="region" でも同じ指摘になる）
+        tabIndex={0}
+        className="min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        {children}
+      </main>
     </div>
   );
 }
