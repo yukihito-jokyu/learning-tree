@@ -9,6 +9,18 @@ const messages: Record<string, ErrorText> = {
     title: "このフォルダは使えません。",
     description: "書き込める既存のフォルダを選び直してください。",
   },
+  PROJECT_INVALID_NAME: {
+    title: "名前が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  PROJECT_INVALID_DESCRIPTION: {
+    title: "説明が長すぎます。",
+    description: "1000文字以下にしてください。",
+  },
+  FOLDER_FAILED: {
+    title: "プロジェクトのフォルダを作れませんでした。",
+    description: "作業フォルダに書き込めるかを確かめてから、もう一度お試しください。",
+  },
   SAVE_FAILED: { title: "保存できませんでした。", description: "もう一度お試しください。" },
   INTERNAL: { title: "読み込めませんでした。", description: "アプリを起動し直してください。" },
 };
@@ -21,6 +33,17 @@ export function errorCode(error: unknown): string | undefined {
     const { code } = error.cause;
     if (typeof code === "string") {
       return code;
+    }
+  }
+  return undefined;
+}
+
+// errorReason は、中核が返した AppError の理由（error.cause.reason。FOLDER_FAILED の OS の理由）を返す。無ければ undefined
+export function errorReason(error: unknown): string | undefined {
+  if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "reason" in error.cause) {
+    const { reason } = error.cause;
+    if (typeof reason === "string" && reason !== "") {
+      return reason;
     }
   }
   return undefined;

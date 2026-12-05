@@ -17,6 +17,22 @@ export interface AppSettingResponse {
 }
 
 /**
+ * CreateProjectRequest はプロジェクトを作るときの入力。既定のテンプレート（#26）と声はまだ受けない。
+ */
+export interface CreateProjectRequest {
+    "name": string;
+    "description": string | null;
+}
+
+/**
+ * ProjectResponse は画面に返す、保存したプロジェクトの ID と版。
+ */
+export interface ProjectResponse {
+    "projectId": string;
+    "revision": number;
+}
+
+/**
  * UpdateAppSettingRequest は設定を1つ保存するときの入力。
  */
 export interface UpdateAppSettingRequest {
