@@ -25,11 +25,30 @@ export interface CreateProjectRequest {
 }
 
 /**
- * ProjectResponse は画面に返す、保存したプロジェクトの ID と版。
+ * CreateProjectResponse は画面に返す、作ったプロジェクトの ID と版（設計書の「プロジェクトを作る・直す」の success の項目）。
+ * 一覧の1件（ProjectResponse）と項目が違うので、動詞を付けて分ける（rules 4.2）。
  */
-export interface ProjectResponse {
+export interface CreateProjectResponse {
     "projectId": string;
     "revision": number;
+}
+
+/**
+ * ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
+ */
+export interface ProjectListResponse {
+    "items": ProjectResponse[] | null;
+}
+
+/**
+ * ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
+ */
+export interface ProjectResponse {
+    "id": string;
+    "name": string;
+    "description": string;
+    "createdAt": number;
+    "openedAt": number;
 }
 
 /**

@@ -17,6 +17,13 @@ import * as $models from "./models.js";
 /**
  * Create はプロジェクトを作る（設計書の「プロジェクトを作る・直す」の op=create）。
  */
-export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$models.ProjectResponse | null> {
+export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$models.CreateProjectResponse | null> {
     return $Call.ByID(302028814, req);
+}
+
+/**
+ * List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。
+ */
+export function List(): $CancellablePromise<$models.ProjectListResponse | null> {
+    return $Call.ByID(869430870);
 }

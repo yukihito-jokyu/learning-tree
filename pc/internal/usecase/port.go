@@ -27,4 +27,6 @@ type FolderClient interface {
 // ProjectRepository はプロジェクトの記録。
 type ProjectRepository interface {
 	Create(ctx context.Context, p *project.Project) error
+	// List は、すべてのプロジェクトを最近開いた順に返す。
+	List(ctx context.Context) ([]*project.Project, error)
 }

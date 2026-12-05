@@ -21,10 +21,19 @@ type CreateProjectInput struct {
 	Description string
 }
 
-// ProjectOutput は、保存したプロジェクトの ID と版。
+// ProjectOutput は、プロジェクトの一覧と画面に出す値と版。
 type ProjectOutput struct {
-	ID       string
-	Revision int64
+	ID          string
+	Name        string
+	Description string
+	Revision    int64
+	CreatedAt   time.Time
+	OpenedAt    time.Time
+}
+
+// ProjectListOutput は、プロジェクトの一覧。
+type ProjectListOutput struct {
+	Items []ProjectOutput
 }
 
 // ProjectUsecase はプロジェクトの操作。
@@ -83,7 +92,36 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 		return nil, err
 	}
 
-	return &ProjectOutput{ID: p.ID().String(), Revision: p.Revision()}, nil
+	out := newProjectOutput(p)
+
+	return &out, nil
+}
+
+// List は、すべてのプロジェクトを最近開いた順に返す（設計書の「記録を読み取る」の op=projects）。
+// 名前の検索と並べ替えは画面が行う（件数が少ないため全件を返す。data.md の索引の採用理由）。
+func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) {
+	projects, err := uc.projects.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	out := ProjectListOutput{Items: make([]ProjectOutput, 0, len(projects))}
+	for _, p := range projects {
+		out.Items = append(out.Items, newProjectOutput(p))
+	}
+
+	return &out, nil
+}
+
+func newProjectOutput(p *project.Project) ProjectOutput {
+	return ProjectOutput{
+		ID:          p.ID().String(),
+		Name:        p.Name(),
+		Description: p.Description(),
+		Revision:    p.Revision(),
+		CreatedAt:   p.CreatedAt(),
+		OpenedAt:    p.OpenedAt(),
+	}
 }
 
 // osReason は、フォルダの操作のエラーから OS の返した理由だけを取り出す。パスや包みの文は画面に出さない。

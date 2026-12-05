@@ -88,7 +88,7 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 	return nil
 }
 
-// fakeProjectRepository は、足したプロジェクトを順に持つ記録。
+// fakeProjectRepository は、足したプロジェクトを順に持つ記録。List はこの順のまま返す。
 type fakeProjectRepository struct {
 	projects []*project.Project
 	err      error // 設定すると全メソッドがこのエラーを返す
@@ -102,4 +102,12 @@ func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) er
 	r.projects = append(r.projects, p)
 
 	return nil
+}
+
+func (r *fakeProjectRepository) List(context.Context) ([]*project.Project, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.projects, nil
 }

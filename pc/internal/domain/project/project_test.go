@@ -109,6 +109,42 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestReconstruct(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	updated := created.Add(time.Hour)
+	opened := created.Add(2 * time.Hour)
+
+	tests := []struct {
+		name string
+		id   project.ID
+	}{
+		{name: "保存した値をそのまま持つ", id: project.ID("0f8fad5b-d9cb-469f-a165-70867728950e")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := project.Reconstruct(project.Record{
+				ID: tt.id, Name: "線形代数", Description: "行列", FolderPath: "/r/x", Voice: "voicevox:3",
+				Revision: 2, CreatedAt: created, UpdatedAt: updated, OpenedAt: opened,
+			})
+
+			if p.ID() != tt.id || p.Name() != "線形代数" || p.Description() != "行列" ||
+				p.FolderPath() != "/r/x" || p.Voice() != "voicevox:3" || p.Revision() != 2 {
+				t.Errorf("Reconstruct() = (%q, %q, %q, %q, %q, %d)",
+					p.ID(), p.Name(), p.Description(), p.FolderPath(), p.Voice(), p.Revision())
+			}
+
+			if !p.CreatedAt().Equal(created) || !p.UpdatedAt().Equal(updated) || !p.OpenedAt().Equal(opened) {
+				t.Errorf("時刻 = (%v, %v, %v)", p.CreatedAt(), p.UpdatedAt(), p.OpenedAt())
+			}
+		})
+	}
+}
+
 // checkCreated は、作ったばかりのプロジェクトの ID・フォルダ・版・時刻を確かめる。
 func checkCreated(t *testing.T, p *project.Project, root string, now time.Time) {
 	t.Helper()

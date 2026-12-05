@@ -3,6 +3,7 @@ package sqlite
 
 import (
 	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,55 @@ func TestProjectRepository_Create(t *testing.T) {
 			}
 			if got := readProjectRow(t, db, p.ID()); got != want {
 				t.Errorf("行 = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestProjectRepository_List(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name   string
+		opened []time.Duration                     // 作るプロジェクトごとの、base からの開いた時刻
+		want   func(ids []project.ID) []project.ID // 作った順の ID から、返す順を作る
+	}{
+		{name: "1つも無ければ空", want: func([]project.ID) []project.ID { return []project.ID{} }},
+		{
+			name:   "最近開いたものから並べる",
+			opened: []time.Duration{0, 2 * time.Hour, time.Hour},
+			want:   func(ids []project.ID) []project.ID { return []project.ID{ids[1], ids[2], ids[0]} },
+		},
+		{
+			name:   "開いた時刻が同じなら id の順に並べる",
+			opened: []time.Duration{0, 0, 0},
+			want:   func(ids []project.ID) []project.ID { return slices.Sorted(slices.Values(ids)) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewProjectRepository(db)
+
+			ids := make([]project.ID, 0, len(tt.opened))
+			for _, d := range tt.opened {
+				ids = append(ids, createProject(t, repo, base.Add(d)).ID())
+			}
+
+			got, err := repo.List(t.Context())
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+
+			if gotIDs, want := projectIDs(got), tt.want(ids); !slices.Equal(gotIDs, want) {
+				t.Errorf("List() の順 = %v, want %v", gotIDs, want)
 			}
 		})
 	}
@@ -157,6 +207,27 @@ func newProject(t *testing.T, name string, now time.Time) *project.Project {
 	}
 
 	return p
+}
+
+// createProject は「線形代数」のプロジェクトを now に作って保存する。
+func createProject(t *testing.T, repo *ProjectRepository, now time.Time) *project.Project {
+	t.Helper()
+
+	p := newProject(t, "線形代数", now)
+	if err := repo.Create(t.Context(), p); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	return p
+}
+
+func projectIDs(projects []*project.Project) []project.ID {
+	ids := make([]project.ID, 0, len(projects))
+	for _, p := range projects {
+		ids = append(ids, p.ID())
+	}
+
+	return ids
 }
 
 func readProjectRow(t *testing.T, db *sql.DB, id project.ID) projectRow {

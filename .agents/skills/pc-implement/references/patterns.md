@@ -247,6 +247,17 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 }
 ```
 
+列が5つを超えて `Reconstruct` を `Record` で受ける集約（rules 2.1）は、最後の行を次の形にする。
+
+```go
+	return project.Reconstruct(project.Record{
+		ID:          project.ID(rawID),
+		Name:        name,
+		Description: description,
+		CreatedAt:   time.UnixMilli(createdAt).UTC(),
+	}), nil
+```
+
 ---
 
 ## 2 直すを足す（例：プロジェクトを直す。設計書の境界「プロジェクトを作る・直す」の `op=update`）
@@ -401,6 +412,7 @@ export function ProjectsScreen() {
 | depguard（依存の向き） | rules 1.2 に従い、置き場所か受け取り方（port）を変える |
 | forbidigo（`time.Now`） | usecase の `now` か、`New` の引数で受け取る |
 | forbidigo（usecase から usecase） | 他の集約の port を持たせる（rules 3.4） |
+| revive（argument-limit。引数が5を超える） | `Reconstruct` は `<集約>.Record` の struct で受ける（rules 2.1）。ほかの関数は、受け取る値をまとめる型（usecase の `Input` など）にする |
 | mnd・no-magic-numbers | 名前の付いた定数にする |
 | gocognit・complexity・max-lines-per-function | 関数を処理のまとまりごとに分ける |
 | err113 | `errors.go` にエラーを足して返す |

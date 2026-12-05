@@ -141,6 +141,55 @@ func TestProjectUsecase_Create(t *testing.T) {
 	}
 }
 
+func TestProjectUsecase_List(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	a := reconstructProject(project.NewID(), "線形代数", base, base.Add(time.Hour))
+	b := reconstructProject(project.NewID(), "微分", base, base)
+
+	tests := []struct {
+		name    string
+		saved   []*project.Project
+		repoErr error
+		want    []ProjectOutput
+		wantErr error
+	}{
+		{
+			name:  "記録の順のまま、画面に出す値を返す",
+			saved: []*project.Project{a, b},
+			want: []ProjectOutput{
+				{ID: a.ID().String(), Name: "線形代数", Revision: 2, CreatedAt: base, OpenedAt: base.Add(time.Hour)},
+				{ID: b.ID().String(), Name: "微分", Revision: 2, CreatedAt: base, OpenedAt: base},
+			},
+		},
+		{name: "1つも無ければ空の一覧を返す", want: []ProjectOutput{}},
+		{name: "読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			projects := &fakeProjectRepository{projects: tt.saved, err: tt.repoErr}
+			uc := NewProjectUsecase(projects, &fakeAppSettingRepository{}, &fakeFolderClient{})
+
+			got, err := uc.List(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("List() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !slices.Equal(got.Items, tt.want) {
+				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
+			}
+		})
+	}
+}
+
 // errRemove は、フォルダを消せなかった失敗。
 var errRemove = errors.New("fake remove failure")
 
@@ -165,7 +214,15 @@ func checkCreatedProject(
 	}
 
 	p := projects.projects[0]
-	if want := (ProjectOutput{ID: p.ID().String(), Revision: 0}); *got != want {
+
+	want := ProjectOutput{
+		ID:          p.ID().String(),
+		Name:        p.Name(),
+		Description: p.Description(),
+		CreatedAt:   p.CreatedAt(),
+		OpenedAt:    p.OpenedAt(),
+	}
+	if *got != want {
 		t.Errorf("Create() = %+v, want %+v", *got, want)
 	}
 
@@ -177,4 +234,18 @@ func checkCreatedProject(
 	if p.Voice() != wantVoice {
 		t.Errorf("Voice() = %q, want %q", p.Voice(), wantVoice)
 	}
+}
+
+// reconstructProject は、版 2 で説明の無いプロジェクトを fake に入れるために作る。
+func reconstructProject(id project.ID, name string, createdAt, openedAt time.Time) *project.Project {
+	return project.Reconstruct(project.Record{
+		ID:         id,
+		Name:       name,
+		FolderPath: "/r/" + id.String(),
+		Voice:      "voicevox:3",
+		Revision:   2,
+		CreatedAt:  createdAt,
+		UpdatedAt:  createdAt,
+		OpenedAt:   openedAt,
+	})
 }
