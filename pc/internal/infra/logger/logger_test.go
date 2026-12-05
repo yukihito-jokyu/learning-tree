@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/logger"
@@ -73,6 +74,115 @@ func TestOpen(t *testing.T) {
 
 			checkLogs(t, dir, tt.wantBackups, tt.wantNewSmall)
 		})
+	}
+}
+
+func TestOpenRotateFailure(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		removeCause bool     // 2行目を書く前に、入れ替えの失敗の原因を取り除くか
+		wantInLog   []string // app.log に入っているはずの行
+		wantBackup1 string   // app.log.1 の中身（"" は無いこと）
+	}{
+		{
+			name:        "app.log.5 が消せずに入れ替えに失敗しても、続きを app.log に書き、閉じられる",
+			removeCause: false,
+			wantInLog:   []string{"first", "second"},
+			wantBackup1: "",
+		},
+		{
+			name:        "入れ替えに失敗した後で原因がなくなると、次の書き込みで入れ替わり、閉じられる",
+			removeCause: true,
+			wantInLog:   []string{"second"},
+			wantBackup1: "full",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			fill(t, filepath.Join(dir, "app.log"), limit-10)
+			write(t, filepath.Join(dir, "app.log.4"), "old4")
+
+			// app.log.5 を中身のあるフォルダにして、app.log.4→app.log.5 の名前の変更を失敗させる
+			cause := filepath.Join(dir, "app.log.5")
+			if err := os.MkdirAll(filepath.Join(cause, "x"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+
+			writeTwice(t, dir, func() {
+				if tt.removeCause {
+					removeAll(t, cause)
+				}
+			})
+
+			checkContains(t, filepath.Join(dir, "app.log"), tt.wantInLog)
+			checkBackup1(t, filepath.Join(dir, "app.log.1"), tt.wantBackup1)
+		})
+	}
+}
+
+// writeTwice は、dir のログを開いて "first" を書き、between を呼んでから "second" を書いて閉じる。
+func writeTwice(t *testing.T, dir string, between func()) {
+	t.Helper()
+
+	log, closer, err := logger.Open(dir)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+
+	log.Info("first")
+	between()
+	log.Info("second")
+
+	if err := closer.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+}
+
+// checkContains は、path の JSON のログに want の msg の行がすべてあるかを確かめる。
+func checkContains(t *testing.T, path string, want []string) {
+	t.Helper()
+
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, w := range want {
+		if !strings.Contains(string(b), `"msg":"`+w+`"`) {
+			t.Errorf("%s に %q が無い", filepath.Base(path), w)
+		}
+	}
+}
+
+// checkBackup1 は、app.log.1 の中身が want か（"" なら無いか）を確かめる。
+func checkBackup1(t *testing.T, path, want string) {
+	t.Helper()
+
+	if want != "" {
+		if got := kind(t, path); got != want {
+			t.Errorf("%s = %s, want %s", filepath.Base(path), got, want)
+		}
+
+		return
+	}
+
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("%s がある: %v", filepath.Base(path), err)
+	}
+}
+
+// removeAll は、path を中身ごと消す。
+func removeAll(t *testing.T, path string) {
+	t.Helper()
+
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
 	}
 }
 

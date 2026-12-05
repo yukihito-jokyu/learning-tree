@@ -42,24 +42,24 @@ func Open(dir string) (*slog.Logger, io.Closer, error) {
 }
 
 // Write は、p を書く。書くと maxBytes を超えるときは、先に入れ替える。
+// 入れ替えに失敗しても p は今の app.log に書き、入れ替えのエラーを返す。
 func (r *rotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	var rotateErr error
 	if r.size > 0 && r.size+int64(len(p)) > maxBytes {
-		if err := r.rotate(); err != nil {
-			return 0, err
-		}
+		rotateErr = r.rotate()
 	}
 
 	n, err := r.f.Write(p)
 	r.size += int64(n)
 
 	if err != nil {
-		return n, fmt.Errorf("write log: %w", err)
+		return n, errors.Join(rotateErr, fmt.Errorf("write log: %w", err))
 	}
 
-	return n, nil
+	return n, rotateErr
 }
 
 // Close は、app.log を閉じる。
@@ -93,22 +93,28 @@ func (r *rotatingFile) open() error {
 }
 
 // rotate は、app.log.(keep-1)→app.log.keep … app.log→app.log.1 とずらし、新しい app.log を開く。
+// 名前の変更に失敗したときも app.log を開き直し、入れ替えずに同じ app.log へ書き続けられるようにする。
 func (r *rotatingFile) rotate() error {
 	if err := r.f.Close(); err != nil {
 		return fmt.Errorf("close log: %w", err)
 	}
 
+	if err := r.shift(); err != nil {
+		return errors.Join(err, r.open())
+	}
+
+	return r.open()
+}
+
+// shift は、古いログの名前を1つずつずらし、app.log を app.log.1 にする。
+func (r *rotatingFile) shift() error {
 	for i := keep - 1; i >= 1; i-- {
 		if err := renameIfExists(r.backup(i), r.backup(i+1)); err != nil {
 			return err
 		}
 	}
 
-	if err := renameIfExists(r.path, r.backup(1)); err != nil {
-		return err
-	}
-
-	return r.open()
+	return renameIfExists(r.path, r.backup(1))
 }
 
 // backup は、i 番目に古いログのパスを返す。
