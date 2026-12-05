@@ -182,7 +182,7 @@ export function formatTime(ms: number): string {
 | Menu | `menu.tsx` | dropdown-menu | 地 `bg-popover`、枠 `border-border`、`rounded-lg`、項目 `min-h-11` でアイコン付き、`z-20`。7個まで。PC だけ |
 | Tooltip | `tooltip.tsx` | tooltip | 地 `bg-foreground`、文字 `text-background`、`text-caption`、`rounded-sm`、`max-w-60`、0.5秒後に出す、`z-20`。PC のアイコンだけのボタンに付ける |
 | Avatar | `avatar.tsx` | avatar | 写真がなければ `bg-muted text-link` に名前の1文字目。大きさは `size-7`・`size-9`・`size-12` |
-| NavItem | `nav-item.tsx` | なし（shadcn の sidebar は radix-ui などの外の部品が増え、幅を固定した左のメニューには機能が多すぎるため） | `<a>` の props を受け、現在地は `aria-current="page"` で示す。pc は TanStack Router の `createLink` で包む。現在地は `bg-sidebar-accent` と `font-bold`（`primary` で示さない）。アイコン `size-5`、`min-h-11`、`rounded-md`、下線を引かない。メニュー全体は `w-55`、右端に `border-border`、下に Avatar（`size-9`）と名前。PC だけ |
+| NavItem | `nav-item.tsx` | なし（shadcn の sidebar は radix-ui などの外の部品が増え、幅を固定した左のメニューには機能が多すぎるため） | `<a>` の props を受け、現在地は `aria-current="page"` で示す。pc は TanStack Router の `createLink` で包む。現在地は `bg-sidebar-accent` と `font-bold`（`primary` で示さない）。アイコン `size-5`、`min-h-11`、`rounded-md`、下線を引かない。メニュー全体は `w-55`、右端に `border-border`。PC だけ |
 | TabBar | `tab-bar.tsx` | なし | 3.3 |
 | Header | `header.tsx` | なし | 3.3 |
 | Skeleton | `skeleton.tsx` | skeleton | 地 `bg-muted`、1.6秒の周期でゆっくり明滅。0.3秒以内に終わる読み込みでは出さない |
