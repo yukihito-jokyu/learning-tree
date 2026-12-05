@@ -126,6 +126,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設定を保存する | `app_setting` | `Update` | `useUpdateAppSettingMutation` |
 | プロジェクトを作る・直す（`op=create`） | `project` | `Create` | `useCreateProjectMutation` |
 | 記録を読み取る（`op=projects`） | `project` | `List` | — |
+| プロジェクトを作る・直す（`op=update`） | `project` | `Update` | `useUpdateProjectMutation` |
 
 ### 2.3 画面
 
@@ -141,6 +142,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設定（中身は #16） | pc | `/settings` | `screens/settings/` | 左のメニュー |
 | プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | `/projects/new` | `screens/project-create/` | なし（`/projects` の「プロジェクトを作る」） |
 | プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
+| プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | `/projects/$projectId/edit` | `screens/project-edit/` | なし（`/projects` の行の「直す」） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -161,3 +163,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
 | `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
 | `FOLDER_FAILED` | 設計書の「プロジェクトを作る・直す」（`usecase.FolderError`） | プロジェクトのフォルダを作れませんでした。 |
+| `PROJECT_INVALID_PROJECT_ID` | `project.ErrInvalidProjectID` | プロジェクトが見つかりませんでした。 |
+| `PROJECT_NOT_FOUND` | `project.ErrNotFound` | プロジェクトが見つかりませんでした。 |
+| `REVISION_CONFLICT` | 設計書の「プロジェクトを作る・直す」（`usecase.ErrRevisionConflict`） | 別の画面で変わりました。 |
