@@ -18,6 +18,7 @@ pc/
     adapter/relay/              取り次ぎ役への WebSocket
     adapter/youtube/            YouTube Data API
     adapter/keyring/            資格情報の保管（go-keyring）
+    adapter/folder/             OS のフォルダを調べる（既存か・書き込めるか）
     infra/                      設定・ログ・保存先
   frontend/                     画面（React・Vite・Tailwind CSS v4）
     src/screens/<画面>/          画面ごとに1つのフォルダ。その画面だけの部品もここに置く

@@ -1,0 +1,107 @@
+// adapter 同士の import を止める lint（depguard）があるので、同じパッケージからテストする。
+package folder
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// errAny は、種類を問わずエラーが返ることを期待する印。
+var errAny = errors.New("any error")
+
+func TestClient_CheckWritable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    func(t *testing.T) string
+		wantErr error // nil のときは書き込めること。errAny は種類を問わないエラー
+	}{
+		{
+			name: "書き込める既存のフォルダなら nil を返し、確かめに作ったファイルは残らない",
+			path: func(t *testing.T) string { t.Helper(); return t.TempDir() },
+		},
+		{
+			// flow:#13/E11
+			name:    "ないフォルダのパスなら、os.ErrNotExist を包んで返す",
+			path:    func(t *testing.T) string { t.Helper(); return filepath.Join(t.TempDir(), "missing") },
+			wantErr: os.ErrNotExist,
+		},
+		{
+			// flow:#13/E12
+			name:    "フォルダではなくファイルのパスなら、ErrNotDir を返す",
+			path:    filePath,
+			wantErr: ErrNotDir,
+		},
+		{
+			// flow:#13/E13
+			name:    "書き込めないフォルダなら、エラーを返す",
+			path:    readonlyPath,
+			wantErr: errAny,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := tt.path(t)
+
+			err := NewClient().CheckWritable(t.Context(), path)
+			if !matchErr(err, tt.wantErr) {
+				t.Fatalf("CheckWritable() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			left, err := filepath.Glob(filepath.Join(path, checkPattern))
+			if err != nil || len(left) != 0 {
+				t.Errorf("確かめのファイルが残った: %v, %v", left, err)
+			}
+		})
+	}
+}
+
+// filePath は、フォルダではなくファイルのパスを作る。
+func filePath(t *testing.T) string {
+	t.Helper()
+
+	p := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return p
+}
+
+// readonlyPath は、読めるが書き込めないフォルダを作る。
+func readonlyPath(t *testing.T) string {
+	t.Helper()
+
+	p := filepath.Join(t.TempDir(), "readonly")
+	if err := os.Mkdir(p, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		// 一時フォルダを消せるように、書き込める形に戻す
+		if err := os.Chmod(p, 0o700); err != nil {
+			t.Errorf("Chmod() error = %v", err)
+		}
+	})
+
+	return p
+}
+
+// matchErr は、err が want に合うかを返す。want が errAny なら、エラーであれば合う。
+func matchErr(err, want error) bool {
+	if want == nil || errors.Is(want, errAny) {
+		return (err != nil) == (want != nil)
+	}
+
+	return errors.Is(err, want)
+}

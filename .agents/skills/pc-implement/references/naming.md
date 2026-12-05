@@ -115,16 +115,22 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 設計書の名前 | 表 | 集約名 | アプリ |
 |---|---|---|---|
+| アプリの設定 | `app_settings` | `app_setting` | pc |
 
 ### 2.2 機能
 
 | 設計書の境界の名前 | 集約 | usecase とサービスのメソッド | 画面の変更（`use<動詞><集約>Mutation`） |
 |---|---|---|---|
+| 記録を読み取る（`op=settings`） | `app_setting` | `List` | — |
+| 設定を保存する | `app_setting` | `Update` | `useUpdateAppSettingMutation` |
 
 ### 2.3 画面
 
 | 設計書の画面 | アプリ（pc・mobile・public） | 住所 | `screens/` のフォルダ | 入口（左のメニュー・TabBar・なし） |
 |---|---|---|---|---|
+| 作業フォルダを選ぶ画面（ui.md にない。features.md の「フォルダを選ぶ画面」） | pc | なし（`__root.tsx` が projects_root のないあいだ出す） | `screens/folder-setup/` | なし |
+| 起動に失敗した画面（ui.md にない） | pc | `/startup-error` | `screens/startup-error/` | なし |
+| 最初の画面（#15 が枠を作るまでの仮） | pc | `/` | `screens/home/` | なし |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -140,3 +146,5 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | コード | 元（設計書の窓口か domain のエラー） | 画面の文の題 |
 |---|---|---|
+| `APP_SETTING_INVALID_KEY` | `appsetting.ErrInvalidKey` | この設定はまだ保存できません。 |
+| `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
