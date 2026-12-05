@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 )
 
 // errFake は、fake が返す失敗。
@@ -48,9 +49,13 @@ func (r *fakeAppSettingRepository) Save(_ context.Context, s *appsetting.AppSett
 }
 
 // fakeFolderClient は、writable に入れたパスだけを書き込める既存のフォルダとみなす。
+// Create と Remove は、作ったフォルダを created に持つ。
 type fakeFolderClient struct {
-	writable []string
-	called   int
+	writable  []string
+	called    int
+	created   []string
+	createErr error // 設定すると Create がこのエラーを返す
+	removeErr error // 設定すると Remove がこのエラーを返す
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -59,6 +64,42 @@ func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
 	if !slices.Contains(c.writable, path) {
 		return errFake
 	}
+
+	return nil
+}
+
+func (c *fakeFolderClient) Create(_ context.Context, path string) error {
+	if c.createErr != nil {
+		return c.createErr
+	}
+
+	c.created = append(c.created, path)
+
+	return nil
+}
+
+func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
+	if c.removeErr != nil {
+		return c.removeErr
+	}
+
+	c.created = slices.DeleteFunc(c.created, func(p string) bool { return p == path })
+
+	return nil
+}
+
+// fakeProjectRepository は、足したプロジェクトを順に持つ記録。
+type fakeProjectRepository struct {
+	projects []*project.Project
+	err      error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	r.projects = append(r.projects, p)
 
 	return nil
 }

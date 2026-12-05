@@ -22,3 +22,15 @@ type AppSettingListResponse struct {
 func newAppSettingResponse(out usecase.AppSettingOutput) AppSettingResponse {
 	return AppSettingResponse{Key: out.Key, Value: out.Value}
 }
+
+// CreateProjectRequest はプロジェクトを作るときの入力。既定のテンプレート（#26）と声はまだ受けない。
+type CreateProjectRequest struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+// ProjectResponse は画面に返す、保存したプロジェクトの ID と版。
+type ProjectResponse struct {
+	ProjectID string `json:"projectId"`
+	Revision  int64  `json:"revision"`
+}

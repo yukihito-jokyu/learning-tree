@@ -14,6 +14,10 @@ const (
 	KeyProjectsRoot Key = "projects_root"
 )
 
+// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
+// 保存はまだ受けない（声の参照の検査を作る #43 で受ける名前に足す）。
+const KeyDefaultVoice Key = "default_voice"
+
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
 	themeSystem = "system"
@@ -81,6 +85,9 @@ func validateValue(key Key, value string) error {
 		if !filepath.IsAbs(value) {
 			return ErrInvalidValue
 		}
+
+	case KeyDefaultVoice:
+		// まだ受けない名前なので、ここには来ない（accepted で断る）。声の参照の検査は #43 で書く
 	}
 
 	return nil

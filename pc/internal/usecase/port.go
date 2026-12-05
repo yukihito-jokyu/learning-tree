@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -13,8 +14,17 @@ type AppSettingRepository interface {
 	Save(ctx context.Context, s *appsetting.AppSetting) error
 }
 
-// FolderClient は OS のフォルダを調べる。
+// FolderClient は OS のフォルダを調べ、作り、消す。
 type FolderClient interface {
 	// CheckWritable は、path が既存のフォルダで書き込めるかを調べ、そうでなければエラーを返す。
 	CheckWritable(ctx context.Context, path string) error
+	// Create は、path のフォルダを新しく作る。親のフォルダが無いときと、path がもうあるときはエラーを返す。
+	Create(ctx context.Context, path string) error
+	// Remove は、Create で作った空のフォルダを消す。中身があるときは消さずにエラーを返す。
+	Remove(ctx context.Context, path string) error
+}
+
+// ProjectRepository はプロジェクトの記録。
+type ProjectRepository interface {
+	Create(ctx context.Context, p *project.Project) error
 }

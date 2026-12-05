@@ -66,6 +66,88 @@ func TestClient_CheckWritable(t *testing.T) {
 	}
 }
 
+func TestClient_Create(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		path    func(t *testing.T) string
+		wantErr error // nil のときは作れること。errAny は種類を問わないエラー
+	}{
+		{
+			name: "書き込めるフォルダの下に新しいフォルダを作れる",
+			path: func(t *testing.T) string { t.Helper(); return filepath.Join(t.TempDir(), "p") },
+		},
+		{
+			name:    "もうあるフォルダなら、os.ErrExist を包んで返す",
+			path:    func(t *testing.T) string { t.Helper(); return t.TempDir() },
+			wantErr: os.ErrExist,
+		},
+		{
+			name:    "親のフォルダが無ければ、os.ErrNotExist を包んで返す",
+			path:    func(t *testing.T) string { t.Helper(); return filepath.Join(t.TempDir(), "missing", "p") },
+			wantErr: os.ErrNotExist,
+		},
+		{
+			name:    "書き込めないフォルダの下なら、os.ErrPermission を包んで返す",
+			path:    func(t *testing.T) string { t.Helper(); return filepath.Join(readonlyPath(t), "p") },
+			wantErr: os.ErrPermission,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := tt.path(t)
+
+			err := NewClient().Create(t.Context(), path)
+			if !matchErr(err, tt.wantErr) {
+				t.Fatalf("Create() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if info, err := os.Stat(path); err != nil || !info.IsDir() {
+				t.Errorf("フォルダができていない: %v", err)
+			}
+		})
+	}
+}
+
+func TestClient_Remove(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		withFile bool // フォルダの中にファイルを置くか
+		wantErr  error
+	}{
+		{name: "空のフォルダを消せる"},
+		{name: "中身があるフォルダは消さずにエラーを返す", withFile: true, wantErr: errAny},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := folderPath(t, tt.withFile)
+
+			err := NewClient().Remove(t.Context(), path)
+			if !matchErr(err, tt.wantErr) {
+				t.Fatalf("Remove() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			_, statErr := os.Stat(path)
+			if gone := errors.Is(statErr, os.ErrNotExist); gone != (tt.wantErr == nil) {
+				t.Errorf("フォルダが消えたか = %v, want %v", gone, tt.wantErr == nil)
+			}
+		})
+	}
+}
+
 // filePath は、フォルダではなくファイルのパスを作る。
 func filePath(t *testing.T) string {
 	t.Helper()
@@ -104,4 +186,22 @@ func matchErr(err, want error) bool {
 	}
 
 	return errors.Is(err, want)
+}
+
+// folderPath は、フォルダを作り、withFile なら中にファイルを1つ置く。
+func folderPath(t *testing.T, withFile bool) string {
+	t.Helper()
+
+	p := filepath.Join(t.TempDir(), "p")
+	if err := os.Mkdir(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if withFile {
+		if err := os.WriteFile(filepath.Join(p, "note.txt"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return p
 }

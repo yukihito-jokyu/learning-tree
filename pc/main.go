@@ -142,8 +142,14 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	res.db = db
 
-	settings := usecase.NewAppSettingUsecase(sqlite.NewAppSettingRepository(db), folder.NewClient())
+	settingRepo := sqlite.NewAppSettingRepository(db)
+	folders := folder.NewClient()
+
+	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
+	projects := usecase.NewProjectUsecase(sqlite.NewProjectRepository(db), settingRepo, folders)
+
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
+	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 
 	return nil
 }
