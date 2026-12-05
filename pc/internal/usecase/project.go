@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -219,6 +220,7 @@ func (uc *ProjectUsecase) PreviewDelete(
 
 // Delete は、プロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
 // 1つのトランザクションで、行を消し、そのフォルダを後で消すフォルダ（folder_deletions）に入れる。
+// 行の folder_path がこのプロジェクトのフォルダの形でなければ、何も消さずに folderdeletion.ErrInvalidPath を返す。
 // 確定した後にフォルダを中身ごと消し、消せたら folder_deletions の行を消す。
 // 進行中の依頼と公開の状態の検査は、依頼の表（requests）と公開の表（publications）を作る issue で足す。
 func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) error {
@@ -235,9 +237,15 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 			return fmt.Errorf("find project: %w", err)
 		}
 
+		// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（projects_root/<id>）の形でなければ、
+		// 行もフォルダも消さずに止める（画面には SAVE_FAILED が返る）
+		if filepath.Base(p.FolderPath()) != id.String() {
+			return fmt.Errorf("check project folder %q: %w", p.FolderPath(), folderdeletion.ErrInvalidPath)
+		}
+
 		deletion, err = folderdeletion.New(p.FolderPath(), uc.now())
 		if err != nil {
-			return err
+			return fmt.Errorf("check project folder %q: %w", p.FolderPath(), err)
 		}
 
 		if err := uc.projects.Delete(ctx, id); err != nil {

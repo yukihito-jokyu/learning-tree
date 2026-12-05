@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 )
 
@@ -429,6 +430,7 @@ func TestProjectUsecase_Delete(t *testing.T) {
 		deleteErr     error
 		scheduleErr   error
 		removeAllErr  error
+		folderPath    string // 行の folder_path。空なら folder
 		input         DeleteProjectInput
 		wantRowGone   bool
 		wantRemoved   []string // 中身ごと消したフォルダ
@@ -483,6 +485,27 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			wantErr:       errFake,
 		},
 		{
+			name:          "行の folder_path が作業フォルダそのものなら ErrInvalidPath を返し、行もフォルダも消さない",
+			folderPath:    "/r",
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       folderdeletion.ErrInvalidPath,
+		},
+		{
+			name:          "行の folder_path の名前が別のプロジェクトの ID なら ErrInvalidPath を返し、何も消さない",
+			folderPath:    "/r/" + project.NewID().String(),
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       folderdeletion.ErrInvalidPath,
+		},
+		{
+			name:          "行の folder_path が相対パスなら ErrInvalidPath を返し、何も消さない",
+			folderPath:    "r/" + id.String(),
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       folderdeletion.ErrInvalidPath,
+		},
+		{
 			name:        "後で消すフォルダに入れられなければエラーを包んで返し、フォルダを消さない",
 			scheduleErr: errSchedule,
 			input:       DeleteProjectInput{ProjectID: id.String()},
@@ -497,8 +520,13 @@ func TestProjectUsecase_Delete(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			saved := reconstructProject(id, "線形代数", base, base)
+			if tt.folderPath != "" {
+				saved = withFolderPath(saved, tt.folderPath)
+			}
+
 			projects := &fakeProjectRepository{
-				projects:  []*project.Project{reconstructProject(id, "線形代数", base, base)},
+				projects:  []*project.Project{saved},
 				err:       tt.repoErr,
 				deleteErr: tt.deleteErr,
 			}
@@ -573,8 +601,8 @@ func checkScheduled(
 	}
 
 	d := deletions.deletions[0]
-	if d.Path() != created[0] || !d.CreatedAt().Equal(now) || d.Attempts() != 0 {
-		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, 0)", d.Path(), d.CreatedAt(), d.Attempts(), created[0], now)
+	if d.Path != created[0] || !d.CreatedAt.Equal(now) || d.Attempts != 0 {
+		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, 0)", d.Path, d.CreatedAt, d.Attempts, created[0], now)
 	}
 }
 
@@ -635,6 +663,20 @@ func reconstructProject(id project.ID, name string, createdAt, openedAt time.Tim
 	})
 }
 
+// withFolderPath は、p の folder_path だけを path に変えた写しを作る（壊れた行を表すため）。
+func withFolderPath(p *project.Project, path string) *project.Project {
+	return project.Reconstruct(project.Record{
+		ID:         p.ID(),
+		Name:       p.Name(),
+		FolderPath: path,
+		Voice:      p.Voice(),
+		Revision:   p.Revision(),
+		CreatedAt:  p.CreatedAt(),
+		UpdatedAt:  p.UpdatedAt(),
+		OpenedAt:   p.OpenedAt(),
+	})
+}
+
 // checkLeftDeletion は、want が -1 なら後で消すフォルダに行が無いこと、
 // そうでなければ path の行が時刻 now と消せなかった回数 want で1つだけ残ったことを確かめる。
 func checkLeftDeletion(t *testing.T, deletions *fakeFolderDeletionRepository, path string, want int64, now time.Time) {
@@ -653,7 +695,7 @@ func checkLeftDeletion(t *testing.T, deletions *fakeFolderDeletionRepository, pa
 	}
 
 	d := deletions.deletions[0]
-	if d.Path() != path || !d.CreatedAt().Equal(now) || d.Attempts() != want {
-		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, %d)", d.Path(), d.CreatedAt(), d.Attempts(), path, now, want)
+	if d.Path != path || !d.CreatedAt.Equal(now) || d.Attempts != want {
+		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, %d)", d.Path, d.CreatedAt, d.Attempts, path, now, want)
 	}
 }

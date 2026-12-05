@@ -4,12 +4,19 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+)
+
+// idA と idB は、後で消すフォルダの名前にするプロジェクトの ID。
+const (
+	idA = "0b6c1d4e-8f3a-4c2b-9d1e-2f3a4b5c6d7e"
+	idB = "1c7d2e5f-9a4b-4d3c-8e2f-3a4b5c6d7e8f"
 )
 
 // folderDeletionRow は、後で消すフォルダの1行の値。
@@ -23,6 +30,7 @@ func TestFolderDeletionRepository(t *testing.T) {
 	t.Parallel()
 
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	pathA, pathB := "/r/"+idA, "/r/"+idB
 
 	tests := []struct {
 		name    string
@@ -34,32 +42,29 @@ func TestFolderDeletionRepository(t *testing.T) {
 			name: "足した行を、記録した順に読める",
 			op:   func(context.Context, *FolderDeletionRepository) error { return nil },
 			want: []folderDeletionRow{
-				{Path: "/r/b", CreatedAt: base.UnixMilli()},
-				{Path: "/r/a", CreatedAt: base.Add(time.Hour).UnixMilli()},
+				{Path: pathB, CreatedAt: base.UnixMilli()},
+				{Path: pathA, CreatedAt: base.Add(time.Hour).UnixMilli()},
 			},
 		},
 		{
-			name: "消せなかった回数を書き換える",
+			name: "消せなかった回数を1増やす",
 			op: func(ctx context.Context, repo *FolderDeletionRepository) error {
-				d := folderdeletion.Reconstruct("/r/a", base.Add(time.Hour), 0)
-				d.RecordFailure()
-
-				return repo.Update(ctx, d)
+				return repo.RecordFailure(ctx, pathA)
 			},
 			want: []folderDeletionRow{
-				{Path: "/r/b", CreatedAt: base.UnixMilli()},
-				{Path: "/r/a", CreatedAt: base.Add(time.Hour).UnixMilli(), Attempts: 1},
+				{Path: pathB, CreatedAt: base.UnixMilli()},
+				{Path: pathA, CreatedAt: base.Add(time.Hour).UnixMilli(), Attempts: 1},
 			},
 		},
 		{
 			name: "パスの行を消す",
-			op:   func(ctx context.Context, repo *FolderDeletionRepository) error { return repo.Delete(ctx, "/r/b") },
-			want: []folderDeletionRow{{Path: "/r/a", CreatedAt: base.Add(time.Hour).UnixMilli()}},
+			op:   func(ctx context.Context, repo *FolderDeletionRepository) error { return repo.Delete(ctx, pathB) },
+			want: []folderDeletionRow{{Path: pathA, CreatedAt: base.Add(time.Hour).UnixMilli()}},
 		},
 		{
-			name: "無いパスを書き換えようとしたら ErrNotFound を返す",
+			name: "無いパスの回数を増やそうとしたら ErrNotFound を返す",
 			op: func(ctx context.Context, repo *FolderDeletionRepository) error {
-				return repo.Update(ctx, folderdeletion.Reconstruct("/r/x", base, 1))
+				return repo.RecordFailure(ctx, "/r/x")
 			},
 			wantErr: folderdeletion.ErrNotFound,
 		},
@@ -80,8 +85,8 @@ func TestFolderDeletionRepository(t *testing.T) {
 			migrateApp(t, db)
 
 			repo := NewFolderDeletionRepository(db)
-			createFolderDeletion(t, repo, "/r/a", base.Add(time.Hour))
-			createFolderDeletion(t, repo, "/r/b", base)
+			createFolderDeletion(t, repo, pathA, base.Add(time.Hour))
+			createFolderDeletion(t, repo, pathB, base)
 
 			err := tt.op(t.Context(), repo)
 			if !errors.Is(err, tt.wantErr) {
@@ -106,9 +111,14 @@ func TestFolderDeletionRepository_CreateSamePath(t *testing.T) {
 	migrateApp(t, db)
 
 	repo := NewFolderDeletionRepository(db)
-	createFolderDeletion(t, repo, "/r/a", time.Time{})
+	createFolderDeletion(t, repo, "/r/"+idA, time.Time{})
 
-	if err := repo.Create(t.Context(), folderdeletion.Reconstruct("/r/a", time.Time{}, 0)); err == nil {
+	d, err := folderdeletion.New("/r/"+idA, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.Create(t.Context(), d); err == nil {
 		t.Error("同じフォルダを2回記録できた")
 	}
 }
@@ -191,6 +201,30 @@ func TestProjectDeletion_Rollback(t *testing.T) {
 	}
 }
 
+func TestFolderDeletionRepository_RawRow(t *testing.T) {
+	t.Parallel()
+
+	// 壊れた行（プロジェクトのフォルダの形でないパス）も、保存した値のまま読める。パスを確かめるのは読む側。
+	// 回数が上限の行は、それ以上増やさない
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	const q = `INSERT INTO folder_deletions (path, created_at, attempts) VALUES ('/r', 0, 9223372036854775807)`
+	if _, err := db.ExecContext(t.Context(), q); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := NewFolderDeletionRepository(db)
+	if err := repo.RecordFailure(t.Context(), "/r"); err != nil {
+		t.Fatalf("RecordFailure() error = %v", err)
+	}
+
+	want := []folderDeletionRow{{Path: "/r", Attempts: math.MaxInt64}}
+	if got := listFolderDeletions(t, repo); !slices.Equal(got, want) {
+		t.Errorf("行 = %+v, want %+v", got, want)
+	}
+}
+
 func createFolderDeletion(t *testing.T, repo *FolderDeletionRepository, path string, now time.Time) {
 	t.Helper()
 
@@ -216,7 +250,7 @@ func listFolderDeletions(t *testing.T, repo *FolderDeletionRepository) []folderD
 	for _, d := range deletions {
 		rows = append(
 			rows,
-			folderDeletionRow{Path: d.Path(), CreatedAt: d.CreatedAt().UnixMilli(), Attempts: d.Attempts()},
+			folderDeletionRow{Path: d.Path, CreatedAt: d.CreatedAt.UnixMilli(), Attempts: d.Attempts},
 		)
 	}
 

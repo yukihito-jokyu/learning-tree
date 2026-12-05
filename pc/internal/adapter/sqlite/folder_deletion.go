@@ -46,8 +46,8 @@ func (r *FolderDeletionRepository) Create(ctx context.Context, d *folderdeletion
 	return nil
 }
 
-// List はすべての行を、記録した順（同じ時刻ならパスの順）に返す。
-func (r *FolderDeletionRepository) List(ctx context.Context) ([]*folderdeletion.FolderDeletion, error) {
+// List はすべての行を、記録した順（同じ時刻ならパスの順）に、保存した値のまま返す。
+func (r *FolderDeletionRepository) List(ctx context.Context) ([]folderdeletion.Record, error) {
 	const q = `
 		SELECT
 			path,
@@ -69,16 +69,20 @@ func (r *FolderDeletionRepository) List(ctx context.Context) ([]*folderdeletion.
 	return deletions, errors.Join(err, closeRows(rows))
 }
 
-// Update は消そうとした回数を書き換える。行が無ければ folderdeletion.ErrNotFound を返す。
-func (r *FolderDeletionRepository) Update(ctx context.Context, d *folderdeletion.FolderDeletion) error {
+// RecordFailure は path の行の消そうとした回数を1増やす。上限に達していたら増やさない。
+// 行が無ければ folderdeletion.ErrNotFound を返す。
+func (r *FolderDeletionRepository) RecordFailure(ctx context.Context, path string) error {
 	const q = `
 		UPDATE folder_deletions
 		SET
-			attempts = ?
+			attempts = CASE
+				WHEN attempts < 9223372036854775807 THEN attempts + 1
+				ELSE attempts
+			END
 		WHERE path = ?
 	`
 
-	res, err := conn(ctx, r.db).ExecContext(ctx, q, d.Attempts(), d.Path())
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, path)
 	if err != nil {
 		return fmt.Errorf("update folder deletion: %w", err)
 	}
@@ -115,8 +119,8 @@ func requireAffected(res sql.Result) error {
 	return nil
 }
 
-func scanFolderDeletions(rows *sql.Rows) ([]*folderdeletion.FolderDeletion, error) {
-	deletions := []*folderdeletion.FolderDeletion{}
+func scanFolderDeletions(rows *sql.Rows) ([]folderdeletion.Record, error) {
+	deletions := []folderdeletion.Record{}
 
 	for rows.Next() {
 		var (
@@ -128,7 +132,10 @@ func scanFolderDeletions(rows *sql.Rows) ([]*folderdeletion.FolderDeletion, erro
 			return nil, fmt.Errorf("scan folder deletion: %w", err)
 		}
 
-		deletions = append(deletions, folderdeletion.Reconstruct(path, time.UnixMilli(createdAt).UTC(), attempts))
+		deletions = append(
+			deletions,
+			folderdeletion.Record{Path: path, CreatedAt: time.UnixMilli(createdAt).UTC(), Attempts: attempts},
+		)
 	}
 
 	if err := rows.Err(); err != nil {

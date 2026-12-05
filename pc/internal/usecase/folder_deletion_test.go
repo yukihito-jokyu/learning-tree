@@ -14,16 +14,18 @@ func TestFolderDeletionUsecase_Retry(t *testing.T) {
 	t.Parallel()
 
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	saved := func() []*folderdeletion.FolderDeletion {
-		return []*folderdeletion.FolderDeletion{
-			folderdeletion.Reconstruct("/r/a", base, 0),
-			folderdeletion.Reconstruct("/r/b", base, 2),
+	folderA := "/r/0b6c1d4e-8f3a-4c2b-9d1e-2f3a4b5c6d7e"
+	folderB := "/r/1c7d2e5f-9a4b-4d3c-8e2f-3a4b5c6d7e8f"
+	saved := func() []folderdeletion.Record {
+		return []folderdeletion.Record{
+			{Path: folderA, CreatedAt: base},
+			{Path: folderB, CreatedAt: base, Attempts: 2},
 		}
 	}
 
 	tests := []struct {
 		name         string
-		saved        []*folderdeletion.FolderDeletion
+		saved        []folderdeletion.Record
 		repoErr      error
 		removeAllErr error
 		wantRemoved  []string
@@ -33,15 +35,26 @@ func TestFolderDeletionUsecase_Retry(t *testing.T) {
 		{
 			name:        "記録したフォルダを順に中身ごと消し、行も消す",
 			saved:       saved(),
-			wantRemoved: []string{"/r/a", "/r/b"},
+			wantRemoved: []string{folderA, folderB},
 			wantLeft:    map[string]int64{},
 		},
 		{
 			name:         "消せなかったフォルダは回数を1増やして行を残し、理由を返す",
 			saved:        saved(),
 			removeAllErr: errRemove,
-			wantLeft:     map[string]int64{"/r/a": 1, "/r/b": 3},
+			wantLeft:     map[string]int64{folderA: 1, folderB: 3},
 			wantErr:      errRemove,
+		},
+		{
+			name: "パスがプロジェクトのフォルダの形でない行は、消さずに回数を1増やして残し、ほかの行は消す",
+			saved: []folderdeletion.Record{
+				{Path: "/r", CreatedAt: base},
+				{Path: folderA, CreatedAt: base},
+				{Path: "/r/notes", CreatedAt: base, Attempts: 4},
+			},
+			wantRemoved: []string{folderA},
+			wantLeft:    map[string]int64{"/r": 1, "/r/notes": 5},
+			wantErr:     folderdeletion.ErrInvalidPath,
 		},
 		{name: "記録が無ければ何もしない", wantLeft: map[string]int64{}},
 		{name: "一覧を読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
@@ -79,7 +92,7 @@ func checkLeft(t *testing.T, deletions *fakeFolderDeletionRepository, want map[s
 
 	left := map[string]int64{}
 	for _, d := range deletions.deletions {
-		left[d.Path()] = d.Attempts()
+		left[d.Path] = d.Attempts
 	}
 
 	if !maps.Equal(left, want) {

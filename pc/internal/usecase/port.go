@@ -30,10 +30,11 @@ type FolderClient interface {
 // FolderDeletionRepository は、記録を消した後にまだ消していないフォルダの記録。
 type FolderDeletionRepository interface {
 	Create(ctx context.Context, d *folderdeletion.FolderDeletion) error
-	// List は、すべての行を記録した順に返す。
-	List(ctx context.Context) ([]*folderdeletion.FolderDeletion, error)
-	// Update は、消そうとした回数を書き換える。行が無ければ folderdeletion.ErrNotFound を返す。
-	Update(ctx context.Context, d *folderdeletion.FolderDeletion) error
+	// List は、すべての行を記録した順に、保存した値のまま返す。パスを確かめるのは読む側（folderdeletion.Reconstruct）。
+	List(ctx context.Context) ([]folderdeletion.Record, error)
+	// RecordFailure は、path の行の消せなかった回数を1増やす（上限に達していたら増やさない）。
+	// 行が無ければ folderdeletion.ErrNotFound を返す。
+	RecordFailure(ctx context.Context, path string) error
 	// Delete は、path の行を消す。行が無ければ folderdeletion.ErrNotFound を返す。
 	Delete(ctx context.Context, path string) error
 }
