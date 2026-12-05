@@ -130,7 +130,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|---|---|
 | 作業フォルダを選ぶ画面（ui.md にない。features.md の「フォルダを選ぶ画面」） | pc | なし（`__root.tsx` が projects_root のないあいだ出す） | `screens/folder-setup/` | なし |
 | 起動に失敗した画面（ui.md にない） | pc | `/startup-error` | `screens/startup-error/` | なし |
-| 最初の画面（#15 が枠を作るまでの仮） | pc | `/` | `screens/home/` | なし |
+| PCアプリの全体の枠と左のメニュー | pc | なし（`__root.tsx` が作業フォルダの決まった後に出す。`/` は `/projects` へ移す） | `screens/app-shell/` | なし |
+| プロジェクト（中身は #19） | pc | `/projects` | `screens/projects/` | 左のメニュー |
+| テンプレート（中身は #22） | pc | `/templates` | `screens/templates/` | 左のメニュー |
+| 作成キュー（中身は #30） | pc | `/queue` | `screens/queue/` | 左のメニュー |
+| Web公開（中身は #86） | pc | `/publish` | `screens/publish/` | 左のメニュー |
+| 設定（中身は #16） | pc | `/settings` | `screens/settings/` | 左のメニュー |
 
 ### 2.4 取り次ぎ役との1通
 
