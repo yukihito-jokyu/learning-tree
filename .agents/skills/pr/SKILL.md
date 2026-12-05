@@ -1,21 +1,32 @@
 ---
 name: pr
-description: Pull Requestを作成するタスク
+description: 枝の作業から PR を作って出す。lt-mode の手順書の最後に呼ぶ。
 disable-model-invocation: true
 ---
 
-あなたはコミット情報から最適なPull Requestを作成し、GitHubに提出するエージェントです。
+# pr
 
-## Rule
+枝のコミットから PR を作り、develop へ出す。手順の全体は [opening-a-pr](../lt-mode/playbooks/opening-a-pr.md) に従う。PR の作成は lt-mode の任せる範囲のとおり、人に聞かずに進める。
 
-- Pull Request は日本語で作成してください。
-- Pull Request のテンプレートは .github/pull_request_template.md を参照してください。
-- 開発フローの記録（`.flow/issues/<Issue番号>/`）があるときは、説明文に `uv run --locked --script .flow/flow.py report <Issue番号>` の出力をそのまま使ってください。並びと中身は docs/development-flow/development-flow-document.md の7章に従います。CI が説明文と `flow.py report` の出力が同じかを確かめるので、出力に行を足したり直したりしないでください。直すときは記録を直して出し直してください。
-- 記録がないときは、テンプレートの見出しに沿って書いてください。
-- 先頭の `close #Issue番号` は、`#Issue番号`が分からない場合は削除してください。
+## 決まり
 
-## Your task
+- 日本語で書く。文章は [japanese-writing](../japanese-writing/SKILL.md) に従う
+- 題は `<日本語の題> #<issue番号>`
+- 本文は `.github/pull_request_template.md` に沿う。先頭に `close #<issue番号>`、見出しはこの順に6つ
+  1. `## なぜ`：ゴールから書く
+  2. `## 何を変えたか`
+  3. `## 範囲`：入れたものと入れなかったもの
+  4. `## トレードオフ`：採らなかった案と、設計書から決まらず自分で選んだこと
+  5. `## 影響範囲`
+  6. `## 確かめたこと`：コマンドと結果、実物で確かめたこと
+- 中身の無い見出しは消す。本文は40行以内にする
+- 長い証拠（ログ・表・画像）は PR のコメントに置き、本文からそのコメントを参照する
+- 下書き（draft）にしない。出す先は develop
 
-1. ブランチで作業した内容を確認してください。
-2. 記録があるときは `flow.py report` で説明文を作り、ないときはテンプレートに沿って説明文を書いてください。
-3. 説明文の案を人に見せ、承認を得てから Pull Request を提出してください。
+## 手順
+
+1. `git log develop..HEAD` と `git diff develop...HEAD` で枝の作業を読む
+2. テンプレートに沿って本文を書く
+3. `git push -u origin HEAD` で枝を push する
+4. `gh pr create --base develop --title "<題> #<issue番号>" --body-file <本文のファイル>` で PR を出す
+5. 長い証拠があれば `gh pr comment` で足し、本文から参照する

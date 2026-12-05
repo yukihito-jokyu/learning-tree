@@ -1,6 +1,6 @@
 ---
 name: 機能
-about: 機能を縦切りで作る issue（開発フロー）
+about: 機能を縦切りで作る issue
 title: ""
 labels: feature
 ---
