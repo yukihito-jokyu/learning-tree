@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -50,10 +51,20 @@ func main() {
 
 // run は、起動の手順1〜3（二重起動の止め・データのフォルダとログ・記録の移行）を行い、窓を開いて動かす。
 // 手順2・3に失敗したら、サービスを登録せず、失敗の画面で窓を開く。
+// 終わるときは、終了の手順8を1回だけ行う。
 func run() error {
 	ctx := context.Background()
 
-	var window *application.WebviewWindow
+	var (
+		window *application.WebviewWindow
+		res    resources
+	)
+
+	// 8. 終了の後片付けは、どの終わり方でも1回だけ行う。メニューの終了・Cmd+Q・最後の窓を閉じる・
+	// SIGINT と SIGTERM（Wails の既定の受け手が app.Quit を呼ぶ）は、どれも Wails の後片付けを通り、
+	// macOS ではサービスと窓を止めた後に PostShutdown が呼ばれ、app.Run は戻らないので PostShutdown から呼ぶ。
+	// Windows で最後の窓を閉じたときは PostShutdown を通らずに app.Run が戻るので、戻った後にも呼ぶ。
+	shutdown := sync.OnceValue(func() error { return res.close(ctx) })
 
 	// 1. 二重起動は application.New の中で確かめ、2つ目はすでにある窓を前に出して終わる
 	app := application.New(application.Options{
@@ -63,6 +74,12 @@ func run() error {
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		PostShutdown: func() {
+			// macOS ではこの後にプロセスが終わり、返す先が無い。ログはもう閉じたので、標準エラーに出す
+			if err := shutdown(); err != nil {
+				slog.ErrorContext(ctx, "shutdown failed", "error", err)
+			}
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: uniqueID,
@@ -77,9 +94,7 @@ func run() error {
 
 	start := "/"
 
-	var closers closeAll
-
-	if err := prepare(ctx, app, &closers); err != nil {
+	if err := prepare(ctx, app, &res); err != nil {
 		slog.ErrorContext(ctx, "startup failed", "error", err)
 
 		start = startupErrorURL + url.QueryEscape(err.Error())
@@ -96,12 +111,12 @@ func run() error {
 
 	runErr := app.Run()
 
-	return errors.Join(runErr, closers.Close())
+	return errors.Join(runErr, shutdown())
 }
 
 // prepare は、データのフォルダとログを用意し、記録を開いて移行し、画面から呼ぶサービスを登録する。
-// 開いた記録とログは、閉じる順に closers に足す。失敗しても、それまでに開いたものは closers に残る。
-func prepare(ctx context.Context, app *application.App, closers *closeAll) error {
+// 開いた記録とログは res に入れる。失敗しても、それまでに開いたものは res に残る。
+func prepare(ctx context.Context, app *application.App, res *resources) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -116,7 +131,7 @@ func prepare(ctx context.Context, app *application.App, closers *closeAll) error
 		return fmt.Errorf("open log: %w", err)
 	}
 
-	*closers = append(*closers, logCloser)
+	res.log = logCloser
 
 	slog.SetDefault(log)
 
@@ -125,8 +140,7 @@ func prepare(ctx context.Context, app *application.App, closers *closeAll) error
 		return err
 	}
 
-	// 記録はログより先に閉じる
-	*closers = append(closeAll{db}, *closers...)
+	res.db = db
 
 	settings := usecase.NewAppSettingUsecase(sqlite.NewAppSettingRepository(db), folder.NewClient())
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
@@ -153,14 +167,33 @@ func openDatabase(ctx context.Context, path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// closeAll は、並んだ順に閉じる io.Closer の組。
-type closeAll []io.Closer
+// resources は、起動の手順で開き、終了の手順8で閉じるもの。開いていないものは nil。
+type resources struct {
+	db  io.Closer
+	log io.Closer
+}
 
-// Close は、すべてを閉じ、失敗をまとめて返す。
-func (c closeAll) Close() error {
+// close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
+// 依頼の取り出しの停止・session/cancel・子のプロセスと音声のサーバーの停止（#31）、
+// 取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
+func (r *resources) close(ctx context.Context) error {
 	var errs []error
-	for _, closer := range c {
-		errs = append(errs, closer.Close())
+
+	if r.db != nil {
+		if err := r.db.Close(); err != nil {
+			err = fmt.Errorf("close database: %w", err)
+			slog.ErrorContext(ctx, "shutdown failed", "error", err)
+
+			errs = append(errs, err)
+		}
+	}
+
+	slog.InfoContext(ctx, "app shutdown")
+
+	if r.log != nil {
+		errs = append(errs, r.log.Close())
+		// 閉じたログに書かないよう、この後のログは標準エラーに出す
+		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	}
 
 	return errors.Join(errs...)
