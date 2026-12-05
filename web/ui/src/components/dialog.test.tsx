@@ -1,0 +1,109 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Dialog } from "@learning-tree/ui/components/dialog";
+
+// jsdom は dialog の showModal と close を持たないので、open の属性を付け外しするだけのものを置く
+function showModal(this: HTMLDialogElement) {
+  this.setAttribute("open", "");
+}
+
+function close(this: HTMLDialogElement) {
+  this.removeAttribute("open");
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = showModal;
+  HTMLDialogElement.prototype.close = close;
+});
+
+afterEach(cleanup);
+
+type Handlers = { onConfirm: () => void; onCancel: () => void };
+
+function renderDialog(props: { open?: boolean; pending?: boolean; confirmDisabled?: boolean } = {}) {
+  const handlers: Handlers = { onConfirm: vi.fn<() => void>(), onCancel: vi.fn<() => void>() };
+  const view = render(
+    <Dialog
+      open={props.open ?? true}
+      title="「線形代数」を削除しますか？"
+      confirmLabel="削除する"
+      confirmVariant="destructive"
+      pending={props.pending}
+      confirmDisabled={props.confirmDisabled}
+      {...handlers}
+    >
+      元に戻せません。
+    </Dialog>,
+  );
+  return { ...view, handlers };
+}
+
+describe("Dialog の見た目", () => {
+  it("晴天の Dialog の地・角丸・幅・背後で、題を名前にして開く", () => {
+    renderDialog();
+    const dialog = screen.getByRole("dialog", { name: "「線形代数」を削除しますか？" });
+    expect(dialog.hasAttribute("open")).toBe(true);
+    for (const name of ["bg-card", "rounded-2xl", "max-w-90", "z-40", "backdrop:bg-scrim"]) {
+      expect(dialog.classList).toContain(name);
+    }
+    expect(screen.getByText("元に戻せません。")).toBeDefined();
+  });
+
+  it("ボタンは右寄せで、左が「やめる」、右が実行", () => {
+    renderDialog();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toStrictEqual(["やめる", "削除する"]);
+    expect(buttons[0]?.parentElement?.classList).toContain("justify-end");
+    expect(buttons[1]?.dataset.variant).toBe("destructive");
+  });
+
+  it("open が false なら開かない", () => {
+    renderDialog({ open: false });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Dialog の操作", () => {
+  it.each([
+    { name: "実行を押すと onConfirm を呼ぶ", label: "削除する", want: "onConfirm" as const },
+    { name: "「やめる」を押すと onCancel を呼ぶ", label: "やめる", want: "onCancel" as const },
+  ])("$name", async ({ label, want }) => {
+    const user = userEvent.setup();
+    const { handlers } = renderDialog();
+    await user.click(screen.getByRole("button", { name: label }));
+    expect(handlers[want]).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "Esc で onCancel を呼び、閉じるかは使う側に任せる", pending: false, wantCalls: 1 },
+    { name: "実行している間は Esc でも閉じない", pending: true, wantCalls: 0 },
+  ])("$name", ({ pending, wantCalls }) => {
+    const { handlers } = renderDialog({ pending });
+    const dialog = screen.getByRole("dialog");
+    const event = new Event("cancel", { cancelable: true });
+    fireEvent(dialog, event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(handlers.onCancel).toHaveBeenCalledTimes(wantCalls);
+    expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
+  it.each([
+    { name: "実行している間は両方のボタンを押せない", pending: true, confirmDisabled: false, want: [true, true] },
+    { name: "まだ実行できないときは実行だけを押せない", pending: false, confirmDisabled: true, want: [false, true] },
+  ])("$name", ({ pending, confirmDisabled, want }) => {
+    renderDialog({ pending, confirmDisabled });
+    const disabled = screen.getAllByRole("button").map((button) => button.hasAttribute("disabled"));
+    expect(disabled).toStrictEqual(want);
+  });
+
+  it("open を false にすると閉じる", () => {
+    const { rerender, handlers } = renderDialog();
+    rerender(
+      <Dialog open={false} title="題" confirmLabel="削除する" {...handlers}>
+        本文
+      </Dialog>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
