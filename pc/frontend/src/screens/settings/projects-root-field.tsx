@@ -18,6 +18,16 @@ type ProjectsRootFieldProps = {
   projectsRoot: string;
 };
 
+// 保存の失敗と窓の失敗を、入力欄の下に出す誤り（書き込めないフォルダ）と Banner に出す誤りに分ける
+function splitErrors(saveError: unknown, pickError: unknown) {
+  const invalidFolder = errorCode(saveError) === invalidFolderCode;
+  const bannerError = invalidFolder ? pickError : (saveError ?? pickError);
+  return {
+    fieldText: invalidFolder ? errorMessage(saveError) : null,
+    bannerText: bannerError === null ? null : errorMessage(bannerError),
+  };
+}
+
 // 設定の作業フォルダの欄。OS のフォルダを選ぶ窓で選んだら、そのまま保存する
 export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
   const [pickError, setPickError] = useState<unknown>(null);
@@ -25,6 +35,8 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
 
   const pickAndSave = async () => {
     setPickError(null);
+    // 窓を開き直す・閉じる・同じフォルダを選ぶ、のどれでも前の誤りを残さない
+    mutation.reset();
     let picked: string | null;
     try {
       picked = await pickProjectsRoot();
@@ -46,10 +58,10 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
     );
   };
 
-  const invalidFolder = errorCode(mutation.error) === invalidFolderCode;
-  const bannerError = invalidFolder ? pickError : (mutation.error ?? pickError);
-  const fieldText = invalidFolder ? errorMessage(mutation.error) : null;
-  const bannerText = bannerError === null ? null : errorMessage(bannerError);
+  const { fieldText, bannerText } = splitErrors(mutation.error, pickError);
+  const invalidFolder = fieldText !== null;
+  // 断られている間は、入力欄に断られたパスを出す。記録は今の作業フォルダのままなので、そのことを誤りの文に添える
+  const shownFolder = (invalidFolder ? mutation.variables?.value : undefined) ?? projectsRoot;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -63,7 +75,7 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
         <input
           type="text"
           readOnly
-          value={projectsRoot}
+          value={shownFolder}
           aria-labelledby={headingId}
           aria-invalid={invalidFolder ? true : undefined}
           aria-describedby={invalidFolder ? `${folderErrorId} ${noteId}` : noteId}
@@ -73,7 +85,10 @@ export function ProjectsRootField({ projectsRoot }: ProjectsRootFieldProps) {
           )}
         />
         {fieldText === null ? null : (
-          <FieldError id={folderErrorId} message={`${fieldText.title}${fieldText.description}`} />
+          <FieldError
+            id={folderErrorId}
+            message={`${fieldText.title}${fieldText.description}作業フォルダは ${projectsRoot} のままです。`}
+          />
         )}
         <p id={noteId} className="text-label text-muted-foreground">
           変えても、今あるプロジェクトのフォルダは動かしません。新しく作るプロジェクトから新しい場所を使います。
