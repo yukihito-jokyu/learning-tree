@@ -5,7 +5,7 @@ import { SegmentedControl } from "@learning-tree/ui/components/segmented-control
 import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
 import { SearchIcon } from "@learning-tree/ui/icons/search";
 import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { ProjectLink } from "./project-link";
+import { ProjectRow } from "./project-row";
 import { filterAndSort, projectSorts } from "./project-sort";
 import type { ProjectSort } from "./project-sort";
 
@@ -59,15 +59,7 @@ export function ProjectList({ projects }: ProjectListProps) {
       ) : (
         <ul aria-label="プロジェクトの一覧" className="overflow-hidden rounded-lg border-b border-border bg-card">
           {shown.map((project) => (
-            <li key={project.id}>
-              <ProjectLink
-                to="/projects/$projectId"
-                params={{ projectId: project.id }}
-                icon={<FolderTreeIcon />}
-                label={project.name}
-                description={project.description}
-              />
-            </li>
+            <ProjectRow key={project.id} project={project} />
           ))}
         </ul>
       )}
