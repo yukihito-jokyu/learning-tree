@@ -62,8 +62,8 @@ func run() error {
 
 	// 8. 終了の後片付けは、どの終わり方でも1回だけ行う。メニューの終了・Cmd+Q・最後の窓を閉じる・
 	// SIGINT と SIGTERM（Wails の既定の受け手が app.Quit を呼ぶ）は、どれも Wails の後片付けを通り、
-	// サービスと窓を止めた後に PostShutdown が呼ばれる。macOS では終了で app.Run が戻らないので
-	// PostShutdown から呼び、app.Run が戻る OS のために、戻った後にも呼ぶ。
+	// macOS ではサービスと窓を止めた後に PostShutdown が呼ばれ、app.Run は戻らないので PostShutdown から呼ぶ。
+	// Windows で最後の窓を閉じたときは PostShutdown を通らずに app.Run が戻るので、戻った後にも呼ぶ。
 	shutdown := sync.OnceValue(func() error { return res.close(ctx) })
 
 	// 1. 二重起動は application.New の中で確かめ、2つ目はすでにある窓を前に出して終わる
@@ -174,7 +174,7 @@ type resources struct {
 }
 
 // close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
-// 依頼の取り出しの停止・session/cancel・子のプロセスの停止（#31）、音声のサーバーの停止（#42）、
+// 依頼の取り出しの停止・session/cancel・子のプロセスと音声のサーバーの停止（#31）、
 // 取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
