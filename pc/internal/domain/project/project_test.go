@@ -109,44 +109,6 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestParseID(t *testing.T) {
-	t.Parallel()
-
-	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-
-	tests := []struct {
-		name    string
-		input   string
-		want    project.ID
-		wantErr error
-	}{
-		{name: "小文字の UUID はそのまま ID になる", input: id, want: project.ID(id)},
-		{name: "大文字の UUID は小文字にそろえる", input: strings.ToUpper(id), want: project.ID(id)},
-		{name: "空なら ErrInvalidProjectID", input: "", wantErr: project.ErrInvalidProjectID},
-		{name: "UUID の形でなければ ErrInvalidProjectID", input: "not-a-uuid", wantErr: project.ErrInvalidProjectID},
-		{name: "1文字足りなければ ErrInvalidProjectID", input: id[:35], wantErr: project.ErrInvalidProjectID},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := project.ParseID(tt.input)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("ParseID() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr != nil {
-				return
-			}
-
-			if got != tt.want {
-				t.Errorf("ParseID() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestReconstruct(t *testing.T) {
 	t.Parallel()
 
@@ -178,41 +140,6 @@ func TestReconstruct(t *testing.T) {
 
 			if !p.CreatedAt().Equal(created) || !p.UpdatedAt().Equal(updated) || !p.OpenedAt().Equal(opened) {
 				t.Errorf("時刻 = (%v, %v, %v)", p.CreatedAt(), p.UpdatedAt(), p.OpenedAt())
-			}
-		})
-	}
-}
-
-func TestProject_Open(t *testing.T) {
-	t.Parallel()
-
-	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name string
-		now  time.Time
-	}{
-		{name: "開いた時刻だけを変え、版と変えた時刻は変えない", now: created.Add(24 * time.Hour)},
-		{name: "同じ時刻にもう一度開いても同じ", now: created},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			p := project.Reconstruct(project.Record{
-				ID: project.NewID(), Name: "線形代数", FolderPath: "/r/x", Voice: "voicevox:3",
-				Revision: 3, CreatedAt: created, UpdatedAt: created, OpenedAt: created,
-			})
-
-			p.Open(tt.now)
-
-			if !p.OpenedAt().Equal(tt.now) {
-				t.Errorf("OpenedAt() = %v, want %v", p.OpenedAt(), tt.now)
-			}
-
-			if p.Revision() != 3 || !p.UpdatedAt().Equal(created) {
-				t.Errorf("(Revision, UpdatedAt) = (%d, %v), want (3, %v)", p.Revision(), p.UpdatedAt(), created)
 			}
 		})
 	}

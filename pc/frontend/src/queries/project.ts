@@ -26,14 +26,3 @@ export function useCreateProjectMutation() {
     },
   });
 }
-
-// 開いた時刻を残すので、一覧の最近開いた順が変わる。成功したら一覧を読み直す
-export function useOpenProjectMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (projectId: string) => ProjectService.Open({ projectId }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: projectKeys.all });
-    },
-  });
-}

@@ -21,11 +21,6 @@ type CreateProjectInput struct {
 	Description string
 }
 
-// OpenProjectInput は、プロジェクトを開くときの入力。
-type OpenProjectInput struct {
-	ProjectID string
-}
-
 // ProjectOutput は、プロジェクトの一覧と画面に出す値と版。
 type ProjectOutput struct {
 	ID          string
@@ -46,7 +41,6 @@ type ProjectUsecase struct {
 	projects ProjectRepository
 	settings AppSettingRepository
 	folders  FolderClient
-	tx       TxManager
 	now      func() time.Time
 }
 
@@ -55,9 +49,8 @@ func NewProjectUsecase(
 	projects ProjectRepository,
 	settings AppSettingRepository,
 	folders FolderClient,
-	tx TxManager,
 ) *ProjectUsecase {
-	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, tx: tx, now: time.Now}
+	return &ProjectUsecase{projects: projects, settings: settings, folders: folders, now: time.Now}
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
@@ -116,40 +109,6 @@ func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) 
 	for _, p := range projects {
 		out.Items = append(out.Items, newProjectOutput(p))
 	}
-
-	return &out, nil
-}
-
-// Open は、プロジェクトを開いた時刻を残して、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
-func (uc *ProjectUsecase) Open(ctx context.Context, in OpenProjectInput) (*ProjectOutput, error) {
-	id, err := project.ParseID(in.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-
-	var p *project.Project
-
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		found, findErr := uc.projects.FindByID(ctx, id)
-		if findErr != nil {
-			return fmt.Errorf("find project: %w", findErr)
-		}
-
-		found.Open(uc.now())
-
-		if updateErr := uc.projects.UpdateOpenedAt(ctx, found); updateErr != nil {
-			return fmt.Errorf("update project opened_at: %w", updateErr)
-		}
-
-		p = found
-
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("open project: %w", err)
-	}
-
-	out := newProjectOutput(p)
 
 	return &out, nil
 }

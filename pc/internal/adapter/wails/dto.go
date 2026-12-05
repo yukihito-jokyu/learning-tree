@@ -35,11 +35,6 @@ type ProjectResponse struct {
 	Revision  int64  `json:"revision"`
 }
 
-// OpenProjectRequest はプロジェクトを開くときの入力。
-type OpenProjectRequest struct {
-	ProjectID string `json:"projectId"`
-}
-
 // ProjectSummaryResponse は、一覧と開いた画面に出すプロジェクト（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
 type ProjectSummaryResponse struct {
 	ID          string `json:"id"`

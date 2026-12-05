@@ -25,13 +25,6 @@ export interface CreateProjectRequest {
 }
 
 /**
- * OpenProjectRequest はプロジェクトを開くときの入力。
- */
-export interface OpenProjectRequest {
-    "projectId": string;
-}
-
-/**
  * ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
  */
 export interface ProjectListResponse {

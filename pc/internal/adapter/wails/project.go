@@ -10,7 +10,6 @@ import (
 type projectUsecase interface {
 	Create(ctx context.Context, in usecase.CreateProjectInput) (*usecase.ProjectOutput, error)
 	List(ctx context.Context) (*usecase.ProjectListOutput, error)
-	Open(ctx context.Context, in usecase.OpenProjectInput) (*usecase.ProjectOutput, error)
 }
 
 // ProjectService は画面から呼ぶプロジェクトの操作。
@@ -47,18 +46,6 @@ func (s *ProjectService) List(ctx context.Context) (*ProjectListResponse, error)
 	}
 
 	res := newProjectListResponse(out)
-
-	return &res, nil
-}
-
-// Open はプロジェクトを開いた時刻を残し、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
-func (s *ProjectService) Open(ctx context.Context, req OpenProjectRequest) (*ProjectSummaryResponse, error) {
-	out, err := s.uc.Open(ctx, usecase.OpenProjectInput{ProjectID: req.ProjectID})
-	if err != nil {
-		return nil, toAppError(ctx, err, fallbackSaveFailed)
-	}
-
-	res := newProjectSummaryResponse(*out)
 
 	return &res, nil
 }

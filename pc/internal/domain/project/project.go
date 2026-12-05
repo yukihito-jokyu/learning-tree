@@ -93,12 +93,6 @@ func Reconstruct(r Record) *Project {
 	}
 }
 
-// Open は、プロジェクト（のマップ）を開いた時刻を残す。一覧の最近開いた順に使う。
-// 開くのは中身の変更ではないので、版と変えた時刻は変えない（直す画面の版の検査に響かせないため）。
-func (p *Project) Open(now time.Time) {
-	p.openedAt = now
-}
-
 // ID は識別子を返す。
 func (p *Project) ID() ID { return p.id }
 

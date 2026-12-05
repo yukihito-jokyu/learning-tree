@@ -3,7 +3,6 @@ package sqlite
 
 import (
 	"database/sql"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -100,106 +99,6 @@ func TestProjectRepository_List(t *testing.T) {
 
 			if gotIDs, want := projectIDs(got), tt.want(ids); !slices.Equal(gotIDs, want) {
 				t.Errorf("List() の順 = %v, want %v", gotIDs, want)
-			}
-		})
-	}
-}
-
-func TestProjectRepository_FindByID(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name    string
-		missing bool // 保存していない ID で探す
-		wantErr error
-	}{
-		{name: "保存したすべての値を読み直せる"},
-		{name: "無ければ ErrNotFound", missing: true, wantErr: project.ErrNotFound},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			db := openDB(t, 0)
-			migrateApp(t, db)
-
-			repo := NewProjectRepository(db)
-			p := createProject(t, repo, now)
-
-			id := p.ID()
-			if tt.missing {
-				id = project.NewID()
-			}
-
-			got, err := repo.FindByID(t.Context(), id)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("FindByID() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr == nil && *got != *p {
-				t.Errorf("FindByID() = %+v, want %+v", *got, *p)
-			}
-		})
-	}
-}
-
-func TestProjectRepository_UpdateOpenedAt(t *testing.T) {
-	t.Parallel()
-
-	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	opened := created.Add(24 * time.Hour)
-
-	tests := []struct {
-		name    string
-		missing bool // 保存していないプロジェクトを渡す
-		wantErr error
-	}{
-		{name: "開いた時刻だけを変え、版と変えた時刻は変えない"},
-		{name: "行が無ければ ErrNotFound", missing: true, wantErr: project.ErrNotFound},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			db := openDB(t, 0)
-			migrateApp(t, db)
-
-			repo := NewProjectRepository(db)
-			p := createProject(t, repo, created)
-
-			target := p
-			if tt.missing {
-				target = newProject(t, "無い", created)
-			}
-
-			target.Open(opened)
-
-			err := repo.UpdateOpenedAt(t.Context(), target)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("UpdateOpenedAt() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			wantOpened := opened
-			if tt.missing {
-				wantOpened = created
-			}
-
-			want := projectRow{
-				name:        "線形代数",
-				description: "行列",
-				folderPath:  p.FolderPath(),
-				voice:       "voicevox:3",
-				revision:    0,
-				createdAt:   created.UnixMilli(),
-				updatedAt:   created.UnixMilli(),
-				openedAt:    wantOpened.UnixMilli(),
-			}
-			if got := readProjectRow(t, db, p.ID()); got != want {
-				t.Errorf("行 = %+v, want %+v", got, want)
 			}
 		})
 	}

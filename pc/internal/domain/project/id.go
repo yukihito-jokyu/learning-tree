@@ -10,14 +10,4 @@ func NewID() ID {
 	return ID(uuid.NewV4().String())
 }
 
-// ParseID は文字列を検証して ID に変える。大文字などの表記の揺れは小文字のハイフン区切りにそろえる。
-func ParseID(s string) (ID, error) {
-	u, err := uuid.Parse(s)
-	if err != nil {
-		return "", ErrInvalidProjectID
-	}
-
-	return ID(u.String()), nil
-}
-
 func (id ID) String() string { return string(id) }

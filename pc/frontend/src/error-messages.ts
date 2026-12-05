@@ -9,14 +9,6 @@ const messages: Record<string, ErrorText> = {
     title: "このフォルダは使えません。",
     description: "書き込める既存のフォルダを選び直してください。",
   },
-  PROJECT_INVALID_PROJECT_ID: {
-    title: "プロジェクトの指定が正しくありません。",
-    description: "プロジェクトの一覧から選び直してください。",
-  },
-  PROJECT_NOT_FOUND: {
-    title: "プロジェクトが見つかりませんでした。",
-    description: "プロジェクトの一覧から選び直してください。",
-  },
   PROJECT_INVALID_NAME: {
     title: "名前が正しくありません。",
     description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",

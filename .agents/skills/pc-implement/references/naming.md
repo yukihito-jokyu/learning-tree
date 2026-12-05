@@ -69,7 +69,6 @@
 | 送る | `Send` | `SendPrompt` |
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
-| 開く（開いた時刻を残す） | `Open` | `OpenProject` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -127,7 +126,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設定を保存する | `app_setting` | `Update` | `useUpdateAppSettingMutation` |
 | プロジェクトを作る・直す（`op=create`） | `project` | `Create` | `useCreateProjectMutation` |
 | 記録を読み取る（`op=projects`） | `project` | `List` | — |
-| プロジェクトを開く（data.md の opened_at の「マップを開くたびに更新する」。境界は設計書にない） | `project` | `Open` | `useOpenProjectMutation` |
 
 ### 2.3 画面
 
@@ -142,7 +140,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | Web公開（中身は #86） | pc | `/publish` | `screens/publish/` | 左のメニュー |
 | 設定（中身は #16） | pc | `/settings` | `screens/settings/` | 左のメニュー |
 | プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | `/projects/new` | `screens/project-create/` | なし（`/projects` の「プロジェクトを作る」） |
-| プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（作った後に開く） |
+| プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -162,6 +160,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
 | `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
-| `PROJECT_INVALID_PROJECT_ID` | `project.ErrInvalidProjectID` | プロジェクトの指定が正しくありません。 |
-| `PROJECT_NOT_FOUND` | `project.ErrNotFound` | プロジェクトが見つかりませんでした。 |
 | `FOLDER_FAILED` | 設計書の「プロジェクトを作る・直す」（`usecase.FolderError`） | プロジェクトのフォルダを作れませんでした。 |

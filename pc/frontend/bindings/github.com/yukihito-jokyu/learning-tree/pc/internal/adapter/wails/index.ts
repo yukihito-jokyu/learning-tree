@@ -12,7 +12,6 @@ export type {
     AppSettingListResponse,
     AppSettingResponse,
     CreateProjectRequest,
-    OpenProjectRequest,
     ProjectListResponse,
     ProjectResponse,
     ProjectSummaryResponse,

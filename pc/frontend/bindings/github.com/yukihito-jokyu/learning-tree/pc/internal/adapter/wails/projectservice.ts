@@ -27,10 +27,3 @@ export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$
 export function List(): $CancellablePromise<$models.ProjectListResponse | null> {
     return $Call.ByID(869430870);
 }
-
-/**
- * Open はプロジェクトを開いた時刻を残し、そのプロジェクトを返す（data.md の opened_at は「マップを開くたびに更新する」）。
- */
-export function Open(req: $models.OpenProjectRequest): $CancellablePromise<$models.ProjectSummaryResponse | null> {
-    return $Call.ByID(3294234338, req);
-}

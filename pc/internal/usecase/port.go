@@ -8,11 +8,6 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 )
 
-// TxManager は、読んでから書く処理や2つ以上の書き込みを1つのトランザクションにまとめる。
-type TxManager interface {
-	Do(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
 // AppSettingRepository はアプリの設定の記録。
 type AppSettingRepository interface {
 	List(ctx context.Context) ([]*appsetting.AppSetting, error)
@@ -34,8 +29,4 @@ type ProjectRepository interface {
 	Create(ctx context.Context, p *project.Project) error
 	// List は、すべてのプロジェクトを最近開いた順に返す。
 	List(ctx context.Context) ([]*project.Project, error)
-	// FindByID は、id のプロジェクトを返す。無ければ project.ErrNotFound を返す。
-	FindByID(ctx context.Context, id project.ID) (*project.Project, error)
-	// UpdateOpenedAt は、p の開いた時刻だけを保存する。行が無ければ project.ErrNotFound を返す。
-	UpdateOpenedAt(ctx context.Context, p *project.Project) error
 }
