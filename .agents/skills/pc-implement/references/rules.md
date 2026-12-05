@@ -63,6 +63,7 @@ pc/
 - フィールドは **非公開** にし、getter で公開する。`json` タグは付けない
 - 生成は `New` で行い、**不変条件を `New` で検証する**
 - 保存したものからの復元は `Reconstruct` で行う。検証済みの前提なので検証しない
+- `Reconstruct` の引数が lint の上限（revive の `argument-limit` の5）を超えるときは、列を並べずに `<集約>.Record` の struct で受ける（`project.Reconstruct(project.Record{ID: …, Name: …})`）。`Record` は保存した1行の値で、フィールドは公開にし、`json` タグは付けない
 - 現在時刻は `New` の引数 `now time.Time` で受け取る（`time.Now` を呼ぶと lint で止まる）
 - 前後の空白の除去などの正規化は、検証の **前** に行う
 - 文字数は `utf8.RuneCountInString` で数える。上限は設計書の値にする（題 100・説明 1000・指示文 4000 など）
@@ -139,6 +140,24 @@ func validateName(name string) error {
 	}
 
 	return nil
+}
+```
+
+列が5つを超える集約は、`Reconstruct` を `Record` で受ける（表 projects は9列なので、実物の `project.Reconstruct` はこの形）。
+
+```go
+// Record は、保存したプロジェクトの1行の値。Reconstruct に渡す。
+type Record struct {
+	ID          ID
+	Name        string
+	Description string
+	CreatedAt   time.Time
+	// …表の残りの列
+}
+
+// Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
+func Reconstruct(r Record) *Project {
+	return &Project{id: r.ID, name: r.Name, description: r.Description, createdAt: r.CreatedAt}
 }
 ```
 
