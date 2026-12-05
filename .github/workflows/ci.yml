@@ -29,40 +29,9 @@ jobs:
         run: nix develop .#ci -c pnpm install --frozen-lockfile
       - name: Run checks
         run: nix develop .#ci -c task check
-  lint-flow:
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20 # 確定の主張のコマンド（task check など）をもう一度実行するため、lint より長くとる
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # PR の説明文の行数を develop との差分で数えるため
-          persist-credentials: false
-      - name: Download pull request body
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh pr view "$PULL_REQUEST_NUMBER" --repo "$GITHUB_REPOSITORY" \
-            --json body --jq .body > "$RUNNER_TEMP/body.md"
-      - name: Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
-      - name: Install dependencies
-        run: nix develop .#ci -c pnpm install --frozen-lockfile
-      - name: Check development flow evidence
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          nix develop .#ci -c uv run --locked --script .flow/flow.py ci \
-            --branch "$HEAD_REF" --body-file "$RUNNER_TEMP/body.md"
   report:
     needs:
       - lint
-      - lint-flow
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

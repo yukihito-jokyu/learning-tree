@@ -1,4 +1,12 @@
-"""PC アプリの .app が、macOS が開ける形に組まれるか。#96 の具体例の表。
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "pyyaml==6.0.3",
+# ]
+# ///
+"""PC アプリの .app が、macOS が開ける形に組まれるか（#96 の再発を防ぐ）。
+
+`uv run --locked --script pc/build/darwin/check_app_bundle.py` で動かす。
 
 本物の .app は CI（Ubuntu）では作れないので、pc/build/darwin/Taskfile.yml と同じ写し方で
 一時フォルダに .app の形を組み、macOS が open のときに探す Contents/MacOS/<CFBundleExecutable> があるかを見る。
@@ -16,7 +24,7 @@ from typing import Any
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 PC = ROOT / "pc"
 DARWIN_TASKFILE = PC / "build" / "darwin" / "Taskfile.yml"
 BIN_DIR = "bin"
