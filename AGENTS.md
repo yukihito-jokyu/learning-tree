@@ -76,8 +76,6 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 
 - 作る前に、何を・どこに・どう作るか（コミットの分け方も含む）を示して人の承認を得る。示していないものは作らない
 - 作業ごとに issue → 枝 `feature/<issue番号>` → develop への PR。main へ入れるのは人が確かめてから
-- issue は [開発フロー](docs/development-flow/development-flow-document.md) で進める。手順は [dev-flow スキル](.agents/skills/dev-flow/SKILL.md) にある
-- Claude Code は開発の環境（direnv で入る Nix の環境）の中で起動する。外で起動すると hooks から uv が見つからず、開発フローの検査をせずに通る
 - コミットは [commit スキル](.agents/skills/commit/SKILL.md)、PR は [pr スキル](.agents/skills/pr/SKILL.md) に従う
 - 道具や部品の版を決めるときは、公式の資料（手当ての期間など）の根拠を示してから決める
 - スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのリンク
