@@ -11,6 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StartupErrorRouteImport } from './routes/startup-error'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as PublishIndexRouteImport } from './routes/publish/index'
+import { Route as QueueIndexRouteImport } from './routes/queue/index'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as TemplatesIndexRouteImport } from './routes/templates/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +27,98 @@ const StartupErrorRoute = StartupErrorRouteImport.update({
   path: '/startup-error',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublishIndexRoute = PublishIndexRouteImport.update({
+  id: '/publish/',
+  path: '/publish/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueIndexRoute = QueueIndexRouteImport.update({
+  id: '/queue/',
+  path: '/queue/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesIndexRoute = TemplatesIndexRouteImport.update({
+  id: '/templates/',
+  path: '/templates/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/startup-error': typeof StartupErrorRoute
+  '/projects/': typeof ProjectsIndexRoute
+  '/publish/': typeof PublishIndexRoute
+  '/queue/': typeof QueueIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/templates/': typeof TemplatesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/startup-error': typeof StartupErrorRoute
+  '/projects': typeof ProjectsIndexRoute
+  '/publish': typeof PublishIndexRoute
+  '/queue': typeof QueueIndexRoute
+  '/settings': typeof SettingsIndexRoute
+  '/templates': typeof TemplatesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/startup-error': typeof StartupErrorRoute
+  '/projects/': typeof ProjectsIndexRoute
+  '/publish/': typeof PublishIndexRoute
+  '/queue/': typeof QueueIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/templates/': typeof TemplatesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/startup-error'
+  fullPaths:
+    | '/'
+    | '/startup-error'
+    | '/projects/'
+    | '/publish/'
+    | '/queue/'
+    | '/settings/'
+    | '/templates/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/startup-error'
-  id: '__root__' | '/' | '/startup-error'
+  to:
+    | '/'
+    | '/startup-error'
+    | '/projects'
+    | '/publish'
+    | '/queue'
+    | '/settings'
+    | '/templates'
+  id:
+    | '__root__'
+    | '/'
+    | '/startup-error'
+    | '/projects/'
+    | '/publish/'
+    | '/queue/'
+    | '/settings/'
+    | '/templates/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   StartupErrorRoute: typeof StartupErrorRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+  PublishIndexRoute: typeof PublishIndexRoute
+  QueueIndexRoute: typeof QueueIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+  TemplatesIndexRoute: typeof TemplatesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +137,52 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StartupErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/publish/': {
+      id: '/publish/'
+      path: '/publish'
+      fullPath: '/publish/'
+      preLoaderRoute: typeof PublishIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue/': {
+      id: '/queue/'
+      path: '/queue'
+      fullPath: '/queue/'
+      preLoaderRoute: typeof QueueIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates/': {
+      id: '/templates/'
+      path: '/templates'
+      fullPath: '/templates/'
+      preLoaderRoute: typeof TemplatesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   StartupErrorRoute: StartupErrorRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+  PublishIndexRoute: PublishIndexRoute,
+  QueueIndexRoute: QueueIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+  TemplatesIndexRoute: TemplatesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
