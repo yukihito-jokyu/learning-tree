@@ -57,7 +57,7 @@ export function Radio({
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute size-2 rounded-full bg-primary-foreground opacity-0 peer-checked:opacity-100"
+              className="pointer-events-none absolute size-2 rounded-full border-4 border-primary-foreground opacity-0 peer-checked:opacity-100"
             />
           </span>
           {option.label}
