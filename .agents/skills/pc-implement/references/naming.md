@@ -70,7 +70,7 @@
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
 
-- usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）
+- usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
 
 ### 1.4 エラーのコード

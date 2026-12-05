@@ -17,7 +17,7 @@ import * as $models from "./models.js";
 /**
  * Create はプロジェクトを作る（設計書の「プロジェクトを作る・直す」の op=create）。
  */
-export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$models.ProjectResponse | null> {
+export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$models.CreateProjectResponse | null> {
     return $Call.ByID(302028814, req);
 }
 

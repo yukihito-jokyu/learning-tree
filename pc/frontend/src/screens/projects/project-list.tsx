@@ -4,13 +4,13 @@ import { SearchField } from "@learning-tree/ui/components/search-field";
 import { SegmentedControl } from "@learning-tree/ui/components/segmented-control";
 import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
 import { SearchIcon } from "@learning-tree/ui/icons/search";
-import type { ProjectSummaryResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectLink } from "./project-link";
 import { filterAndSort, projectSorts } from "./project-sort";
 import type { ProjectSort } from "./project-sort";
 
 type ProjectListProps = {
-  projects: readonly ProjectSummaryResponse[];
+  projects: readonly ProjectResponse[];
 };
 
 // 名前の検索と並び順と一覧。絞り込みと並べ替えは、中核から受けた全件を画面で行う

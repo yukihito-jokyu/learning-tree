@@ -29,14 +29,15 @@ type CreateProjectRequest struct {
 	Description *string `json:"description"`
 }
 
-// ProjectResponse は画面に返す、保存したプロジェクトの ID と版。
-type ProjectResponse struct {
+// CreateProjectResponse は画面に返す、作ったプロジェクトの ID と版（設計書の「プロジェクトを作る・直す」の success の項目）。
+// 一覧の1件（ProjectResponse）と項目が違うので、動詞を付けて分ける（rules 4.2）。
+type CreateProjectResponse struct {
 	ProjectID string `json:"projectId"`
 	Revision  int64  `json:"revision"`
 }
 
-// ProjectSummaryResponse は、一覧と開いた画面に出すプロジェクト（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
-type ProjectSummaryResponse struct {
+// ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
+type ProjectResponse struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -46,11 +47,11 @@ type ProjectSummaryResponse struct {
 
 // ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
 type ProjectListResponse struct {
-	Items []ProjectSummaryResponse `json:"items"`
+	Items []ProjectResponse `json:"items"`
 }
 
-func newProjectSummaryResponse(out usecase.ProjectOutput) ProjectSummaryResponse {
-	return ProjectSummaryResponse{
+func newProjectResponse(out usecase.ProjectOutput) ProjectResponse {
+	return ProjectResponse{
 		ID:          out.ID,
 		Name:        out.Name,
 		Description: out.Description,
@@ -60,9 +61,9 @@ func newProjectSummaryResponse(out usecase.ProjectOutput) ProjectSummaryResponse
 }
 
 func newProjectListResponse(out *usecase.ProjectListOutput) ProjectListResponse {
-	res := ProjectListResponse{Items: make([]ProjectSummaryResponse, 0, len(out.Items))}
+	res := ProjectListResponse{Items: make([]ProjectResponse, 0, len(out.Items))}
 	for _, item := range out.Items {
-		res.Items = append(res.Items, newProjectSummaryResponse(item))
+		res.Items = append(res.Items, newProjectResponse(item))
 	}
 
 	return res

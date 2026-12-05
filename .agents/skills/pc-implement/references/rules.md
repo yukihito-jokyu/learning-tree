@@ -457,6 +457,7 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 - JSON の名前は camelCase（lint で止まる）
 - 時刻は UTC のミリ秒の `int64` にする。名前は `createdAt` のように `At` で終える
 - 一覧は `{"items": [...]}` で包む
+- 一覧の1件と、作る・直すの応答の項目が違うときは、一覧の1件を `<集約>Response`、作る・直すの応答を `<動詞><集約>Response`（`CreateProjectResponse`）にする。一覧の `<集約>ListResponse` の中身と名前がそろい、作る・直すは Request と同じ動詞で対になるため
 
 ```go
 // CreateProjectRequest はプロジェクトを作るときの入力。

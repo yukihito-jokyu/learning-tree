@@ -23,7 +23,7 @@ func NewProjectService(uc projectUsecase) *ProjectService {
 }
 
 // Create はプロジェクトを作る（設計書の「プロジェクトを作る・直す」の op=create）。
-func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (*ProjectResponse, error) {
+func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (*CreateProjectResponse, error) {
 	in := usecase.CreateProjectInput{Name: req.Name}
 	// 説明の null は空とする（設計書）
 	if req.Description != nil {
@@ -35,7 +35,7 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 		return nil, toAppError(ctx, err, fallbackSaveFailed)
 	}
 
-	return &ProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
+	return &CreateProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
 }
 
 // List はプロジェクトを最近開いた順にすべて返す（設計書の「記録を読み取る」の op=projects）。
