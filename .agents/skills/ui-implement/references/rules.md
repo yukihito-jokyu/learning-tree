@@ -15,12 +15,15 @@ web/ui（`@learning-tree/ui`。晴天のデザインシステムを実装した�
 web/ui/
   components.json                 shadcn の設定（style は radix-nova）
   package.json                    exports で書き出す場所を決める（1.2）
+  vite.config.ts                  部品のテストの設定（Vitest が読む。3.6）
   src/
     styles/globals.css            晴天のテーマ（晴天の shadcn/globals.css の写し）
     fonts/                        PlemolJP HS の3つの太さと、ライセンスの文
-    lib/utils.ts                  cn
+    lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段・影の2つ・動きの2つを教えたもの）
+    lib/<名前>.test.ts             lib のテスト（3.6）
     lib/format.ts                 日付と時刻の整え方（2.5）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
+    components/<部品>.test.tsx     部品のテスト（3.6）
     icons/<名前>.tsx               アイコン（4 章）
     icons/app-icon.svg            アプリのアイコンの原本（形と色を変えない）
     map/<部品>.tsx                 帯のマップの部品
@@ -45,7 +48,7 @@ web/ui/
 
 ### 1.3 依存の向き
 
-- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`clsx`・`tailwind-merge`・`lucide-react` だけを使う
+- web/ui は、React・Radix（shadcn が入れるもの）・`class-variance-authority`・`cn`（クラスのまとめ。lib/utils から使う）・`lucide-react`・`sonner`（Toast の土台）だけを使う
 - データは props で受け取る。bindings・`fetch`・TanStack Query・TanStack Router を import しない
 - 画面のフォルダ（`pc/frontend` など）を import しない
 
@@ -250,6 +253,13 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 - 文は部品の中に書かない（「もう一度読み込む」「やめる」「クリア」のように晴天が決めた文を除く）。使う側が props で渡す
 - すべての操作をキーボードだけでできるようにする。`div` に `onClick` を付けない
 
+### 3.6 部品のテスト
+
+- 部品を足したら、`src/components/<部品>.test.tsx` にテストを書く（`src/lib/` は `<名前>.test.ts`）。Vitest と Testing Library で、部品を jsdom の中に出して確かめる（`vite.config.ts` が jsdom で動かし、`@learning-tree/ui/` を `src/` に読み替える）
+- テーブル駆動で書き、クラス・role・属性・呼ばれた回数を見る。時間で変わるもの（待ってから見せる・消える）は `vi.useFakeTimers` で時計を進める
+- `describe`・`it`・`expect`・`vi` は `vitest` から import する（globals は使わない）。各ファイルで `afterEach(cleanup)` を呼ぶ
+- テストは `task check` の中の `task test`（`pnpm --filter @learning-tree/ui test`）で流れる
+
 ---
 
 ## 4 アイコン
@@ -317,10 +327,11 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 - 入れるときは `web/ui` で `pnpm exec shadcn add <土台>` を動かす（3.1 の表の「土台」の名前）。`npx` と `shadcn@latest` は使わない（版を固定するため）
 - 入れた後に、必ず次を行う
   1. `package.json` に足された部品の版を、`^` などの幅のない版に直す（公開から7日以上たった版。`pnpm-workspace.yaml` の決まりで新しすぎる版は入らない）
-  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す
+  2. `cn` の import が `@learning-tree/ui/lib/utils` になっているか確かめ、違えば直す（shadcn は `import { cn } from "cn"` と書く。lib/utils の cn は晴天の文字の8段・影の2つ・動きの2つを教えてあるので、部品はこちらを使う）
   3. sonner を入れたときは、`next-themes` の `useTheme` を外し、`next-themes` を `package.json` から消す（明暗は `data-theme` の CSS で切り替わるため）
   4. 3.1 の表の「直すところ」をすべて直す
-  5. `task check` で lint を通す（7 章）
+  5. 土台が import しているのに `package.json` に足されなかった部品（radix-ui・class-variance-authority など）は、承認を得た版で `pnpm add --save-exact` で足す
+  6. `task check` で lint を通す（7 章）
 - 更新するときは、上の 1〜4 で直したところが消えていないか確かめてから入れる
 
 ---
@@ -348,3 +359,4 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 5. shadcn で入れた部品の版が、幅のない版になっている
 6. データの取得（bindings・`fetch`）を書いていない
 7. 明と暗の両方で見え方を確かめた（PC の `wails3 dev` か `web/public` の `pnpm dev` で、`data-theme` を切り替える）。確かめられなかったら、未確認と報告する
+8. 部品を足したら、3.6 のテストを足した
