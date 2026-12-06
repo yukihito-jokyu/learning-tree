@@ -45,8 +45,13 @@ type style struct {
 }
 
 // NewClient は Client を作る。httpClient は待つ上限を決めたものを main.go から渡す。
+// 転送（3xx）にはついていかない。場所を自分の PC の中に絞っても、転送で外へ出ないようにするため。
+// 渡された httpClient は変えず、写しに付ける。
 func NewClient(httpClient *http.Client) *Client {
-	return &Client{http: httpClient}
+	c := *httpClient
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	return &Client{http: &c}
 }
 
 // Speakers は、baseURL の /speakers を読み、話し声のスタイルをキャラクターとスタイルの組にして、答えの順で返す。

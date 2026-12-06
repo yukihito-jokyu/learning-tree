@@ -12,6 +12,37 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
+func TestClient_Speakers_redirect(t *testing.T) {
+	t.Parallel()
+
+	// 転送の先。ついていけば話者を返してしまう
+	visited := make(chan struct{}, 1)
+	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		visited <- struct{}{}
+
+		if _, err := w.Write([]byte(`[{"name": "外", "styles": [{"name": "x", "id": 1}]}]`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(outside.Close)
+
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, outside.URL+speakersPath, http.StatusFound)
+	}))
+	t.Cleanup(local.Close)
+
+	got, err := NewClient(&http.Client{Timeout: time.Second}).Speakers(t.Context(), local.URL)
+	if !errors.Is(err, errStatus) {
+		t.Fatalf("Speakers() = %+v, %v, want errStatus", got, err)
+	}
+
+	select {
+	case <-visited:
+		t.Error("転送の先へ GET した")
+	default:
+	}
+}
+
 func TestClient_Speakers(t *testing.T) {
 	t.Parallel()
 
