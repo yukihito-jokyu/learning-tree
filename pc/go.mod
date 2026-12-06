@@ -3,6 +3,7 @@ module github.com/yukihito-jokyu/learning-tree/pc
 go 1.27.0
 
 require (
+	github.com/coder/acp-go-sdk v0.20.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	modernc.org/sqlite v1.62.0
 )
