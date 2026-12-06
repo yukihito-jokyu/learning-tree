@@ -342,7 +342,7 @@ type nopNotifier struct{}
 func (nopNotifier) QueueChanged(context.Context, string)              {}
 func (nopNotifier) MapChanged(context.Context, string)                {}
 func (nopNotifier) ConnectionChanged(context.Context, string, string) {}
-func (nopNotifier) Notice(context.Context, string)                    {}
+func (nopNotifier) Notice(context.Context, string, error)             {}
 func (nopNotifier) Wake()                                             {}
 
 // newReorderUsecase は、本物の記録とトランザクションで並べ替えを行う RequestUsecase を作る。

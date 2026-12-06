@@ -1098,7 +1098,8 @@ func (n *fakeNotifier) MapChanged(ctx context.Context, projectID string) {
 	n.record(ctx, "map_changed:"+projectID)
 }
 
-func (n *fakeNotifier) Notice(ctx context.Context, message string) {
+// Notice は、学習者に見せる文だけを残す。cause はログにだけ出るので、知らせの並びには入れない。
+func (n *fakeNotifier) Notice(ctx context.Context, message string, _ error) {
 	n.record(ctx, "notice:"+message)
 }
 

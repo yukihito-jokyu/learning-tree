@@ -118,7 +118,51 @@ func TestQueueWorker_drain(t *testing.T) {
 			wantStates:  []request.State{request.StateWaiting, request.StateWaiting},
 			wantPrompts: 1,
 			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
-			wantLimit:   true,
+			wantResetAt: resetAt,
+		},
+		{
+			name:   "上限が戻る時刻が今より後でなければ1時間後にし、休まずに取り出し直さない",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.agents.err = &agentconnection.SessionError{
+					Failure: agentconnection.FailureUsageLimited, ResetAt: workerNow.Add(-time.Minute),
+				}
+			},
+			wantStates:  []request.State{request.StateWaiting},
+			wantPrompts: 1,
+			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
+			wantResetAt: workerNow.Add(usageLimitRetry),
+		},
+		{
+			name:   "上限が戻る時刻が答えに無ければ1時間後にする",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.agents.err = &agentconnection.SessionError{Failure: agentconnection.FailureUsageLimited}
+			},
+			wantStates:  []request.State{request.StateWaiting},
+			wantPrompts: 1,
+			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
+			wantResetAt: workerNow.Add(usageLimitRetry),
+		},
+		{
+			name:   "道具を確かめられないと取り出さず、記録の誤りではなく道具を確かめられないことを学習者向けの文で知らせる",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.commands.missingErr = errFake
+			},
+			wantStates: []request.State{request.StateWaiting},
+			wantNotice: "notice:" + noticeToolCheck,
+			wantSlot:   queuecontrol.Record{RunState: queuecontrol.RunStateActive},
+		},
+		{
+			name:   "記録を読めないと、誤りの中身を混ぜずに記録を読み書きできないことを知らせる",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.queue.err = errFake
+			},
+			wantStates: []request.State{request.StateWaiting},
+			wantNotice: "notice:" + noticeWorkerFailed,
+			wantSlot:   queuecontrol.Record{RunState: queuecontrol.RunStateActive},
 		},
 		{
 			name:   "ログインが要ると失敗にする",
@@ -199,7 +243,7 @@ func TestQueueWorker_drain(t *testing.T) {
 			run.w.drain(t.Context())
 
 			tt.checkRecords(t, run, waiting)
-			tt.checkSignals(t, run, resetAt)
+			tt.checkSignals(t, run)
 		})
 	}
 }
@@ -532,7 +576,8 @@ type drainCase struct {
 	wantPrompts int
 	wantNotice  string
 	wantSlot    queuecontrol.Record
-	wantLimit   bool
+	// wantResetAt は、Claude Code の上限が戻る時刻。ゼロの値なら上限なし
+	wantResetAt time.Time
 }
 
 // checkRecords は、依頼・動画・実行枠の記録を確かめる。
@@ -563,7 +608,7 @@ func (tt drainCase) checkRecords(t *testing.T, run *workerRun, waiting []waiting
 }
 
 // checkSignals は、作成の AI へ送った指示文・画面への知らせ・処理役の様子を確かめる。
-func (tt drainCase) checkSignals(t *testing.T, run *workerRun, resetAt time.Time) {
+func (tt drainCase) checkSignals(t *testing.T, run *workerRun) {
 	t.Helper()
 
 	if got := len(run.agents.promptsSent()); got != tt.wantPrompts {
@@ -580,8 +625,8 @@ func (tt drainCase) checkSignals(t *testing.T, run *workerRun, resetAt time.Time
 	}
 
 	wantLimits := []AgentLimitOutput{}
-	if tt.wantLimit {
-		wantLimits = []AgentLimitOutput{{Agent: "claude_code", ResetAt: resetAt}}
+	if !tt.wantResetAt.IsZero() {
+		wantLimits = []AgentLimitOutput{{Agent: "claude_code", ResetAt: tt.wantResetAt}}
 	}
 
 	if progress.RequestID != "" || !slices.Equal(progress.Limits, wantLimits) {

@@ -17,14 +17,19 @@ import (
 )
 
 const (
-	// usageLimitRetry は、上限が戻る時刻が答えに無いときに、もう一度試すまでの時間（設計書の「作成の処理役が依頼を1本ずつ処理する」の6）。
+	// usageLimitRetry は、上限が戻る時刻が答えに無いか今より後でないときに、もう一度試すまでの時間
+	// （設計書の「作成の処理役が依頼を1本ずつ処理する」の6）。
 	usageLimitRetry = time.Hour
 	// progressInterval は、作成中の進み具合（最後の1行）を画面へ知らせる間隔の下限。文が続けて届いても知らせを詰めない。
 	progressInterval = time.Second
 )
 
-// errClaimLost は、取り出そうとした間に、別の取り出しが勝ったか依頼が変わっていて、取り出さなかったこと。
-var errClaimLost = errors.New("usecase: claim lost")
+var (
+	// errClaimLost は、取り出そうとした間に、別の取り出しが勝ったか依頼が変わっていて、取り出さなかったこと。
+	errClaimLost = errors.New("usecase: claim lost")
+	// errToolCheck は、道具がそろっているかを確かめられなかったこと（学習者のシェルの初期化の失敗など）。
+	errToolCheck = errors.New("usecase: check tools")
+)
 
 // 失敗の要約と中断の理由（一覧に出す1行と、ログの最後の行）。
 const (
@@ -34,7 +39,8 @@ const (
 	summaryLoginNeeded  = "作成のAIにログインが要る"
 	summaryNoKind       = "この種類の依頼はまだ作れない"
 	noticeMissingTools  = "作成に要る道具が足りないため、作成を止めています。"
-	noticeWorkerFailed  = "作成キューの処理で記録を読み書きできませんでした。"
+	noticeToolCheck     = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
+	noticeWorkerFailed  = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
 )
 
 // QueueWorkerOutput は、作成キューの今の様子（設計書の op=queue の stage・started_at と、PC の画面の作成の AI の最後の1行）。
@@ -220,12 +226,18 @@ func (w *QueueWorker) Get(_ context.Context) (*QueueWorkerOutput, error) {
 	return out, nil
 }
 
-// drain は、取り出せる依頼が無くなるか ctx が止まるまで、1本ずつ作る。記録を読み書きできなければ画面に知らせて待つ。
+// drain は、取り出せる依頼が無くなるか ctx が止まるまで、1本ずつ作る。道具を確かめられないか記録を読み書きできなければ、
+// 画面に知らせて待つ。知らせの文は学習者向けにし、誤りの中身は知らせの cause でログにだけ残す。
 func (w *QueueWorker) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		more, err := w.runOnce(ctx)
 		if err != nil {
-			w.notifier.Notice(ctx, noticeWorkerFailed+" "+err.Error())
+			message := noticeWorkerFailed
+			if errors.Is(err, errToolCheck) {
+				message = noticeToolCheck
+			}
+
+			w.notifier.Notice(ctx, message, err)
 
 			return
 		}
@@ -316,7 +328,7 @@ func (w *QueueWorker) pick(waiting []*request.Request) *request.Request {
 func (w *QueueWorker) toolsReady(ctx context.Context) (bool, error) {
 	missing, err := w.clients.Commands.MissingTools(ctx)
 	if err != nil {
-		return false, fmt.Errorf("check tools: %w", err)
+		return false, fmt.Errorf("%w: %w", errToolCheck, err)
 	}
 
 	message := ""
@@ -330,7 +342,7 @@ func (w *QueueWorker) toolsReady(ctx context.Context) (bool, error) {
 	w.mu.Unlock()
 
 	if message != "" && changed {
-		w.notifier.Notice(ctx, message)
+		w.notifier.Notice(ctx, message, nil)
 	}
 
 	return message == "", nil
@@ -451,7 +463,7 @@ func (w *QueueWorker) execute(ctx context.Context, r *request.Request) {
 
 	saveCtx := context.WithoutCancel(ctx)
 	if err := w.finish(saveCtx, r, o); err != nil {
-		w.notifier.Notice(saveCtx, noticeWorkerFailed+" "+err.Error())
+		w.notifier.Notice(saveCtx, noticeWorkerFailed, err)
 	}
 
 	w.mu.Lock()
@@ -527,9 +539,10 @@ func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder strin
 
 	switch se.Failure {
 	case agentconnection.FailureUsageLimited:
+		// 戻る時刻が無いか今より後でなければ（時計のずれや古い文）、すぐ取り出し直さないよう1時間後にする
 		reset := se.ResetAt
-		if reset.IsZero() {
-			reset = w.now().Add(usageLimitRetry)
+		if now := w.now(); !reset.After(now) {
+			reset = now.Add(usageLimitRetry)
 		}
 
 		if rmErr := w.clients.Folders.RemoveAll(ctx, folder); rmErr != nil {
@@ -552,8 +565,7 @@ func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder strin
 // recordUpdate は、セッションの進み具合を、ログに書き、作成中の段階と最後の1行に写す。
 // 段階が変わったときと、前の知らせから progressInterval 過ぎたときだけ画面へ知らせる。
 func (w *QueueWorker) recordUpdate(ctx context.Context, id request.ID, u AgentUpdate) {
-	// ログを書けなくても作成は続ける。失敗は終わりの保存で分かる
-	//nolint:errcheck // ログを書けなくても作成は続ける。記録の失敗は終わりの保存で分かる
+	//nolint:errcheck // 進み具合の1行で、書けずに落ちても依頼の結果は変わらないので、作成を続ける
 	_ = w.appendLog(context.WithoutCancel(ctx), id, requestlog.LevelInfo, string(u.Kind)+": "+u.Text)
 
 	now := w.now()

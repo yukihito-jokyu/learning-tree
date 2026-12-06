@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -57,6 +58,11 @@ func (n *Notifier) PublicationChanged(_ context.Context, projectID string) {
 }
 
 // Notice は学習者に伝える1文を知らせる。中身は ID ではなく文で、画面はそのまま示す（設計書の data の message）。
-func (n *Notifier) Notice(_ context.Context, message string) {
+// cause があれば、誤りの中身は画面へ送らずログにだけ残す。
+func (n *Notifier) Notice(ctx context.Context, message string, cause error) {
+	if cause != nil {
+		slog.WarnContext(ctx, "notice", "message", message, "error", cause)
+	}
+
 	n.events.Emit(eventNotice, map[string]string{"message": message})
 }

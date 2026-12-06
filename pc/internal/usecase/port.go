@@ -137,8 +137,9 @@ type Notifier interface {
 	MapChanged(ctx context.Context, projectID string)
 	// ConnectionChanged は、作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
 	ConnectionChanged(ctx context.Context, agent, state string)
-	// Notice は、学習者に伝える1文を知らせる（足りない道具と入れ方など）。
-	Notice(ctx context.Context, message string)
+	// Notice は、学習者に伝える1文を知らせる（足りない道具と入れ方など）。cause は知らせのもとになった誤りで、無ければ nil。
+	// 学習者には message だけを見せ、cause はログにだけ残す。
+	Notice(ctx context.Context, message string, cause error)
 }
 
 // QueueWaker は、作成の処理役を起こす（依頼の追加・作成の AI とのつながりの変化のとき）。処理役を直接持たずにこれで呼ぶ。
