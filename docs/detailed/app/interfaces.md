@@ -885,7 +885,7 @@ sequenceDiagram
 | 切断後の扱い | 画面を開き直したら全てを読み直す。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。<br>[PCの中核：作成キューと処理役](common.md#M003) — 依頼の受付・並べ替え・取り消し・もう一度、キューの運転、実行枠の確保と解放、依頼の種類ごとの実行の振り分けを担当する。 |
-| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・state・messageのうち、その知らせに要るものだけ。 |
+| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・agent・state・messageのうち、その知らせに要るものだけ。agentはconnection_changedのときのclaude_codeかcodex。 |
 | 要求の欠落と未知項目 | 未知のeventは画面が無視して記録に残す。 |
 | 応答の種類と項目 | 名前: delivered<br>意味と条件: 画面へ送った。受け取りの確認は無い。<br>項目: なし |
 | 応答と状態の対応 | なし |

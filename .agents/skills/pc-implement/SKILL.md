@@ -75,7 +75,7 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
    - domain の `ErrInvalid<項目>`・`ErrNotFound` ⇔ `usecase/errors.go` の `errorCodes` ⇔ `error-messages.ts`
    - domain の上限・下限の定数 ⇔ 移行の `CHECK` ⇔ 設計書の値
    - port のメソッド ⇔ fake ⇔ adapter の実装 ⇔ `main.go`
-   - `notifier.go` の知らせの名前 ⇔ 設計書の5つ ⇔ `__root.tsx` の受け取り
+   - `notifier.go` の知らせの名前 ⇔ 設計書の5つ ⇔ `notifications.ts` の表 `refetchKeys`
    - コードの名前 ⇔ naming.md の 2 章の行（新しい名前は行を足した）
    - `routes/` のファイル ⇔ `screens/<画面>/` ⇔ 左のメニュー
 
