@@ -919,7 +919,7 @@ sequenceDiagram
 | --- | --- |
 | 呼出し元 | PCの中核：作成キューと処理役 |
 | 呼出し先 | 作成のAI（Claude CodeかCodex）のAgent Client Protocolの接続の部品（子のプロセス） |
-| 通信経路 | Agent Client Protocol（JSON-RPC 2.0を子のプロセスの標準入出力で送る）。部品は、Claude Codeは@agentclientprotocol/claude-agent-acp v0.107.0（Node 22以上）、Codexは@agentclientprotocol/codex-acp v2.6.0とし、Goはcoder/acp-go-sdk v0.13.5を使う案とする（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。依頼のagentで部品を選ぶ。 |
+| 通信経路 | Agent Client Protocol（JSON-RPC 2.0を子のプロセスの標準入出力で送る）。部品は、Claude Codeは@agentclientprotocol/claude-agent-acp 0.109.1（Node 22以上）、Codexは@agentclientprotocol/codex-acp 2.9.0とし、Goはcoder/acp-go-sdk v0.20.0を使う（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。依頼のagentで部品を選ぶ。 |
 | 入力と制約 | 依頼ごとにsession/newで作業の場所と、Claude Codeでは_meta.claudeCode.options.settingSources=[]と、mcpServersにアプリの道具のstdioのサーバー（「作成のAIにアプリの道具を提供する」、名前はlearning-tree）を渡し、session/set_modeでモードを決めてから（判断「作成のAIの許可の要求には、出力先のフォルダの中の読み取り・検索…」）、session/promptで指示文を送る。進み具合はsession/updateの知らせで受ける。Claude Codeの部品は環境変数ENABLE_CLAUDEAI_MCP_SERVERS=falseで、Codexの部品は環境変数CODEX_HOME・HOME・CODEX_CONFIGで、学習者の設定から分けて起動する（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。項目の名前はACPのv1の仕様に従う（cwdは絶対パス、promptはtextの内容の配列）。 |
 | 出力 | session/promptの答えのstopReasonと、出力先のフォルダの確認の結果で完了か失敗かを決める。 |
 | エラーと終了値 | 接続の切断、JSON-RPCのエラー、stopReasonがend_turn以外、出力先のフォルダの不足を失敗とする。-32000（Authentication required）が返ったら依頼を失敗にし、そのAIの接続をログインが要るとしてdisconnectedにする（「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」）。終了値は子のプロセスの終了で、0以外は接続の切断として扱う。 |
