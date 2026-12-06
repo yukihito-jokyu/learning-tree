@@ -170,7 +170,7 @@ export function formatTime(ms: number): string {
 | TextArea | `text-area.tsx` | なし（晴天に複数行の入力欄が無く、shadcn の textarea を入れずに HTML の label と textarea で TextField と同じ形に作れるため。テンプレートの指示文で使う） | TextField と同じ見た目で、高さは `min-h-40`、内の余白は `px-4 py-3`。誤りは FieldError で下に出す |
 | FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |
 | Checkbox | `checkbox.tsx` | checkbox | 枠 `border-input`、選ぶと地 `bg-primary`・印 `text-primary-foreground`、`rounded-[6px]`。`<label>` で包み、行の高さ `min-h-11` |
-| Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個 |
+| Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個。説明を添える選択肢は `variant="card"`：横に並べた枠（`rounded-xl`・`border-border`・`bg-card`・`p-4`）で、選んだ枠は `border-primary` と `ring-1 ring-primary ring-inset` と地 `bg-accent`。名前は `font-bold`、説明は `text-caption text-muted-foreground` で、説明は aria-describedby で読ませる |
 | Switch | `switch.tsx` | switch | オフ `bg-input`、オン `bg-primary`、つまみは白、`duration-200`。完全な丸はこの部品だけ |
 | Select | `select.tsx` | select | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印。6個以上 |
 | FeatureCard | `feature-card.tsx` | card | 地 `bg-card`、枠 `border-border`、`rounded-xl`、`shadow-card`。地を `primary` で塗らない。主ボタンは1つ |

@@ -1,8 +1,11 @@
+import { useId } from "react";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 type RadioOption = {
   value: string;
   label: string;
+  // 選択肢の下の短い説明。card のときだけ出す
+  description?: string;
 };
 
 type RadioProps = {
@@ -18,6 +21,8 @@ type RadioProps = {
   className?: string;
   // 区画の見出しとして使うときに、legend の文字のスタイルを変える（text-subheading など）
   legendClassName?: string;
+  // list は縦に並べた行。card は横に並べた枠で、選んだ枠を primary の枠と tint の地で示す（説明を添える選択肢に使う）
+  variant?: "list" | "card";
 };
 
 // 晴天の Radio。Checkbox の丸い版。HTML の radio を使うので、矢印のキーで選び直せる
@@ -30,39 +35,66 @@ export function Radio({
   disabled = false,
   className,
   legendClassName,
+  variant = "list",
 }: RadioProps) {
+  const id = useId();
+  const card = variant === "card";
   return (
     <fieldset
       role="radiogroup"
       data-slot="radio"
       disabled={disabled}
-      className={cn("flex min-w-0 flex-col", className)}
+      className={cn(card ? "grid min-w-0 grid-cols-2 gap-3" : "flex min-w-0 flex-col", className)}
     >
       <legend className={cn("mb-2 text-caption font-bold text-foreground", legendClassName)}>{legend}</legend>
-      {options.map((option) => (
-        <label
-          key={option.value}
-          className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-body text-foreground has-disabled:cursor-not-allowed has-disabled:opacity-50"
-        >
-          <span className="relative inline-grid shrink-0 place-items-center">
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={option.value === value}
-              onChange={() => {
-                onValueChange(option.value);
-              }}
-              className="peer size-5 appearance-none rounded-full border border-input bg-background transition-colors duration-120 ease-standard outline-none checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute size-2 rounded-full border-4 border-primary-foreground opacity-0 peer-checked:opacity-100"
-            />
-          </span>
-          {option.label}
-        </label>
-      ))}
+      {options.map((option) => {
+        const labelId = `${id}-${option.value}-label`;
+        const descriptionId = `${id}-${option.value}-description`;
+        const hasDescription = card && option.description !== undefined;
+        return (
+          <label
+            key={option.value}
+            className={cn(
+              "flex cursor-pointer gap-3 text-body text-foreground has-disabled:cursor-not-allowed has-disabled:opacity-50",
+              card
+                ? "items-start rounded-xl border border-border bg-card p-4 transition-colors duration-120 ease-standard has-checked:border-primary has-checked:bg-accent has-checked:ring-1 has-checked:ring-primary has-checked:ring-inset"
+                : "min-h-11 w-fit items-center",
+            )}
+          >
+            <span className="relative inline-grid shrink-0 place-items-center">
+              <input
+                type="radio"
+                name={name}
+                value={option.value}
+                checked={option.value === value}
+                // 説明があるときは、名前を選択肢の名前だけにし、説明は説明として読ませる
+                aria-labelledby={hasDescription ? labelId : undefined}
+                aria-describedby={hasDescription ? descriptionId : undefined}
+                onChange={() => {
+                  onValueChange(option.value);
+                }}
+                className="peer size-5 appearance-none rounded-full border border-input bg-background transition-colors duration-120 ease-standard outline-none checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute size-2 rounded-full border-4 border-primary-foreground opacity-0 peer-checked:opacity-100"
+              />
+            </span>
+            {hasDescription ? (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span id={labelId} className="font-bold">
+                  {option.label}
+                </span>
+                <span id={descriptionId} className="text-caption text-muted-foreground">
+                  {option.description}
+                </span>
+              </span>
+            ) : (
+              option.label
+            )}
+          </label>
+        );
+      })}
     </fieldset>
   );
 }
