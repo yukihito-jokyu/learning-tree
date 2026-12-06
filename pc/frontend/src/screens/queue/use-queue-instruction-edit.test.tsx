@@ -7,6 +7,7 @@ import { requestListQueryOptions } from "../../queries/request";
 import {
   answerList,
   answerUpdate,
+  holdUpdate,
   appError,
   queryWrapper,
   queuedRequest,
@@ -94,19 +95,11 @@ async function renderEdit(selectedId: string) {
       await settle();
     });
   };
-  // 保存するボタンにフォーカスを置いて送る。ブラウザは、フォーカスのある要素が disabled になるとフォーカスを外して body に
-  // 落とす。jsdom はそうしないので、送っている間にボタンが disabled になったら外して、実物と同じにする
+  // 保存するボタンにフォーカスを置いて送る
   const resend = async () => {
     document.querySelector<HTMLButtonElement>("button")?.focus();
-    await act(async () => {
-      void hook().submit();
-      await settle();
-      const focused = document.activeElement;
-      if (focused instanceof HTMLButtonElement && focused.disabled) {
-        focused.blur();
-      }
-      await settle();
-      await settle();
+    await step((edit) => {
+      void edit.submit();
     });
   };
   // 開いて文を書き、保存するボタンにフォーカスを置いて送る
@@ -119,7 +112,18 @@ async function renderEdit(selectedId: string) {
     });
     await resend();
   };
-  return { hook, step, save, resend };
+  // 答えを止めたまま開いて書き、保存するを押す。送っている間にボタンが disabled になったら、ブラウザと同じくフォーカスを
+  // 外して body に落とし、それから答え（Error なら失敗）を返す。送っている間にボタンが disabled だったかを返す
+  const holdAndSave = async (text: string, answer: unknown) => {
+    const release = holdUpdate(answer);
+    await save(text);
+    const button = document.querySelector<HTMLButtonElement>("button");
+    const disabledWhileSaving = button?.disabled === true;
+    button?.blur();
+    await step(release);
+    return disabledWhileSaving;
+  };
+  return { hook, step, save, resend, holdAndSave };
 }
 
 // フォーカスの行き先の名前。欄と誤りの文は aria-label、ボタンは見える文、どこにも無ければ body
@@ -247,10 +251,9 @@ describe("useQueueInstructionEdit の保存するとき", () => {
   for (const tt of saveCases) {
     it(tt.name, async () => {
       answerList([running, waiting], tt.listAfter);
-      answerUpdate(tt.answer);
-      const { hook, save } = await renderEdit("w");
+      const { hook, holdAndSave } = await renderEdit("w");
 
-      await save(tt.text);
+      expect(await holdAndSave(tt.text, tt.answer)).toBe(true);
 
       expect(updateCalls).toEqual(tt.wantCalls);
       expect(shownToasts).toEqual(tt.wantToasts);
@@ -270,15 +273,9 @@ describe("useQueueInstructionEdit の保存するとき", () => {
 describe("useQueueInstructionEdit の空のとき", () => {
   it("空白だけなら保存するを押せず、押せない理由の文に結び、押しても中核を呼ばない", async () => {
     answerList([running, waiting]);
-    const { hook, step, resend } = await renderEdit("w");
+    const { hook, save } = await renderEdit("w");
 
-    await step((edit) => {
-      edit.open();
-    });
-    await step((edit) => {
-      edit.changeText("  \n ");
-    });
-    await resend();
+    await save("  \n ");
 
     const button = document.querySelector<HTMLButtonElement>("button");
     expect(hook().empty).toBe(true);
@@ -308,12 +305,7 @@ describe("useQueueInstructionEdit の送り直し", () => {
 
   it("答えが返るまでは、続けて押しても1回しか送らず、閉じない", async () => {
     answerList([running, waiting]);
-    const resolvers: Array<(value: unknown) => void> = [];
-    answerUpdate(
-      new Promise((resolve) => {
-        resolvers.push(resolve);
-      }),
-    );
+    const release = holdUpdate({ revision: 4, queuePosition: 2 });
     const { hook, step, save, resend } = await renderEdit("w");
 
     await save("直した指示文");
@@ -324,11 +316,7 @@ describe("useQueueInstructionEdit の送り直し", () => {
     });
     expect(hook().dialogOpen).toBe(true);
 
-    await act(async () => {
-      resolvers[0]?.({ revision: 4, queuePosition: 2 });
-      await settle();
-      await settle();
-    });
+    await step(release);
 
     expect(updateCalls).toEqual([{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }]);
     expect(hook().dialogOpen).toBe(false);
