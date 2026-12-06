@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button } from "@learning-tree/ui/components/button";
+import { Button, buttonVariants } from "@learning-tree/ui/components/button";
 
 afterEach(cleanup);
 
@@ -39,6 +39,29 @@ describe("Button の種類", () => {
       expect(button.classList).toContain(name);
     }
     expect(button.classList).not.toContain("rounded-full");
+  });
+});
+
+// 画面は Link に buttonVariants をそのまま付ける（cn を通らない）ので、枠の色が1つだけになっていることを確かめる
+describe("buttonVariants の枠の色", () => {
+  it.each([
+    { name: "主は透明の枠だけ", variant: undefined, want: "border-transparent", notWant: "border-border" },
+    {
+      name: "控えめは hairline の枠だけ",
+      variant: "outline" as const,
+      want: "border-border",
+      notWant: "border-transparent",
+    },
+    {
+      name: "取り消しは透明の枠だけ",
+      variant: "destructive" as const,
+      want: "border-transparent",
+      notWant: "border-border",
+    },
+  ])("$name", ({ variant, want, notWant }) => {
+    const classes = buttonVariants({ variant }).split(" ");
+    expect(classes).toContain(want);
+    expect(classes).not.toContain(notWant);
   });
 });
 

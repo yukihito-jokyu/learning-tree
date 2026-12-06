@@ -5,17 +5,19 @@ import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 // 晴天の Button（rules 3.2）。主・控えめ・取り消しの3種類だけを持つ
+// 枠の色は種類ごとに1つだけ書く。画面で Link に buttonVariants を付けると cn を通らず、色が2つ残ると CSS の並びで透明が勝って枠線が消えるため
 export const buttonVariants = cva(
-  "inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-5 text-button whitespace-nowrap transition duration-120 ease-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-md border px-5 text-button whitespace-nowrap transition duration-120 ease-standard outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         // 主。1画面に1つ
-        default: "bg-primary text-primary-foreground shadow-press active:translate-y-0.75 active:shadow-none",
+        default:
+          "border-transparent bg-primary text-primary-foreground shadow-press active:translate-y-0.75 active:shadow-none",
         // 控えめ
         outline: "border-border bg-secondary text-foreground hover:bg-accent",
         // 取り消し
-        destructive: "bg-destructive text-destructive-foreground",
+        destructive: "border-transparent bg-destructive text-destructive-foreground",
       },
     },
     defaultVariants: {
