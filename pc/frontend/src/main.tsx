@@ -3,9 +3,13 @@ import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { subscribeNotifications } from "./notifications";
 import { routeTree } from "./routeTree.gen";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// 知らせの購読はアプリと同じ寿命なので外さない。開発中の作り直し（HMR）で二重に張らないよう、そのときだけ外す
+const unsubscribeNotifications = subscribeNotifications(queryClient);
+import.meta.hot?.dispose(unsubscribeNotifications);
 const router = createRouter({ routeTree, history: createHashHistory() });
 
 declare module "@tanstack/react-router" {

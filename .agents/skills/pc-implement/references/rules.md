@@ -834,7 +834,7 @@ export const Route = createFileRoute("/projects/$projectId/")({ component: Proje
 - キーは `[集約, 操作, 引数]` の形にする
 - 取得と変更の中では、Wails が作った bindings の関数だけを呼ぶ
 - 変更が成功したら、その集約のキーを全部 `invalidateQueries` する
-- 中核のイベント（4.4）は `__root.tsx` でまとめて受け、対応するキーを `invalidateQueries` する
+- 中核のイベント（4.4）は `notifications.ts` の `subscribeNotifications` でまとめて受け、対応するキーを `invalidateQueries` する。購読はアプリと同じ寿命なので、`main.tsx` で `queryClient` を作った直後に1回だけ呼び、`useEffect` を使わない
 - 画面では `useQuery(xxxQueryOptions())` を使い、次の順で分ける：読み込み中 → `Skeleton`、失敗 → `ErrorState`（`errorMessage` の題と説明、`onRetry` で `refetch`）、空 → `EmptyState`、それ以外 → 中身
 
 ```ts
@@ -918,9 +918,13 @@ import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { subscribeNotifications } from "./notifications";
 import { routeTree } from "./routeTree.gen";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// 知らせの購読はアプリと同じ寿命なので外さない。開発中の作り直し（HMR）で二重に張らないよう、そのときだけ外す
+const unsubscribeNotifications = subscribeNotifications(queryClient);
+import.meta.hot?.dispose(unsubscribeNotifications);
 const router = createRouter({ routeTree, history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
@@ -944,7 +948,7 @@ createRoot(root).render(
 );
 ```
 
-中核は同じ PC の中なので、取得の失敗は繰り返さない（`retry: false`）。
+中核は同じ PC の中なので、取得の失敗は繰り返さない（`retry: false`）。中核からの知らせ（4.4）は `queryClient` を作った直後に `subscribeNotifications` で1回だけ受け始める（10.3）。
 
 ---
 
