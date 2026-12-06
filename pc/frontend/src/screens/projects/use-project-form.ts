@@ -23,25 +23,34 @@ export function useProjectForm({ initial, error, onSubmit, onInvalid }: ProjectF
   const descriptionRef = useRef<HTMLInputElement>(null);
   const rootTemplateRef = useRef<HTMLSelectElement>(null);
   const deriveTemplateRef = useRef<HTMLSelectElement>(null);
-
-  // 名前の欄に付ける ref。開いたときに名前の欄へ移すのは、dialog の showModal に任せる（autofocus の欄へ移す）。
-  // 閉じた dialog の中の欄はまだフォーカスできないので、欄が付いたときに focus を呼んでも効かない。
-  // 開いている dialog の中で作り直したとき（直すモーダルで、読み直した新しい版で欄を作り直したとき）は、showModal が
-  // 呼ばれないので、ここで移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
-  const nameRef = useCallback((element: HTMLInputElement | null) => {
-    nameInput.current = element;
-    if (element === null) {
-      return;
-    }
-    if (element.closest("dialog")?.open === true) {
-      element.focus();
-    } else {
-      element.setAttribute("autofocus", "");
-    }
-  }, []);
+  // 誤りの欄ごとの、フォーカスを移す先
+  const fieldRefs = {
+    name: nameInput,
+    description: descriptionRef,
+    defaultRootTemplate: rootTemplateRef,
+    defaultDeriveTemplate: deriveTemplateRef,
+  };
 
   const { field, fieldText, bannerText } = splitProjectError(error);
   const savedError = (target: ProjectField) => (field === target ? fieldText : undefined);
+
+  // 名前の欄に付ける ref。開いたときに名前の欄へ移すのは、dialog の showModal に任せる（autofocus の欄へ移す）
+  const nameRef = (element: HTMLInputElement | null) => {
+    nameInput.current = element;
+    element?.setAttribute("autofocus", "");
+  };
+
+  // form に付ける ref。中の欄がすべて描かれてつながった後に走る。開いている dialog の中で作り直したとき（直すモーダルで、
+  // 読み直した新しい版で欄を作り直したとき）は showModal が呼ばれないので、ここで移す。誤りが出たままなら誤りを結んだ欄
+  // （aria-invalid の欄）へ、無ければ名前の欄へ移す。閉じた dialog の中の欄はまだフォーカスできないので、そのときは
+  // 何もしない（showModal が autofocus の欄へ移す）。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
+  const formRef = useCallback((form: HTMLFormElement | null) => {
+    if (form?.closest("dialog")?.open !== true) {
+      return;
+    }
+    const invalid = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (invalid ?? nameInput.current)?.focus();
+  }, []);
 
   const change = (key: keyof ProjectFormValues) => (value: string) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -60,20 +69,15 @@ export function useProjectForm({ initial, error, onSubmit, onInvalid }: ProjectF
     }
     setNameChecked(false);
     const failed = await onSubmit(values);
-    const refs = {
-      name: nameInput,
-      description: descriptionRef,
-      defaultRootTemplate: rootTemplateRef,
-      defaultDeriveTemplate: deriveTemplateRef,
-    };
     if (failed !== undefined) {
-      refs[failed].current?.focus();
+      fieldRefs[failed].current?.focus();
     }
   };
 
   return {
     values,
     change,
+    formRef,
     nameRef,
     descriptionRef,
     rootTemplateRef,

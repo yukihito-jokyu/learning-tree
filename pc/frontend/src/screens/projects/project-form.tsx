@@ -20,6 +20,7 @@ export function ProjectForm({ pending, submitLabel, onCancel, ...options }: Proj
   const {
     values,
     change,
+    formRef,
     nameRef,
     descriptionRef,
     rootTemplateRef,
@@ -34,6 +35,7 @@ export function ProjectForm({ pending, submitLabel, onCancel, ...options }: Proj
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

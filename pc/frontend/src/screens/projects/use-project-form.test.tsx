@@ -7,14 +7,15 @@ import { useProjectForm } from "./use-project-form";
 afterEach(cleanup);
 
 type Form = ReturnType<typeof useProjectForm>;
-type Props = { error?: unknown; dialogOpen?: boolean; initial?: ProjectFormValues };
+// revision は欄を作り直す key（直すモーダルで版が変わったとき）
+type Props = { error?: unknown; dialogOpen?: boolean; initial?: ProjectFormValues; revision?: number };
 
 const empty: ProjectFormValues = { name: "", description: "", defaultRootTemplateId: "", defaultDeriveTemplateId: "" };
 // 名前の上限の文字数（ui.md）
 const nameMax = 100;
 const nameRule = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
 
-// フックの今の答えを外へ出し、dialog の中に欄（フォーカスの行き先）と、欄に結んだ誤りの文だけを置く。
+// フックの今の答えを外へ出し、dialog の中の form に欄（フォーカスの行き先）と、欄に結んだ誤りの文だけを置く。
 // onSubmit は、送った値を残し、answer に入れた欄を返す
 function renderForm(props: Props = {}) {
   const sent: ProjectFormValues[] = [];
@@ -33,24 +34,33 @@ function renderForm(props: Props = {}) {
         invalidCount += 1;
       },
     });
-    const { nameRef, descriptionRef, rootTemplateRef, deriveTemplateRef, nameError } = latest.current;
+    const { formRef, nameRef, descriptionRef, rootTemplateRef, deriveTemplateRef, nameError, descriptionError } =
+      latest.current;
     return (
       <dialog open={dialogOpen}>
         <button type="button">ほかの所</button>
-        <input
-          aria-label="名前"
-          ref={nameRef}
-          aria-invalid={nameError === undefined ? undefined : true}
-          aria-describedby={nameError === undefined ? undefined : "name-error"}
-        />
-        {nameError === undefined ? null : <p id="name-error">{nameError}</p>}
-        <input aria-label="説明" ref={descriptionRef} />
-        <select aria-label="元の動画の既定" ref={rootTemplateRef} />
-        <select aria-label="派生の既定" ref={deriveTemplateRef} />
+        <form ref={formRef}>
+          <input
+            aria-label="名前"
+            ref={nameRef}
+            aria-invalid={nameError === undefined ? undefined : true}
+            aria-describedby={nameError === undefined ? undefined : "name-error"}
+          />
+          {nameError === undefined ? null : <p id="name-error">{nameError}</p>}
+          <input
+            aria-label="説明"
+            ref={descriptionRef}
+            aria-invalid={descriptionError === undefined ? undefined : true}
+            aria-describedby={descriptionError === undefined ? undefined : "description-error"}
+          />
+          {descriptionError === undefined ? null : <p id="description-error">{descriptionError}</p>}
+          <select aria-label="元の動画の既定" ref={rootTemplateRef} />
+          <select aria-label="派生の既定" ref={deriveTemplateRef} />
+        </form>
       </dialog>
     );
   }
-  const view = render(<Harness {...props} />);
+  const view = render(<Harness key={props.revision} {...props} />);
   const hook = () => {
     if (latest.current === null) {
       throw new Error("フックが動いていない");
@@ -72,7 +82,7 @@ function renderForm(props: Props = {}) {
     answer,
     invalidCount: () => invalidCount,
     rerender: (next: Props) => {
-      view.rerender(<Harness {...next} />);
+      view.rerender(<Harness key={next.revision} {...next} />);
     },
   };
 }
@@ -86,10 +96,39 @@ describe("useProjectForm の開いたときのフォーカス", () => {
     expect(document.activeElement).not.toBe(name);
   });
 
-  it("開いた dialog の中で作り直したら（直すモーダルで新しい版の欄にしたとき）、名前の欄へ移る", () => {
-    renderForm({ dialogOpen: true });
+  const remounts: Array<{ name: string; error: unknown; wantFocus: string }> = [
+    { name: "誤りが無ければ名前の欄へ移る", error: null, wantFocus: "名前" },
+    { name: "Banner の誤りなら名前の欄へ移る", error: appError("REVISION_CONFLICT"), wantFocus: "名前" },
+    { name: "欄の誤りが出たままなら、その欄へ移る", error: appError("PROJECT_INVALID_DESCRIPTION"), wantFocus: "説明" },
+  ];
 
-    expect(document.activeElement).toBe(screen.getByLabelText("名前"));
+  for (const tt of remounts) {
+    it(`開いた dialog の中で作り直したら（直すモーダルで新しい版の欄にしたとき）、${tt.name}`, () => {
+      const { rerender } = renderForm({ dialogOpen: true, revision: 1 });
+      screen.getByRole("button", { name: "ほかの所" }).focus();
+
+      rerender({ dialogOpen: true, revision: 2, error: tt.error });
+
+      expect(document.activeElement).toBe(screen.getByLabelText(tt.wantFocus));
+    });
+  }
+
+  it("誤りの答えと版の変化が続けて来たら、名前の欄を経ずに、誤りを結んだ説明の欄へ移る", async () => {
+    const { submit, answer, rerender } = renderForm({ dialogOpen: true, revision: 1 });
+    const descriptionText = "説明が長すぎます。1000文字以下にしてください。";
+    const marks = recordFocus();
+    answer.field = "description";
+
+    // 中核の誤りを描いてから欄を返す（use-project-edit の形）
+    rerender({ dialogOpen: true, revision: 1, error: appError("PROJECT_INVALID_DESCRIPTION") });
+    await submit("確率");
+    rerender({ dialogOpen: true, revision: 2, error: appError("PROJECT_INVALID_DESCRIPTION") });
+
+    expect(document.activeElement).toBe(screen.getByLabelText("説明"));
+    expect(marks).toEqual([
+      { label: "説明", invalid: "true", description: descriptionText },
+      { label: "説明", invalid: "true", description: descriptionText },
+    ]);
   });
 
   it("開いた dialog の中で描き直しても、移ったフォーカスを名前の欄へ戻さない", () => {
