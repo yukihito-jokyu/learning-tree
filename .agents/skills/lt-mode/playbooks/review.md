@@ -30,10 +30,13 @@
 
 - 開発サーバーを headless の Chrome で開き（bindings は差し替え）、指摘や直しの場面を作って撮る。明と暗のどちらかで違いが出るなら両方撮る
 - 赤枠と連番は、撮る前にページへ要素を足して描く。見せたい要素の `getBoundingClientRect()` の位置に、`position: fixed`・`border: 3px solid red`・`pointer-events: none` の枠を置き、枠の左上に白抜きの赤い丸の番号（①②…）を置く。画像を後から加工する道具は入れない
-- 動画は、同じ headless の Chrome で操作を流しながら CDP の `Page.startScreencast` で枠を受け取り（受け取るたびに `Page.screencastFrameAck` を返す）、番号付きの JPEG に書き出す。枠と番号の要素は、見せたい場面の間だけ足す。書き出した枠は、Nix の ffmpeg（`nix shell --inputs-from <リポジトリの直下> nixpkgs#ffmpeg -c ffmpeg ...`。Homebrew などの環境の外の道具は使わない）で2つにまとめる
-  - GIF：画面の中で再生させるもの。幅 960px 以下・10 fps 前後・1本 10MB 以下（`palettegen` と `paletteuse` で色を作る）。長い流れは場面ごとに分ける
-  - MP4：全体を見返すためのもの（`-c:v libx264 -pix_fmt yuv420p`）
-- 画像と動画は、develop と履歴をつながない枝 `evidence/<issue番号>` の `pr-<issue番号>/` に置いて push する（`review-<n>.png`・`review-<n>.gif`・`fix-<n>.mp4` のように、指摘と直し、画像と動画で名前を分ける）。貼るときは、枝の名前ではなくそのコミットの SHA で書く。画像と GIF は `<img src="https://github.com/<owner>/<repo>/blob/<SHA>/pr-<issue番号>/<名前>.<png|gif>?raw=true" width="480">`、MP4 は `[<場面>の動画（MP4）](https://github.com/<owner>/<repo>/blob/<SHA>/pr-<issue番号>/<名前>.mp4?raw=true)` のリンクにする（枝のファイルの MP4 は GitHub の画面の中では再生されないため、再生させたいものは GIF にする）。枝が進んでも、貼ったものが変わらないようにするため
+- 動画は、同じ headless の Chrome で操作を流しながら CDP の `Page.startScreencast` で枠を受け取り（受け取るたびに `Page.screencastFrameAck` を返す）、番号付きの JPEG と、枠ごとの `metadata.timestamp` を書き出す。枠は画面が変わったときしか届かないので、決まった fps でつながず、時刻の差を ffmpeg の concat の `duration` に渡して、止まっている間の長さも残す。枠と番号の要素は、見せたい場面の間だけ足す
+- まとめるのは Nix の ffmpeg（`nix shell --inputs-from <リポジトリの直下> nixpkgs#ffmpeg -c ffmpeg ...`。Homebrew などの環境の外の道具は使わない）。headless の Chrome の枠は高さが奇数になることがあるので、どちらも `scale=trunc(iw/2)*2:trunc(ih/2)*2` を入れて偶数にそろえる
+  - MP4：主に見せるもの（`-c:v libx264 -pix_fmt yuv420p`）
+  - GIF：MP4 を再生させられない所（見直しの行へのコメントと返信）で、画面の中で動かすもの。幅 960px 以下・10 fps 前後・1本 10MB 以下（`palettegen` と `paletteuse` で色を作る）。長い流れは場面ごとに分ける
+- 置き場所は、貼る所で分ける
+  - PR の説明文と、PR へのふつうのコメント：Nix の gh（`nix shell --inputs-from <リポジトリの直下> nixpkgs#gh -c gh pr edit|comment ... --attach <ファイル>`）で添付として上げる。上げた MP4 は画面の中で再生の枠になり、画像はそのまま出る。本文に `![<説明>](./<ファイル>)` と書いておけば、その位置に差し替わる。手元の Homebrew の gh にはこの旗が無いので使わない
+  - 見直しの行へのコメントと返信（`gh api` で送るもので、添付の旗が無い）：develop と履歴をつながない枝 `evidence/<issue番号>` の `pr-<issue番号>/` に置いて push する（`review-<n>.png`・`review-<n>.gif`・`fix-<n>.mp4` のように、指摘と直し、画像と動画で名前を分ける）。貼るときは、枝の名前ではなくそのコミットの SHA で書く。画像と GIF は `<img src="https://github.com/<owner>/<repo>/blob/<SHA>/pr-<issue番号>/<名前>.<png|gif>?raw=true" width="480">`、MP4 は `[<場面>の動画（MP4）](https://github.com/<owner>/<repo>/blob/<SHA>/pr-<issue番号>/<名前>.mp4?raw=true)` のリンクにする（枝のファイルの MP4 は画面の中では再生されない）。枝が進んでも、貼ったものが変わらないようにするため
 - PR の説明文（[pr スキル](../../pr/SKILL.md) の `## 確かめたこと`）にも、作った画面の主な流れの画像と動画を置く
 
 **返答に書くこと**：レビューの URL、指摘ごとの扱い（直した・退けた・聞く）と理由、merge したか、次に取りかかった issue。
