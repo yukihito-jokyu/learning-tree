@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -140,6 +141,8 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -158,12 +161,161 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 	return scanAll(rows, scanQueuedRequest)
 }
 
+// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
+func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.instruction,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.id = ?
+	`
+
+	return findRequest(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()))
+}
+
+// FindAdjacentWaiting は、待ちの並びが position の待ちの依頼の、direction の向きのすぐ隣の待ちの依頼を取る。
+// 待ちでない依頼は飛ばす。隣に待ちの依頼が無ければ request.ErrNotFound を返す。
+func (r *RequestRepository) FindAdjacentWaiting(
+	ctx context.Context,
+	position int64,
+	direction request.Direction,
+) (*request.Request, error) {
+	const up = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.instruction,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.state = 'waiting'
+			AND r.queue_position < ?
+		ORDER BY
+			r.queue_position DESC,
+			r.id DESC
+		LIMIT 1
+	`
+
+	const down = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.instruction,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.state = 'waiting'
+			AND r.queue_position > ?
+		ORDER BY
+			r.queue_position,
+			r.id
+		LIMIT 1
+	`
+
+	q := down
+	if direction == request.DirectionUp {
+		q = up
+	}
+
+	return findRequest(conn(ctx, r.db).QueryRowContext(ctx, q, position))
+}
+
+// UpdatePosition は、待ちのままで保存した版が req.Revision() - 1 のときだけ、待ちの並びと版を書き換える。
+// 待ちでないか版が違えば usecase.ErrRevisionConflict を返す。
+func (r *RequestRepository) UpdatePosition(ctx context.Context, req *request.Request) error {
+	const q = `
+		UPDATE requests
+		SET
+			queue_position = ?,
+			revision = ?
+		WHERE id = ?
+			AND state = 'waiting'
+			AND revision = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		req.QueuePosition(),
+		req.Revision(),
+		req.ID().String(),
+		req.Revision()-1,
+	)
+	if err != nil {
+		return fmt.Errorf("update request position: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated requests: %w", err)
+	}
+
+	if n == 0 {
+		return usecase.ErrRevisionConflict
+	}
+
+	return nil
+}
+
+// findRequest は、1行を読んで依頼に戻す。行が無ければ request.ErrNotFound を返す。
+func findRequest(row *sql.Row) (*request.Request, error) {
+	q, err := scanQueuedRequest(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, request.ErrNotFound
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return q.Request, nil
+}
+
 func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 	var (
 		id, projectID, kind, origin, state                    string
 		videoID, templateID, agent, instruction, errorSummary sql.Null[string]
 		title                                                 sql.Null[string]
 		position, revision, createdAt                         int64
+		startedAt, finishedAt                                 sql.Null[int64]
 	)
 
 	err := row.Scan(
@@ -180,6 +332,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		&revision,
 		&errorSummary,
 		&createdAt,
+		&startedAt,
+		&finishedAt,
 		&title,
 	)
 	if err != nil {
@@ -201,6 +355,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Revision:      revision,
 			ErrorSummary:  errorSummary.V,
 			CreatedAt:     time.UnixMilli(createdAt).UTC(),
+			StartedAt:     fromNullMilli(startedAt),
+			FinishedAt:    fromNullMilli(finishedAt),
 		}),
 		Title: title.V,
 	}, nil

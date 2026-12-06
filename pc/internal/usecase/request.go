@@ -51,6 +51,20 @@ type RequestListOutput struct {
 	Items []RequestOutput
 }
 
+// ReorderRequestInput は、待ちの依頼の順番を隣の待ちの依頼と入れ替えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。ExpectedRevision は画面が持っている版、Direction は up か down。
+type ReorderRequestInput struct {
+	RequestID        string
+	ExpectedRevision int64
+	Direction        string
+}
+
+// ReorderRequestOutput は、並べ替えた依頼の版と新しい待ちの並び。
+type ReorderRequestOutput struct {
+	Revision      int64
+	QueuePosition int64
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -181,6 +195,88 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 	}
 
 	return &out, nil
+}
+
+// Reorder は、待ちの依頼の順番を、隣の待ちの依頼と入れ替える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。
+// 入力だけで決まる検査（ID の形・向き）を先にし、1つのトランザクションの中で、依頼の有無、待ちか、版の一致、隣の待ちの有無の順に確かめて、
+// 2件の待ちの並びを入れ替える。2件は ID の小さい行から先に書く（設計書の並行制御「待ちの依頼の順番・指示文・状態」の取得順序）。
+// 待ちでないときと隣に待ちが無いときは今の状態を付けた *StateConflictError、版が違うときは ErrRevisionConflict を返す。
+// 処理役が同時に取り出したときは、先にコミットした方の状態から判定する（取り出された依頼は待ちでなくなり、隣にも数えない）。
+// 確定の後に、作成キューが変わったことを知らせる。スマホから並べ替えたときも PC の画面が取り直せるようにするため。
+func (uc *RequestUsecase) Reorder(ctx context.Context, in ReorderRequestInput) (*ReorderRequestOutput, error) {
+	id, err := request.ParseID(in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+
+	direction, err := request.ParseDirection(in.Direction)
+	if err != nil {
+		return nil, err
+	}
+
+	var out *ReorderRequestOutput
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		var txErr error
+
+		out, txErr = uc.swapWithNeighbor(ctx, id, in.ExpectedRevision, direction)
+
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	uc.notifier.QueueChanged(ctx, id.String())
+
+	return out, nil
+}
+
+// swapWithNeighbor は、トランザクションの中で、依頼を取って確かめ、隣の待ちの依頼と待ちの並びを入れ替えて保存する。
+func (uc *RequestUsecase) swapWithNeighbor(
+	ctx context.Context,
+	id request.ID,
+	expectedRevision int64,
+	direction request.Direction,
+) (*ReorderRequestOutput, error) {
+	r, err := uc.requests.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("find request: %w", err)
+	}
+
+	if err = r.CheckReorderable(); err != nil {
+		return nil, &StateConflictError{CurrentState: string(r.State())}
+	}
+
+	if r.Revision() != expectedRevision {
+		return nil, ErrRevisionConflict
+	}
+
+	neighbor, err := uc.requests.FindAdjacentWaiting(ctx, r.QueuePosition(), direction)
+	if errors.Is(err, request.ErrNotFound) {
+		return nil, &StateConflictError{CurrentState: string(r.State())}
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("find adjacent waiting request: %w", err)
+	}
+
+	if err = r.SwapPosition(neighbor); err != nil {
+		return nil, &StateConflictError{CurrentState: string(neighbor.State())}
+	}
+
+	first, second := r, neighbor
+	if second.ID() < first.ID() {
+		first, second = second, first
+	}
+
+	for _, changed := range []*request.Request{first, second} {
+		if err = uc.requests.UpdatePosition(ctx, changed); err != nil {
+			return nil, fmt.Errorf("update request position: %w", err)
+		}
+	}
+
+	return &ReorderRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
 }
 
 // newRootCreate は、記録を読んで、作成中の元の動画と待ちの依頼を作る（まだ保存しない）。

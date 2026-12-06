@@ -184,6 +184,20 @@ func newRequestListResponse(out *usecase.RequestListOutput) RequestListResponse 
 	return res
 }
 
+// ReorderRequestRequest は、待ちの依頼の順番を隣の待ちの依頼と入れ替えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。ExpectedRevision は画面が持っている版、Direction は up か down。
+type ReorderRequestRequest struct {
+	RequestID        string `json:"requestId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Direction        string `json:"direction"`
+}
+
+// ReorderRequestResponse は、並べ替えた依頼の版と新しい待ちの並び。
+type ReorderRequestResponse struct {
+	Revision      int64 `json:"revision"`
+	QueuePosition int64 `json:"queuePosition"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

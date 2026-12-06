@@ -41,6 +41,8 @@ export type {
     ProjectResponse,
     QueueWorkerResponse,
     ReconnectAgentConnectionRequest,
+    ReorderRequestRequest,
+    ReorderRequestResponse,
     RequestListResponse,
     RequestLogListResponse,
     RequestLogResponse,

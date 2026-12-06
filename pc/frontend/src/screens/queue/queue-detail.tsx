@@ -1,18 +1,22 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
+import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
 import { QueueLog } from "./queue-log";
 import { useQueueDetail } from "./use-queue-detail";
 
 type QueueDetailProps = {
+  // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
+  requests: readonly RequestResponse[];
   row: QueueRow;
 };
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
 // 作成の AI の最後の1行を、待ちで AI とつながっていないときと上限のときはその旨と戻る時刻を示す（ui.md の「表示状態」）。
-// 操作（順番を変える・指示文を直す・取り消す・もう一度試す）は、それぞれの issue で足す
-export function QueueDetail({ row }: QueueDetailProps) {
+// 待ちの依頼には「順番を変える」を出す。ほかの操作（指示文を直す・取り消す・もう一度試す）は、それぞれの issue で足す
+export function QueueDetail({ requests, row }: QueueDetailProps) {
   const { request } = row;
   const { facts, running, waiting, log } = useQueueDetail(row);
   return (
@@ -56,6 +60,8 @@ export function QueueDetail({ row }: QueueDetailProps) {
           </p>
         </div>
       )}
+      {/* 待ちでなくなっても誤りを示せるよう、状態にかかわらず置く。選び直したら、前の依頼の誤りを残さないよう作り直す */}
+      <QueueReorder key={request.id} requests={requests} request={request} />
       <div className="mt-auto flex flex-col gap-2.5">
         <Button variant="outline" aria-expanded={log.open} aria-controls="queue-log" onClick={log.toggle}>
           {log.open ? "ログを閉じる" : "ログを見る"}

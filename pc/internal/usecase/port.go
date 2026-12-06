@@ -103,6 +103,14 @@ type RequestRepository interface {
 	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
 	// ListQueue は、取り消し済みを除くすべての依頼を、待ちの並びの順で返す。
 	ListQueue(ctx context.Context) ([]QueuedRequest, error)
+	// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
+	FindByID(ctx context.Context, id request.ID) (*request.Request, error)
+	// FindAdjacentWaiting は、待ちの並びが position の待ちの依頼の、direction の向きのすぐ隣の待ちの依頼を取る。
+	// 待ちでない依頼は飛ばす。隣に待ちの依頼が無ければ request.ErrNotFound を返す。
+	FindAdjacentWaiting(ctx context.Context, position int64, direction request.Direction) (*request.Request, error)
+	// UpdatePosition は、待ちのままで保存した版が r.Revision() - 1 のときだけ、待ちの並びと版を書き換える。
+	// 待ちでないか版が違えば ErrRevisionConflict を返す。
+	UpdatePosition(ctx context.Context, r *request.Request) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。

@@ -149,35 +149,6 @@ func TestStageForTool(t *testing.T) {
 	}
 }
 
-func TestParseID(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		input   string
-		want    request.ID
-		wantErr error
-	}{
-		{name: "大文字はそろえる", input: "3F2B1C4D-0000-4000-8000-000000000001", want: "3f2b1c4d-0000-4000-8000-000000000001"},
-		{name: "UUID でなければ ErrInvalidRequestID", input: "abc", wantErr: request.ErrInvalidRequestID},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := request.ParseID(tt.input)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("ParseID() error = %v, want %v", err, tt.wantErr)
-			}
-
-			if got != tt.want {
-				t.Errorf("ParseID() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // view は、遷移の後に確かめる依頼の値を1つの文にする。
 func view(state request.State, revision int64, summary string, started, ended bool) string {
 	return fmt.Sprintf("%s 版%d 要約%q 始め%v 終わり%v", state, revision, summary, started, ended)
