@@ -12,7 +12,7 @@ type TemplateDeleteDialogProps = {
   name: string;
   // 「やめる」と Esc で呼ぶ
   onClose: () => void;
-  // 削除できたとき・もう無かったときに呼ぶ。閉じて、選び直しとフォーカスの行き先を決めるのは使う側
+  // 削除できたときと、もう無かったと分かった後に「やめる」と Esc で閉じたときに呼ぶ。閉じて、選び直しとフォーカスの行き先を決めるのは使う側
   onDeleted: () => void;
 };
 
@@ -25,21 +25,28 @@ function displayName(name: string): string {
 // 下書きはもともと作るときの選択肢に出ないので、選択肢から消えることは示さない。
 // どれかのプロジェクトの既定で断られたら（TEMPLATE_IS_DEFAULT）、本文を ui.md の文と既定にしているプロジェクトに替え、
 // デザインのとおり「削除する」を出さずに「やめる」だけにする。開いている間に無くなっていたら（TEMPLATE_NOT_FOUND）、
-// 消せたときと同じく閉じて選び直し、決まりの文で知らせる。ほかの失敗は閉じずに Banner で出し、もう一度押せるようにする
+// 押し直しても同じ答えにしかならないので、閉じずに ui.md の文を Banner で出して「やめる」だけにし、閉じたら消せたときと
+// 同じ所へ選び直す（失敗は Toast で済ませない）。ほかの失敗は閉じずに Banner で出し、もう一度押せるようにする
 export function TemplateDeleteDialog({ template, name: currentName, onClose, onDeleted }: TemplateDeleteDialogProps) {
   const mutation = useDeleteTemplateMutation();
   const name = displayName(currentName);
   const blocked = errorCode(mutation.error) === "TEMPLATE_IS_DEFAULT";
+  const gone = errorCode(mutation.error) === "TEMPLATE_NOT_FOUND";
+  // 実行できないと分かった後は、実行のボタンを出さない
+  const cancelOnly = blocked || gone;
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // 断られると、押した「削除する」が無くなってフォーカスが外れるので、確かめの中の「やめる」（最初のボタン）へ移す
+  // 実行できないと分かると、押した「削除する」が無くなってフォーカスが外れるので、確かめの中の「やめる」（最初のボタン）へ移す
   useEffect(() => {
-    if (blocked) {
+    if (cancelOnly) {
       bodyRef.current?.closest("dialog")?.querySelector("button")?.focus();
     }
-  }, [blocked]);
+  }, [cancelOnly]);
 
   const body = () => {
+    if (gone) {
+      return null;
+    }
     if (blocked) {
       const text = codeMessage("TEMPLATE_IS_DEFAULT");
       const projectNames = errorProjectNames(mutation.error);
@@ -64,8 +71,17 @@ export function TemplateDeleteDialog({ template, name: currentName, onClose, onD
 
   // 削除の SAVE_FAILED は「保存できませんでした」ではなく、削除できなかったことを示す
   const failure = () => {
-    if (mutation.error === null || blocked || errorCode(mutation.error) === "TEMPLATE_NOT_FOUND") {
+    if (mutation.error === null || blocked) {
       return null;
+    }
+    if (gone) {
+      return (
+        <Banner
+          kind="destructive"
+          title="このテンプレートはもうありません。"
+          description="閉じると、一覧から選び直します。"
+        />
+      );
     }
     const text =
       errorCode(mutation.error) === "SAVE_FAILED"
@@ -85,13 +101,6 @@ export function TemplateDeleteDialog({ template, name: currentName, onClose, onD
             showToast({ message: `「${name}」を削除しました` });
             onDeleted();
           },
-          onError: (error) => {
-            // もう無いので、押し直しても同じ答えにしかならない。消せたときと同じ行き先へ移る
-            if (errorCode(error) === "TEMPLATE_NOT_FOUND") {
-              showToast({ message: codeMessage("TEMPLATE_NOT_FOUND").title });
-              onDeleted();
-            }
-          },
         },
       );
     },
@@ -105,9 +114,10 @@ export function TemplateDeleteDialog({ template, name: currentName, onClose, onD
   );
   const title = `「${name}」を削除しますか`;
 
-  // 同じ位置の同じ部品なので、断られて実行のボタンを外しても dialog は開いたまま作り直されない
-  return blocked ? (
-    <Dialog open title={title} pending={mutation.isPending} onCancel={onClose}>
+  // 同じ位置の同じ部品なので、実行のボタンを外しても dialog は開いたまま作り直されない。
+  // もう無かったときは、閉じたら消せたときと同じ所へ選び直す（一覧は削除の答えで読み直している）
+  return cancelOnly ? (
+    <Dialog open title={title} pending={mutation.isPending} onCancel={gone ? onDeleted : onClose}>
       {content}
     </Dialog>
   ) : (
