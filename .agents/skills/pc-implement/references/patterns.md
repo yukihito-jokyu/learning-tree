@@ -326,18 +326,16 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 2. `usecase/port.go` の `Notifier` にメソッドを足す（例：`QueueChanged(ctx, requestID string)`）
 3. `adapter/wails/notifier.go` に名前の定数とメソッドを足す（rules 4.4）
 4. usecase で、コミットの後に呼ぶ
-5. 画面の `routes/__root.tsx` で、`Events.On("<名前>", …)` を受けて対応するキーを `invalidateQueries` する
+5. 画面の `src/notifications.ts` の表 `refetchKeys` に、知らせの名前と取り直すキー（各集約の queries の `all`）の行を足す。受け取り（`Events.On`）と `invalidateQueries` は、`main.tsx` で `queryClient` を作った直後に1回呼ぶ `subscribeNotifications(queryClient)` がこの表から行う。購読はアプリと同じ寿命なので React の外で張り、画面の部品に `Events.On` や `useEffect` を書かない
 6. `fake_test.go` の `fakeNotifier` にも足し、知らせたことをテストで確かめる
 7. naming.md の 2.5 に行を足す
 
-```tsx
-// routes/__root.tsx の中
-useEffect(() => {
-  const off = Events.On("queue_changed", () => {
-    void queryClient.invalidateQueries({ queryKey: requestKeys.all });
-  });
-  return off;
-}, [queryClient]);
+```ts
+// src/notifications.ts の表
+const refetchKeys: Record<string, QueryKey> = {
+  queue_changed: ["request"],
+  // …
+};
 ```
 
 ---

@@ -167,6 +167,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 中身（`data`） | 画面が取り直すキー |
 |---|---|---|
+| `queue_changed` | `request_id` | `["request"]` |
+| `map_changed` | `project_id` | `["video"]` |
+| `connection_changed` | `agent`・`state` | `["agent-connection"]` |
+| `publication_changed` | `project_id` | `["publication"]` |
 
 ### 2.6 エラーのコード
 
