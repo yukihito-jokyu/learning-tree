@@ -3,7 +3,8 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Button } from "@learning-tree/ui/components/button";
 import { SettingsPanel } from "./settings-panel";
 import type { VoiceRow } from "./use-voice-selection";
-import { tryingText } from "./use-voice-try";
+import { TryIcon } from "./try-icon";
+import { tryLockedClass, tryingText } from "./use-voice-try";
 
 type VoiceListPanelProps = {
   // local-tts を使えなければ null
@@ -39,9 +40,11 @@ function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, try
             <span className="text-caption text-muted-foreground">{voice.meta}</span>
             <span className="truncate text-caption text-muted-foreground">{voice.transcript}</span>
           </div>
-          {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled で示す（フォーカスを落とさない） */}
+          {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled と Button の disabled と同じ見た目で示す
+              （フォーカスを落とさない）。読ませている声には Button の pending と同じ回転の印を出す */}
           <Button
             variant="outline"
+            className={tryLockedClass}
             aria-label={`${voice.name}を聞く`}
             aria-disabled={tryLocked ? true : undefined}
             aria-busy={trying === voice.name ? true : undefined}
@@ -49,6 +52,7 @@ function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, try
               onTry(voice.name);
             }}
           >
+            <TryIcon trying={trying === voice.name} play={false} />
             聞く
           </Button>
           {voice.isDefault ? null : (

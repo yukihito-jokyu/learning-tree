@@ -3,11 +3,11 @@ import { Button } from "@learning-tree/ui/components/button";
 import { Radio } from "@learning-tree/ui/components/radio";
 import { Select } from "@learning-tree/ui/components/select";
 import { CheckIcon } from "@learning-tree/ui/icons/check";
-import { PlayIcon } from "@learning-tree/ui/icons/play";
 import { TriangleAlertIcon } from "@learning-tree/ui/icons/triangle-alert";
 import { SettingsPanel } from "./settings-panel";
+import { TryIcon } from "./try-icon";
 import type { EngineOption, EngineStatus, SpeakerOption } from "./use-voice-selection";
-import { tryingText } from "./use-voice-try";
+import { tryLockedClass, tryingText } from "./use-voice-try";
 
 type VoiceEnginePanelProps = {
   engine: string;
@@ -93,15 +93,16 @@ export function VoiceEnginePanel({
                     </option>
                   ))}
                 </Select>
-                {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled で示す（フォーカスを落とさない） */}
+                {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled と Button の disabled と同じ見た目で示す
+                    （フォーカスを落とさない）。読ませている間は Button の pending と同じ回転の印にする */}
                 <Button
                   variant="outline"
-                  className="justify-self-start"
+                  className={`justify-self-start ${tryLockedClass}`}
                   aria-disabled={tryLocked ? true : undefined}
                   aria-busy={trying ? true : undefined}
                   onClick={onTry}
                 >
-                  <PlayIcon />
+                  <TryIcon trying={trying} play />
                   試しに聞く
                 </Button>
               </div>

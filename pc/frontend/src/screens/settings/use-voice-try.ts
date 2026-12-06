@@ -16,6 +16,10 @@ export const trialText = "こんにちは。この声で、動画のナレーシ
 // （設計書の並行制御「local-ttsのエンジンのサーバー」）。待っているかは中核から分からないので、いつも添える
 export const tryingText = "試しの文を読ませています。ほかの声を作っているときは、終わるまで待ちます。";
 
+// 読ませている間の「聞く」「試しに聞く」の見た目。押せないボタンは aria-disabled にしてフォーカスを残すので、
+// web/ui の Button の disabled と同じ薄さを aria-disabled に付ける（作成キューの並べ替えと同じ）
+export const tryLockedClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
 export type VoiceTryOptions = {
   // 今の選び方（保存の間は送った値）
   selection: VoiceSelection;

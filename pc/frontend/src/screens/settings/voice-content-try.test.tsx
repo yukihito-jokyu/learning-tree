@@ -70,9 +70,11 @@ describe("声の画面の「聞く」のフォーカスと再生", () => {
       expect(button.getAttribute("aria-disabled")).toBe("true");
       expect(document.activeElement).toBe(button);
       expect(audios).toEqual([]);
-      // ほかの「聞く」も押せない
+      // 押したボタンには回転の印、ほかの「聞く」にも押せない印（aria-disabled と、その見た目）を付ける
+      expect(button.querySelector(".animate-spin")).not.toBeNull();
       const other = screen.getByRole("button", { name: tt.other });
       expect(other.getAttribute("aria-disabled")).toBe("true");
+      expect(other.className).toContain("aria-disabled:opacity-50");
 
       await act(async () => {
         release();
@@ -83,6 +85,7 @@ describe("声の画面の「聞く」のフォーカスと再生", () => {
       });
       expect(screen.queryByText(tryingText)).toBeNull();
       expect(button.getAttribute("aria-busy")).toBeNull();
+      expect(button.querySelector(".animate-spin")).toBeNull();
       expect(other.getAttribute("aria-disabled")).toBeNull();
       expect(document.activeElement).toBe(button);
 
