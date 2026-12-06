@@ -99,6 +99,13 @@ export interface DeleteProjectRequest {
 }
 
 /**
+ * DeleteTemplateRequest はテンプレートを削除するときの入力（設計書の「テンプレートを削除する」）。
+ */
+export interface DeleteTemplateRequest {
+    "templateId": string;
+}
+
+/**
  * DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
  */
 export interface DuplicateTemplateRequest {

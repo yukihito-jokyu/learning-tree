@@ -166,6 +166,16 @@ func (r *TemplateRepository) List(ctx context.Context) ([]*template.Template, er
 	return templates, errors.Join(err, closeRows(rows))
 }
 
+// Delete は、ID のテンプレートの行を消す。行が無ければ template.ErrNotFound を返す。
+func (r *TemplateRepository) Delete(ctx context.Context, id template.ID) error {
+	const q = `
+		DELETE FROM templates
+		WHERE id = ?
+	`
+
+	return deleteByID(ctx, r.db, q, id.String(), template.ErrNotFound)
+}
+
 // scanTemplate は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
 func scanTemplate(row scanner) (*template.Template, error) {
 	var (

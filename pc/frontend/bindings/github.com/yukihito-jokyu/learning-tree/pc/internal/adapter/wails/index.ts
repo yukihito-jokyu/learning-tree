@@ -26,6 +26,7 @@ export type {
     CreateTemplateRequest,
     CreateTemplateResponse,
     DeleteProjectRequest,
+    DeleteTemplateRequest,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
     PreviewDeleteProjectRequest,

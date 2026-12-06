@@ -22,6 +22,13 @@ export function Create(req: $models.CreateTemplateRequest): $CancellablePromise<
 }
 
 /**
+ * Delete はテンプレートを削除する（設計書の「テンプレートを削除する」）。
+ */
+export function Delete(req: $models.DeleteTemplateRequest): $CancellablePromise<void> {
+    return $Call.ByID(2656117694, req);
+}
+
+/**
  * Duplicate はテンプレートの種類と中身を写した下書きを作る（設計書の op=duplicate）。
  */
 export function Duplicate(req: $models.DuplicateTemplateRequest): $CancellablePromise<$models.DuplicateTemplateResponse | null> {

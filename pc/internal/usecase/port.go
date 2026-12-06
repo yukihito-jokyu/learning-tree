@@ -59,6 +59,9 @@ type ProjectRepository interface {
 	List(ctx context.Context) ([]*project.Project, error)
 	// Delete は、ID のプロジェクトの行を消す。行が無ければ project.ErrNotFound を返す。
 	Delete(ctx context.Context, id project.ID) error
+	// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を、名前の順に返す。
+	// どれの既定でもなければ空を返す。
+	ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error)
 }
 
 // TemplateRepository はテンプレートの記録。
@@ -71,6 +74,8 @@ type TemplateRepository interface {
 	Update(ctx context.Context, t *template.Template) error
 	// List は、すべてのテンプレートを最後に保存した順（新しいものから）に返す。
 	List(ctx context.Context) ([]*template.Template, error)
+	// Delete は、ID のテンプレートの行を消す。行が無ければ template.ErrNotFound を返す。
+	Delete(ctx context.Context, id template.ID) error
 }
 
 // VideoRepository は動画の記録。

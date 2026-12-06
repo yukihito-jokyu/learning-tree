@@ -2,22 +2,28 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@learning-tree/ui/components/button";
 
-type DialogProps = {
+// 右の実行のボタン。実行できないと分かった後の確かめ（断られた理由を示すときなど）は、どれも渡さずに取りやめのボタンだけにする
+type DialogConfirmProps =
+  | {
+      // 右の実行のボタンの文。動詞で短く（「削除する」など）
+      confirmLabel: string;
+      // 取り消せない操作は destructive にする
+      confirmVariant?: "default" | "destructive";
+      // 本数を読んでいる間など、まだ実行できないとき
+      confirmDisabled?: boolean;
+      onConfirm: () => void;
+    }
+  | { confirmLabel?: never; confirmVariant?: never; confirmDisabled?: never; onConfirm?: never };
+
+type DialogProps = DialogConfirmProps & {
   open: boolean;
   title: string;
   // 題の下の本文。確かめてほしいこと（消えるもの・元に戻せないこと）を書く
   children: ReactNode;
-  // 右の実行のボタンの文。動詞で短く（「削除する」など）
-  confirmLabel: string;
   // 左の取りやめのボタンの文。既定は晴天の「やめる」。取りやめると何が続くかを示したいとき（「このまま残る」など）に替える
   cancelLabel?: string;
-  // 取り消せない操作は destructive にする
-  confirmVariant?: "default" | "destructive";
   // 実行している間。両方のボタンを押せなくし、Esc でも閉じない
   pending?: boolean;
-  // 本数を読んでいる間など、まだ実行できないとき
-  confirmDisabled?: boolean;
-  onConfirm: () => void;
   // 取りやめのボタンと Esc で呼ぶ。閉じるかどうかは使う側が open で決める
   onCancel: () => void;
 };
@@ -108,9 +114,11 @@ export function Dialog({
           <Button variant="outline" disabled={pending} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant={confirmVariant} pending={pending} disabled={confirmDisabled} onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
+          {confirmLabel === undefined ? null : (
+            <Button variant={confirmVariant} pending={pending} disabled={confirmDisabled} onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </div>
     </dialog>

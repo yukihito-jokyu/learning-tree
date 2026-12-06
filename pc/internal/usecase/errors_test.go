@@ -2,8 +2,56 @@ package usecase
 
 import (
 	"fmt"
+	"slices"
 	"testing"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
+
+func TestDescribeError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name             string
+		err              error
+		wantCode         string
+		wantProjectNames []string
+		wantKnown        bool
+	}{
+		{
+			name: "既定のテンプレートは、既定にしているプロジェクトの名前を付けて TEMPLATE_IS_DEFAULT",
+			err: fmt.Errorf("delete: %w", &template.DefaultError{
+				Err:          template.ErrTemplateIsDefault,
+				ProjectNames: []string{"線形代数", "量子力学"},
+			}),
+			wantCode:         "TEMPLATE_IS_DEFAULT",
+			wantProjectNames: []string{"線形代数", "量子力学"},
+			wantKnown:        true,
+		},
+		{
+			name:      "包んだ domain のエラーは表のコード",
+			err:       fmt.Errorf("find template: %w", template.ErrNotFound),
+			wantCode:  "TEMPLATE_NOT_FOUND",
+			wantKnown: true,
+		},
+		{name: "表にないエラーは fallback", err: errFake, wantCode: "SAVE_FAILED"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, known := DescribeError(tt.err, "SAVE_FAILED")
+			if got.Code != tt.wantCode || known != tt.wantKnown ||
+				!slices.Equal(got.ProjectNames, tt.wantProjectNames) {
+				t.Errorf(
+					"DescribeError() = %+v, %v, want code %s, projectNames %v, known %v",
+					got, known, tt.wantCode, tt.wantProjectNames, tt.wantKnown,
+				)
+			}
+		})
+	}
+}
 
 func TestDescribeError_StateConflict(t *testing.T) {
 	t.Parallel()

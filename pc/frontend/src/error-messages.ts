@@ -70,6 +70,10 @@ const messages: Record<string, ErrorText> = {
     title: "この種類の依頼はまだ作れません。",
     description: "アプリを新しい版にしてからお試しください。",
   },
+  TEMPLATE_IS_DEFAULT: {
+    title: "既定のテンプレートは削除できません。",
+    description: "先に別のテンプレートを既定にしてから、削除してください。",
+  },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
     title: "差し込めない項目があります。",
@@ -127,6 +131,23 @@ export function errorNames(error: unknown): string[] {
     const { names } = error.cause;
     if (Array.isArray(names)) {
       return names.filter((name): name is string => typeof name === "string");
+    }
+  }
+  return [];
+}
+
+// errorProjectNames は、中核が返した AppError のプロジェクトの名前の一覧（error.cause.projectNames。TEMPLATE_IS_DEFAULT の
+// 既定にしているプロジェクト）を返す。無ければ空
+export function errorProjectNames(error: unknown): string[] {
+  if (
+    error instanceof Error &&
+    typeof error.cause === "object" &&
+    error.cause !== null &&
+    "projectNames" in error.cause
+  ) {
+    const { projectNames } = error.cause;
+    if (Array.isArray(projectNames)) {
+      return projectNames.filter((name): name is string => typeof name === "string");
     }
   }
   return [];
