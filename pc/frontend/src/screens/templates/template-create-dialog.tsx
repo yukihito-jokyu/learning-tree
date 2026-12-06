@@ -5,10 +5,10 @@ import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
 import { Radio } from "@learning-tree/ui/components/radio";
 import { TextField } from "@learning-tree/ui/components/text-field";
+import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { checkTemplateFields, isTemplateKind, templateKinds } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 import { useTemplateCreate } from "./use-template-create";
-import type { CreatedDraft } from "./use-template-create";
 
 // 種類ごとの、どこで使うかの説明（デザインの Templates.dc.html の「新しいテンプレート」）
 const kindDescriptions: Record<TemplateKind, string> = {
@@ -25,10 +25,10 @@ const kindOptions = templateKinds.map((kind) => ({
 type TemplateCreateDialogProps = {
   // 開いたときに選んでおく種類。テンプレートの画面で今出している種類
   initialKind: TemplateKind;
-  // 前に作って名前を入れられなかった下書き。あれば種類はその下書きのものに固定し、op=create をやり直さない
-  draft: CreatedDraft | null;
-  // 空の下書きを作った（op=create が通った）ときに呼ぶ
-  onDraftCreated: (draft: CreatedDraft) => void;
+  // テンプレートの一覧。前に作って名前を入れられなかった下書きを探す
+  templates: readonly TemplateResponse[];
+  // 編集の欄に保存していない変更があるテンプレートの ID と欄の名前。その下書きには名前を入れない
+  editedNames: ReadonlyMap<string, string>;
   // 名前まで入れて作り終えたときに、その ID で呼ぶ
   onCreated: (templateId: string) => void;
   // 「やめる」・「閉じる」・Esc で呼ぶ
@@ -39,17 +39,17 @@ type TemplateCreateDialogProps = {
 // テンプレートの画面でそれを選んで閉じる（選ぶのは TemplatesScreen）。指示文などはテンプレートの画面の編集で書く
 export function TemplateCreateDialog({
   initialKind,
-  draft,
-  onDraftCreated,
+  templates,
+  editedNames,
   onCreated,
   onClose,
 }: TemplateCreateDialogProps) {
-  const [kind, setKind] = useState(draft?.kind ?? initialKind);
+  const [kind, setKind] = useState(initialKind);
   const [name, setName] = useState("");
   // 送る前の確かめで名前の誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
   const [checked, setChecked] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const { run, created, errors, clearError, pending } = useTemplateCreate(draft, onDraftCreated);
+  const { run, errors, clearError, pending } = useTemplateCreate(templates, editedNames);
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -96,12 +96,11 @@ export function TemplateCreateDialog({
           <Banner kind="destructive" title={errors.banner.title} description={errors.banner.description} />
         )}
         <Radio
-          legend={created ? "どこで使うか（下書きを作った後は変えられません）" : "どこで使うか"}
+          legend="どこで使うか"
           name="new-template-kind"
           variant="card"
           options={kindOptions}
           value={kind}
-          disabled={created}
           onValueChange={(next) => {
             if (isTemplateKind(next)) {
               setKind(next);

@@ -1,16 +1,24 @@
 import { useState } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
+import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { useCreateTemplateMutation, useUpdateDraftTemplateMutation } from "../../queries/template";
 import type { TemplateKind } from "./template-fields";
 import { splitTemplateError } from "./template-errors";
 
-// 作った空の下書きの ID・版・種類
-export type CreatedDraft = { templateId: string; revision: number; kind: TemplateKind };
+// 種類が同じで、保存した名前が空の下書きの、一覧の並びで最初の1つ。前に作って名前を入れられなかった下書きで、
+// 編集の欄に保存していない変更があるものは使わない（使う人が書いている途中の行へ別の名前を入れない）
+function findNamelessDraft(
+  templates: readonly TemplateResponse[],
+  kind: TemplateKind,
+  editedNames: ReadonlyMap<string, string>,
+): TemplateResponse | undefined {
+  return templates.find((t) => t.kind === kind && t.state === "draft" && t.name === "" && !editedNames.has(t.id));
+}
 
 // テンプレートを作るモーダルの「作って編集する」。空の下書きを作り（op=create）、続けて名前を入れる（op=save_draft）。
-// 名前を入れるのが落ちたときに備え、作った下書きは onDraftCreated でモーダルの外（TemplatesScreen）に覚えてもらう。
-// 覚えた下書き（draft）があれば op=create をやり直さず、同じ行へ名前を入れて下書きを増やさない。成功したら Toast を出し、ID を返す
-export function useTemplateCreate(draft: CreatedDraft | null, onDraftCreated: (draft: CreatedDraft) => void) {
+// 一覧に同じ種類の名前の無い下書きがあれば、op=create をせずその行へ名前を入れて下書きを増やさない（版は一覧の値）。
+// 一覧から探すので、名前を入れるのが落ちた後に閉じても、画面を離れて戻っても使い直す。成功したら Toast を出し、ID を返す
+export function useTemplateCreate(templates: readonly TemplateResponse[], editedNames: ReadonlyMap<string, string>) {
   const [error, setError] = useState<unknown>(null);
   const create = useCreateTemplateMutation();
   const updateDraft = useUpdateDraftTemplateMutation();
@@ -18,14 +26,14 @@ export function useTemplateCreate(draft: CreatedDraft | null, onDraftCreated: (d
   const run = async (kind: TemplateKind, name: string): Promise<string | null> => {
     setError(null);
     try {
-      let target = draft;
+      const draft = findNamelessDraft(templates, kind, editedNames);
+      let target = draft === undefined ? null : { templateId: draft.id, revision: draft.revision };
       if (target === null) {
         const created = await create.mutateAsync({ kind });
         if (created === null) {
           return null;
         }
-        target = { templateId: created.templateId, revision: created.revision, kind };
-        onDraftCreated(target);
+        target = { templateId: created.templateId, revision: created.revision };
       }
       const res = await updateDraft.mutateAsync({
         templateId: target.templateId,
@@ -49,8 +57,6 @@ export function useTemplateCreate(draft: CreatedDraft | null, onDraftCreated: (d
 
   return {
     run,
-    // 下書きを作った後は種類を変えられない（中核は op=create でだけ種類を受ける）
-    created: draft !== null,
     // 入力欄の下と Banner に分けた誤りの文
     errors: splitTemplateError(error),
     clearError: () => {

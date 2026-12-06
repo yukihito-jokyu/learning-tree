@@ -7,19 +7,20 @@ import { TemplateLeaveDialog } from "./template-leave-dialog";
 import { TemplateList } from "./template-list";
 import { pickTemplate } from "./templates-search";
 import { useTemplateEditSave } from "./use-template-edit-save";
-import { useTemplateEdits } from "./use-template-edits";
+import type { TemplateEdits } from "./use-template-edits";
 
 type TemplateWorkspaceProps = {
   templates: readonly TemplateResponse[];
+  // 保存していない変更。作るモーダルも見るので TemplatesScreen で持つ
+  edits: TemplateEdits;
   // 種類のテンプレートが無いときの「テンプレートを作る」で呼ぶ。作るモーダルを開く
   onCreate: () => void;
 };
 
 // テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ
-export function TemplateWorkspace({ templates, onCreate }: TemplateWorkspaceProps) {
+export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorkspaceProps) {
   const search = useSearch({ from: "/templates/" });
   const navigate = useNavigate({ from: "/templates/" });
-  const edits = useTemplateEdits(templates);
   // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ
   const editor = useTemplateEditSave();
   const { kind, list, selected } = pickTemplate(templates, search);
