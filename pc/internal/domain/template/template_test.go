@@ -302,6 +302,72 @@ func TestTemplate_UpdateDraft(t *testing.T) {
 	}
 }
 
+func TestTemplate_Duplicate(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := created.Add(time.Hour)
+
+	tests := []struct {
+		name     string
+		kind     template.Kind
+		state    template.State
+		srcName  string
+		wantName string
+	}{
+		{
+			name: "保存済みを写した下書きを「のコピー」の名前で作る", kind: template.KindRoot, state: template.StateSaved,
+			srcName: "解説", wantName: "解説のコピー",
+		},
+		{
+			name: "下書きも写せ、種類はそのまま", kind: template.KindDerive, state: template.StateDraft,
+			srcName: "途中", wantName: "途中のコピー",
+		},
+		{
+			name: "名前の無い下書きは「のコピー」だけの名前にする", kind: template.KindRoot, state: template.StateDraft,
+			srcName: "", wantName: "のコピー",
+		},
+		{
+			name: "合わせて100文字ちょうどなら元の名前を削らない", kind: template.KindRoot, state: template.StateSaved,
+			srcName: strings.Repeat("あ", 96), wantName: strings.Repeat("あ", 96) + "のコピー",
+		},
+		{
+			name: "100文字を超えるなら元の名前の後ろを削って100文字にする", kind: template.KindRoot, state: template.StateSaved,
+			srcName: strings.Repeat("あ", 97), wantName: strings.Repeat("あ", 96) + "のコピー",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			src := template.Reconstruct(template.Record{
+				ID: template.NewID(), Kind: tt.kind, Name: tt.srcName, Description: "説明", LengthLabel: "3分",
+				Body: rootBody, State: tt.state, Revision: 5, CreatedAt: created, UpdatedAt: created,
+			})
+			before := recordOf(src)
+
+			got := src.Duplicate(now)
+
+			if got.ID() == src.ID() {
+				t.Errorf("ID が元と同じ: %q", got.ID())
+			}
+
+			want := template.Record{
+				ID: got.ID(), Kind: tt.kind, Name: tt.wantName, Description: "説明", LengthLabel: "3分",
+				Body: rootBody, State: template.StateDraft, Revision: 0, CreatedAt: now, UpdatedAt: now,
+			}
+			if recordOf(got) != want {
+				t.Errorf("Duplicate() = %+v, want %+v", recordOf(got), want)
+			}
+
+			if recordOf(src) != before {
+				t.Errorf("元が変わった: %+v, want %+v", recordOf(src), before)
+			}
+		})
+	}
+}
+
 func TestValidateContent(t *testing.T) {
 	t.Parallel()
 

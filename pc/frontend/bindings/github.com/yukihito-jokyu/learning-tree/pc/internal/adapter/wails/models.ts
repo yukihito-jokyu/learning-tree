@@ -57,6 +57,22 @@ export interface DeleteProjectRequest {
 }
 
 /**
+ * DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
+ */
+export interface DuplicateTemplateRequest {
+    "templateId": string;
+}
+
+/**
+ * DuplicateTemplateResponse は画面に返す、作った写しの下書きの ID と版と状態（設計書の success の項目）。
+ */
+export interface DuplicateTemplateResponse {
+    "templateId": string;
+    "revision": number;
+    "state": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */
