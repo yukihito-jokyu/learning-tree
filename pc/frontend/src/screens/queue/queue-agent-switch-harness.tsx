@@ -39,7 +39,7 @@ export async function renderSwitch(selectedId: string) {
       <div>
         {dialogOpen ? (
           <div>
-            {/* 画面と同じく保存するを先に置き、送るときのフォーカスの置き場にする */}
+            {/* 台では、送るときのフォーカスの置き場として探しやすいよう、保存するを先に置く（画面では丸の後） */}
             <Button
               ref={saveButtonRef}
               type="submit"
@@ -49,7 +49,8 @@ export async function renderSwitch(selectedId: string) {
             >
               保存する
             </Button>
-            <div ref={choiceRef}>
+            {/* 画面の Radio と同じく、保存の間は丸を押せなくする */}
+            <fieldset ref={choiceRef} disabled={saving}>
               {options.map((option) => (
                 <input
                   key={option.value}
@@ -63,7 +64,7 @@ export async function renderSwitch(selectedId: string) {
                   }}
                 />
               ))}
-            </div>
+            </fieldset>
           </div>
         ) : null}
         {closedError === null ? null : (
