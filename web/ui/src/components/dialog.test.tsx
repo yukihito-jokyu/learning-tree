@@ -94,6 +94,15 @@ describe("Dialog の見た目", () => {
     expect(buttons[1]?.dataset.variant).toBe("destructive");
   });
 
+  it("confirmLabel を渡さないと、実行のボタンを出さずに「やめる」だけにする", () => {
+    render(
+      <Dialog open title="既定のテンプレートは削除できません" onCancel={vi.fn<() => void>()}>
+        先に別のテンプレートを既定にしてください。
+      </Dialog>,
+    );
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toStrictEqual(["やめる"]);
+  });
+
   it("open が false なら開かない", () => {
     renderDialog({ open: false });
     expect(screen.queryByRole("alertdialog")).toBeNull();
