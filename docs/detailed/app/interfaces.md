@@ -1640,18 +1640,18 @@ sequenceDiagram
 | 呼出し元 | スマホアプリ・公開ページ・PCアプリ（HTTPの送り手かブラウザー） |
 | 呼出し先 | 取り次ぎ役（Worker） |
 | 通信経路 | HTTPS。Workerのroutesに公開の住所を1つだけcustom_domainで割り当てる。窓口の経路（/api/・/pc/・/pub/）だけをWorkerに通し、ほかは静的ファイルとしてCloudflareが返す（表relay_wrangler_config）。 |
-| 入力と制約 | 住所（Host）、経路、方法を受ける。Workerが受けるのは窓口の経路（/api/・/pc/・/pub/）だけで、/api/（スマホアプリ）・/pc/（PC）・/pub/（公開ページ）を、それぞれの窓口（「取り次ぎ役との常時の接続（PC）」〜「知らせの受け取りを登録する」と公開の設計の窓口）に渡す。公開の住所でない住所は404とする。ほかの経路は、Cloudflareが公開ページの静的ファイルをWorkerを通さずに返し、ファイルが無ければindex.htmlを返す（not_found_handling=single-page-application。学習者が決めた。静的ファイルの要求は無料で、Workerの1日の枠を使わない）。 |
+| 入力と制約 | 住所（Host）、経路、方法を受ける。Workerが受けるのは窓口の経路（/api/・/pc/・/pub/）だけで、/api/（スマホアプリ）・/pc/（PC）・/pub/（公開ページ）を、それぞれの窓口（「取り次ぎ役との常時の接続（PC）」〜「知らせの受け取りを登録する」と公開の設計の窓口）に渡す。公開の住所でない住所の要求はWorkerに届かない（custom_domainは完全に一致した住所だけを受け、workers_devとpreview_urlsはfalseにする）ので、Workerは住所を確かめない。ほかの経路は、Cloudflareが公開ページの静的ファイルをWorkerを通さずに返し、ファイルが無ければindex.htmlを返す（not_found_handling=single-page-application。学習者が決めた。静的ファイルの要求は無料で、Workerの1日の枠を使わない）。 |
 | 出力 | 静的ファイルの見出しは公開ページのpublic/_headersで付ける：Strict-Transport-Security: max-age=31536000、X-Content-Type-Options: nosniff、Referrer-Policy: strict-origin-when-cross-origin（YouTubeの埋め込みはRefererが無いと再生できないため）、X-Robots-Tag: noindex, nofollow、Content-Security-Policy（default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'）。Cache-Controlは付けず、Cloudflareの既定（public, max-age=0, must-revalidate）に任せる（経路の配列では無いファイルにもindex.htmlが返るため、長く覚える指定を付けない）。窓口の答えにはWorkerが同じ見出しとCache-Control: no-storeを付ける。 |
-| エラーと終了値 | 住所と経路の組が窓口の表に無い、または静的ファイルが無くHTMLの要求でもないときは404とNOT_FOUNDのJSONを返す。窓口の経路に許されない方法は405とMETHOD_NOT_ALLOWEDを返す。 |
+| エラーと終了値 | Workerに届いた経路が窓口の表に無いときは404とNOT_FOUNDのJSONを返す。静的ファイルが無い経路には、HTMLの要求でなくてもindex.htmlを200で返す（run_worker_firstが経路の配列のため、not_found_handlingがどの要求にも働く）。窓口の経路に許されない方法は405とMETHOD_NOT_ALLOWEDを返す。 |
 | 最大サイズ | 静的ファイルは1つ25MiBまで（Workersの静的ファイルの上限）。窓口の上限は各窓口に従う。 |
-| 検査順 | 住所、経路の始まり、方法、の順とする。 |
+| 検査順 | 経路の始まり、方法、の順とする。住所はcustom_domainが確かめる。 |
 | 再送・重複 | 静的ファイルの取得は何度でも同じ結果になる。 |
 | 切断後の扱い | 非該当。答えの途中で切れたら、ブラウザーが取り直す。 |
 | 共通の状態 | なし |
 | 担当する責務 | [取り次ぎ役](common.md#M007) — Cloudflare WorkersとDurable Objectsで動く。PCの接続の保持、スマホの操作の転送、つなぎ込みのコードとスマホの鍵、スマホへの知らせ（FCM）、公開の情報と合言葉の確かめを担当する。 1つのWorkerが公開の住所の1つで窓口の経路（スマホアプリの/api/、PCの/pc/、公開ページの/pub/）を受ける。公開ページの静的ファイルはWorkerを通さずに配る。Durable Objectはpc_idの名前から作る1つで、取り次ぎ役の表を全て持つ。<br>[スマホアプリと公開ページ](common.md#M008) — スマホアプリはWails v3で作るAndroidとiPhoneのアプリで、取り次ぎ役との話と鍵の保管はアプリの中のGoが受け持ち、知らせはFCMで受ける。公開ページは取り次ぎ役と同じWorkerの静的ファイルで公開の住所から配る（変更「画面の置き場（基本設計の全体構成、「スマホアプリと公開ページ」）」）。どちらもTypeScriptとReactで書き、YouTubeの再生の枠を埋め込む。 |
-| 要求の項目 | 項目パス: host<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 公開の住所。ほかはWorkerに届かない（custom_domainは完全に一致した住所だけを受ける）。届いてもNOT_FOUNDで断る。<br>項目パス: path<br>型: string<br>必須: true<br>NULL可否: false<br>制約: /で始まる経路。<br>項目パス: method<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 静的ファイルはGETとHEAD。窓口は各窓口に従う。 |
+| 要求の項目 | 項目パス: host<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 公開の住所。ほかはWorkerに届かない（custom_domainは完全に一致した住所だけを受ける）。workers_devとpreview_urlsはfalseにする。Workerは住所を確かめない。<br>項目パス: path<br>型: string<br>必須: true<br>NULL可否: false<br>制約: /で始まる経路。<br>項目パス: method<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 静的ファイルはGETとHEAD。窓口は各窓口に従う。 |
 | 要求の欠落と未知項目 | 本文は振り分けに使わない。未知の経路は静的ファイルとして探し、無ければ上の規則に従う。 |
-| 応答の種類と項目 | 名前: asset<br>意味と条件: 静的ファイルを返した。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 200か304。<br>項目パス: cache_control<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 上の種類ごとの値。<br>名前: app_shell<br>意味と条件: 公開の住所で、ファイルが無いHTMLの要求にindex.htmlを返した。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 200。<br>名前: api<br>意味と条件: 窓口に渡した。答えは窓口が決める。<br>項目: なし<br>名前: not_found<br>意味と条件: 住所と経路の組が無い。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 404。<br>項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。<br>名前: method_not_allowed<br>意味と条件: 窓口の経路に許されない方法である。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 405。<br>項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: METHOD_NOT_ALLOWED固定。 |
+| 応答の種類と項目 | 名前: asset<br>意味と条件: 静的ファイルを返した。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 200か304。<br>項目パス: cache_control<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 上の種類ごとの値。<br>名前: app_shell<br>意味と条件: ファイルが無い経路の要求にindex.htmlを返した（HTMLの要求に限らない）。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 200。<br>名前: api<br>意味と条件: 窓口に渡した。答えは窓口が決める。<br>項目: なし<br>名前: not_found<br>意味と条件: 経路が窓口の表に無い。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 404。<br>項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。<br>名前: method_not_allowed<br>意味と条件: 窓口の経路に許されない方法である。<br>項目: 項目パス: status<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 405。<br>項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: METHOD_NOT_ALLOWED固定。 |
 | 応答と状態の対応 | なし |
 | 許可状態と権利と副作用 | 振り分けは状態を持たず、状態は渡した先の窓口が扱うため、状態の変化は無い。 |
 
@@ -1668,11 +1668,11 @@ sequenceDiagram
   A->>B: 住所（Host）、経路、方法を受ける。Workerが受けるのは窓口の経路（/api/・/pc/・/pub/）だけで、/api/（スマホアプリ）・/pc/（PC）・/pub/（公開ページ）を、そ…
   alt asset 静的ファイルを返した。
     B-->>A: asset
-  else app_shell 公開の住所で、ファイルが無いHTMLの要求にindex.htmlを返した。
+  else app_shell ファイルが無い経路の要求にindex.htmlを返した（HTMLの要求に限らない）。
     B-->>A: app_shell
   else api 窓口に渡した。答えは窓口が決める。
     B-->>A: api
-  else not_found 住所と経路の組が無い。
+  else not_found 経路が窓口の表に無い。
     B-->>A: not_found
   else method_not_allowed 窓口の経路に許されない方法である。
     B-->>A: method_not_allowed
