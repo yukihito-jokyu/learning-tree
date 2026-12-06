@@ -45,6 +45,8 @@ var errorCodes = []struct {
 	{err: project.ErrInvalidProjectID, code: "PROJECT_INVALID_PROJECT_ID"},
 	{err: project.ErrInvalidName, code: "PROJECT_INVALID_NAME"},
 	{err: project.ErrInvalidDescription, code: "PROJECT_INVALID_DESCRIPTION"},
+	{err: project.ErrInvalidDefaultRootTemplateID, code: "PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID"},
+	{err: project.ErrInvalidDefaultDeriveTemplateID, code: "PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID"},
 	{err: project.ErrNotFound, code: "PROJECT_NOT_FOUND"},
 	{err: template.ErrInvalidTemplateID, code: "TEMPLATE_INVALID_TEMPLATE_ID"},
 	{err: template.ErrInvalidKind, code: "TEMPLATE_INVALID_KIND"},

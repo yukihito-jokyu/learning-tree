@@ -16,7 +16,7 @@ function caretText(body: string, caret: number | null): string {
   return `${Array.from(body.slice(0, caret)).length + 1}文字目`;
 }
 
-// テンプレートの画面と作る画面で共有する、名前・長さ・説明・指示文の欄と、必ず入れる項目の印と、送られる文の例（ui.md）
+// テンプレートの画面の、名前・長さ・説明・指示文の欄と、必ず入れる項目の印と、送られる文の例（ui.md）
 export function TemplateContentFields({ form }: TemplateContentFieldsProps) {
   const {
     kind,

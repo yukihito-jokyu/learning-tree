@@ -21,6 +21,14 @@ const messages: Record<string, ErrorText> = {
     title: "説明が長すぎます。",
     description: "1000文字以下にしてください。",
   },
+  PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID: {
+    title: "このテンプレートは元の動画の既定にできません。",
+    description: "保存した元の動画用のテンプレートを選び直してください。",
+  },
+  PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID: {
+    title: "このテンプレートは派生の既定にできません。",
+    description: "保存した派生用のテンプレートを選び直してください。",
+  },
   PROJECT_INVALID_PROJECT_ID: {
     title: "プロジェクトが見つかりませんでした。",
     description: "プロジェクトの一覧から選び直してください。",

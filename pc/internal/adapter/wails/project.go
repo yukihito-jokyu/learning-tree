@@ -30,10 +30,11 @@ func NewProjectService(uc projectUsecase) *ProjectService {
 
 // Create はプロジェクトを作る（設計書の「プロジェクトを作る・直す」の op=create）。
 func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (*CreateProjectResponse, error) {
-	in := usecase.CreateProjectInput{Name: req.Name}
-	// 説明の null は空とする（設計書）
-	if req.Description != nil {
-		in.Description = *req.Description
+	in := usecase.CreateProjectInput{
+		Name:                    req.Name,
+		Description:             valueOrEmpty(req.Description), // 説明の null は空とする（設計書）
+		DefaultRootTemplateID:   req.DefaultRootTemplateID,
+		DefaultDeriveTemplateID: req.DefaultDeriveTemplateID,
 	}
 
 	out, err := s.uc.Create(ctx, in)
@@ -44,12 +45,15 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 	return &CreateProjectResponse{ProjectID: out.ID, Revision: out.Revision}, nil
 }
 
-// Update はプロジェクトの名前と説明を直す（設計書の「プロジェクトを作る・直す」の op=update）。
+// Update はプロジェクトの名前・説明・既定のテンプレートを直す（設計書の「プロジェクトを作る・直す」の op=update）。
 func (s *ProjectService) Update(ctx context.Context, req UpdateProjectRequest) (*UpdateProjectResponse, error) {
-	in := usecase.UpdateProjectInput{ProjectID: req.ProjectID, Name: req.Name, ExpectedRevision: req.ExpectedRevision}
-	// 説明の null は空とする（設計書）
-	if req.Description != nil {
-		in.Description = *req.Description
+	in := usecase.UpdateProjectInput{
+		ProjectID:               req.ProjectID,
+		Name:                    req.Name,
+		Description:             valueOrEmpty(req.Description), // 説明の null は空とする（設計書）
+		DefaultRootTemplateID:   req.DefaultRootTemplateID,
+		DefaultDeriveTemplateID: req.DefaultDeriveTemplateID,
+		ExpectedRevision:        req.ExpectedRevision,
 	}
 
 	out, err := s.uc.Update(ctx, in)

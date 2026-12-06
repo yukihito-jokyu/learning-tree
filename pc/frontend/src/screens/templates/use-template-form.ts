@@ -12,13 +12,11 @@ type TemplateFormOptions = {
   onChange: (content: TemplateContent) => void;
   errors: TemplateErrors;
   clearError: () => void;
-  // 開いたら名前の欄へ移るか（作る画面だけ）
-  autoFocus: boolean;
 };
 
-// 作る画面とテンプレートの画面の、名前・説明・長さ・指示文の欄の誤りと送る前の確かめと「差し込む」。値は呼び手が持つ。
+// テンプレートの画面の、名前・説明・長さ・指示文の欄の誤りと送る前の確かめと「差し込む」。値は呼び手が持つ。
 // 中核の答えの誤りはその欄へ戻す
-export function useTemplateForm({ kind, content, onChange, errors, clearError, autoFocus }: TemplateFormOptions) {
+export function useTemplateForm({ kind, content, onChange, errors, clearError }: TemplateFormOptions) {
   // 送る前の確かめで誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
   const [checked, setChecked] = useState(false);
   // 指示文の欄の書いている位置。まだ触っていなければ文の最後
@@ -28,12 +26,6 @@ export function useTemplateForm({ kind, content, onChange, errors, clearError, a
   const lengthLabelRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const refs = { name: nameRef, description: descriptionRef, lengthLabel: lengthLabelRef, body: bodyRef };
-
-  useEffect(() => {
-    if (autoFocus) {
-      nameRef.current?.focus();
-    }
-  }, [autoFocus]);
 
   const fieldErrors = checkTemplateFields(content);
   // 差し込む項目の確かめ（必ず入れる項目の印・「入っています」・保存できるか）

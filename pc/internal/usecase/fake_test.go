@@ -109,12 +109,17 @@ func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
 
 // fakeFolderDeletionRepository は、後で消すフォルダを順に持つ記録。
 type fakeFolderDeletionRepository struct {
-	deletions []*folderdeletion.FolderDeletion
-	err       error // 設定すると全メソッドがこのエラーを返す
-	createErr error // 設定すると Create がこのエラーを返す
+	deletions   []*folderdeletion.FolderDeletion
+	createdInTx int   // recordingTxManager のトランザクションの中で Create を呼んだ回数
+	err         error // 設定すると全メソッドがこのエラーを返す
+	createErr   error // 設定すると Create がこのエラーを返す
 }
 
-func (r *fakeFolderDeletionRepository) Create(_ context.Context, d *folderdeletion.FolderDeletion) error {
+func (r *fakeFolderDeletionRepository) Create(ctx context.Context, d *folderdeletion.FolderDeletion) error {
+	if inTx(ctx) {
+		r.createdInTx++
+	}
+
 	if r.err != nil {
 		return r.err
 	}
@@ -177,14 +182,19 @@ func (r *fakeFolderDeletionRepository) Delete(_ context.Context, path string) er
 
 // fakeProjectRepository は、足したプロジェクトを順に持つ記録。List はこの順のまま返す。
 type fakeProjectRepository struct {
-	projects  []*project.Project
-	updated   int   // Update で書き換えた回数
-	err       error // 設定すると全メソッドがこのエラーを返す
-	updateErr error // 設定すると Update がこのエラーを返す
-	deleteErr error // 設定すると Delete がこのエラーを返す
+	projects         []*project.Project
+	createdOutsideTx int   // recordingTxManager のトランザクションの外で Create を呼んだ回数
+	updated          int   // Update で書き換えた回数
+	err              error // 設定すると全メソッドがこのエラーを返す
+	updateErr        error // 設定すると Update がこのエラーを返す
+	deleteErr        error // 設定すると Delete がこのエラーを返す
 }
 
-func (r *fakeProjectRepository) Create(_ context.Context, p *project.Project) error {
+func (r *fakeProjectRepository) Create(ctx context.Context, p *project.Project) error {
+	if !inTx(ctx) {
+		r.createdOutsideTx++
+	}
+
 	if r.err != nil {
 		return r.err
 	}
@@ -262,28 +272,55 @@ func (fakeTxManager) Do(ctx context.Context, fn func(ctx context.Context) error)
 	return fn(ctx)
 }
 
+// inTxKey は、recordingTxManager が fn に渡す ctx に付ける、トランザクションの中の印。
+type inTxKey struct{}
+
+// recordingTxManager は、トランザクションの中の印を付けた ctx で fn を呼ぶ。
+// commitErr を設定すると、fn が成功した後にそれを返す（確定の失敗）。
+type recordingTxManager struct {
+	commitErr error
+}
+
+func (m recordingTxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	if err := fn(context.WithValue(ctx, inTxKey{}, true)); err != nil {
+		return err
+	}
+
+	return m.commitErr
+}
+
+// inTx は、ctx が recordingTxManager のトランザクションの中かを返す。
+func inTx(ctx context.Context) bool {
+	v, _ := ctx.Value(inTxKey{}).(bool)
+
+	return v
+}
+
 // reconstructCopy は、p と同じ値の別のプロジェクトを作る。
 func reconstructCopy(p *project.Project) *project.Project {
 	return project.Reconstruct(project.Record{
-		ID:          p.ID(),
-		Name:        p.Name(),
-		Description: p.Description(),
-		FolderPath:  p.FolderPath(),
-		Voice:       p.Voice(),
-		Revision:    p.Revision(),
-		CreatedAt:   p.CreatedAt(),
-		UpdatedAt:   p.UpdatedAt(),
-		OpenedAt:    p.OpenedAt(),
+		ID:                      p.ID(),
+		Name:                    p.Name(),
+		Description:             p.Description(),
+		FolderPath:              p.FolderPath(),
+		DefaultRootTemplateID:   p.DefaultTemplates().Root(),
+		DefaultDeriveTemplateID: p.DefaultTemplates().Derive(),
+		Voice:                   p.Voice(),
+		Revision:                p.Revision(),
+		CreatedAt:               p.CreatedAt(),
+		UpdatedAt:               p.UpdatedAt(),
+		OpenedAt:                p.OpenedAt(),
 	})
 }
 
 // fakeTemplateRepository は、足したテンプレートを順に持つ記録。List はこの順のまま返す。
 type fakeTemplateRepository struct {
-	templates []*template.Template
-	updated   int   // Update で書き換えた回数
-	err       error // 設定すると全メソッドがこのエラーを返す
-	updateErr error // 設定すると Update がこのエラーを返す
-	createErr error // 設定すると Create がこのエラーを返す
+	templates      []*template.Template
+	foundOutsideTx int   // recordingTxManager のトランザクションの外で FindByID を呼んだ回数
+	updated        int   // Update で書き換えた回数
+	err            error // 設定すると全メソッドがこのエラーを返す
+	updateErr      error // 設定すると Update がこのエラーを返す
+	createErr      error // 設定すると Create がこのエラーを返す
 }
 
 func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template) error {
@@ -300,7 +337,11 @@ func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template)
 	return nil
 }
 
-func (r *fakeTemplateRepository) FindByID(_ context.Context, id template.ID) (*template.Template, error) {
+func (r *fakeTemplateRepository) FindByID(ctx context.Context, id template.ID) (*template.Template, error) {
+	if !inTx(ctx) {
+		r.foundOutsideTx++
+	}
+
 	if r.err != nil {
 		return nil, r.err
 	}

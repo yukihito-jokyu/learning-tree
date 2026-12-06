@@ -783,7 +783,7 @@ frontend/src/
 - ファイル名は kebab-case（lint で止まる）。例外は `routes/` の中で、道具が決める名前（`__root.tsx`・`$projectId`）を使う
 - 住所と `screens/` のフォルダの名前は naming.md の 1.6 で決める（聞いて決める）
 - いくつかの画面で使う、画面の部品でも bindings の取得でもない処理は `src/` 直下に `<名詞>.ts` で置く（`error-messages.ts`・`projects-root.ts`）。1つの画面だけで使うものは、その画面のフォルダに置く
-- 住所の違う2つの `XxxScreen` が欄などの部品を共有するとき（テンプレートの画面とテンプレートを作る画面）は、2つを同じ `screens/<画面>/` に置き、部品をそのフォルダで共有する。共有しないなら、ui.md で同じ画面でも別のフォルダに分けてよい。住所を持たないモーダル（プロジェクトを作る・直す）は、開く画面のフォルダに置く
+- 住所の違う2つの `XxxScreen` が欄などの部品を共有するときは、2つを同じ `screens/<画面>/` に置き、部品をそのフォルダで共有する。共有しないなら、ui.md で同じ画面でも別のフォルダに分けてよい。住所を持たないモーダル（プロジェクトを作る・直す、テンプレートを作る）は、開く画面のフォルダに置く
 - `lib`・`utils`・`common`・`helpers`・`shared`・`components` のフォルダを作らない。部品は web/ui か、使う画面のフォルダに置く
 
 ### 10.2 画面の切り替え（TanStack Router）
@@ -981,6 +981,6 @@ createRoot(root).render(
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
 8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
-9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `__root.tsx` の受け取りの両方に書いた
+9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `notifications.ts` の表 `refetchKeys`（名前と取り直すキー）の両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った
