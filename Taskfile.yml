@@ -57,11 +57,13 @@ tasks:
     desc: Go のテスト（画面をビルドしてから）
     # -race は Linux では cgo と C のコンパイラが要る（flake.nix の ci の環境で用意する）
     # 直下の main は外す。cgo を有効にすると Linux では Wails が gtk4 と webkitgtk を求めて組めない。main にテストは無く、lint:go が CGO_ENABLED=0 で調べる
+    # main にテストを足しても、ここでは回らない。足すときはこの行を見直す
+    # go list に -e を付ける。付けないと1つの包みの誤りで一覧が空になり、go test が main だけを見て成功してしまう
     # main が frontend/dist を embed するので、dist が無いと go list も通らない。画面のビルドを待つ
     deps: [build:frontend]
     cmds:
-      - cd pc && go test -race $(go list ./... | grep -v '/pc$')
-      - cd mobile && go test -race $(go list ./... | grep -v '/mobile$')
+      - cd pc && go test -race $(go list -e ./... | grep -v '/pc$')
+      - cd mobile && go test -race $(go list -e ./... | grep -v '/mobile$')
 
   check:
     desc: 検証一式（完了前に必須）
