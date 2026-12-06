@@ -1,4 +1,6 @@
 import { errorCode, errorMessage, errorNames } from "../../error-messages";
+import { templateFields } from "./template-fields";
+import type { TemplateField } from "./template-fields";
 
 // 誤りの文を、入力欄の下に出すもの（名前・説明・長さ・指示文）と Banner に出すものに分ける
 const fieldByCode: Record<string, "name" | "description" | "lengthLabel" | "body"> = {
@@ -17,6 +19,11 @@ export type TemplateErrors = {
   body?: string;
   banner: { title: string; description: string } | null;
 };
+
+// 誤りを出す欄。誤りが欄のものでなければ undefined
+export function errorField(errors: TemplateErrors): TemplateField | undefined {
+  return templateFields.find((field) => errors[field] !== undefined);
+}
 
 export function splitTemplateError(error: unknown): TemplateErrors {
   if (error === null) {

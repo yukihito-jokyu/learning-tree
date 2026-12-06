@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import type { SyntheticEvent } from "react";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
 import { Radio } from "@learning-tree/ui/components/radio";
 import { TextField } from "@learning-tree/ui/components/text-field";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { checkTemplateFields, isTemplateKind, templateKinds } from "./template-fields";
+import { templateKinds } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 import { useTemplateCreate } from "./use-template-create";
 
@@ -44,42 +42,12 @@ export function TemplateCreateDialog({
   onCreated,
   onClose,
 }: TemplateCreateDialogProps) {
-  const [kind, setKind] = useState(initialKind);
-  const [name, setName] = useState("");
-  // 送る前の確かめで名前の誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
-  const [checked, setChecked] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const { run, errors, clearError, pending } = useTemplateCreate(templates, editedNames);
-
-  useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
-
-  // 中核が名前の誤りを返したら、名前の欄へ戻す
-  useEffect(() => {
-    if (errors.name !== undefined) {
-      nameRef.current?.focus();
-    }
-  }, [errors.name]);
-
-  const ruleError = checkTemplateFields({ name, description: "", lengthLabel: "", body: "" }).name;
-  const nameError = checked && ruleError !== undefined ? ruleError : errors.name;
-
-  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    // 名前が無いまま空の下書きを作らないよう、送る前に確かめる
-    if (ruleError !== undefined) {
-      setChecked(true);
-      clearError();
-      nameRef.current?.focus();
-      return;
-    }
-    setChecked(false);
-    const templateId = await run(kind, name);
-    if (templateId !== null) {
-      onCreated(templateId);
-    }
-  };
+  const { kind, changeKind, name, changeName, nameRef, nameError, banner, submit, pending } = useTemplateCreate({
+    initialKind,
+    templates,
+    editedNames,
+    onCreated,
+  });
 
   return (
     <FormDialog
@@ -91,21 +59,22 @@ export function TemplateCreateDialog({
       onClose={onClose}
       className="max-w-140"
     >
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
-        {errors.banner === null ? null : (
-          <Banner kind="destructive" title={errors.banner.title} description={errors.banner.description} />
-        )}
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        className="flex flex-col gap-5"
+      >
+        {banner === null ? null : <Banner kind="destructive" title={banner.title} description={banner.description} />}
         <Radio
           legend="どこで使うか"
           name="new-template-kind"
           variant="card"
           options={kindOptions}
           value={kind}
-          onValueChange={(next) => {
-            if (isTemplateKind(next)) {
-              setKind(next);
-            }
-          }}
+          onValueChange={changeKind}
         />
         <TextField
           ref={nameRef}
@@ -113,7 +82,7 @@ export function TemplateCreateDialog({
           value={name}
           error={nameError}
           onChange={(event) => {
-            setName(event.target.value);
+            changeName(event.target.value);
           }}
         />
         <div className="flex justify-end gap-3">
