@@ -23,6 +23,8 @@ tasks:
 
   build:frontend:
     desc: 画面をビルドする（Go の embed と TypeScript の型の検査を兼ねる）
+    # lint:go と test:go の両方が待つので、check の中で1回だけ動かす（同時に dist を書き換えない）
+    run: once
     cmds:
       - pnpm --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/public build
 
@@ -46,9 +48,19 @@ tasks:
       - cd mobile && golangci-lint run ./...
 
   test:
-    desc: 共通の部品（web/ui）のテストを流す
+    desc: テストを流す（共通の部品（web/ui）・Go）
+    deps: [test:go]
     cmds:
       - pnpm --filter @learning-tree/ui test
+
+  test:go:
+    desc: Go のテスト（画面をビルドしてから）
+    # pc と mobile の main は frontend/dist を embed するので、dist が無いと組めない
+    # -race は Linux では cgo と C のコンパイラが要る（flake.nix の ci の環境で用意する）
+    deps: [build:frontend]
+    cmds:
+      - cd pc && go test -race ./...
+      - cd mobile && go test -race ./...
 
   check:
     desc: 検証一式（完了前に必須）
