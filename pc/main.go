@@ -14,6 +14,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/acp"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/folder"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
@@ -156,6 +157,16 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		slog.WarnContext(ctx, "retry folder deletions failed", "error", err)
 	}
 
+	agentEnv, envErr := config.LoadAgentEnv()
+	if envErr != nil {
+		return fmt.Errorf("load agent env: %w", envErr)
+	}
+
+	notifier := wails.NewNotifier(app.Event)
+	connections := usecase.NewAgentConnectionUsecase(
+		acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ),
+		notifier,
+	)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projects := usecase.NewProjectUsecase(
 		usecase.ProjectRecords{
@@ -178,16 +189,39 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 			Settings:  settingRepo,
 		},
 		sqlite.NewTxManager(db),
-		wails.NewNotifier(app.Event),
+		notifier,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 
+	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 
+	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
+	res.stopAgents = runUntilStopped(ctx, connections.Run)
+
 	return nil
+}
+
+// runUntilStopped は、run を別の流れで動かし、止めて戻るのを待つ関数を返す。
+func runUntilStopped(ctx context.Context, run func(ctx context.Context) error) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		if err := run(ctx); err != nil {
+			slog.ErrorContext(ctx, "background run failed", "error", err)
+		}
+	}()
+
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // openDatabase は、記録を開いて、アプリの移行のファイルで移行する。
@@ -211,8 +245,9 @@ func openDatabase(ctx context.Context, path string) (*sql.DB, error) {
 
 // resources は、起動の手順で開き、終了の手順8で閉じるもの。開いていないものは nil。
 type resources struct {
-	db  io.Closer
-	log io.Closer
+	db         io.Closer
+	log        io.Closer
+	stopAgents func()
 }
 
 // close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
@@ -220,6 +255,10 @@ type resources struct {
 // 取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
+
+	if r.stopAgents != nil {
+		r.stopAgents()
+	}
 
 	if r.db != nil {
 		if err := r.db.Close(); err != nil {

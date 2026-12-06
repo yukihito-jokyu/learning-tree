@@ -4,6 +4,7 @@ package usecase
 import (
 	"context"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -95,11 +96,21 @@ type RequestRepository interface {
 	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
 }
 
-// Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。
-// 記録を確定した後に呼ぶ。知らせは送りっぱなしで、失敗しても操作の答えは変えない。
+// AgentClient は、作成の AI（Claude Code・Codex）の接続の部品を起動してつなぐ。
+type AgentClient interface {
+	// Connect は、agent の接続の部品を起動し、初めのやり取りとログインの確かめをする。
+	// つながったら、部品のプロセスが終わると閉じるチャネルを返す。ctx を止めると部品を止める。
+	// つなげなかったときは、理由を持つ *agentconnection.ConnectError を返す。
+	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error)
+}
+
+// Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。中身は対象の ID だけにし、画面は受けたら取り直す。
+// 記録を変える操作では、確定した後に呼ぶ。知らせは送りっぱなしで、失敗しても操作の答えは変えない。
 type Notifier interface {
 	// QueueChanged は作成キューの依頼が変わったことを知らせる。
 	QueueChanged(ctx context.Context, requestID string)
 	// MapChanged はプロジェクトのマップが変わったことを知らせる。
 	MapChanged(ctx context.Context, projectID string)
+	// ConnectionChanged は、作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
+	ConnectionChanged(ctx context.Context, agent, state string)
 }

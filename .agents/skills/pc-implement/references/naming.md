@@ -71,6 +71,7 @@
 | 送る | `Send` | `SendPrompt` |
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
+| 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -123,6 +124,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレート | `templates` | `template` | pc |
 | 動画 | `videos` | `video` | pc |
 | 作成の依頼 | `requests` | `request` | pc |
+| 作成のAIとのつながり（状態「PCアプリから外へのつながりの状態」のうち Claude Code と Codex の2つ） | なし（中核のメモリの状態で保存しない） | `agent_connection` | pc |
 
 ### 2.2 機能
 
@@ -143,6 +145,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
 | 作成キューに入れる依頼を作る（元の動画・派生・指示での手直し） | `request` | `Create` | `useCreateRequestMutation` |
 | テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
+| 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
+| 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
+| 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 
 ### 2.3 画面
 
@@ -180,6 +185,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | コード | 元（設計書の窓口か domain のエラー） | 画面の文の題 |
 |---|---|---|
+| `AGENT_CONNECTION_INVALID_AGENT` | `agentconnection.ErrInvalidAgent` | この作成の AI にはつなげません。 |
 | `APP_SETTING_INVALID_KEY` | `appsetting.ErrInvalidKey` | この設定はまだ保存できません。 |
 | `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |

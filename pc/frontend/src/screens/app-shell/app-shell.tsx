@@ -5,6 +5,7 @@ import { FileTextIcon } from "@learning-tree/ui/icons/file-text";
 import { FolderIcon } from "@learning-tree/ui/icons/folder";
 import { GlobeIcon } from "@learning-tree/ui/icons/globe";
 import { UserIcon } from "@learning-tree/ui/icons/user";
+import { AgentConnectionStatus } from "./agent-connection-status";
 import { NavLink } from "./nav-link";
 
 type AppShellProps = {
@@ -12,7 +13,7 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-// PCアプリの全体の枠。左のメニューは上にロゴと名前、その下に5つの項目を置き、窓の高さに固定する。右の領域だけをスクロールする
+// PCアプリの全体の枠。左のメニューは上にロゴと名前、その下に5つの項目、いちばん下に作成の AI との接続を置き、窓の高さに固定する。右の領域だけをスクロールする
 // 左のメニューを先に置き、Tab で左のメニューから右の領域へ移る
 export function AppShell({ children }: AppShellProps) {
   return (
@@ -43,6 +44,7 @@ export function AppShell({ children }: AppShellProps) {
             設定
           </NavLink>
         </div>
+        <AgentConnectionStatus />
       </nav>
       {/* 輪は窓の端で切れないよう内側に描く */}
       <main

@@ -247,3 +247,21 @@ func newTemplateListResponse(out *usecase.TemplateListOutput) TemplateListRespon
 
 	return res
 }
+
+// ReconnectAgentConnectionRequest は、つなぎ直す作成の AI（claude_code か codex）。
+type ReconnectAgentConnectionRequest struct {
+	Agent string `json:"agent"`
+}
+
+// AgentConnectionResponse は画面に返す、1つの作成の AI とのつながり。State は disconnected・connecting・connected、
+// Reason はつながっていない理由（node_not_found・install_failed・start_failed・handshake_failed・login_required・exited）で、ほかは空。
+type AgentConnectionResponse struct {
+	Agent  string `json:"agent"`
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+}
+
+// AgentConnectionListResponse は画面に返す、作成の AI とのつながりの一覧。
+type AgentConnectionListResponse struct {
+	Items []AgentConnectionResponse `json:"items"`
+}
