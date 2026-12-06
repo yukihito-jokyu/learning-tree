@@ -28,6 +28,8 @@ export type {
     PreviewDeleteProjectResponse,
     ProjectListResponse,
     ProjectResponse,
+    RequestListResponse,
+    RequestResponse,
     TemplateListResponse,
     TemplateResponse,
     UpdateAppSettingRequest,

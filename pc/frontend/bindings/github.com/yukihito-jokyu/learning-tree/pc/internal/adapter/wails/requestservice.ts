@@ -20,3 +20,10 @@ import * as $models from "./models.js";
 export function Create(req: $models.CreateRequestRequest): $CancellablePromise<$models.CreateRequestResponse | null> {
     return $Call.ByID(757605610, req);
 }
+
+/**
+ * List は、作成キューの依頼を、取り消し済みを除いて待ちの並びの順にすべて返す（設計書の「記録を読み取る」の op=queue）。
+ */
+export function List(): $CancellablePromise<$models.RequestListResponse | null> {
+    return $Call.ByID(2104857434);
+}

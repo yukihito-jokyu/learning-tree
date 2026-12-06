@@ -137,6 +137,32 @@ export interface ProjectResponse {
 }
 
 /**
+ * RequestListResponse は画面に返す作成キューの依頼の一覧。取り消し済みを除き、待ちの並びの順に並ぶ。
+ */
+export interface RequestListResponse {
+    "items": RequestResponse[] | null;
+}
+
+/**
+ * RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
+ * 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
+ * device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+ */
+export interface RequestResponse {
+    "id": string;
+    "kind": string;
+    "state": string;
+    "title": string;
+    "queuePosition": number;
+    "revision": number;
+    "origin": string;
+    "agent": string | null;
+    "instruction": string | null;
+    "errorSummary": string | null;
+    "createdAt": number;
+}
+
+/**
  * TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
  */
 export interface TemplateListResponse {
