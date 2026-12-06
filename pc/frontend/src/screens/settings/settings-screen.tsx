@@ -47,7 +47,7 @@ export function SettingsScreen() {
   };
 
   return (
-    <div className="flex flex-col gap-6 px-8 pt-7 pb-12">
+    <div className="flex flex-col gap-6 p-8">
       <h1 className="text-title">設定</h1>
       <div className="flex w-full max-w-215 flex-col gap-6">{body()}</div>
     </div>
