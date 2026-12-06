@@ -33,9 +33,13 @@ CREATE TABLE requests (
     created_at     INTEGER NOT NULL,
     started_at     INTEGER,
     finished_at    INTEGER,
+    -- 作成の AI は、root_create・derive_create・instruct_fix では必須、ほかは NULL（data.md の requests.agent）
+    CHECK (
+        (kind IN ('root_create', 'derive_create', 'instruct_fix')) = (agent IS NOT NULL)
+    ),
     CHECK (
         kind NOT IN ('root_create', 'derive_create', 'instruct_fix')
-        OR (agent IS NOT NULL AND instruction IS NOT NULL)
+        OR instruction IS NOT NULL
     )
 ) STRICT;
 

@@ -309,6 +309,12 @@ func TestMigrations_RequestsAndVideosCheck(t *testing.T) {
 				VALUES (:rid, :pid, 'export', 1, :now)`,
 		},
 		{
+			name: "書き出しに AI を付けると入らない",
+			q: `INSERT INTO requests (id, project_id, kind, agent, instruction, queue_position, created_at)
+				VALUES (:rid, :pid, 'export', 'codex', '文', 1, :now)`,
+			wantFail: true,
+		},
+		{
 			name: "決まった種類にない kind は入らない",
 			q: `INSERT INTO requests (id, project_id, kind, queue_position, created_at)
 				VALUES (:rid, :pid, 'root', 1, :now)`,
