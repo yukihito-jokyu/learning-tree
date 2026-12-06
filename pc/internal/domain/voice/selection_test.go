@@ -253,29 +253,3 @@ func TestFromSettings(t *testing.T) {
 		})
 	}
 }
-
-func TestValidateRef(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		ref     string
-		wantErr error
-	}{
-		{name: "voicevox の話者の参照は通る", ref: "voicevox:3"},
-		{name: "モデルの声の参照は通る", ref: "omnivoice:"},
-		{name: "区切りの無い参照は ErrInvalidSelectionEngine", ref: "voicevox", wantErr: voice.ErrInvalidSelectionEngine},
-		{name: "負の話者は ErrInvalidSelectionSpeaker", ref: "voicevox:-1", wantErr: voice.ErrInvalidSelectionSpeaker},
-		{name: "形の違う名前は ErrInvalidSelectionVoice", ref: "voxcpm2:あ", wantErr: voice.ErrInvalidSelectionVoice},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if err := voice.ValidateRef(tt.ref); !errors.Is(err, tt.wantErr) {
-				t.Fatalf("ValidateRef() error = %v, wantErr %v", err, tt.wantErr)
-			}
-		})
-	}
-}

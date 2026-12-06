@@ -86,14 +86,6 @@ func FromSettings(ref, voicevoxURL string) Selection {
 	return Selection{engine: EngineVoicevox, speaker: fallbackSpeaker, voicevoxURL: voicevoxURL}
 }
 
-// ValidateRef は、声の参照の形を確かめる。「voxcpm2:名前」「omnivoice:名前」（名前は空でもよい）「voicevox:話者のID」のどれかでなければ、
-// 形の合わない部分のエラーを返す。
-func ValidateRef(ref string) error {
-	_, err := parseRef(ref, DefaultVoicevoxURL)
-
-	return err
-}
-
 // ValidateVoicevoxURL は、VOICEVOX ENGINE の場所が自分の PC の中の http かを、URL を解いて確かめる
 // （http で、ホストが 127.0.0.1 か localhost で、ポートがあり、利用者の名前と経路と問い合わせが無い）。
 func ValidateVoicevoxURL(raw string) error {

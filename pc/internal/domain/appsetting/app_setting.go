@@ -8,7 +8,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
-// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つと、下の声の2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
+// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
 const (
 	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
 	KeyTheme Key = "theme"
@@ -16,7 +16,8 @@ const (
 	KeyProjectsRoot Key = "projects_root"
 )
 
-// 声の設定の名前。値の形は domain/voice の規則で確かめる（設計書の「設定を保存する」の検査順）。
+// 声の設定の名前。汎用の New では受けず、声の画面の保存（NewVoiceSettings）だけで作る。
+// 登録した声か・話者があるかの確かめは、声の画面の保存の手順にしかないため。
 const (
 	// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
 	KeyDefaultVoice Key = "default_voice"
@@ -62,6 +63,18 @@ func New(key, value string) (*AppSetting, error) {
 	return &AppSetting{key: k, value: value}, nil
 }
 
+// NewVoiceSettings は、検査した声の選び方から、既定の声（default_voice）と VOICEVOX ENGINE の場所（voicevox_url）の
+// 2つの設定を作る。値の形は voice.NewSelection で確かめ済み。
+func NewVoiceSettings(sel voice.Selection) (*AppSetting, *AppSetting) {
+	return &AppSetting{
+		key:   KeyDefaultVoice,
+		value: sel.Ref(),
+	}, &AppSetting{
+		key:   KeyVoicevoxURL,
+		value: sel.VoicevoxURL(),
+	}
+}
+
 // Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
 func Reconstruct(key, value string) *AppSetting {
 	return &AppSetting{key: Key(key), value: value}
@@ -77,7 +90,7 @@ func (s *AppSetting) Value() string { return s.value }
 func (k Key) String() string { return string(k) }
 
 func (k Key) accepted() bool {
-	return k == KeyTheme || k == KeyProjectsRoot || k == KeyDefaultVoice || k == KeyVoicevoxURL
+	return k == KeyTheme || k == KeyProjectsRoot
 }
 
 func validateValue(key Key, value string) error {
@@ -96,18 +109,8 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice:
-		if voice.ValidateRef(value) != nil {
-			return ErrInvalidValue
-		}
-
-	case KeyVoicevoxURL:
-		if voice.ValidateVoicevoxURL(value) != nil {
-			return ErrInvalidValue
-		}
-
-	case KeyDefaultAgent:
-		// まだ受けない名前なので、ここには来ない（accepted で断る）
+	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent:
+		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}
 
 	return nil

@@ -108,15 +108,7 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 		}
 	}
 
-	defaultVoice, err := appsetting.New(appsetting.KeyDefaultVoice.String(), sel.Ref())
-	if err != nil {
-		return err
-	}
-
-	voicevoxURL, err := appsetting.New(appsetting.KeyVoicevoxURL.String(), sel.VoicevoxURL())
-	if err != nil {
-		return err
-	}
+	defaultVoice, voicevoxURL := appsetting.NewVoiceSettings(sel)
 
 	err = uc.tx.Do(ctx, func(ctx context.Context) error {
 		for _, s := range []*appsetting.AppSetting{defaultVoice, voicevoxURL} {

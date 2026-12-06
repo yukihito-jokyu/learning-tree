@@ -7,10 +7,8 @@ import (
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
-
-// spoofedURL は、設計書の「使うエンジンと既定の声を保存する」にある、前方一致をごまかす場所の例。
-const spoofedURL = "http://127.0.0.1:1@example.com/" //nolint:gosec // G101: 利用者の名前の形をした試しの値で、資格情報ではない
 
 func TestNew(t *testing.T) {
 	t.Parallel()
@@ -69,26 +67,17 @@ func TestNew(t *testing.T) {
 			value:   "",
 			wantErr: appsetting.ErrInvalidValue,
 		},
-		{name: "default_voice に声の参照を渡すと作れる", key: "default_voice", value: "omnivoice:my-voice"},
-		{name: "default_voice にモデルの声の参照を渡すと作れる", key: "default_voice", value: "voxcpm2:"},
 		{
-			name:    "default_voice に知らないエンジンの参照を渡すと ErrInvalidValue",
+			name:    "default_voice は声の画面の保存だけで書くので ErrInvalidKey",
 			key:     "default_voice",
-			value:   "s2:my-voice",
-			wantErr: appsetting.ErrInvalidValue,
+			value:   "omnivoice:my-voice",
+			wantErr: appsetting.ErrInvalidKey,
 		},
 		{
-			name:    "default_voice に負の話者を渡すと ErrInvalidValue",
-			key:     "default_voice",
-			value:   "voicevox:-1",
-			wantErr: appsetting.ErrInvalidValue,
-		},
-		{name: "voicevox_url に自分の PC の場所を渡すと作れる", key: "voicevox_url", value: "http://localhost:50021"},
-		{
-			name:    "voicevox_url に外の住所を渡すと ErrInvalidValue",
+			name:    "voicevox_url は声の画面の保存だけで書くので ErrInvalidKey",
 			key:     "voicevox_url",
-			value:   spoofedURL,
-			wantErr: appsetting.ErrInvalidValue,
+			value:   "http://localhost:50021",
+			wantErr: appsetting.ErrInvalidKey,
 		},
 		{
 			// flow:#13/E16
@@ -121,6 +110,46 @@ func TestNew(t *testing.T) {
 
 			if got.Key().String() != tt.key || got.Value() != tt.value {
 				t.Errorf("New() = (%s, %s), want (%s, %s)", got.Key(), got.Value(), tt.key, tt.value)
+			}
+		})
+	}
+}
+
+func TestNewVoiceSettings(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		engine    string
+		voiceName string
+		speaker   int64
+		wantVoice string
+	}{
+		{name: "録音から作った声なら、その参照と場所の2つを作る", engine: "omnivoice", voiceName: "my-voice", wantVoice: "omnivoice:my-voice"},
+		{name: "VOICEVOX なら、話者の参照と場所の2つを作る", engine: "voicevox", speaker: 8, wantVoice: "voicevox:8"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sel, err := voice.NewSelection(tt.engine, tt.voiceName, tt.speaker, "http://localhost:50022")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defaultVoice, voicevoxURL := appsetting.NewVoiceSettings(sel)
+			if defaultVoice.Key() != appsetting.KeyDefaultVoice || defaultVoice.Value() != tt.wantVoice {
+				t.Errorf(
+					"default_voice = (%s, %s), want (default_voice, %s)",
+					defaultVoice.Key(),
+					defaultVoice.Value(),
+					tt.wantVoice,
+				)
+			}
+
+			if voicevoxURL.Key() != appsetting.KeyVoicevoxURL || voicevoxURL.Value() != "http://localhost:50022" {
+				t.Errorf("voicevox_url = (%s, %s)", voicevoxURL.Key(), voicevoxURL.Value())
 			}
 		})
 	}
