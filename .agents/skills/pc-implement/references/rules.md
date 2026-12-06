@@ -783,6 +783,7 @@ frontend/src/
 - ファイル名は kebab-case（lint で止まる）。例外は `routes/` の中で、道具が決める名前（`__root.tsx`・`$projectId`）を使う
 - 住所と `screens/` のフォルダの名前は naming.md の 1.6 で決める（聞いて決める）
 - いくつかの画面で使う、画面の部品でも bindings の取得でもない処理は `src/` 直下に `<名詞>.ts` で置く（`error-messages.ts`・`projects-root.ts`）。1つの画面だけで使うものは、その画面のフォルダに置く
+- ui.md の1つの画面を、住所を分けて2つの `XxxScreen` で出すとき（テンプレートを作る・直す）は、2つを同じ `screens/<画面>/` に置き、欄などの部品をそのフォルダで共有する
 - `lib`・`utils`・`common`・`helpers`・`shared`・`components` のフォルダを作らない。部品は web/ui か、使う画面のフォルダに置く
 
 ### 10.2 画面の切り替え（TanStack Router）
