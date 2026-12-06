@@ -34,7 +34,8 @@ func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Rea
 
 // 録音を WAV にできない理由。RecordingConverter がこれで包んで返す。
 var (
-	// ErrFFmpegMissing は、学習者のシェルで FFmpeg が見つからないことを表す。
+	// ErrFFmpegMissing は、学習者のシェルで FFmpeg が見つからないことを表す。録音の確かめでは、シェルが答えないときも
+	// CheckRecording がこれに包み替える（どちらも FFMPEG_NOT_READY）。
 	ErrFFmpegMissing = errors.New("usecase: ffmpeg missing")
 	// ErrRecordingUnreadable は、FFmpeg が録音を WAV にできなかった（音声でない・壊れている・60秒で終わらない）ことを表す。
 	ErrRecordingUnreadable = errors.New("usecase: recording unreadable")

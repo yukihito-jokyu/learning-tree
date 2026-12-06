@@ -103,8 +103,9 @@ const messages: Record<string, ErrorText> = {
     description: "WAV・MP3・M4A・AAC・OGG・WebM・MP4 の音声のファイルを選んでください。",
   },
   FFMPEG_NOT_READY: {
-    title: "FFmpeg が見つかりません。",
-    description: "FFmpeg を入れてから、もう一度お試しください。",
+    title: "録音を確かめる FFmpeg を使えません。",
+    description:
+      "FFmpeg を入れてから、もう一度お試しください。入れてあるときは、ターミナルが開くかを確かめてください。",
   },
   VOICE_INVALID_SELECTION_ENGINE: {
     title: "このエンジンは選べません。",

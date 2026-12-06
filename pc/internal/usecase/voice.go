@@ -170,6 +170,12 @@ func (uc *VoiceUsecase) CheckRecording(ctx context.Context, in CheckRecordingInp
 			return nil, fmt.Errorf("measure recording: %w: %w", voice.ErrInvalidRecording, err)
 		}
 
+		// シェルが答えないときは、FFmpeg を使えないときと同じく FFMPEG_NOT_READY にする。ErrShellNoAnswer は local-tts を
+		// 使えない誤り（TTS_NOT_READY）にも当たるので、鎖に残さずに文だけを残す
+		if errors.Is(err, ErrShellNoAnswer) {
+			return nil, fmt.Errorf("measure recording: %w: %s", ErrFFmpegMissing, err.Error())
+		}
+
 		return nil, fmt.Errorf("measure recording: %w", err)
 	}
 

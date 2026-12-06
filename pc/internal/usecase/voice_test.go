@@ -453,11 +453,11 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 			wantErr:      ErrFFmpegMissing,
 		},
 		{
-			name:         "シェルが答えなければ、録音の誤りにせずそのことを包んで返す",
-			converter:    &fakeRecordingConverter{err: ErrShellNoAnswer},
+			name:         "シェルが答えなければ、録音の誤りにせず FFmpeg を使えない誤りに包み替える",
+			converter:    &fakeRecordingConverter{err: fmt.Errorf("%w: /bin/zsh -ilc", ErrShellNoAnswer)},
 			input:        CheckRecordingInput{Recording: rec, Ext: "webm"},
 			wantMeasured: []string{"webm 9 30"},
-			wantErr:      ErrShellNoAnswer,
+			wantErr:      ErrFFmpegMissing,
 		},
 		{
 			name:         "30秒を超えて測った長さは、WAV にしなくてもその長さで断る",
@@ -519,8 +519,15 @@ func withCredit(s VoicevoxSpeaker, credit string, nonCommercial bool) VoicevoxSp
 func assertRecordingErr(t *testing.T, err error, wantSeconds float64) {
 	t.Helper()
 
-	if errors.Is(err, ErrShellNoAnswer) && errors.Is(err, voice.ErrInvalidRecording) {
-		t.Errorf("CheckRecording() error = %v, want 録音の誤りにしない", err)
+	// シェルが答えない誤りを鎖に残すと、local-tts を使えない誤り（TTS_NOT_READY）と見分けられない
+	if errors.Is(err, ErrShellNoAnswer) {
+		t.Errorf("CheckRecording() error = %v, want ErrShellNoAnswer を包まない", err)
+	}
+
+	if errors.Is(err, ErrFFmpegMissing) {
+		if got, _ := DescribeError(err, "INTERNAL"); got.Code != "FFMPEG_NOT_READY" {
+			t.Errorf("DescribeError(%v) = %+v, want FFMPEG_NOT_READY", err, got)
+		}
 	}
 
 	if errors.Is(err, ErrRecordingUnreadable) && !errors.Is(err, voice.ErrInvalidRecording) {

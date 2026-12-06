@@ -228,7 +228,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `TEMPLATE_IS_DEFAULT` | 設計書の「テンプレートを削除する」（`template.ErrTemplateIsDefault`。既定にしているプロジェクトの名前を `*template.DefaultError` から `projectNames` に付ける） | 既定のテンプレートは削除できません。 |
 | `VOICE_INVALID_RECORDING` | `voice.ErrInvalidRecording`（録音が空か20MiBを超える、FFmpeg が変換できない（`usecase.ErrRecordingUnreadable` を包む）、長さが5秒未満か30秒を超える。長さの誤りは測った長さを `*voice.SecondsError` から `seconds` に付ける） | この録音は使えません。（長さの誤りは「録音が 3.2 秒でした。」） |
 | `VOICE_INVALID_EXT` | `voice.ErrInvalidExt` | この形式のファイルは使えません。 |
-| `FFMPEG_NOT_READY` | 設計書の「録音を確かめる（VoiceService.CheckRecording）」の「FFmpegが変換できない」のうち、学習者のシェルで FFmpeg が見つからないとき（`usecase.ErrFFmpegMissing`） | FFmpeg が見つかりません。 |
+| `FFMPEG_NOT_READY` | 人が決めた（2026-12-07）。設計書の「録音を確かめる（VoiceService.CheckRecording）」の「FFmpegが変換できない」のうち、学習者のシェルで FFmpeg が見つからないか、シェルが答えないとき（`usecase.ErrFFmpegMissing`。シェルが答えない `usecase.ErrShellNoAnswer` は、CheckRecording がこれに包み替える） | 録音を確かめる FFmpeg を使えません。 |
 | `VOICE_INVALID_SELECTION_ENGINE` | `voice.ErrInvalidSelectionEngine` | このエンジンは選べません。 |
 | `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice`（名前の形が違うか、local-tts が答えて登録した声に無い） | 登録した声ではありません。 |
 | `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
