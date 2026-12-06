@@ -10,6 +10,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // uuidVersion4 は UUID の版4。版は7バイト目の上の4ビットにある。
@@ -51,11 +52,11 @@ func TestNew(t *testing.T) {
 			wantVoice:       "voxcpm2:",
 		},
 		{
-			name:         "既定の声が無ければ voicevox:3 にする",
+			name:         "VOICEVOX の話者を選べば、その声の参照を持つ",
 			inName:       "線形代数",
 			wantName:     "線形代数",
-			wantVoice:    "voicevox:3",
-			defaultVoice: "",
+			wantVoice:    "voicevox:8",
+			defaultVoice: "voicevox:8",
 		},
 		{
 			name:      "名前がちょうど100文字なら作れる",
@@ -94,7 +95,9 @@ func TestNew(t *testing.T) {
 
 			c := project.Content{Name: tt.inName, Description: tt.inDescription, DefaultTemplates: defaults}
 
-			got, err := project.New(c, root, tt.defaultVoice, now)
+			v := voice.FromSettings(tt.defaultVoice, voice.DefaultVoicevoxURL)
+
+			got, err := project.New(c, root, v, now)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("New() error = %v, wantErr %v", err, tt.wantErr)
 			}

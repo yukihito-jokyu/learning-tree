@@ -34,14 +34,16 @@ export interface AppSettingResponse {
 }
 
 /**
- * CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+ * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
+ * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
  */
 export interface CreateProjectRequest {
     "name": string;
     "description": string | null;
     "defaultRootTemplateId": string | null;
     "defaultDeriveTemplateId": string | null;
+    "voice": string | null;
 }
 
 /**
@@ -212,6 +214,13 @@ export interface RequestResponse {
 }
 
 /**
+ * SaveVoiceRequest は、使うエンジンと既定の声を保存するときの入力。
+ */
+export interface SaveVoiceRequest {
+    "selection": VoiceSelection;
+}
+
+/**
  * SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
  * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
  * ExpectedRevision は画面が持っている版。
@@ -346,4 +355,60 @@ export interface UpdateTemplateResponse {
     "templateId": string;
     "revision": number;
     "state": string;
+}
+
+/**
+ * VoiceEngineResponse は、local-tts の doctor のエンジンの1つ。
+ */
+export interface VoiceEngineResponse {
+    "engine": string;
+    "label": string;
+    "installed": boolean;
+    "model": boolean;
+    "listening": boolean;
+}
+
+/**
+ * VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
+ * 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
+ */
+export interface VoicePageResponse {
+    "selection": VoiceSelection;
+    "engines": VoiceEngineResponse[] | null;
+    "voices": VoiceResponse[] | null;
+    "voicevoxVersion": string;
+    "voicevoxSpeakers": VoicevoxSpeakerResponse[] | null;
+    "error": string;
+}
+
+/**
+ * VoiceResponse は、録音から作った声の1つ。CreatedAt は登録した時刻（UTC のミリ秒）で、読めなければ 0。
+ */
+export interface VoiceResponse {
+    "name": string;
+    "seconds": number;
+    "createdAt": number;
+    "transcript": string;
+}
+
+/**
+ * VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。
+ */
+export interface VoiceSelection {
+    "engine": string;
+    "voice": string;
+    "speaker": number;
+    "voicevoxUrl": string;
+}
+
+/**
+ * VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。Credit は YouTube の説明に入れる表記、
+ * NonCommercial は非営利の目的だけで使えるキャラクターか。
+ */
+export interface VoicevoxSpeakerResponse {
+    "id": number;
+    "name": string;
+    "style": string;
+    "credit": string;
+    "nonCommercial": boolean;
 }

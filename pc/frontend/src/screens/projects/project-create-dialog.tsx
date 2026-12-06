@@ -1,4 +1,5 @@
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
+import { emptyFormValues } from "./project-fields";
 import { ProjectForm } from "./project-form";
 import { useProjectCreate } from "./use-project-create";
 
@@ -22,7 +23,8 @@ export function ProjectCreateDialog({ onClose }: ProjectCreateDialogProps) {
       className="max-w-140"
     >
       <ProjectForm
-        initial={{ name: "", description: "", defaultRootTemplateId: "", defaultDeriveTemplateId: "" }}
+        initial={emptyFormValues}
+        withVoice
         error={error}
         pending={pending}
         submitLabel="作ってマップを開く"

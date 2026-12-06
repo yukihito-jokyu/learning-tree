@@ -8,16 +8,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 const (
 	maxNameLength        = 100
 	maxDescriptionLength = 1000
 )
-
-// fallbackVoice は、既定の声（app_settings の default_voice）をまだ保存していないときの声。
-// 声の設計（docs/detailed/voice/common.md）で、性能をまだ読めていないときは voicevox として扱い「voicevox:3」にする。
-const fallbackVoice = "voicevox:3"
 
 // Project は学習のまとまり。動画のマップを持つ単位である。
 type Project struct {
@@ -60,17 +57,12 @@ type Content struct {
 // New は不変条件を検証してプロジェクトを作る。
 // 名前は前後の空白を除いて1〜100文字、説明は前後の空白を除いて1000文字以下でなければならない。
 // フォルダは projectsRoot（検証済みの作業フォルダの絶対パス）の下の ID の名前にする。
-// 声は defaultVoice（保存済みの既定の声）にし、空なら fallbackVoice にする。
+// 声は検証済みの選び方 v の声の参照にする。
 // 作ったときは開いたことにする（作るとそのままマップを開くため）。
-func New(c Content, projectsRoot, defaultVoice string, now time.Time) (*Project, error) {
+func New(c Content, projectsRoot string, v voice.Selection, now time.Time) (*Project, error) {
 	name, description, err := normalizeNameAndDescription(c.Name, c.Description)
 	if err != nil {
 		return nil, err
-	}
-
-	voice := defaultVoice
-	if voice == "" {
-		voice = fallbackVoice
 	}
 
 	id := NewID()
@@ -81,7 +73,7 @@ func New(c Content, projectsRoot, defaultVoice string, now time.Time) (*Project,
 		description: description,
 		folderPath:  filepath.Join(projectsRoot, id.String()),
 		defaults:    c.DefaultTemplates,
-		voice:       voice,
+		voice:       v.Ref(),
 		createdAt:   now,
 		updatedAt:   now,
 		openedAt:    now,

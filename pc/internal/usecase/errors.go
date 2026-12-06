@@ -9,10 +9,21 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
 var ErrRevisionConflict = errors.New("usecase: revision conflict")
+
+// local-tts を使えない理由のうち、学習者に入れ方を伝えられるもの。LocalTTSClient がこれで包んで返す。
+var (
+	// ErrLocalTTSMissing は、local-tts がアプリのデータのフォルダにまだ無いことを表す。
+	ErrLocalTTSMissing = errors.New("usecase: local-tts missing")
+	// ErrUVMissing は、学習者のシェルで uv が見つからないことを表す。
+	ErrUVMissing = errors.New("usecase: uv missing")
+	// ErrShellNoAnswer は、学習者のシェルが uv の場所を答えなかったことを表す。
+	ErrShellNoAnswer = errors.New("usecase: shell gave no answer")
+)
 
 // FolderError は、フォルダを作れなかったことを表す。Reason は OS の返した理由。
 type FolderError struct {
@@ -51,6 +62,7 @@ var errorCodes = []struct {
 	{err: project.ErrInvalidDescription, code: "PROJECT_INVALID_DESCRIPTION"},
 	{err: project.ErrInvalidDefaultRootTemplateID, code: "PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID"},
 	{err: project.ErrInvalidDefaultDeriveTemplateID, code: "PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID"},
+	{err: project.ErrInvalidVoice, code: "PROJECT_INVALID_VOICE"},
 	{err: project.ErrNotFound, code: "PROJECT_NOT_FOUND"},
 	{err: template.ErrInvalidTemplateID, code: "TEMPLATE_INVALID_TEMPLATE_ID"},
 	{err: template.ErrInvalidKind, code: "TEMPLATE_INVALID_KIND"},
@@ -70,6 +82,10 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
+	{err: voice.ErrInvalidSelectionEngine, code: "VOICE_INVALID_SELECTION_ENGINE"},
+	{err: voice.ErrInvalidSelectionVoice, code: "VOICE_INVALID_SELECTION_VOICE"},
+	{err: voice.ErrInvalidSelectionSpeaker, code: "VOICE_INVALID_SELECTION_SPEAKER"},
+	{err: voice.ErrInvalidSelectionVoicevoxURL, code: "VOICE_INVALID_SELECTION_VOICEVOX_URL"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }

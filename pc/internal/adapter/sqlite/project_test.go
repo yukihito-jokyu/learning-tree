@@ -13,8 +13,12 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
+
+// fallbackVoice は、試しに作るプロジェクトの声（既定の声を保存していないときの voicevox:3）。
+var fallbackVoice = voice.FromSettings("", "")
 
 func TestProjectRepository_Create(t *testing.T) {
 	t.Parallel()
@@ -426,7 +430,7 @@ func createProjectsInMixedOrder(
 		{Name: "解析"},
 		{Name: "線形代数", DefaultTemplates: defaults},
 	} {
-		p, err := project.New(c, "/Users/a/学習"+strconv.Itoa(i), "", now)
+		p, err := project.New(c, "/Users/a/学習"+strconv.Itoa(i), fallbackVoice, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -477,7 +481,7 @@ func newProjectWith(t *testing.T, name string, defaults project.DefaultTemplates
 	p, err := project.New(
 		project.Content{Name: name, Description: "行列", DefaultTemplates: defaults},
 		"/Users/a/学習",
-		"",
+		fallbackVoice,
 		now,
 	)
 	if err != nil {

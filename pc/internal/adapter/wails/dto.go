@@ -23,13 +23,15 @@ func newAppSettingResponse(out usecase.AppSettingOutput) AppSettingResponse {
 	return AppSettingResponse{Key: out.Key, Value: out.Value}
 }
 
-// CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+// CreateProjectRequest はプロジェクトを作るときの入力。
 // DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
+// Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
 type CreateProjectRequest struct {
 	Name                    string  `json:"name"`
 	Description             *string `json:"description"`
 	DefaultRootTemplateID   *string `json:"defaultRootTemplateId"`
 	DefaultDeriveTemplateID *string `json:"defaultDeriveTemplateId"`
+	Voice                   *string `json:"voice"`
 }
 
 // CreateProjectResponse は画面に返す、作ったプロジェクトの ID と版（設計書の「プロジェクトを作る・直す」の success の項目）。
@@ -350,4 +352,109 @@ type AgentConnectionResponse struct {
 // AgentConnectionListResponse は画面に返す、作成の AI とのつながりの一覧。
 type AgentConnectionListResponse struct {
 	Items []AgentConnectionResponse `json:"items"`
+}
+
+// VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。
+type VoiceSelection struct {
+	Engine      string `json:"engine"`
+	Voice       string `json:"voice"`
+	Speaker     int64  `json:"speaker"`
+	VoicevoxURL string `json:"voicevoxUrl"`
+}
+
+// SaveVoiceRequest は、使うエンジンと既定の声を保存するときの入力。
+type SaveVoiceRequest struct {
+	Selection VoiceSelection `json:"selection"`
+}
+
+// VoiceEngineResponse は、local-tts の doctor のエンジンの1つ。
+type VoiceEngineResponse struct {
+	Engine    string `json:"engine"`
+	Label     string `json:"label"`
+	Installed bool   `json:"installed"`
+	Model     bool   `json:"model"`
+	Listening bool   `json:"listening"`
+}
+
+// VoiceResponse は、録音から作った声の1つ。CreatedAt は登録した時刻（UTC のミリ秒）で、読めなければ 0。
+type VoiceResponse struct {
+	Name       string  `json:"name"`
+	Seconds    float64 `json:"seconds"`
+	CreatedAt  int64   `json:"createdAt"`
+	Transcript string  `json:"transcript"`
+}
+
+// VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。Credit は YouTube の説明に入れる表記、
+// NonCommercial は非営利の目的だけで使えるキャラクターか。
+type VoicevoxSpeakerResponse struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Style         string `json:"style"`
+	Credit        string `json:"credit"`
+	NonCommercial bool   `json:"nonCommercial"`
+}
+
+// VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
+// 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
+type VoicePageResponse struct {
+	Selection        VoiceSelection             `json:"selection"`
+	Engines          *[]VoiceEngineResponse     `json:"engines"`
+	Voices           *[]VoiceResponse           `json:"voices"`
+	VoicevoxVersion  string                     `json:"voicevoxVersion"`
+	VoicevoxSpeakers *[]VoicevoxSpeakerResponse `json:"voicevoxSpeakers"`
+	Error            string                     `json:"error"`
+}
+
+func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
+	res := VoicePageResponse{
+		Selection: VoiceSelection{
+			Engine:      out.Selection.Engine,
+			Voice:       out.Selection.Voice,
+			Speaker:     out.Selection.Speaker,
+			VoicevoxURL: out.Selection.VoicevoxURL,
+		},
+		VoicevoxVersion: out.VoicevoxVersion,
+		Error:           out.Error,
+	}
+
+	if out.Engines != nil {
+		engines := make([]VoiceEngineResponse, 0, len(out.Engines))
+		for _, e := range out.Engines {
+			engines = append(engines, VoiceEngineResponse{
+				Engine: e.Engine, Label: e.Label, Installed: e.Installed, Model: e.Model, Listening: e.Listening,
+			})
+		}
+
+		res.Engines = &engines
+	}
+
+	if out.Voices != nil {
+		voices := make([]VoiceResponse, 0, len(out.Voices))
+		for _, v := range out.Voices {
+			var createdAt int64
+			if !v.CreatedAt.IsZero() {
+				createdAt = v.CreatedAt.UnixMilli()
+			}
+
+			voices = append(
+				voices,
+				VoiceResponse{Name: v.Name, Seconds: v.Seconds, CreatedAt: createdAt, Transcript: v.Transcript},
+			)
+		}
+
+		res.Voices = &voices
+	}
+
+	if out.VoicevoxSpeakers != nil {
+		speakers := make([]VoicevoxSpeakerResponse, 0, len(out.VoicevoxSpeakers))
+		for _, s := range out.VoicevoxSpeakers {
+			speakers = append(speakers, VoicevoxSpeakerResponse{
+				ID: s.ID, Name: s.Name, Style: s.Style, Credit: s.Credit, NonCommercial: s.NonCommercial,
+			})
+		}
+
+		res.VoicevoxSpeakers = &speakers
+	}
+
+	return res
 }

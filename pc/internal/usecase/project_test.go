@@ -33,8 +33,12 @@ func TestProjectUsecase_Create(t *testing.T) {
 		createErr      error // フォルダを作るときの失敗
 		repoErr        error
 		removeErr      error
-		scheduleErr    error // 後で消すフォルダに入れるときの失敗
-		commitErr      error // トランザクションの確定の失敗
+		scheduleErr    error             // 後で消すフォルダに入れるときの失敗
+		commitErr      error             // トランザクションの確定の失敗
+		ttsVoices      []TTSVoice        // local-tts に登録した声
+		ttsErr         error             // local-tts が使えない
+		speakers       []VoicevoxSpeaker // VOICEVOX ENGINE の話者
+		voicevoxErr    error             // VOICEVOX ENGINE が答えない
 		input          CreateProjectInput
 		wantVoice      string
 		wantDefaults   [2]string // 保存した既定のテンプレートの ID（元の動画用・派生用）。空は選んでいない
@@ -117,6 +121,87 @@ func TestProjectUsecase_Create(t *testing.T) {
 			saved:     map[string]string{"projects_root": folderA, "default_voice": "omnivoice:my-voice"},
 			input:     CreateProjectInput{Name: "線形代数"},
 			wantVoice: "omnivoice:my-voice",
+		},
+		{
+			name:      "保存した既定の声の形が違えば voicevox:3 で作る",
+			saved:     map[string]string{"projects_root": folderA, "default_voice": "voicevox:a"},
+			input:     CreateProjectInput{Name: "線形代数"},
+			wantVoice: "voicevox:3",
+		},
+		{
+			name:      "登録した声を選ぶと、その声で作る",
+			saved:     map[string]string{"projects_root": folderA, "default_voice": "voicevox:3"},
+			ttsVoices: []TTSVoice{{Name: "my-voice"}},
+			input:     CreateProjectInput{Name: "線形代数", Voice: new("voxcpm2:my-voice")},
+			wantVoice: "voxcpm2:my-voice",
+		},
+		{
+			name:      "モデルの声は登録を確かめずに作る",
+			saved:     map[string]string{"projects_root": folderA},
+			ttsErr:    errFake,
+			input:     CreateProjectInput{Name: "線形代数", Voice: new("omnivoice:")},
+			wantVoice: "omnivoice:",
+		},
+		{
+			name:      "VOICEVOX ENGINE にある話者を選ぶと、その声で作る",
+			saved:     map[string]string{"projects_root": folderA},
+			speakers:  []VoicevoxSpeaker{{ID: 8}},
+			input:     CreateProjectInput{Name: "線形代数", Voice: new("voicevox:8")},
+			wantVoice: "voicevox:8",
+		},
+		{
+			name:      "local-tts が使えなければ、録音から作った声を形だけ確かめて作る",
+			saved:     map[string]string{"projects_root": folderA},
+			ttsErr:    errFake,
+			input:     CreateProjectInput{Name: "線形代数", Voice: new("omnivoice:other")},
+			wantVoice: "omnivoice:other",
+		},
+		{
+			name:        "VOICEVOX ENGINE が答えなければ、話者を形だけ確かめて作る",
+			saved:       map[string]string{"projects_root": folderA},
+			voicevoxErr: errFake,
+			input:       CreateProjectInput{Name: "線形代数", Voice: new("voicevox:99")},
+			wantVoice:   "voicevox:99",
+		},
+		{
+			name:           "登録していない声を選ぶと ErrInvalidVoice を返し、フォルダも行も作らない",
+			saved:          map[string]string{"projects_root": folderA},
+			ttsVoices:      []TTSVoice{{Name: "my-voice"}},
+			input:          CreateProjectInput{Name: "線形代数", Voice: new("voxcpm2:other")},
+			wantErr:        project.ErrInvalidVoice,
+			wantFolderGone: true,
+		},
+		{
+			name:           "VOICEVOX ENGINE に無い話者を選ぶと ErrInvalidVoice を返す",
+			saved:          map[string]string{"projects_root": folderA},
+			speakers:       []VoicevoxSpeaker{{ID: 8}},
+			input:          CreateProjectInput{Name: "線形代数", Voice: new("voicevox:9")},
+			wantErr:        project.ErrInvalidVoice,
+			wantFolderGone: true,
+		},
+		{
+			name:           "声の参照の形が違えば ErrInvalidVoice を返す",
+			saved:          map[string]string{"projects_root": folderA},
+			input:          CreateProjectInput{Name: "線形代数", Voice: new("s2:my-voice")},
+			wantErr:        project.ErrInvalidVoice,
+			wantFolderGone: true,
+		},
+		{
+			name:  "テンプレートと声の両方が正しくなければ、設計書の検査順のとおりテンプレートの誤りを先に返す",
+			saved: map[string]string{"projects_root": folderA},
+			input: CreateProjectInput{
+				Name:                  "線形代数",
+				DefaultRootTemplateID: new("x"),
+				Voice:                 new("s2:"),
+			},
+			wantErr:        project.ErrInvalidDefaultRootTemplateID,
+			wantFolderGone: true,
+		},
+		{
+			name:    "声と作業フォルダの両方が正しくなければ、声の誤りを先に返す",
+			saved:   map[string]string{},
+			input:   CreateProjectInput{Name: "線形代数", Voice: new("voicevox:")},
+			wantErr: project.ErrInvalidVoice,
 		},
 		{
 			name:    "名前が空なら ErrInvalidName を返し、フォルダも行も作らない",
@@ -233,6 +318,8 @@ func TestProjectUsecase_Create(t *testing.T) {
 					FolderDeletions: deletions,
 				},
 				folders,
+				&fakeLocalTTSClient{status: &LocalTTSStatus{Voices: tt.ttsVoices}, err: tt.ttsErr},
+				&fakeVoicevoxClient{speakers: tt.speakers, err: tt.voicevoxErr},
 				recordingTxManager{commitErr: tt.commitErr},
 			)
 			uc.now = func() time.Time { return now }
@@ -301,6 +388,8 @@ func TestProjectUsecase_List(t *testing.T) {
 					FolderDeletions: &fakeFolderDeletionRepository{},
 				},
 				&fakeFolderClient{},
+				nil,
+				nil,
 				fakeTxManager{},
 			)
 
@@ -498,6 +587,8 @@ func TestProjectUsecase_Update(t *testing.T) {
 					FolderDeletions: &fakeFolderDeletionRepository{},
 				},
 				&fakeFolderClient{},
+				nil,
+				nil,
 				fakeTxManager{},
 			)
 			uc.now = func() time.Time { return now }
@@ -590,6 +681,8 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 					Requests:        &fakeRequestRepository{},
 				},
 				folders,
+				nil,
+				nil,
 				fakeTxManager{},
 			)
 
@@ -774,6 +867,8 @@ func TestProjectUsecase_Delete(t *testing.T) {
 					Requests:        &fakeRequestRepository{states: tt.requestStates, err: tt.requestsErr},
 				},
 				folders,
+				nil,
+				nil,
 				fakeTxManager{},
 			)
 			uc.now = func() time.Time { return now }

@@ -29,6 +29,10 @@ const messages: Record<string, ErrorText> = {
     title: "このテンプレートは派生の既定にできません。",
     description: "保存した派生用のテンプレートを選び直してください。",
   },
+  PROJECT_INVALID_VOICE: {
+    title: "この声は選べません。",
+    description: "登録した声か、VOICEVOX にある話者を選び直してください。",
+  },
   PROJECT_INVALID_PROJECT_ID: {
     title: "プロジェクトが見つかりませんでした。",
     description: "プロジェクトの一覧から選び直してください。",
@@ -89,6 +93,22 @@ const messages: Record<string, ErrorText> = {
   TEMPLATE_IS_DEFAULT: {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",
+  },
+  VOICE_INVALID_SELECTION_ENGINE: {
+    title: "このエンジンは選べません。",
+    description: "VoxCPM2・OmniVoice・VOICEVOX から選んでください。",
+  },
+  VOICE_INVALID_SELECTION_VOICE: {
+    title: "登録した声ではありません。",
+    description: "録音から作った声の一覧から選び直してください。",
+  },
+  VOICE_INVALID_SELECTION_SPEAKER: {
+    title: "この話者は VOICEVOX にありません。",
+    description: "話者の一覧から選び直してください。",
+  },
+  VOICE_INVALID_SELECTION_VOICEVOX_URL: {
+    title: "VOICEVOX の場所が正しくありません。",
+    description: "このPCの http://127.0.0.1 か http://localhost の、ポートのある場所にしてください。",
   },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {

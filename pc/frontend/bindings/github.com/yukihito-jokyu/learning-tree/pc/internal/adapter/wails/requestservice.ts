@@ -38,6 +38,7 @@ export function Reorder(req: $models.ReorderRequestRequest): $CancellablePromise
 /**
  * SwitchAgent は、待ちの依頼の作成の AI を Claude Code か Codex に変える
  * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
+ * 入力と usecase の入力は同じ項目なので、型の変換で渡す。
  */
 export function SwitchAgent(req: $models.SwitchAgentRequestRequest): $CancellablePromise<$models.SwitchAgentRequestResponse | null> {
     return $Call.ByID(247036963, req);

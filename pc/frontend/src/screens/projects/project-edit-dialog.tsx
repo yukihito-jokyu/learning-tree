@@ -26,6 +26,8 @@ export function ProjectEditDialog({ project, onClose }: ProjectEditDialogProps) 
           description: project.description,
           defaultRootTemplateId: project.defaultRootTemplateId ?? "",
           defaultDeriveTemplateId: project.defaultDeriveTemplateId ?? "",
+          // 声は作るときだけ選ぶ（直すモーダルには欄を出さず、送らない）
+          voice: "",
         }}
         error={error}
         pending={pending}

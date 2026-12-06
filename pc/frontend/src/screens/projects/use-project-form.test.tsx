@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { emptyFormValues } from "./project-fields";
 import type { ProjectField, ProjectFormValues } from "./project-fields";
 import { appError, recordFocus } from "./project-fakes";
 import { useProjectForm } from "./use-project-form";
@@ -10,7 +11,7 @@ type Form = ReturnType<typeof useProjectForm>;
 // revision は欄を作り直す key（直すモーダルで版が変わったとき）
 type Props = { error?: unknown; dialogOpen?: boolean; initial?: ProjectFormValues; revision?: number };
 
-const empty: ProjectFormValues = { name: "", description: "", defaultRootTemplateId: "", defaultDeriveTemplateId: "" };
+const empty = emptyFormValues;
 // 名前の上限の文字数（ui.md）
 const nameMax = 100;
 const nameRule = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
@@ -34,8 +35,16 @@ function renderForm(props: Props = {}) {
         invalidCount += 1;
       },
     });
-    const { formRef, nameRef, descriptionRef, rootTemplateRef, deriveTemplateRef, nameError, descriptionError } =
-      latest.current;
+    const {
+      formRef,
+      nameRef,
+      descriptionRef,
+      rootTemplateRef,
+      deriveTemplateRef,
+      voiceRef,
+      nameError,
+      descriptionError,
+    } = latest.current;
     return (
       <dialog open={dialogOpen}>
         <button type="button">ほかの所</button>
@@ -56,6 +65,7 @@ function renderForm(props: Props = {}) {
           {descriptionError === undefined ? null : <p id="description-error">{descriptionError}</p>}
           <select aria-label="元の動画の既定" ref={rootTemplateRef} />
           <select aria-label="派生の既定" ref={deriveTemplateRef} />
+          <select aria-label="声" ref={voiceRef} />
         </form>
       </dialog>
     );
@@ -191,6 +201,7 @@ describe("useProjectForm の送った結果", () => {
     { name: "説明の誤りなら説明の欄へ戻す", field: "description", wantFocus: "説明" },
     { name: "元の動画の既定の誤りならその欄へ戻す", field: "defaultRootTemplate", wantFocus: "元の動画の既定" },
     { name: "派生の既定の誤りならその欄へ戻す", field: "defaultDeriveTemplate", wantFocus: "派生の既定" },
+    { name: "声の誤りなら声の欄へ戻す", field: "voice", wantFocus: "声" },
     { name: "欄の誤りでなければ、フォーカスを動かさない", field: undefined, wantFocus: "ほかの所" },
   ];
 
@@ -228,6 +239,14 @@ describe("useProjectForm の送った結果", () => {
       want: {
         deriveTemplateError:
           "このテンプレートは派生の既定にできません。保存した派生用のテンプレートを選び直してください。",
+        bannerText: null,
+      },
+    },
+    {
+      name: "声のコードは声の欄の下に出す",
+      code: "PROJECT_INVALID_VOICE",
+      want: {
+        voiceError: "この声は選べません。登録した声か、VOICEVOX にある話者を選び直してください。",
         bannerText: null,
       },
     },
