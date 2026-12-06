@@ -13,10 +13,10 @@ describe("EmptyState", () => {
     const { container } = render(
       <EmptyState icon={<FolderTreeIcon />} title="まだありません。" description="作ってください。" action={action} />,
     );
-    const iconBase = container.querySelector("svg")?.parentElement;
-    for (const name of ["rounded-xl", "bg-muted"]) {
-      expect(iconBase?.classList).toContain(name);
-    }
+    // アイコンは台に乗せず、muted の色で出す
+    const iconWrap = container.querySelector("svg")?.parentElement;
+    expect(iconWrap?.classList).toContain("text-muted-foreground");
+    expect(iconWrap?.classList).not.toContain("bg-muted");
     expect(screen.getByText("まだありません。")).toBeTruthy();
     expect(screen.getByText("作ってください。")).toBeTruthy();
     expect(screen.queryAllByRole("button")).toHaveLength(wantButtons);

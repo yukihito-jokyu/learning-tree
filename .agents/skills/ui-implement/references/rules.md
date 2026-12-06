@@ -214,9 +214,9 @@ export function formatTime(ms: number): string {
 
 ### 3.4 EmptyState と ErrorState
 
-- 形：中央に、`rounded-xl` の台に乗せたアイコン（この部品だけの例外）、題、説明、ボタン
-- EmptyState の台は `bg-muted`。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
-- ErrorState の台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
+- 形：中央に、アイコン、題、説明、ボタン
+- EmptyState のアイコンは台に乗せず、`text-muted-foreground` にする（晴天の icons.md）。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
+- ErrorState はアイコンを `rounded-xl` の台に乗せる（この部品だけの例外）。台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
 - 一部だけ失敗したときは ErrorState ではなく Banner を使う
 
 ```tsx
@@ -268,7 +268,7 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 - 晴天の13種（`search`・`bell`・`filt`・`star`・`box`・`cal`・`mark`・`home`・`lst`・`user`・`chev`・`arrow`・`mail`）を先に使う。ファイルは `icons/<晴天の名前>.tsx`、部品は `<名前の先頭を大文字>Icon`（`filt` → `FiltIcon`）
 - 足りなければ Lucide（`lucide-react`）から選び、`icons/<Lucide の名前の kebab-case>.tsx` に、線の太さを 1.8 にして包む（`Play` → `play.tsx` の `PlayIcon`）。画面から `lucide-react` を直接 import しない
 - 24×24 の枠、線の太さ 1.8（選択中は 2）、線の端と角は丸、色は `currentColor`
-- アイコンを色付きの台に乗せない（EmptyState・ErrorState を除く）。絵文字を使わない。アイコンだけのボタンには `aria-label` を付ける
+- アイコンを色付きの台に乗せない（ErrorState を除く）。絵文字を使わない。アイコンだけのボタンには `aria-label` を付ける
 - 晴天の13種の形は、次の `<svg>` の中身をそのまま使う
 
 ```tsx
