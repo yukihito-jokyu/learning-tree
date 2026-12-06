@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import appIconUrl from "@learning-tree/ui/icons/app-icon.svg";
-import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
+import { ClockIcon } from "@learning-tree/ui/icons/clock";
+import { FileTextIcon } from "@learning-tree/ui/icons/file-text";
+import { FolderIcon } from "@learning-tree/ui/icons/folder";
 import { GlobeIcon } from "@learning-tree/ui/icons/globe";
-import { LayoutTemplateIcon } from "@learning-tree/ui/icons/layout-template";
-import { LstIcon } from "@learning-tree/ui/icons/lst";
 import { UserIcon } from "@learning-tree/ui/icons/user";
 import { NavLink } from "./nav-link";
 
@@ -27,13 +27,13 @@ export function AppShell({ children }: AppShellProps) {
           <span className="text-subheading">学習ツリー</span>
         </div>
         <div className="flex flex-col gap-0.5">
-          <NavLink to="/projects" icon={<FolderTreeIcon />}>
+          <NavLink to="/projects" icon={<FolderIcon />}>
             プロジェクト
           </NavLink>
-          <NavLink to="/templates" icon={<LayoutTemplateIcon />}>
+          <NavLink to="/templates" icon={<FileTextIcon />}>
             テンプレート
           </NavLink>
-          <NavLink to="/queue" icon={<LstIcon />}>
+          <NavLink to="/queue" icon={<ClockIcon />}>
             作成キュー
           </NavLink>
           <NavLink to="/publish" icon={<GlobeIcon />}>
