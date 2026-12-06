@@ -981,6 +981,6 @@ createRoot(root).render(
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
 8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
-9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `__root.tsx` の受け取りの両方に書いた
+9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `notifications.ts` の表 `refetchKeys`（名前と取り直すキー）の両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った
