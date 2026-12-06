@@ -159,6 +159,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
+| 作成のAIの許可の要求に答える（interfaces.md の IF021。要求と答えの型は `PermissionRequest`・`PermissionResponse`） | `agent_connection` | `RespondPermission`（domain の関数。`adapter/acp` が許可の要求を受けて呼ぶ） | — |
 | 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
