@@ -67,22 +67,30 @@ type VoiceUsecase struct {
 	spec     *voiceSpec
 }
 
-// NewVoiceUsecase は VoiceUsecase を作る。
+// VoiceClients は、VoiceUsecase が聞く外の相手。local-tts・VOICEVOX ENGINE・PC の性能を読む命令を、引数を1つにまとめて受け取る。
+type VoiceClients struct {
+	TTS      LocalTTSClient
+	Voicevox VoicevoxClient
+	Machine  MachineClient
+}
+
+// NewVoiceUsecase は VoiceUsecase を作る。life はアプリの終了で取り消される ctx で、性能の読み取りはこの下で行う。
 func NewVoiceUsecase(
+	life context.Context,
 	settings AppSettingRepository,
 	tx TxManager,
-	tts LocalTTSClient,
-	voicevox VoicevoxClient,
-	machine MachineClient,
+	clients VoiceClients,
 ) *VoiceUsecase {
-	return &VoiceUsecase{
+	uc := &VoiceUsecase{
 		settings: settings,
 		tx:       tx,
-		tts:      tts,
-		voicevox: voicevox,
-		machine:  machine,
-		spec:     newVoiceSpec(),
+		tts:      clients.TTS,
+		voicevox: clients.Voicevox,
+		machine:  clients.Machine,
 	}
+	uc.spec = newVoiceSpec(life.Done(), func() { uc.probeSpec(life) })
+
+	return uc
 }
 
 // Page は、性能と勧めるエンジン、既定の声の参照と、local-tts のエンジンと登録した声、VOICEVOX の話者を読む（設計書の「声の画面の値を読む」）。
@@ -283,6 +291,10 @@ type VoiceRecommendationOutput struct {
 // （設計書の判断「PCアプリは起動のときにPCの性能を調べ、エンジンを勧める」）。
 type voiceSpec struct {
 	once sync.Once
+	// probe は性能を読む。アプリの終了で取り消される ctx を閉じ込めてあり、どの呼び出しが読み始めても終了の取り消しが命令に届く
+	probe func()
+	// closing はアプリの終了で閉じる
+	closing <-chan struct{}
 	// done は読み終えたら閉じる
 	done chan struct{}
 	// read は読み終えた結果。読み終える前は nil で、Save は「性能をまだ読めていない」として断らない
@@ -296,22 +308,36 @@ type specResult struct {
 	cause error
 }
 
-func newVoiceSpec() *voiceSpec {
-	return &voiceSpec{done: make(chan struct{})}
+func newVoiceSpec(closing <-chan struct{}, probe func()) *voiceSpec {
+	return &voiceSpec{probe: probe, closing: closing, done: make(chan struct{})}
 }
 
-// readSpec は、性能をまだ読み始めていなければ読み始め、読み終えた結果を返す。読み取りは最初に呼んだ側の取り消しから
-// 切り離し（上限の時間は adapter の5秒）、取り消された呼び出しだけが待つのをやめて ctx の誤りを返す。
+// readSpec は、性能をまだ読み始めていなければ読み始め、読み終えた結果を返す。読み取りは呼んだ側の取り消しではなく
+// アプリの終了で止まる（上限の時間は adapter の5秒）。取り消された呼び出しは待つのをやめて ctx の誤りを返す。
+// ただしアプリの終了のときは、読む命令が止まって読み取りが終わるまで待ってから返し、命令を残してプロセスが終わらないようにする。
+// 終了で止めた読み取りを「性能を読めなかった」として既定の声を保存しないよう、アプリの終了の後は結果を返さない。
 func (uc *VoiceUsecase) readSpec(ctx context.Context) (*specResult, error) {
 	uc.spec.once.Do(func() {
-		go uc.probeSpec(context.WithoutCancel(ctx))
+		go uc.spec.probe()
 	})
 
 	select {
 	case <-uc.spec.done:
-		return uc.spec.read.Load(), nil
 	case <-ctx.Done():
+		select {
+		case <-uc.spec.closing:
+			<-uc.spec.done
+		default:
+		}
+
 		return nil, fmt.Errorf("wait machine spec: %w", ctx.Err())
+	}
+
+	select {
+	case <-uc.spec.closing:
+		return nil, fmt.Errorf("wait machine spec: %w", context.Canceled)
+	default:
+		return uc.spec.read.Load(), nil
 	}
 }
 

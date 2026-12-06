@@ -184,7 +184,12 @@ func TestVoiceUsecase_Page(t *testing.T) {
 			t.Parallel()
 
 			repo := &fakeAppSettingRepository{settings: tt.saved, err: tt.repoErr}
-			uc := NewVoiceUsecase(repo, fakeTxManager{}, tt.tts, tt.voicevox, &fakeMachineClient{err: errFake})
+			uc := NewVoiceUsecase(
+				t.Context(),
+				repo,
+				fakeTxManager{},
+				VoiceClients{TTS: tt.tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
+			)
 
 			got, err := uc.Page(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -230,11 +235,14 @@ func TestVoiceUsecase_Page_ttsReason(t *testing.T) {
 
 			repo := &fakeAppSettingRepository{settings: map[string]string{}}
 			uc := NewVoiceUsecase(
+				t.Context(),
 				repo,
 				fakeTxManager{},
-				&fakeLocalTTSClient{err: tt.err},
-				&fakeVoicevoxClient{err: errFake},
-				&fakeMachineClient{err: errFake},
+				VoiceClients{
+					TTS:      &fakeLocalTTSClient{err: tt.err},
+					Voicevox: &fakeVoicevoxClient{err: errFake},
+					Machine:  &fakeMachineClient{err: errFake},
+				},
 			)
 
 			got, err := uc.Page(t.Context())
@@ -348,7 +356,12 @@ func TestVoiceUsecase_Save(t *testing.T) {
 			}
 
 			repo := &fakeAppSettingRepository{settings: maps.Clone(saved), err: tt.repoErr}
-			uc := NewVoiceUsecase(repo, fakeTxManager{}, tts, tt.voicevox, &fakeMachineClient{err: errFake})
+			uc := NewVoiceUsecase(
+				t.Context(),
+				repo,
+				fakeTxManager{},
+				VoiceClients{TTS: tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
+			)
 
 			err := uc.Save(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {
@@ -500,11 +513,14 @@ func TestVoiceUsecase_Page_spec(t *testing.T) {
 
 			repo := &fakeAppSettingRepository{settings: tt.saved}
 			uc := NewVoiceUsecase(
+				t.Context(),
 				repo,
 				fakeTxManager{},
-				&fakeLocalTTSClient{status: ttsStatus},
-				&fakeVoicevoxClient{speakers: speakers},
-				tt.machine,
+				VoiceClients{
+					TTS:      &fakeLocalTTSClient{status: ttsStatus},
+					Voicevox: &fakeVoicevoxClient{speakers: speakers},
+					Machine:  tt.machine,
+				},
 			)
 
 			got, err := uc.Page(t.Context())
@@ -589,11 +605,14 @@ func TestVoiceUsecase_Inspect(t *testing.T) {
 
 			repo := &fakeAppSettingRepository{settings: tt.saved, err: tt.repoErr}
 			uc := NewVoiceUsecase(
+				t.Context(),
 				repo,
 				fakeTxManager{},
-				&fakeLocalTTSClient{status: ttsStatus},
-				&fakeVoicevoxClient{speakers: speakers},
-				tt.machine,
+				VoiceClients{
+					TTS:      &fakeLocalTTSClient{status: ttsStatus},
+					Voicevox: &fakeVoicevoxClient{speakers: speakers},
+					Machine:  tt.machine,
+				},
 			)
 
 			err := uc.Inspect(t.Context())
@@ -613,11 +632,14 @@ func TestVoiceUsecase_Inspect_readsOnce(t *testing.T) {
 
 	machine := &fakeMachineClient{spec: mac24}
 	uc := NewVoiceUsecase(
+		t.Context(),
 		&fakeAppSettingRepository{settings: map[string]string{}},
 		fakeTxManager{},
-		&fakeLocalTTSClient{status: ttsStatus},
-		&fakeVoicevoxClient{speakers: speakers},
-		machine,
+		VoiceClients{
+			TTS:      &fakeLocalTTSClient{status: ttsStatus},
+			Voicevox: &fakeVoicevoxClient{speakers: speakers},
+			Machine:  machine,
+		},
 	)
 
 	// 起動のときの読み取りと、画面を開いたときの読み取りが重なっても、性能は1回だけ読む
@@ -774,6 +796,75 @@ func TestVoiceUsecase_Inspect_canceled(t *testing.T) {
 	}
 }
 
+func TestVoiceUsecase_readSpec_appClosing(t *testing.T) {
+	t.Parallel()
+
+	inspect := func(uc *VoiceUsecase, ctx context.Context) error { return uc.Inspect(ctx) }
+	page := func(uc *VoiceUsecase, ctx context.Context) error {
+		_, err := uc.Page(ctx)
+
+		return err
+	}
+
+	tests := []struct {
+		name   string
+		first  func(uc *VoiceUsecase, ctx context.Context) error
+		second func(uc *VoiceUsecase, ctx context.Context) error
+	}{
+		{name: "起動の Inspect が先に読み始めても、終了の取り消しが命令に届く", first: inspect, second: page},
+		{name: "画面の Page が先に読み始めても、終了の取り消しが命令に届く", first: page, second: inspect},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// 答えない命令（読み始めたら、取り消されるまで止まる）
+			machine := &fakeMachineClient{spec: mac24, wait: make(chan struct{}), entered: make(chan struct{})}
+			repo := &fakeAppSettingRepository{settings: map[string]string{}}
+			life, stopLife := context.WithCancel(t.Context())
+			uc := NewVoiceUsecase(
+				life,
+				repo,
+				fakeTxManager{},
+				VoiceClients{
+					TTS:      &fakeLocalTTSClient{status: ttsStatus},
+					Voicevox: &fakeVoicevoxClient{speakers: speakers},
+					Machine:  machine,
+				},
+			)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			errs := make(chan error, 2)
+
+			go func() { errs <- tt.first(uc, ctx) }()
+
+			<-machine.entered
+
+			go func() { errs <- tt.second(uc, ctx) }()
+
+			// 終了の手順と同じく、アプリの終了の取り消しをしてから、呼び出しを取り消す
+			stopLife()
+			cancel()
+
+			for range 2 {
+				if err := <-errs; !errors.Is(err, context.Canceled) {
+					t.Errorf("呼び出しの誤り = %v, want context.Canceled", err)
+				}
+			}
+
+			// 呼び出しが返った時点で、命令は取り消しを受けて読み終えている
+			if !errors.Is(machine.ctxErr, context.Canceled) || machine.calls != 1 {
+				t.Errorf("命令の ctx の誤り = %v、読んだ回数 = %d, want context.Canceled, 1", machine.ctxErr, machine.calls)
+			}
+
+			if len(repo.settings) != 0 {
+				t.Errorf("保存した設定 = %v, want 空", repo.settings)
+			}
+		})
+	}
+}
+
 func TestVoiceUsecase_Save_cannotCloneCode(t *testing.T) {
 	t.Parallel()
 
@@ -817,11 +908,14 @@ func newInspectedVoiceUsecase(
 	t.Helper()
 
 	uc := NewVoiceUsecase(
+		t.Context(),
 		repo,
 		fakeTxManager{},
-		&fakeLocalTTSClient{status: ttsStatus},
-		&fakeVoicevoxClient{speakers: speakers},
-		machine,
+		VoiceClients{
+			TTS:      &fakeLocalTTSClient{status: ttsStatus},
+			Voicevox: &fakeVoicevoxClient{speakers: speakers},
+			Machine:  machine,
+		},
 	)
 
 	if inspect {

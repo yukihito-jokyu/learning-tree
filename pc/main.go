@@ -211,12 +211,18 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		notifier,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
+	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
+	voiceLife, stopVoice := context.WithCancel(ctx)
+	res.stopVoice = stopVoice
 	voices := usecase.NewVoiceUsecase(
+		voiceLife,
 		settingRepo,
 		sqlite.NewTxManager(db),
-		tts,
-		voicevoxClient,
-		command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+		usecase.VoiceClients{
+			TTS:      tts,
+			Voicevox: voicevoxClient,
+			Machine:  command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+		},
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
@@ -277,6 +283,8 @@ type resources struct {
 	db         io.Closer
 	log        io.Closer
 	stopAgents func()
+	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
+	stopVoice context.CancelFunc
 	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
 	stopInspect func()
 }
@@ -289,6 +297,11 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	// 先にアプリの終了の取り消しをしておくと、Inspect は性能を読む命令が止まるのを待ってから返る
+	if r.stopVoice != nil {
+		r.stopVoice()
 	}
 
 	if r.stopInspect != nil {
