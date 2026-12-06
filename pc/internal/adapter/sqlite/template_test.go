@@ -66,6 +66,51 @@ func TestTemplateRepository_CreateAndFindByID(t *testing.T) {
 	}
 }
 
+// 複製した写しの下書き（名前を100文字に収めたもの、上限ちょうどの中身）が、表の制約に通って読み直せることを確かめる。
+func TestTemplateRepository_CreateDuplicate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		srcName string
+	}{
+		{name: "保存済みの写しを下書きとして読み直せる", srcName: "解説"},
+		{name: "100文字の名前の写しは100文字に収めて入る", srcName: strings.Repeat("あ", 100)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			src := template.Reconstruct(template.Record{
+				ID: template.NewID(), Kind: template.KindRoot, Name: tt.srcName,
+				Description: strings.Repeat("あ", 1000), LengthLabel: strings.Repeat("あ", 100),
+				Body: savedRootBody, State: template.StateSaved, Revision: 3, CreatedAt: now, UpdatedAt: now,
+			})
+			copied := src.Duplicate(now.Add(time.Hour))
+
+			if err := repo.Create(t.Context(), copied); err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+
+			got, err := repo.FindByID(t.Context(), copied.ID())
+			if err != nil {
+				t.Fatalf("FindByID() error = %v", err)
+			}
+
+			if want := snapshot(copied); snapshot(got) != want {
+				t.Errorf("FindByID() = %+v, want %+v", snapshot(got), want)
+			}
+		})
+	}
+}
+
 func TestTemplateRepository_Update(t *testing.T) {
 	t.Parallel()
 

@@ -12,6 +12,7 @@ type templateUsecase interface {
 	List(ctx context.Context) (*usecase.TemplateListOutput, error)
 	Update(ctx context.Context, in usecase.UpdateTemplateInput) (*usecase.TemplateOutput, error)
 	UpdateDraft(ctx context.Context, in usecase.UpdateDraftTemplateInput) (*usecase.TemplateOutput, error)
+	Duplicate(ctx context.Context, in usecase.DuplicateTemplateInput) (*usecase.TemplateOutput, error)
 }
 
 // TemplateService は画面から呼ぶテンプレートの操作。
@@ -31,7 +32,9 @@ func (s *TemplateService) Create(ctx context.Context, req CreateTemplateRequest)
 		return nil, toAppError(ctx, err, fallbackSaveFailed)
 	}
 
-	return &CreateTemplateResponse{TemplateID: out.ID, Revision: out.Revision, State: out.State}, nil
+	res := newCreateTemplateResponse(out)
+
+	return &res, nil
 }
 
 // List はテンプレートを最後に保存した順にすべて返す（設計書の「記録を読み取る」の op=templates）。
@@ -71,6 +74,27 @@ func (s *TemplateService) UpdateDraft(
 	}
 
 	return &UpdateDraftTemplateResponse{TemplateID: out.ID, Revision: out.Revision, State: out.State}, nil
+}
+
+// Duplicate はテンプレートの種類と中身を写した下書きを作る（設計書の op=duplicate）。
+func (s *TemplateService) Duplicate(
+	ctx context.Context,
+	req DuplicateTemplateRequest,
+) (*DuplicateTemplateResponse, error) {
+	out, err := s.uc.Duplicate(ctx, usecase.DuplicateTemplateInput{TemplateID: req.TemplateID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	// 作った写しの応答は、空の下書きを作ったときと同じ項目なので、同じ詰め替えを使う
+	res := DuplicateTemplateResponse(newCreateTemplateResponse(out))
+
+	return &res, nil
+}
+
+// newCreateTemplateResponse は、作った下書きの ID と版と状態を応答に詰め替える。
+func newCreateTemplateResponse(out *usecase.TemplateOutput) CreateTemplateResponse {
+	return CreateTemplateResponse{TemplateID: out.ID, Revision: out.Revision, State: out.State}
 }
 
 // newUpdateTemplateInput は、保存の要求を usecase の入力に詰め替える。説明と長さの null は空とする（設計書）。

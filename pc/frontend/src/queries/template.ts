@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateTemplateRequest,
+  DuplicateTemplateRequest,
   UpdateDraftTemplateRequest,
   UpdateTemplateRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -46,6 +47,17 @@ export function useUpdateDraftTemplateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: UpdateDraftTemplateRequest) => TemplateService.UpdateDraft(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: templateKeys.all });
+    },
+  });
+}
+
+// 写しの下書きは一覧に出るので、答えの後に一覧を読み直す（ui.md の「保存の答えで一覧を読み直す」）
+export function useDuplicateTemplateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: DuplicateTemplateRequest) => TemplateService.Duplicate(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: templateKeys.all });
     },

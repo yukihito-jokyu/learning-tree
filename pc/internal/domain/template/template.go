@@ -15,6 +15,8 @@ const (
 	// maxLengthLabelLength は {長さ} に入る文字の上限。設計書（data.md の templates.length_label）のとおり100文字にする。
 	maxLengthLabelLength = 100
 	maxBodyLength        = 4000
+	// copySuffix は、複製した下書きの名前の後ろに付ける文字（設計書の「<元の名前>のコピー」）。
+	copySuffix = "のコピー"
 )
 
 // Kind はテンプレートの種類。値は設計書の templates.kind と同じ文字列。
@@ -162,6 +164,24 @@ func (t *Template) UpdateDraft(c Content, now time.Time) error {
 	t.apply(c, now)
 
 	return nil
+}
+
+// Duplicate は、種類と中身を写した下書きを新しい ID で作る（設計書の op=duplicate）。元は変えない。
+// 名前は「<元の名前>のコピー」にし、100文字を超えるときは元の名前の後ろを削って100文字に収める。
+// 状態は元が保存済みでも下書きにし、版は作ったときと同じ 0 にする。
+func (t *Template) Duplicate(now time.Time) *Template {
+	name := []rune(t.name)
+	if keep := maxNameLength - utf8.RuneCountInString(copySuffix); len(name) > keep {
+		name = name[:keep]
+	}
+
+	c := New(t.kind, now)
+	c.name = string(name) + copySuffix
+	c.description = t.description
+	c.lengthLabel = t.lengthLabel
+	c.body = t.body
+
+	return c
 }
 
 // ID は識別子を返す。

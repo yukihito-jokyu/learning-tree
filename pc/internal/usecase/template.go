@@ -36,6 +36,11 @@ type UpdateDraftTemplateInput struct {
 	ExpectedRevision int64
 }
 
+// DuplicateTemplateInput は、テンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
+type DuplicateTemplateInput struct {
+	TemplateID string
+}
+
 // TemplateOutput は、テンプレートの一覧と保存の答えに出す値と版。一覧の中身（説明・長さ・指示文）は、直す画面が欄を作るのに使う。
 type TemplateOutput struct {
 	ID          string
@@ -96,6 +101,38 @@ func (uc *TemplateUsecase) UpdateDraft(ctx context.Context, in UpdateDraftTempla
 	return uc.save(ctx, in.TemplateID, in.ExpectedRevision, template.Content{
 		Name: in.Name, Description: in.Description, LengthLabel: in.LengthLabel, Body: in.Body,
 	}, (*template.Template).UpdateDraft)
+}
+
+// Duplicate は、元のテンプレートの種類と中身を写した下書きを作って保存する（設計書の op=duplicate）。
+// 設計書の検査順（ID の形 → テンプレートの有無）のとおりに確かめ、元は変えない。
+func (uc *TemplateUsecase) Duplicate(ctx context.Context, in DuplicateTemplateInput) (*TemplateOutput, error) {
+	id, parseErr := template.ParseID(in.TemplateID)
+	if parseErr != nil {
+		return nil, parseErr
+	}
+
+	var out TemplateOutput
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		src, err := uc.templates.FindByID(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find template: %w", err)
+		}
+
+		c := src.Duplicate(uc.now())
+		if err := uc.templates.Create(ctx, c); err != nil {
+			return fmt.Errorf("create template: %w", err)
+		}
+
+		out = newTemplateOutput(c)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &out, nil
 }
 
 // List は、すべてのテンプレートを最後に保存した順に返す（設計書の「記録を読み取る」の op=templates）。
