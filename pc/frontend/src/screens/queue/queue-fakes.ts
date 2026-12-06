@@ -13,16 +13,22 @@ export const shownToasts: string[] = [];
 
 // 次の並べ替えの答え。Error なら失敗として返す。Promise なら、それが決まるまで待たせる
 let reorderAnswer: unknown = null;
+// 一覧の答え。並べ替えを送った後は listAfterReorder に替える（中核の側で状態が変わった場面）
+let listItems: readonly RequestResponse[] = [];
+let listAfterReorder: readonly RequestResponse[] | null = null;
 
 export const fakeRequestService = {
   Reorder: (request: unknown): Promise<unknown> => {
     reorderCalls.push(request);
+    if (listAfterReorder !== null) {
+      listItems = listAfterReorder;
+    }
     if (reorderAnswer instanceof Error) {
       return Promise.reject(reorderAnswer);
     }
     return Promise.resolve(reorderAnswer);
   },
-  List: (): Promise<unknown> => Promise.resolve({ items: [] }),
+  List: (): Promise<unknown> => Promise.resolve({ items: listItems }),
 };
 
 export function fakeShowToast({ message }: { message: string }) {
@@ -33,10 +39,18 @@ export function answerReorder(value: unknown) {
   reorderAnswer = value;
 }
 
+// 一覧の答えを決める。after を渡すと、並べ替えを送った後の読み直しからは after を返す
+export function answerList(items: readonly RequestResponse[], after: readonly RequestResponse[] | null = null) {
+  listItems = items;
+  listAfterReorder = after;
+}
+
 export function resetFakes() {
   reorderCalls.length = 0;
   shownToasts.length = 0;
   reorderAnswer = null;
+  listItems = [];
+  listAfterReorder = null;
 }
 
 // 中核が返す AppError の形（error.cause.code・currentState）

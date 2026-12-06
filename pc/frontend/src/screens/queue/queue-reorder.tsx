@@ -8,15 +8,17 @@ import { useQueueReorder } from "./use-queue-reorder";
 // ボタンは待ちの間だけ出し、キーボードでも押せ、端では aria-disabled にしてフォーカスを残す。
 // 誤りは待ちでなくなっても出し続ける（判断は use-queue-reorder.ts）
 export function QueueReorder({ requests, request }: QueueReorderOptions) {
-  const { waiting, canMoveUp, canMoveDown, pending, error, bannerRef, moveUp, moveDown } = useQueueReorder({
-    requests,
-    request,
-  });
+  const { waiting, controlsRef, canMoveUp, canMoveDown, pending, error, bannerRef, moveUp, moveDown } = useQueueReorder(
+    {
+      requests,
+      request,
+    },
+  );
   const buttonClass = "w-12 px-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
   return (
     <>
       {waiting ? (
-        <div className="flex items-center gap-2">
+        <div ref={controlsRef} className="flex items-center gap-2">
           <span className="flex-auto text-caption text-muted-foreground">順番を変える</span>
           <Button
             variant="outline"
@@ -39,7 +41,7 @@ export function QueueReorder({ requests, request }: QueueReorderOptions) {
         </div>
       ) : null}
       {error === null ? null : (
-        // 押したボタンが消えたときのフォーカスの行き先。Tab では止まらない
+        // 押したボタンが消えたときだけのフォーカスの行き先。Tab では止まらない
         <div
           ref={bannerRef}
           tabIndex={-1}

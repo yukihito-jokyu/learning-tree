@@ -49,7 +49,7 @@ export function reorderErrorText(error: unknown): ErrorText {
 // 端の向きと、送っている間は押しても何もしない。ボタンを disabled にするとフォーカスが外れて、
 // キーボードで続けて動かせなくなるので、部品は aria-disabled で示し、押されたらここで止める。
 // 誤りは選んでいる依頼が待ちでなくなっても残す（処理役が先に取り出すと、読み直しでボタンが消えるため）。
-// そのときに押したボタンが消えてフォーカスが body に落ちないよう、誤りを描いてから誤りの文へ移す
+// そのときは押したボタンが消えてフォーカスが body に落ちるので、誤りを描いてから誤りの文へ移す
 export function useQueueReorder({ requests, request }: QueueReorderOptions) {
   const mutation = useReorderRequestMutation();
   const [error, setError] = useState<unknown>(null);
@@ -70,12 +70,33 @@ export function useQueueReorder({ requests, request }: QueueReorderOptions) {
       flushSync(() => {
         setError(error_);
       });
-      banner.current?.focus();
+      // 押したボタンが残る失敗（版の違い・端になった・通信）ではフォーカスを動かさず、続けて押し直せるようにする。
+      // 誤りの文は Banner の alert で読まれる。ボタンが先に消えて body に落ちていたときだけ、誤りの文へ移す。
+      // 読み直しの後の状態は引数からは古いので、DOM で決める。誤りより後にボタンが消えるときは controlsRef が移す
+      const focused = document.activeElement;
+      if (focused === null || focused === document.body) {
+        banner.current?.focus();
+      }
     }
+  };
+
+  // ボタンの行。読み直しで選んだ依頼が待ちでなくなって行が消えるとき、フォーカスがその中にあり、誤りを出していれば、
+  // body に落ちる代わりに誤りの文へ移す（外れたかは描き終えた後でないと分からないので、次のマイクロタスクで見る）
+  const controlsRef = (element: HTMLDivElement | null) => () => {
+    if (element?.contains(document.activeElement) !== true) {
+      return;
+    }
+    queueMicrotask(() => {
+      // 描き直すたびに古い ref の後始末も呼ばれるので、行が本当に外れたときだけ移す
+      if (!element.isConnected) {
+        banner.current?.focus();
+      }
+    });
   };
 
   return {
     waiting,
+    controlsRef,
     canMoveUp,
     canMoveDown,
     pending: mutation.isPending,
