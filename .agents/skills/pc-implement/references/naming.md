@@ -74,6 +74,7 @@
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
 | （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
 | （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
+| （PCの性能を）調べる | `Inspect` | `VoiceUsecase.Inspect` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -156,6 +157,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
+| PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 
 ### 2.3 画面
 
