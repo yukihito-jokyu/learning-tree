@@ -72,3 +72,24 @@ export function queryWrapper(queryClient = new QueryClient({ defaultOptions: { q
       createElement(QueryClientProvider, { client: queryClient }, children),
   };
 }
+
+// フォーカスが移った時点の欄の誤りの印。移った後に付いた印では、スクリーンリーダーが誤りの文を読まない
+export type FocusMark = { label: string | null; invalid: string | null; description: string | null };
+
+// これから移るフォーカスごとに、移った時点の欄の aria-invalid と、aria-describedby が指す文を残す
+export function recordFocus(): FocusMark[] {
+  const marks: FocusMark[] = [];
+  document.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const describedBy = target.getAttribute("aria-describedby");
+    marks.push({
+      label: target.getAttribute("aria-label"),
+      invalid: target.getAttribute("aria-invalid"),
+      description: describedBy === null ? null : (document.querySelector(`[id="${describedBy}"]`)?.textContent ?? null),
+    });
+  });
+  return marks;
+}

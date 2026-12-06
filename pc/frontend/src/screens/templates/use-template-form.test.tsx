@@ -211,13 +211,22 @@ describe("useTemplateForm の保存", () => {
     expect(events.discarded).toBe(1);
   });
 
-  it("文字数の誤りがあれば送らずに欄の下に出し、最初の誤りの欄へ移る", async () => {
+  it("文字数の誤りがあれば送らずに欄の下に出し、誤りを描いてから最初の誤りの欄へ移る", async () => {
     const editor = fakeEditor({});
     const { form } = renderForm({
       dirty: true,
       content: { description: "あ".repeat(maxDescriptionLength + 1) },
       editor,
     });
+    // フォーカスが移った時点で描いてある誤り（欄の aria-invalid と誤りの文はこの値から出る）
+    let shownAtFocus: string | undefined;
+    document.addEventListener(
+      "focusin",
+      () => {
+        shownAtFocus = form().shown.description;
+      },
+      { once: true },
+    );
 
     act(() => {
       form().submit();
@@ -228,6 +237,7 @@ describe("useTemplateForm の保存", () => {
     expect(form().shown.description).toBe("説明が長すぎます。1000文字以下にしてください。");
     expect(editor.counts.clearError).toBe(1);
     expect(document.activeElement).toBe(screen.getByLabelText("説明"));
+    expect(shownAtFocus).toBe("説明が長すぎます。1000文字以下にしてください。");
   });
 });
 

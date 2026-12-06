@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type {
   TemplateResponse,
@@ -49,7 +50,10 @@ export function useTemplateEditSave(selectedId: string | undefined) {
       });
       return { outcome: res.state === "draft" ? "draft" : "saved", field: undefined };
     } catch (error_) {
-      setError(error_);
+      // 呼び手が誤りの欄へ移ったときに欄へ誤りの文が結ばれているよう、返す前に誤りを描く
+      flushSync(() => {
+        setError(error_);
+      });
       return {
         outcome: errorCode(error_) === "REVISION_CONFLICT" ? "conflict" : "failed",
         field: errorField(splitTemplateError(error_)),

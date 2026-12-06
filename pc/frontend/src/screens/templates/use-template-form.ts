@@ -60,8 +60,11 @@ export function useTemplateForm({
   const check = (): boolean => {
     const invalid = templateFields.find((field) => fieldErrors[field] !== undefined);
     if (invalid !== undefined) {
-      setChecked(true);
-      clearError();
+      // 移った時点の欄に誤りの文が結ばれているよう、誤りを描いてから移す
+      flushSync(() => {
+        setChecked(true);
+        clearError();
+      });
       refs[invalid].current?.focus();
       return false;
     }
@@ -105,7 +108,7 @@ export function useTemplateForm({
     if (outcome !== "failed") {
       onDiscard();
     }
-    // 中核の答えの誤りは該当の欄へ戻す
+    // 中核の答えの誤りは該当の欄へ戻す（誤りは editor.save が描いてから返す）
     if (field !== undefined) {
       refs[field].current?.focus();
     }

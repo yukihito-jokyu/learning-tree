@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { useCreateTemplateMutation, useUpdateDraftTemplateMutation } from "../../queries/template";
@@ -81,8 +82,10 @@ export function useTemplateCreate({ initialKind, templates, editedNames, onCreat
       showToast({ message: `「${name.trim()}」を作りました。指示文を書いて保存してください。` });
       return res.templateId;
     } catch (error_) {
-      setError(error_);
-      // 中核が名前の誤りを返したら、名前の欄へ戻す
+      // 中核が名前の誤りを返したら、名前の欄へ戻す。移った時点の欄に誤りの文が結ばれているよう、誤りを描いてから移す
+      flushSync(() => {
+        setError(error_);
+      });
       if (splitTemplateError(error_).name !== undefined) {
         nameInput.current?.focus();
       }
@@ -93,8 +96,10 @@ export function useTemplateCreate({ initialKind, templates, editedNames, onCreat
   const submit = async () => {
     // 名前が無いまま空の下書きを作らないよう、送る前に確かめる
     if (ruleError !== undefined) {
-      setChecked(true);
-      setError(null);
+      flushSync(() => {
+        setChecked(true);
+        setError(null);
+      });
       nameInput.current?.focus();
       return;
     }

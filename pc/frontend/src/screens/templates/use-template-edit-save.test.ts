@@ -105,11 +105,15 @@ describe("useTemplateEditSave の保存", () => {
       const { result } = renderSave();
 
       let got: TemplateSaveResult | null = null;
+      // 返した時点の誤り。呼び手はすぐに誤りの欄へ移るので、返す前に描いてあること
+      let errorsAtReturn: unknown = null;
       await act(async () => {
         got = await result.current.save(request, tt.asDraft);
+        errorsAtReturn = result.current.errors;
       });
 
       expect(got).toEqual(tt.want);
+      expect(errorsAtReturn).toEqual(tt.wantErrors);
       expect(serviceCalls).toEqual([{ op: tt.wantOp, request }]);
       expect(shownToasts).toEqual(tt.wantToasts);
       expect(result.current.errors).toEqual(tt.wantErrors);

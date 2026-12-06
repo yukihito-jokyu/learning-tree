@@ -1,7 +1,16 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { answer, appError, queryWrapper, resetFakes, serviceCalls, shownToasts, template } from "./template-fakes";
+import {
+  answer,
+  appError,
+  queryWrapper,
+  recordFocus,
+  resetFakes,
+  serviceCalls,
+  shownToasts,
+  template,
+} from "./template-fakes";
 import { useTemplateCreate } from "./use-template-create";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -17,7 +26,7 @@ afterEach(cleanup);
 type Create = ReturnType<typeof useTemplateCreate>;
 type Props = { templates: readonly TemplateResponse[]; editedNames?: ReadonlyMap<string, string> };
 
-// フックの今の答えを外へ出し、名前の欄（フォーカスの行き先）だけを置く
+// フックの今の答えを外へ出し、名前の欄（フォーカスの行き先）と、欄に結んだ誤りの文だけを置く
 function renderCreate(props: Props) {
   const created: string[] = [];
   const latest: { current: Create | null } = { current: null };
@@ -30,10 +39,17 @@ function renderCreate(props: Props) {
         created.push(id);
       },
     });
+    const { nameRef, nameError } = latest.current;
     return (
       <>
         <button type="button">ほかの所</button>
-        <input aria-label="名前" ref={latest.current.nameRef} />
+        <input
+          aria-label="名前"
+          ref={nameRef}
+          aria-invalid={nameError === undefined ? undefined : true}
+          aria-describedby={nameError === undefined ? undefined : "name-error"}
+        />
+        {nameError === undefined ? null : <p id="name-error">{nameError}</p>}
       </>
     );
   }
@@ -162,15 +178,18 @@ describe("useTemplateCreate の名前の確かめとフォーカス", () => {
     expect(screen.getByLabelText<HTMLInputElement>("名前").autofocus).toBe(true);
   });
 
-  it("名前が空なら送らずに欄の下に誤りを出し、名前の欄へ戻る。直すと誤りが消える", async () => {
+  it("名前が空なら送らずに欄の下に誤りを出し、誤りを結んでから名前の欄へ戻る。直すと誤りが消える", async () => {
     const { hook, submit } = renderCreate({ templates: [] });
     screen.getByRole("button", { name: "ほかの所" }).focus();
+    const marks = recordFocus();
 
     await submit("  ");
 
+    const want = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
     expect(serviceCalls).toEqual([]);
-    expect(hook().nameError).toBe("名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。");
+    expect(hook().nameError).toBe(want);
     expect(document.activeElement).toBe(screen.getByLabelText("名前"));
+    expect(marks.at(-1)).toEqual({ label: "名前", invalid: "true", description: want });
 
     act(() => {
       hook().changeName("解説");
@@ -198,17 +217,20 @@ describe("useTemplateCreate の失敗", () => {
     expect(shownToasts).toEqual([]);
   });
 
-  it("名前を入れるのが落ちたら、名前の誤りを欄の下に出して欄へ戻り、次は作った下書きを使い直す", async () => {
+  it("名前を入れるのが落ちたら、名前の誤りを欄の下に出し、誤りを結んでから欄へ戻り、次は作った下書きを使い直す", async () => {
     answer("Create", { templateId: "new", revision: 1, state: "draft" });
     answer("UpdateDraft", appError("TEMPLATE_INVALID_NAME"));
     const { hook, submit, created, rerender } = renderCreate({ templates: [] });
     screen.getByRole("button", { name: "ほかの所" }).focus();
+    const marks = recordFocus();
 
     await submit("解説");
 
-    expect(hook().nameError).toBe("名前が正しくありません。前後の空白を除いて、1文字以上100文字以下で入れてください。");
+    const want = "名前が正しくありません。前後の空白を除いて、1文字以上100文字以下で入れてください。";
+    expect(hook().nameError).toBe(want);
     expect(hook().banner).toBeNull();
     expect(document.activeElement).toBe(screen.getByLabelText("名前"));
+    expect(marks.at(-1)).toEqual({ label: "名前", invalid: "true", description: want });
     expect(created).toEqual([]);
 
     // 作った下書きは、一覧の読み直しで名前の無い下書きとして戻ってくる
