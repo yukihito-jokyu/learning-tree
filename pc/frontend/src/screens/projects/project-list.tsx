@@ -4,6 +4,7 @@ import { EmptyState } from "@learning-tree/ui/components/empty-state";
 import { FolderTreeIcon } from "@learning-tree/ui/icons/folder-tree";
 import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectDeleteDialog } from "./project-delete-dialog";
+import { ProjectEditDialog } from "./project-edit-dialog";
 import { ProjectEmptyPanel } from "./project-empty-panel";
 import { ProjectGrid } from "./project-grid";
 
@@ -13,16 +14,18 @@ type ProjectListProps = {
   query: string;
   // 削除できた後に、フォーカスを移す先。一覧が残れば検索の欄、空になれば「プロジェクトを作る」
   searchRef: RefObject<HTMLInputElement | null>;
-  createLinkRef: RefObject<HTMLAnchorElement | null>;
+  createButtonRef: RefObject<HTMLButtonElement | null>;
 };
+
+// 「…」のメニューから開いているモーダル。project は開いたときの内容
+type OpenDialog = { kind: "edit"; project: ProjectResponse } | { kind: "delete"; project: ProjectResponse } | null;
 
 // 並び順とカードの一覧。絞り込みと並べ替えは、中核から受けた全件を画面で行う
 // 1つも無いときは、並び順を出さずに作り方を示す（ui.md の「一覧が0件なら作り方を示す」）
-// 削除の確かめは「…」のメニューから開き、閉じると「…」のボタンへフォーカスが戻る。削除できたときはそのボタンが
+// 直すモーダルと削除の確かめは「…」のメニューから開き、閉じると「…」のボタンへフォーカスが戻る。削除できたときはそのボタンが
 // カードごと無くなるので、一覧から消えた後に、検索の欄（一覧が空になったら「プロジェクトを作る」）へフォーカスを移す
-export function ProjectList({ projects, query, searchRef, createLinkRef }: ProjectListProps) {
-  // 削除の確かめを開いているプロジェクト。閉じているときは null
-  const [deleting, setDeleting] = useState<ProjectResponse | null>(null);
+export function ProjectList({ projects, query, searchRef, createButtonRef }: ProjectListProps) {
+  const [dialog, setDialog] = useState<OpenDialog>(null);
   // 削除できて、一覧から消えるのを待っているプロジェクトの ID
   const deletedId = useRef<string | null>(null);
 
@@ -30,29 +33,42 @@ export function ProjectList({ projects, query, searchRef, createLinkRef }: Proje
   // 確かめが開いている間は、ほかの場所にフォーカスを移せないので待つ
   useEffect(() => {
     const id = deletedId.current;
-    if (id === null || deleting !== null || projects.some((project) => project.id === id)) {
+    if (id === null || dialog !== null || projects.some((project) => project.id === id)) {
       return;
     }
     deletedId.current = null;
-    (projects.length === 0 ? createLinkRef.current : searchRef.current)?.focus();
-  }, [projects, deleting, createLinkRef, searchRef]);
+    (projects.length === 0 ? createButtonRef.current : searchRef.current)?.focus();
+  }, [projects, dialog, createButtonRef, searchRef]);
 
-  const dialog =
-    deleting === null ? null : (
+  const close = () => {
+    setDialog(null);
+  };
+
+  const openDialog = () => {
+    if (dialog === null) {
+      return null;
+    }
+    const { project } = dialog;
+    if (dialog.kind === "edit") {
+      // 一覧を読み直したら新しい内容と版で欄を作り直す。別の場所で消されて一覧に無ければ、開いたときの内容のまま出し、
+      // 保存したときに PROJECT_NOT_FOUND を Banner で出す
+      const current = projects.find((item) => item.id === project.id) ?? project;
+      return <ProjectEditDialog key={project.id} project={current} onClose={close} />;
+    }
+    return (
       <ProjectDeleteDialog
-        key={deleting.id}
-        project={deleting}
-        onClose={() => {
-          setDeleting(null);
-        }}
+        key={project.id}
+        project={project}
+        onClose={close}
         onDeleted={() => {
-          deletedId.current = deleting.id;
-          setDeleting(null);
+          deletedId.current = project.id;
+          close();
         }}
       />
     );
+  };
 
-  // 確かめは、一覧が空になっても同じ場所に置いたままにする（作り直すと、最後の1つを削除できたことの知らせが届かないため）
+  // モーダルは、一覧が空になっても同じ場所に置いたままにする（作り直すと、最後の1つを削除できたことの知らせが届かないため）
   return (
     <>
       {projects.length === 0 ? (
@@ -64,9 +80,18 @@ export function ProjectList({ projects, query, searchRef, createLinkRef }: Proje
           />
         </ProjectEmptyPanel>
       ) : (
-        <ProjectGrid projects={projects} query={query} onDelete={setDeleting} />
+        <ProjectGrid
+          projects={projects}
+          query={query}
+          onEdit={(project) => {
+            setDialog({ kind: "edit", project });
+          }}
+          onDelete={(project) => {
+            setDialog({ kind: "delete", project });
+          }}
+        />
       )}
-      {dialog}
+      {openDialog()}
     </>
   );
 }

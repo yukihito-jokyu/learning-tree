@@ -152,9 +152,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キュー（中身は #30） | pc | `/queue` | `screens/queue/` | 左のメニュー |
 | Web公開（中身は #86） | pc | `/publish` | `screens/publish/` | 左のメニュー |
 | 設定（中身は #16） | pc | `/settings` | `screens/settings/` | 左のメニュー |
-| プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | `/projects/new` | `screens/project-create/` | なし（`/projects` の「プロジェクトを作る」） |
+| プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | なし（`/projects` の上のモーダル。`ProjectCreateDialog`） | `screens/projects/` | なし（`/projects` の「プロジェクトを作る」） |
 | プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
-| プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | `/projects/$projectId/edit` | `screens/project-edit/` | なし（`/projects` の行の「直す」） |
+| プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | `/templates/new` | `screens/template-create/` | なし（`/templates` の「テンプレートを作る」） |
 | テンプレートを直す（ui.md の「テンプレート・テンプレートを作る」の、一覧から開いて op=save・save_draft で保存する） | pc | `/templates/$templateId/edit` | `screens/template-create/`（ui.md では作る画面と同じ1つの画面なので、同じフォルダに置いて欄と差し込む項目を共有する） | なし（`/templates` の行の「直す」） |
 

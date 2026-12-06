@@ -9,13 +9,14 @@ import { ProjectMenuLink } from "./project-menu-link";
 
 type ProjectCardProps = {
   project: ProjectResponse;
+  onEdit: (project: ProjectResponse) => void;
   onDelete: (project: ProjectResponse) => void;
 };
 
 // 一覧のカード1枚（デザインの ProjectList.dc.html）。カードを押すとプロジェクトの画面（マップ）を開く。
-// 右上の「…」のメニューから、マップを開く・名前と説明を直す画面へ移る・削除の確かめを開く。
+// 右上の「…」のメニューから、マップを開く・名前と説明を直すモーダルを開く・削除の確かめを開く。
 // デザインのカードの上の帯の縮図と、本数・更新日・作成中・公開中の表示は、中核にその値が無いので出さない
-export function ProjectCard({ project, onDelete }: ProjectCardProps) {
+export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   return (
     <li className="relative">
       <Link
@@ -33,9 +34,14 @@ export function ProjectCard({ project, onDelete }: ProjectCardProps) {
         <ProjectMenuLink to="/projects/$projectId" params={{ projectId: project.id }} icon={<GitBranchIcon />}>
           マップを開く
         </ProjectMenuLink>
-        <ProjectMenuLink to="/projects/$projectId/edit" params={{ projectId: project.id }} icon={<PencilIcon />}>
+        <MenuItem
+          icon={<PencilIcon />}
+          onClick={() => {
+            onEdit(project);
+          }}
+        >
           名前と説明を直す
-        </ProjectMenuLink>
+        </MenuItem>
         <MenuSeparator />
         <MenuItem
           destructive

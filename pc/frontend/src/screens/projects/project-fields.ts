@@ -1,6 +1,6 @@
-import { errorCode, errorMessage, errorReason } from "./error-messages";
+import { errorCode, errorMessage, errorReason } from "../../error-messages";
 
-// プロジェクトを作る画面と直す画面で使う、名前と説明の欄の検査と誤りの振り分け
+// プロジェクトを作る・直すのモーダルで使う、名前と説明の欄の検査と誤りの振り分け
 
 const invalidNameCode = "PROJECT_INVALID_NAME";
 const invalidDescriptionCode = "PROJECT_INVALID_DESCRIPTION";
