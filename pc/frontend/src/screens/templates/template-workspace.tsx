@@ -78,7 +78,8 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
           }}
           onDuplicated={select}
           onDelete={() => {
-            openDelete(selected);
+            // 確かめの題とトーストは、一覧の行と同じく保存していない変更があれば直している名前で呼ぶ
+            openDelete(selected, edits.editedNames.get(selected.id) ?? selected.name);
           }}
         />
       )}

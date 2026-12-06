@@ -8,28 +8,31 @@ import { useDeleteTemplateMutation } from "../../queries/template";
 
 type TemplateDeleteDialogProps = {
   template: TemplateResponse;
+  // 開いたときの名前。保存していない変更があれば直している名前（一覧の行と同じ）
+  name: string;
   // 「やめる」と Esc で呼ぶ
   onClose: () => void;
-  // 削除できたときに呼ぶ。閉じて、選び直しとフォーカスの行き先を決めるのは使う側
+  // 削除できたとき・もう無かったときに呼ぶ。閉じて、選び直しとフォーカスの行き先を決めるのは使う側
   onDeleted: () => void;
 };
 
 // 名前が空の下書きは、一覧の行（template-list）と同じく「（名前なし）」と呼ぶ
-function displayName(template: TemplateResponse): string {
-  return template.name.trim() === "" ? "（名前なし）" : template.name;
+function displayName(name: string): string {
+  return name.trim() === "" ? "（名前なし）" : name;
 }
 
 // 削除の確かめ（デザインの Templates.dc.html の「削除の確認」）。作った動画は消えないことと、元に戻せないことを示す。
 // 下書きはもともと作るときの選択肢に出ないので、選択肢から消えることは示さない。
 // どれかのプロジェクトの既定で断られたら（TEMPLATE_IS_DEFAULT）、本文を ui.md の文と既定にしているプロジェクトに替え、
-// 「削除する」を押せなくする。ほかの失敗は閉じずに Banner で出し、もう一度押せるようにする
-export function TemplateDeleteDialog({ template, onClose, onDeleted }: TemplateDeleteDialogProps) {
+// デザインのとおり「削除する」を出さずに「やめる」だけにする。開いている間に無くなっていたら（TEMPLATE_NOT_FOUND）、
+// 消せたときと同じく閉じて選び直し、決まりの文で知らせる。ほかの失敗は閉じずに Banner で出し、もう一度押せるようにする
+export function TemplateDeleteDialog({ template, name: currentName, onClose, onDeleted }: TemplateDeleteDialogProps) {
   const mutation = useDeleteTemplateMutation();
-  const name = displayName(template);
+  const name = displayName(currentName);
   const blocked = errorCode(mutation.error) === "TEMPLATE_IS_DEFAULT";
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // 断られると、押した「削除する」が押せなくなってフォーカスが外れるので、確かめの中の「やめる」（最初のボタン）へ移す
+  // 断られると、押した「削除する」が無くなってフォーカスが外れるので、確かめの中の「やめる」（最初のボタン）へ移す
   useEffect(() => {
     if (blocked) {
       bodyRef.current?.closest("dialog")?.querySelector("button")?.focus();
@@ -61,7 +64,7 @@ export function TemplateDeleteDialog({ template, onClose, onDeleted }: TemplateD
 
   // 削除の SAVE_FAILED は「保存できませんでした」ではなく、削除できなかったことを示す
   const failure = () => {
-    if (mutation.error === null || blocked) {
+    if (mutation.error === null || blocked || errorCode(mutation.error) === "TEMPLATE_NOT_FOUND") {
       return null;
     }
     const text =
@@ -71,31 +74,45 @@ export function TemplateDeleteDialog({ template, onClose, onDeleted }: TemplateD
     return <Banner kind="destructive" {...text} />;
   };
 
-  return (
-    <Dialog
-      open
-      title={`「${name}」を削除しますか`}
-      confirmLabel="削除する"
-      confirmVariant="destructive"
-      pending={mutation.isPending}
-      confirmDisabled={blocked}
-      onConfirm={() => {
-        mutation.mutate(
-          { templateId: template.id },
-          {
-            onSuccess: () => {
-              showToast({ message: `「${name}」を削除しました` });
-              onDeleted();
-            },
+  const confirm = {
+    confirmLabel: "削除する",
+    confirmVariant: "destructive",
+    onConfirm: () => {
+      mutation.mutate(
+        { templateId: template.id },
+        {
+          onSuccess: () => {
+            showToast({ message: `「${name}」を削除しました` });
+            onDeleted();
           },
-        );
-      }}
-      onCancel={onClose}
-    >
-      <div ref={bodyRef} className="flex flex-col gap-3">
-        {failure()}
-        {body()}
-      </div>
+          onError: (error) => {
+            // もう無いので、押し直しても同じ答えにしかならない。消せたときと同じ行き先へ移る
+            if (errorCode(error) === "TEMPLATE_NOT_FOUND") {
+              showToast({ message: codeMessage("TEMPLATE_NOT_FOUND").title });
+              onDeleted();
+            }
+          },
+        },
+      );
+    },
+  } as const;
+
+  const content = (
+    <div ref={bodyRef} className="flex flex-col gap-3">
+      {failure()}
+      {body()}
+    </div>
+  );
+  const title = `「${name}」を削除しますか`;
+
+  // 同じ位置の同じ部品なので、断られて実行のボタンを外しても dialog は開いたまま作り直されない
+  return blocked ? (
+    <Dialog open title={title} pending={mutation.isPending} onCancel={onClose}>
+      {content}
+    </Dialog>
+  ) : (
+    <Dialog open title={title} pending={mutation.isPending} onCancel={onClose} {...confirm}>
+      {content}
     </Dialog>
   );
 }

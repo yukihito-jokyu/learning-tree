@@ -9,8 +9,8 @@ export function useTemplateDelete(
   templates: readonly TemplateResponse[],
   onDeleted: (template: TemplateResponse) => void,
 ) {
-  // 削除の確かめを開いているテンプレート（開いたときの内容）
-  const [deleting, setDeleting] = useState<TemplateResponse | null>(null);
+  // 削除の確かめを開いているテンプレート（開いたときの内容）と、開いたときの名前（保存していない変更があれば直している名前）
+  const [deleting, setDeleting] = useState<{ template: TemplateResponse; name: string } | null>(null);
   // 削除できて、一覧から消えるのを待っているテンプレートの ID
   const deletedId = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -33,23 +33,24 @@ export function useTemplateDelete(
     deleting === null ? null : (
       <TemplateDeleteDialog
         // 欄（TemplateEditor）と同じ親に並ぶので、欄のキー（テンプレートの ID）と重ならないキーにする
-        key={`delete-${deleting.id}`}
-        template={deleting}
+        key={`delete-${deleting.template.id}`}
+        template={deleting.template}
+        name={deleting.name}
         onClose={() => {
           setDeleting(null);
         }}
         onDeleted={() => {
-          deletedId.current = deleting.id;
+          deletedId.current = deleting.template.id;
           setDeleting(null);
-          onDeleted(deleting);
+          onDeleted(deleting.template);
         }}
       />
     );
 
   return {
     rootRef,
-    openDelete: (template: TemplateResponse) => {
-      setDeleting(template);
+    openDelete: (template: TemplateResponse, name: string) => {
+      setDeleting({ template, name });
     },
     deleteDialog,
   };
