@@ -102,6 +102,22 @@ export function holdUpdate(value: unknown): () => void {
   };
 }
 
+// 次の作成の AI の変更の答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
+export function holdSwitchAgent(value: unknown): () => void {
+  const handlers: { resolve?: (answer: unknown) => void; reject?: (error: unknown) => void } = {};
+  switchAgentAnswer = new Promise((resolve, reject) => {
+    handlers.resolve = resolve;
+    handlers.reject = reject;
+  });
+  return () => {
+    if (value instanceof Error) {
+      handlers.reject?.(value);
+    } else {
+      handlers.resolve?.(value);
+    }
+  };
+}
+
 // 一覧の答えを決める。after を渡すと、並べ替えか指示文の直しを送った後の読み直しからは after を返す
 export function answerList(items: readonly RequestResponse[], after: readonly RequestResponse[] | null = null) {
   listItems = items;

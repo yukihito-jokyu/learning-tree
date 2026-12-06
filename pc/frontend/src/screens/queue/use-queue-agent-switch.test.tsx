@@ -1,17 +1,18 @@
-import { act, cleanup } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import {
   answerConnections,
   answerList,
   answerSwitchAgent,
+  holdSwitchAgent,
   appError,
   queuedRequest,
   resetFakes,
   shownToasts,
   switchAgentCalls,
 } from "./queue-fakes";
-import { focusName, renderSwitch, settle } from "./queue-agent-switch-harness";
+import { focusName, renderSwitch } from "./queue-agent-switch-harness";
 import { agentOptions } from "./use-queue-agent-switch";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -229,10 +230,9 @@ describe("useQueueAgentSwitch の保存するとき", () => {
   for (const tt of saveCases) {
     it(tt.name, async () => {
       answerList([running, waiting], tt.listAfter);
-      answerSwitchAgent(tt.answer);
-      const { hook, save } = await renderSwitch("w");
+      const { hook, holdAndSave } = await renderSwitch("w");
 
-      await save("codex");
+      expect(await holdAndSave("codex", tt.answer)).toBe(true);
 
       expect(switchAgentCalls).toEqual([{ requestId: "w", expectedRevision: 3, agent: "codex" }]);
       expect(shownToasts).toEqual(tt.wantToasts);
@@ -286,12 +286,7 @@ describe("useQueueAgentSwitch の送り直し", () => {
 
   it("答えが返るまでは、続けて押しても1回しか送らず、閉じない", async () => {
     answerList([running, waiting]);
-    const resolvers: Array<(value: unknown) => void> = [];
-    answerSwitchAgent(
-      new Promise((resolve) => {
-        resolvers.push(resolve);
-      }),
-    );
+    const release = holdSwitchAgent({ revision: 4, queuePosition: 2 });
     const { hook, step, save, resend } = await renderSwitch("w");
 
     await save("codex");
@@ -302,11 +297,7 @@ describe("useQueueAgentSwitch の送り直し", () => {
     });
     expect(hook().dialogOpen).toBe(true);
 
-    await act(async () => {
-      resolvers[0]?.({ revision: 4, queuePosition: 2 });
-      await settle();
-      await settle();
-    });
+    await step(release);
 
     expect(switchAgentCalls).toEqual([{ requestId: "w", expectedRevision: 3, agent: "codex" }]);
     expect(hook().dialogOpen).toBe(false);

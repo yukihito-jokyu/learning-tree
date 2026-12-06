@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { Button } from "@learning-tree/ui/components/button";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { requestListQueryOptions } from "../../queries/request";
-import { queryWrapper } from "./queue-fakes";
+import { holdSwitchAgent, queryWrapper } from "./queue-fakes";
 import { useQueueAgentSwitch } from "./use-queue-agent-switch";
 
 // use-queue-agent-switch.test.tsx で使う、フックを動かす台。bindings と showToast の差し替え（vi.mock）はテストのファイルが置く
@@ -100,19 +100,11 @@ export async function renderSwitch(selectedId: string) {
       await settle();
     });
   };
-  // 保存するボタンにフォーカスを置いて送る。ブラウザは、フォーカスのある要素が disabled になるとフォーカスを外して body に
-  // 落とす。jsdom はそうしないので、送っている間にボタンが disabled になったら外して、実物と同じにする
+  // 保存するボタンにフォーカスを置いて送る
   const resend = async () => {
     document.querySelector<HTMLButtonElement>("button")?.focus();
-    await act(async () => {
-      void hook().submit();
-      await settle();
-      const focused = document.activeElement;
-      if (focused instanceof HTMLButtonElement && focused.disabled) {
-        focused.blur();
-      }
-      await settle();
-      await settle();
+    await step((sw) => {
+      void sw.submit();
     });
   };
   // 開いて AI を選び、保存するボタンにフォーカスを置いて送る
@@ -125,7 +117,18 @@ export async function renderSwitch(selectedId: string) {
     });
     await resend();
   };
-  return { hook, step, save, resend };
+  // 答えを止めたまま開いて選び、保存するを押す。送っている間にボタンが disabled になったら、ブラウザと同じくフォーカスを
+  // 外して body に落とし、それから答え（Error なら失敗）を返す。送っている間にボタンが disabled だったかを返す
+  const holdAndSave = async (agent: string, answer: unknown) => {
+    const release = holdSwitchAgent(answer);
+    await save(agent);
+    const button = document.querySelector<HTMLButtonElement>("button");
+    const disabledWhileSaving = button?.disabled === true;
+    button?.blur();
+    await step(release);
+    return disabledWhileSaving;
+  };
+  return { hook, step, save, resend, holdAndSave };
 }
 
 // フォーカスの行き先の名前。丸と誤りの文は aria-label、ボタンは見える文、どこにも無ければ body
