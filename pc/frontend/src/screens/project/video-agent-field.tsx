@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { Select } from "@learning-tree/ui/components/select";
-import { agents } from "./video-create-fields";
-import type { Agent } from "./video-create-fields";
+import { agents } from "../../agents";
+import type { Agent } from "../../agents";
 
 type VideoAgentFieldProps = {
   value: Agent;
