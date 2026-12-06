@@ -246,6 +246,21 @@ export interface TemplateResponse {
 }
 
 /**
+ * TryVoiceRequest は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+ */
+export interface TryVoiceRequest {
+    "text": string;
+    "selection": VoiceSelection;
+}
+
+/**
+ * TryVoiceResponse は、試しに読んだ WAV。Wav は WAV のバイト列の base64（設計書の「試しに読む」の wav。必須で NULL 不可）。
+ */
+export interface TryVoiceResponse {
+    "wav": string;
+}
+
+/**
  * UpdateAppSettingRequest は設定を1つ保存するときの入力。
  */
 export interface UpdateAppSettingRequest {

@@ -350,6 +350,17 @@ type SaveVoiceRequest struct {
 	Selection VoiceSelection `json:"selection"`
 }
 
+// TryVoiceRequest は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+type TryVoiceRequest struct {
+	Text      string         `json:"text"`
+	Selection VoiceSelection `json:"selection"`
+}
+
+// TryVoiceResponse は、試しに読んだ WAV。Wav は WAV のバイト列の base64（設計書の「試しに読む」の wav。必須で NULL 不可）。
+type TryVoiceResponse struct {
+	Wav string `json:"wav"`
+}
+
 // VoiceEngineResponse は、local-tts の doctor のエンジンの1つ。
 type VoiceEngineResponse struct {
 	Engine    string `json:"engine"`

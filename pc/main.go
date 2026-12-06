@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -202,7 +203,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	voices := usecase.NewVoiceUsecase(
 		settingRepo,
 		sqlite.NewTxManager(db),
-		command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir),
+		command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir, filepath.Join(cfg.TmpDir, "tts")),
 		// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
 		voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}}),
 	)

@@ -26,6 +26,20 @@ type VoiceSelectionOutput struct {
 	VoicevoxURL string
 }
 
+// TryVoiceInput は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+type TryVoiceInput struct {
+	Text        string
+	Engine      string
+	Voice       string
+	Speaker     int64
+	VoicevoxURL string
+}
+
+// TryVoiceOutput は、試しに読んだ WAV のバイト列。
+type TryVoiceOutput struct {
+	WAV []byte
+}
+
 // VoicePageOutput は、声の画面の値（設計書の「声の画面の値を読む」）。
 // Engines と Voices は local-tts を使えなければ nil にし、学習者に見せる理由を Error に入れる。
 // 誤りの中身（パスや英語の文）は画面に出さず、Cause に入れてログにだけ残す。VoicevoxSpeakers は VOICEVOX ENGINE が答えなければ nil にする。
@@ -121,6 +135,42 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 	}
 
 	return nil
+}
+
+// Try は、文と声を検査し、local-tts の speak で読ませた WAV を返す（設計書の「試しに読む（VoiceService.Try）」）。
+// 状態は変えない。VOICEVOX なら先に ENGINE に話者を聞き、答えなければ ErrVoicevoxNotRunning、話者が無ければ断る
+// （speak の失敗を待たずに「VOICEVOX が起動していません」と示すため。設計書の確認条件「プロジェクトの声の参照がvoicevox:3で…」）。
+// 同じエンジンで前の作業があれば、local-tts のエンジンのサーバーが終わるまで待たせる（設計書の並行制御「local-ttsのエンジンのサーバー」）。
+func (uc *VoiceUsecase) Try(ctx context.Context, in TryVoiceInput) (*TryVoiceOutput, error) {
+	trial, err := voice.NewTrial(in.Text, in.Engine, in.Voice, in.Speaker, in.VoicevoxURL)
+	if err != nil {
+		return nil, err
+	}
+
+	sel := trial.Selection()
+	if sel.Engine() == voice.EngineVoicevox {
+		speakers, askErr := uc.voicevox.Speakers(ctx, sel.VoicevoxURL())
+		if askErr != nil {
+			return nil, fmt.Errorf("%w: %w", ErrVoicevoxNotRunning, askErr)
+		}
+
+		if !slices.ContainsFunc(speakers, func(s VoicevoxSpeaker) bool { return s.ID == sel.Speaker() }) {
+			return nil, voice.ErrInvalidSelectionSpeaker
+		}
+	}
+
+	wav, err := uc.tts.Speak(ctx, TTSSpeech{
+		Text:        trial.Text(),
+		Engine:      string(sel.Engine()),
+		Voice:       sel.Voice(),
+		Speaker:     sel.Speaker(),
+		VoicevoxURL: sel.VoicevoxURL(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("speak: %w", err)
+	}
+
+	return &TryVoiceOutput{WAV: wav}, nil
 }
 
 // checkRegistered は、選んだ声が今あるかを確かめる。録音から作った声は local-tts の登録した声に、

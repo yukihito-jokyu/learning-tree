@@ -140,6 +140,19 @@ type LocalTTSClient interface {
 	// Status は、doctor のエンジンの一覧と、local-tts のデータのフォルダにある登録した声を返す。
 	// local-tts を使えないときは、理由の分かるエラーを返す。
 	Status(ctx context.Context) (*LocalTTSStatus, error)
+	// Speak は、speech の文を1つの SSML にして local-tts の speak で読ませ、できた WAV のバイト列を返す。
+	// 一時のファイルは返す前に消す。local-tts を使えないときは、Status と同じ理由の分かるエラーを返す。
+	Speak(ctx context.Context, speech TTSSpeech) ([]byte, error)
+}
+
+// TTSSpeech は、local-tts に読ませる文と声。Voice は voxcpm2 と omnivoice の録音から作った声の名前で、空ならモデルの声。
+// Speaker と VoicevoxURL は voicevox のときだけ使う。
+type TTSSpeech struct {
+	Text        string
+	Engine      string
+	Voice       string
+	Speaker     int64
+	VoicevoxURL string
 }
 
 // LocalTTSStatus は、local-tts のエンジンの一覧と登録した声。

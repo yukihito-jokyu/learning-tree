@@ -8,4 +8,6 @@ var (
 	ErrInvalidSelectionVoice       = errors.New("voice: invalid selection voice")
 	ErrInvalidSelectionSpeaker     = errors.New("voice: invalid selection speaker")
 	ErrInvalidSelectionVoicevoxURL = errors.New("voice: invalid selection voicevox url")
+	// ErrInvalidText は、試しに読む文（設計書の「試しに読む」の text）が空か長すぎることを表す。
+	ErrInvalidText = errors.New("voice: invalid text")
 )

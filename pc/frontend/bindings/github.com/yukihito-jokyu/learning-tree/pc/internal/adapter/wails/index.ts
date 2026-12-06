@@ -43,6 +43,8 @@ export type {
     SaveVoiceRequest,
     TemplateListResponse,
     TemplateResponse,
+    TryVoiceRequest,
+    TryVoiceResponse,
     UpdateAppSettingRequest,
     UpdateDraftTemplateRequest,
     UpdateDraftTemplateResponse,
