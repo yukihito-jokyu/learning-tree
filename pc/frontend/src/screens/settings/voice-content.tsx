@@ -1,6 +1,7 @@
 import { Banner } from "@learning-tree/ui/components/banner";
 import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { useVoiceSelection } from "./use-voice-selection";
+import { useVoiceSpec } from "./use-voice-spec";
 import { VoiceEnginePanel } from "./voice-engine-panel";
 import { VoiceListPanel } from "./voice-list-panel";
 
@@ -24,9 +25,11 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
     listRef,
     bannerText,
   } = useVoiceSelection(page);
+  const spec = useVoiceSpec(page, engineOptions);
 
   return (
     <>
+      <Banner kind={spec.notice.kind} title={spec.notice.title} description={spec.notice.description} />
       {page.error === "" ? null : (
         <Banner
           kind="warning"
@@ -39,7 +42,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
       )}
       <VoiceEnginePanel
         engine={selection.engine}
-        engineOptions={engineOptions}
+        engineOptions={spec.engineOptions}
         onPickEngine={pickEngine}
         speaker={selection.speaker}
         speakerOptions={speakerOptions}
@@ -47,7 +50,13 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
         credit={credit}
         onRecheck={onRecheck}
       />
-      <VoiceListPanel voices={voices} onMakeDefault={makeDefault} sending={sendingDefault} listRef={listRef} />
+      <VoiceListPanel
+        voices={voices}
+        onMakeDefault={makeDefault}
+        sending={sendingDefault}
+        listRef={listRef}
+        canClone={spec.canClone}
+      />
     </>
   );
 }
