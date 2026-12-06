@@ -15,6 +15,7 @@ const (
 	logDirName   = "logs"
 	tmpDirName   = "tmp"
 	agentsDir    = "agents"
+	runtimeDir   = "runtime"
 
 	// defaultShell は、環境変数 SHELL が空のときに node を探すシェル（macOS の既定のシェル）。
 	defaultShell = "/bin/zsh"
@@ -30,6 +31,10 @@ type Config struct {
 	TmpDir       string
 	// AgentsDir は、作成の AI の接続の部品を取り込み、起動に使う場所。
 	AgentsDir string
+	// MotionDeckDir と LocalTTSDir は、アプリに同梱した motion-deck と local-tts を展開して使う場所
+	// （設計書の判断「書き出しと声の作り直しは、作成のAIを通さず…」）。同梱と展開はまだ作っていない。
+	MotionDeckDir string
+	LocalTTSDir   string
 }
 
 // AgentEnv は、作成の AI の接続の部品を起動するのに要る、学習者の環境。
@@ -56,11 +61,13 @@ func Load() (Config, error) {
 // New は、dataDir をデータのフォルダとする Config を返す。
 func New(dataDir string) Config {
 	return Config{
-		DataDir:      dataDir,
-		DatabasePath: filepath.Join(dataDir, databaseName),
-		LogDir:       filepath.Join(dataDir, logDirName),
-		TmpDir:       filepath.Join(dataDir, tmpDirName),
-		AgentsDir:    filepath.Join(dataDir, agentsDir),
+		DataDir:       dataDir,
+		DatabasePath:  filepath.Join(dataDir, databaseName),
+		LogDir:        filepath.Join(dataDir, logDirName),
+		TmpDir:        filepath.Join(dataDir, tmpDirName),
+		AgentsDir:     filepath.Join(dataDir, agentsDir),
+		MotionDeckDir: filepath.Join(dataDir, runtimeDir, "motion-deck"),
+		LocalTTSDir:   filepath.Join(dataDir, runtimeDir, "local-tts"),
 	}
 }
 

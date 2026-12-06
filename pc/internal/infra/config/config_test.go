@@ -15,11 +15,13 @@ func TestNew(t *testing.T) {
 	dir := filepath.Join("base", "learning-tree")
 	got := config.New(dir)
 	want := config.Config{
-		DataDir:      dir,
-		DatabasePath: filepath.Join(dir, "learning-tree.db"),
-		LogDir:       filepath.Join(dir, "logs"),
-		TmpDir:       filepath.Join(dir, "tmp"),
-		AgentsDir:    filepath.Join(dir, "agents"),
+		DataDir:       dir,
+		DatabasePath:  filepath.Join(dir, "learning-tree.db"),
+		LogDir:        filepath.Join(dir, "logs"),
+		TmpDir:        filepath.Join(dir, "tmp"),
+		AgentsDir:     filepath.Join(dir, "agents"),
+		MotionDeckDir: filepath.Join(dir, "runtime", "motion-deck"),
+		LocalTTSDir:   filepath.Join(dir, "runtime", "local-tts"),
 	}
 
 	if got != want {
