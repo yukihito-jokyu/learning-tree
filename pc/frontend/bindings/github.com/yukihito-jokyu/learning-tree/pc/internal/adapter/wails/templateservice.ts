@@ -22,6 +22,13 @@ export function Create(req: $models.CreateTemplateRequest): $CancellablePromise<
 }
 
 /**
+ * Duplicate はテンプレートの種類と中身を写した下書きを作る（設計書の op=duplicate）。
+ */
+export function Duplicate(req: $models.DuplicateTemplateRequest): $CancellablePromise<$models.DuplicateTemplateResponse | null> {
+    return $Call.ByID(3564996506, req);
+}
+
+/**
  * List はテンプレートを最後に保存した順にすべて返す（設計書の「記録を読み取る」の op=templates）。
  */
 export function List(): $CancellablePromise<$models.TemplateListResponse | null> {
