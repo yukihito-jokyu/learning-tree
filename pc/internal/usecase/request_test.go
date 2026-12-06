@@ -175,7 +175,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 					err:       tt.templatesErr,
 				},
 				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
-			}, recordingTxManager{commitErr: tt.commitErr}, notifier)
+			}, recordingTxManager{commitErr: tt.commitErr}, notifier, notifier)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -194,7 +194,12 @@ func TestRequestUsecase_Create(t *testing.T) {
 				return
 			}
 
-			checkNotified(t, notifier, []string{"queue_changed:" + got.RequestID, "map_changed:" + p.ID().String()})
+			// 知らせを送った後に処理役を起こす
+			checkNotified(
+				t,
+				notifier,
+				[]string{"queue_changed:" + got.RequestID, "map_changed:" + p.ID().String(), "wake"},
+			)
 
 			checkCreatedRequest(t, got, videos, requests, createdRequestWant{
 				projectID:   p.ID(),
@@ -256,6 +261,7 @@ func TestRequestUsecase_List(t *testing.T) {
 				RequestRecords{Requests: &fakeRequestRepository{queued: tt.queued, err: tt.repoErr}},
 				fakeTxManager{},
 				&fakeNotifier{},
+				&fakeQueueWaker{},
 			)
 
 			got, err := uc.List(t.Context())

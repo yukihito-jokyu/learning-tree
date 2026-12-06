@@ -13,7 +13,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
@@ -433,10 +435,12 @@ func reconstructTemplateCopy(t *template.Template) *template.Template {
 
 // fakeConnectResult は、fakeAgentClient の Connect の1回分の結果。err が nil ならつながり、drop が閉じるか ctx が止まると部品が終わる。
 // stopDelay は、ctx が止まってから部品が終わるまでの時間（本物の部品は止めるのに時間がかかる）。
+// dropReason は、drop で終わったときに送る理由。空なら ReasonExited。
 type fakeConnectResult struct {
-	err       error
-	drop      chan struct{}
-	stopDelay time.Duration
+	err        error
+	drop       chan struct{}
+	dropReason agentconnection.Reason
+	stopDelay  time.Duration
 }
 
 // fakeAgentClient は、作成の AI ごとに決めた結果を順に返す。結果が尽きたら、ctx が止まるまで待つ（取り込みが長いときと同じ）。
@@ -458,7 +462,10 @@ func newFakeAgentClient(results map[agentconnection.Agent][]fakeConnectResult) *
 	}
 }
 
-func (c *fakeAgentClient) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error) {
+func (c *fakeAgentClient) Connect(
+	ctx context.Context,
+	agent agentconnection.Agent,
+) (<-chan agentconnection.Reason, error) {
 	c.mu.Lock()
 	c.calls[agent]++
 
@@ -487,17 +494,27 @@ func (c *fakeAgentClient) Connect(ctx context.Context, agent agentconnection.Age
 		drop = make(chan struct{})
 	}
 
+	reasons := make(chan agentconnection.Reason, 1)
+
 	go func() {
+		reason := agentconnection.ReasonExited
+
 		select {
 		case <-ctx.Done():
 			time.Sleep(r.stopDelay)
 		case <-drop:
+			if r.dropReason != agentconnection.ReasonNone {
+				reason = r.dropReason
+			}
 		}
 
+		reasons <- reason
+
+		close(reasons)
 		close(exited)
 	}()
 
-	return exited, nil
+	return reasons, nil
 }
 
 func (c *fakeAgentClient) callCount(agent agentconnection.Agent) int {
@@ -550,6 +567,392 @@ func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64
 	}
 
 	return r.roots, r.derived, nil
+}
+
+func (r *fakeVideoRepository) FindByID(_ context.Context, id video.ID) (*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, v := range r.videos {
+		if v.ID() == id {
+			return copyVideo(v), nil
+		}
+	}
+
+	return nil, video.ErrNotFound
+}
+
+func (r *fakeVideoRepository) MarkReady(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, cur := range r.videos {
+		if cur.ID() != v.ID() {
+			continue
+		}
+
+		if cur.Revision() != v.Revision()-1 {
+			return ErrRevisionConflict
+		}
+
+		r.videos[i] = copyVideo(v)
+
+		return nil
+	}
+
+	return ErrRevisionConflict
+}
+
+// copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
+func copyVideo(v *video.Video) *video.Video {
+	return video.Reconstruct(video.Record{
+		ID: v.ID(), ProjectID: v.ProjectID(), Title: v.Title(), FolderName: v.FolderName(), State: v.State(),
+		DurationMs: v.DurationMs(), Revision: v.Revision(), CreatedAt: v.CreatedAt(), UpdatedAt: v.UpdatedAt(),
+	})
+}
+
+// fakeRequestQueueRepository は、処理役が読み書きする依頼の記録。依頼は ID で持ち、渡すときは写しにする。
+type fakeRequestQueueRepository struct {
+	mu       sync.Mutex
+	requests []*request.Request
+	err      error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeRequestQueueRepository) FindByID(_ context.Context, id request.ID) (*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, req := range r.requests {
+		if req.ID() == id {
+			return copyRequest(req), nil
+		}
+	}
+
+	return nil, request.ErrNotFound
+}
+
+func (r *fakeRequestQueueRepository) ListByState(_ context.Context, state request.State) ([]*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*request.Request
+
+	for _, req := range r.requests {
+		if req.State() == state {
+			out = append(out, copyRequest(req))
+		}
+	}
+
+	slices.SortFunc(out, func(a, b *request.Request) int { return int(a.QueuePosition() - b.QueuePosition()) })
+
+	return out, nil
+}
+
+func (r *fakeRequestQueueRepository) CountActive(context.Context) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return 0, r.err
+	}
+
+	var n int64
+
+	for _, req := range r.requests {
+		if req.State().IsActive() {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
+func (r *fakeRequestQueueRepository) UpdateState(_ context.Context, req *request.Request) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, cur := range r.requests {
+		if cur.ID() != req.ID() {
+			continue
+		}
+
+		if cur.Revision() != req.Revision()-1 {
+			return ErrRevisionConflict
+		}
+
+		r.requests[i] = copyRequest(req)
+
+		return nil
+	}
+
+	return ErrRevisionConflict
+}
+
+// get は、ID の依頼の今の記録を返す。
+func (r *fakeRequestQueueRepository) get(id request.ID) *request.Request {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, req := range r.requests {
+		if req.ID() == id {
+			return req
+		}
+	}
+
+	return nil
+}
+
+func copyRequest(r *request.Request) *request.Request {
+	return request.Reconstruct(request.Record{
+		ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
+		TemplateID: r.TemplateID(), Agent: r.Agent(), Instruction: r.Instruction(), State: r.State(),
+		QueuePosition: r.QueuePosition(), Revision: r.Revision(), ErrorSummary: r.ErrorSummary(),
+		CreatedAt: r.CreatedAt(), StartedAt: r.StartedAt(), FinishedAt: r.FinishedAt(),
+	})
+}
+
+// fakeQueueControlRepository は、作成キューの運転の状態と実行枠の1行。Claim と Release は本物と同じ条件で書く。
+// claims は、Claim で埋めた依頼の ID を順に残す。
+type fakeQueueControlRepository struct {
+	mu     sync.Mutex
+	row    queuecontrol.Record
+	claims []request.ID
+	err    error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeQueueControlRepository) Find(context.Context) (*queuecontrol.QueueControl, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return queuecontrol.Reconstruct(r.row), nil
+}
+
+func (r *fakeQueueControlRepository) Claim(_ context.Context, q *queuecontrol.QueueControl) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.row.RunningRequestID != "" || r.row.RunState != queuecontrol.RunStateActive {
+		return queuecontrol.ErrSlotTaken
+	}
+
+	r.row = queuecontrol.Record{
+		RunState:         q.RunState(),
+		RunningRequestID: q.RunningRequestID(),
+		UpdatedAt:        q.UpdatedAt(),
+	}
+	r.claims = append(r.claims, q.RunningRequestID())
+
+	return nil
+}
+
+func (r *fakeQueueControlRepository) Release(
+	_ context.Context,
+	q *queuecontrol.QueueControl,
+	released request.ID,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.row.RunningRequestID != released {
+		return queuecontrol.ErrSlotEmpty
+	}
+
+	r.row = queuecontrol.Record{
+		RunState:         q.RunState(),
+		RunningRequestID: q.RunningRequestID(),
+		UpdatedAt:        q.UpdatedAt(),
+	}
+
+	return nil
+}
+
+func (r *fakeQueueControlRepository) current() queuecontrol.Record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.row
+}
+
+// fakeRequestLogRepository は、足したログを「<level> <message>」の形で依頼ごとに順に持つ。
+type fakeRequestLogRepository struct {
+	mu   sync.Mutex
+	logs map[request.ID][]string
+	err  error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeRequestLogRepository) Append(_ context.Context, l *requestlog.RequestLog) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.logs == nil {
+		r.logs = map[request.ID][]string{}
+	}
+
+	r.logs[l.RequestID()] = append(r.logs[l.RequestID()], string(l.Level())+" "+l.Message())
+
+	return nil
+}
+
+func (r *fakeRequestLogRepository) ListByRequest(_ context.Context, id request.ID) ([]*requestlog.RequestLog, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	out := make([]*requestlog.RequestLog, 0, len(r.logs[id]))
+
+	for i, s := range r.logs[id] {
+		level, message, _ := strings.Cut(s, " ")
+		out = append(out, requestlog.Reconstruct(requestlog.Record{
+			RequestID: id, Seq: int64(i + 1), Level: requestlog.Level(level), Message: message,
+		}))
+	}
+
+	return out, nil
+}
+
+func (r *fakeRequestLogRepository) of(id request.ID) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return slices.Clone(r.logs[id])
+}
+
+// fakeAgentSessionClient は、つながっている作成の AI と、Prompt の結果を決める。
+// updates は Prompt の中で順に onUpdate に渡す。block なら ctx が止まるまで返さない（作成中にアプリを終えるとき）。
+type fakeAgentSessionClient struct {
+	mu        sync.Mutex
+	connected map[agentconnection.Agent]bool
+	updates   []AgentUpdate
+	result    *AgentResult
+	err       error
+	block     bool
+	started   chan struct{} // Prompt を呼んだら閉じる（nil なら閉じない）
+	prompts   []AgentPrompt
+}
+
+func (c *fakeAgentSessionClient) Connected(agent agentconnection.Agent) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.connected[agent]
+}
+
+func (c *fakeAgentSessionClient) Prompt(
+	ctx context.Context,
+	in AgentPrompt,
+	onUpdate func(AgentUpdate),
+) (*AgentResult, error) {
+	c.mu.Lock()
+	c.prompts = append(c.prompts, in)
+	updates, result, err, block, started := c.updates, c.result, c.err, c.block, c.started
+	// started は最初の Prompt でだけ閉じる
+	c.started = nil
+	c.mu.Unlock()
+
+	for _, u := range updates {
+		onUpdate(u)
+	}
+
+	if started != nil {
+		close(started)
+	}
+
+	if block {
+		<-ctx.Done()
+
+		return nil, fmt.Errorf("prompt: %w", ctx.Err())
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func (c *fakeAgentSessionClient) promptsSent() []AgentPrompt {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Clone(c.prompts)
+}
+
+// fakeCommandRunner は、足りない道具と、動画のフォルダを確かめた結果を決める。stopped は音声のサーバーを止めた回数。
+type fakeCommandRunner struct {
+	mu         sync.Mutex
+	missing    []string
+	missingErr error
+	inspection *VideoInspection
+	inspectErr error
+	stopErr    error
+	stopped    int
+}
+
+func (c *fakeCommandRunner) MissingTools(context.Context) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.missing, c.missingErr
+}
+
+func (c *fakeCommandRunner) InspectVideo(context.Context, string) (*VideoInspection, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.inspectErr != nil {
+		return nil, c.inspectErr
+	}
+
+	return c.inspection, nil
+}
+
+func (c *fakeCommandRunner) StopVoiceServer(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.stopped++
+
+	return c.stopErr
+}
+
+func (c *fakeCommandRunner) stopCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.stopped
 }
 
 // fakeRequestRepository は、足した依頼を順に持つ記録。
@@ -624,6 +1027,18 @@ func (n *fakeNotifier) MapChanged(ctx context.Context, projectID string) {
 	n.record(ctx, "map_changed:"+projectID)
 }
 
+func (n *fakeNotifier) Notice(ctx context.Context, message string) {
+	n.record(ctx, "notice:"+message)
+}
+
+// Wake は、処理役を起こしたことを知らせの並びに「wake」として残す（知らせとの順を確かめるため）。
+func (n *fakeNotifier) Wake() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.calls = append(n.calls, "wake")
+}
+
 func (n *fakeNotifier) ConnectionChanged(_ context.Context, agent, state string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -673,4 +1088,24 @@ func (f *fakeAfter) after(d time.Duration) <-chan time.Time {
 	ch <- time.Time{}
 
 	return ch
+}
+
+// fakeQueueWaker は、処理役を起こした回数を数える。
+type fakeQueueWaker struct {
+	mu    sync.Mutex
+	woken int
+}
+
+func (w *fakeQueueWaker) Wake() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.woken++
+}
+
+func (w *fakeQueueWaker) count() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return w.woken
 }

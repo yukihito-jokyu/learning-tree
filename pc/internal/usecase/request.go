@@ -60,6 +60,7 @@ type RequestUsecase struct {
 	settings  AppSettingRepository
 	tx        TxManager
 	notifier  Notifier
+	waker     QueueWaker
 	now       func() time.Time
 }
 
@@ -73,8 +74,8 @@ type RequestRecords struct {
 	Settings  AppSettingRepository
 }
 
-// NewRequestUsecase は RequestUsecase を作る。
-func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier) *RequestUsecase {
+// NewRequestUsecase は RequestUsecase を作る。waker は、依頼を足した後に作成の処理役を起こす。
+func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier, waker QueueWaker) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
 		videos:    records.Videos,
@@ -83,6 +84,7 @@ func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier) 
 		settings:  records.Settings,
 		tx:        tx,
 		notifier:  notifier,
+		waker:     waker,
 		now:       time.Now,
 	}
 }
@@ -145,9 +147,10 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 	}
 
 	// 確定の後に、作成キューに依頼が加わったことと、マップに作成中の帯が加わったことを知らせる。
-	// スマホから頼んだときも PC の画面が取り直せるようにするため。処理役を起こすことは #31 で、ここに足す
+	// スマホから頼んだときも PC の画面が取り直せるようにするため。続けて、取り出せるように処理役を起こす
 	uc.notifier.QueueChanged(ctx, out.RequestID)
 	uc.notifier.MapChanged(ctx, projectID.String())
+	uc.waker.Wake()
 
 	return &out, nil
 }
