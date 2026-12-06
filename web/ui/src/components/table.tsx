@@ -2,7 +2,8 @@ import type * as React from "react";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 // 晴天の Table（rules 3.3）。bg-card の rounded-lg のパネルに入れ、見出しは text-xs font-bold text-muted-foreground、
-// 行は h-13、区切りは border-border、1列目は太字にする。数字の列は使う側が text-right で右に寄せ、状態は Badge で示す
+// 行は h-13、区切りは border-border。ホバーの地は tbody の行にだけ付ける。名前のセルを太字にするのと、
+// 数字の列を text-right で右に寄せるのは使う側が行う。状態は Badge で示す
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
@@ -22,7 +23,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0 [&_td:first-child]:font-bold", className)}
+      className={cn("[&_tr:last-child]:border-0 [&_tr:hover]:bg-accent", className)}
       {...props}
     />
   );
@@ -43,7 +44,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-border transition-colors duration-120 ease-standard hover:bg-accent has-aria-expanded:bg-accent data-[state=selected]:bg-accent",
+        "border-b border-border transition-colors duration-120 ease-standard has-aria-expanded:bg-accent data-[state=selected]:bg-accent",
         className,
       )}
       {...props}

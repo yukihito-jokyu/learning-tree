@@ -45,11 +45,35 @@ describe("Table", () => {
       find: () => screen.getByRole("row", { name: "1 行列の固有値" }),
       wantClasses: ["data-[state=selected]:bg-accent", "border-border"],
     },
+    {
+      name: "ホバーの地は tbody の行に付ける",
+      find: () => screen.getByRole("cell", { name: "1" }).closest("tbody"),
+      wantClasses: ["[&_tr:hover]:bg-accent"],
+    },
   ])("$name", ({ find, wantClasses }) => {
     renderTable();
     const element = find();
     for (const name of wantClasses) {
       expect(element?.classList).toContain(name);
+    }
+  });
+
+  it.each([
+    {
+      name: "ホバーの地は tbody の行にだけ付け、見出しの行には付けない",
+      find: () => screen.getByRole("row", { name: "順番 動画" }),
+      notClasses: ["hover:bg-accent"],
+    },
+    {
+      name: "部品は1列目を太字にしない（太字は使う側が付ける）",
+      find: () => screen.getByRole("cell", { name: "1" }).closest("tbody"),
+      notClasses: ["[&_td:first-child]:font-bold"],
+    },
+  ])("$name", ({ find, notClasses }) => {
+    renderTable();
+    const element = find();
+    for (const name of notClasses) {
+      expect(element?.classList).not.toContain(name);
     }
   });
 });
