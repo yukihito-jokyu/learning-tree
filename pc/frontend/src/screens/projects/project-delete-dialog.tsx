@@ -52,7 +52,7 @@ export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDele
           { projectId: project.id },
           {
             onSuccess: () => {
-              showToast({ message: "削除しました" });
+              showToast({ message: `「${project.name}」を削除しました` });
               onDeleted();
             },
           },
