@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorMessage } from "../../error-messages";
@@ -7,6 +8,13 @@ import { useReorderRequestMutation } from "../../queries/request";
 // 待ちの依頼の順番を変える判断（ui.md の「作成キュー」の「順番を変える」）。部品はこの答えを見せるだけ
 
 export type ReorderDirection = "up" | "down";
+
+export type QueueReorderOptions = {
+  // 作成キューのすべての依頼。待ちのいちばん上か下かを数えるのに使う
+  requests: readonly RequestResponse[];
+  // 選んでいる依頼。待ちでなくなったら、ボタンを消して誤りだけを残す
+  request: RequestResponse;
+};
 
 type ErrorText = ReturnType<typeof errorMessage>;
 
@@ -39,10 +47,14 @@ export function reorderErrorText(error: unknown): ErrorText {
 }
 
 // 端の向きと、送っている間は押しても何もしない。ボタンを disabled にするとフォーカスが外れて、
-// キーボードで続けて動かせなくなるので、部品は aria-disabled で示し、押されたらここで止める
-export function useQueueReorder(requests: readonly RequestResponse[], request: RequestResponse) {
+// キーボードで続けて動かせなくなるので、部品は aria-disabled で示し、押されたらここで止める。
+// 誤りは選んでいる依頼が待ちでなくなっても残す（処理役が先に取り出すと、読み直しでボタンが消えるため）。
+// そのときに押したボタンが消えてフォーカスが body に落ちないよう、誤りを描いてから誤りの文へ移す
+export function useQueueReorder({ requests, request }: QueueReorderOptions) {
   const mutation = useReorderRequestMutation();
   const [error, setError] = useState<unknown>(null);
+  const banner = useRef<HTMLDivElement | null>(null);
+  const waiting = request.state === "waiting";
   const { canMoveUp, canMoveDown } = reorderEdges(requests, request.id);
 
   const move = async (direction: ReorderDirection) => {
@@ -55,15 +67,20 @@ export function useQueueReorder(requests: readonly RequestResponse[], request: R
       await mutation.mutateAsync({ requestId: request.id, expectedRevision: request.revision, direction });
       showToast({ message: "並べ替えました" });
     } catch (error_) {
-      setError(error_);
+      flushSync(() => {
+        setError(error_);
+      });
+      banner.current?.focus();
     }
   };
 
   return {
+    waiting,
     canMoveUp,
     canMoveDown,
     pending: mutation.isPending,
-    banner: error === null ? null : reorderErrorText(error),
+    error: error === null ? null : reorderErrorText(error),
+    bannerRef: banner,
     moveUp: () => {
       void move("up");
     },

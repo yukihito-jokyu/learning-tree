@@ -52,10 +52,8 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
           </p>
         </div>
       )}
-      {request.state === "waiting" ? (
-        // 選び直したら、前の依頼の誤りを残さないよう作り直す
-        <QueueReorder key={request.id} requests={requests} request={request} />
-      ) : null}
+      {/* 待ちでなくなっても誤りを示せるよう、状態にかかわらず置く。選び直したら、前の依頼の誤りを残さないよう作り直す */}
+      <QueueReorder key={request.id} requests={requests} request={request} />
     </aside>
   );
 }
