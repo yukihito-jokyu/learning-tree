@@ -3,11 +3,14 @@
 package command
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -96,6 +99,56 @@ JSON
 				t.Errorf("Status() = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLocalTTSClient_Status_stopsChildren(t *testing.T) {
+	t.Parallel()
+
+	// uv の台本は子を起こして待つ。初めの呼出しで uv が Python と依存を入れている間に止める場面にあたる
+	pidFile := filepath.Join(t.TempDir(), "child.pid")
+	c := newTTSFixture(t, ttsFixture{uv: "sleep 30 &\necho $! > '" + pidFile + "'\nsleep 30\n"})
+
+	// 子が起きた（pid を書いた）ところで取り消す
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	go func() {
+		for ctx.Err() == nil {
+			if _, statErr := os.Stat(pidFile); statErr == nil {
+				cancel()
+
+				return
+			}
+
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+
+	_, statusErr := c.Status(ctx)
+	if statusErr == nil {
+		t.Fatal("Status() error = nil, want 止めた誤り")
+	}
+
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err, statusErr)
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// グループごと止めていれば、子もすぐ消える（親を失った子は OS が片付ける）
+	deadline := time.Now().Add(3 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			killErr := syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("uv が起こした子 %d が残っている（止めた結果：%v）", pid, killErr)
+		}
+
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

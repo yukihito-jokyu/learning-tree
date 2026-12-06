@@ -107,6 +107,7 @@ func (c *LocalTTSClient) Status(ctx context.Context) (*usecase.LocalTTSStatus, e
 	cmd.Dir = os.TempDir()
 	cmd.Env = ttsEnv(c.environ, path)
 	cmd.WaitDelay = ttsWaitDelay
+	stopWithChildren(cmd)
 
 	var stderr bytes.Buffer
 
@@ -145,6 +146,7 @@ func (c *LocalTTSClient) lookupUV(ctx context.Context) (string, string, error) {
 	cmd := exec.CommandContext(ctx, c.shell, "-ilc", ttsLookupCommand) //nolint:gosec // G204: 学習者のシェルに決まった命令を聞く
 	cmd.Env = c.environ
 	cmd.WaitDelay = ttsWaitDelay
+	stopWithChildren(cmd)
 
 	// 初期化が後ろに残したものが出力を閉じないときは、答えを出した後でも err が入る。答えが読めれば使う
 	out, runErr := cmd.Output()
