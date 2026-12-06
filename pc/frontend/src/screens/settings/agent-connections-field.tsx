@@ -48,7 +48,7 @@ function AgentConnectionRow({ connection }: AgentConnectionRowProps) {
 }
 
 // 設定の作成の AI の区画。Claude Code と Codex の接続を、それぞれ「接続し直す」と一緒に出す
-// 状態は、取り方の決まった間隔で読み直す
+// 状態は、中核の connection_changed の知らせで読み直す
 export function AgentConnectionsField() {
   const { data, error } = useQuery(agentConnectionListQueryOptions());
 
