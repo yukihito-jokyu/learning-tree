@@ -102,6 +102,30 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestAutoAdvanceQueue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{name: "保存していなければ続ける", input: "", want: true},
+		{name: "1 なら続ける", input: "1", want: true},
+		{name: "0 なら1本ごとに止める", input: "0", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := appsetting.AutoAdvanceQueue(tt.input); got != tt.want {
+				t.Errorf("AutoAdvanceQueue(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 // absPath は、ちょうど n 文字の絶対パスを作る。
 func absPath(n int) string {
 	root := string(filepath.Separator)

@@ -1,0 +1,30 @@
+package request
+
+import "strings"
+
+// Stage は、作成中の依頼の段階。値は設計書の op=queue の stage と同じ文字列。
+type Stage string
+
+// 作成中の段階。
+const (
+	// StageScript は台本。声と書き出しのほかはすべてここに入る。
+	StageScript Stage = "script"
+	// StageVoice は声。アプリの声の道具を呼んでいる。
+	StageVoice Stage = "voice"
+	// StageExport は書き出し。書き出しの命令を実行している。
+	StageExport Stage = "export"
+)
+
+// appToolMark は、アプリの道具の名前に入る、道具のサーバーの名前（learning-tree）。Claude Code では mcp__learning-tree__<道具>、
+// Codex では mcp.learning-tree.<道具> の形で届く。
+const appToolMark = "learning-tree"
+
+// StageForTool は、作成の AI が呼んだ道具の名前から段階を決める（設計書の「作成キュー」の表示状態）。
+// アプリの声の道具（名前に voice を含む）なら声、ほかは台本にする。
+func StageForTool(name string) Stage {
+	if strings.Contains(name, appToolMark) && strings.Contains(name, "voice") {
+		return StageVoice
+	}
+
+	return StageScript
+}

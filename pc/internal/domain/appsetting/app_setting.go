@@ -22,6 +22,10 @@ const KeyDefaultVoice Key = "default_voice"
 // 保存はまだ受けない（設定の画面で既定の AI を選べるようにする issue で受ける名前に足す）。
 const KeyDefaultAgent Key = "default_agent"
 
+// KeyAutoAdvanceQueue は、キューを自動で進めるの設定の名前。値は 0 か 1 で、処理役が依頼を取り出すときに読む。
+// 保存はまだ受けない（設定の画面でキューを自動で進めるを選べるようにする issue で受ける名前に足す）。
+const KeyAutoAdvanceQueue Key = "auto_advance_queue"
+
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
 	themeSystem = "system"
@@ -67,6 +71,12 @@ func (s *AppSetting) Key() Key { return s.key }
 // Value は設定の値を返す。
 func (s *AppSetting) Value() string { return s.value }
 
+// AutoAdvanceQueue は、キューを自動で進めるの設定の値から、1本終えた後も続けて取り出すかを返す。
+// 保存していない（空）か 1 なら続け、0 なら1本ごとに止める（設計書の app_settings.auto_advance_queue）。
+func AutoAdvanceQueue(value string) bool {
+	return value != "0"
+}
+
 // String は名前を文字列で返す。
 func (k Key) String() string { return string(k) }
 
@@ -90,7 +100,7 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice, KeyDefaultAgent:
+	case KeyDefaultVoice, KeyDefaultAgent, KeyAutoAdvanceQueue:
 		// まだ受けない名前なので、ここには来ない（accepted で断る）。声の参照の検査は #43 で書く
 	}
 
