@@ -7,12 +7,12 @@ import (
 )
 
 // 知らせの名前（設計書の「中核から画面への知らせ」の event）。画面の notifications.ts と同じ名前にする。
-// notice（data は message）は、送り手と画面での見せ方を #31 で作る。
 const (
 	eventQueueChanged       = "queue_changed"
 	eventMapChanged         = "map_changed"
 	eventConnectionChanged  = "connection_changed"
 	eventPublicationChanged = "publication_changed"
+	eventNotice             = "notice"
 )
 
 // emitter は Wails のイベントを送る部分。main.go から app.Event を渡す。
@@ -24,6 +24,7 @@ type emitter interface {
 // usecase の port（Notifier）のメソッドは、使う usecase と一緒に port.go へ足す。呼ぶ側：
 //   - RequestUsecase.Create の確定の後に QueueChanged と MapChanged（#29）
 //   - AgentConnectionUsecase のつながりの変化で ConnectionChanged（#27）
+//   - QueueWorker の取り出し・終わり・進み具合で QueueChanged と MapChanged、足りない道具で Notice（#31）
 type Notifier struct {
 	events emitter
 }
@@ -53,4 +54,9 @@ func (n *Notifier) ConnectionChanged(_ context.Context, agent, state string) {
 // PublicationChanged はプロジェクトの公開が変わったことを知らせる。
 func (n *Notifier) PublicationChanged(_ context.Context, projectID string) {
 	n.events.Emit(eventPublicationChanged, map[string]string{"project_id": projectID})
+}
+
+// Notice は学習者に伝える1文を知らせる。中身は ID ではなく文で、画面はそのまま示す（設計書の data の message）。
+func (n *Notifier) Notice(_ context.Context, message string) {
+	n.events.Emit(eventNotice, map[string]string{"message": message})
 }

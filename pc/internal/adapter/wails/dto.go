@@ -249,6 +249,76 @@ type DeleteTemplateRequest struct {
 	TemplateID string `json:"templateId"`
 }
 
+// QueueWorkerResponse は画面に返す作成キューの今の様子（設計書の op=queue の stage・started_at と、作成の AI の最後の1行）。
+// 作成中の依頼が無ければ RequestID は空。Stage は script・voice・export のどれか。
+// Limits は利用の上限に当たっている作成の AI と、戻る時刻。
+type QueueWorkerResponse struct {
+	RequestID string `json:"requestId"`
+	Stage     string `json:"stage"`
+	// StartedAt は処理役が取り出した日時（UTC のミリ秒）。作成中の依頼が無ければ 0
+	StartedAt int64                `json:"startedAt"`
+	LastLine  string               `json:"lastLine"`
+	Limits    []AgentLimitResponse `json:"limits"`
+}
+
+// AgentLimitResponse は、利用の上限に当たっている作成の AI（claude_code か codex）と、上限が戻る日時（UTC のミリ秒）。
+type AgentLimitResponse struct {
+	Agent   string `json:"agent"`
+	ResetAt int64  `json:"resetAt"`
+}
+
+func newQueueWorkerResponse(out *usecase.QueueWorkerOutput) QueueWorkerResponse {
+	res := QueueWorkerResponse{
+		RequestID: out.RequestID,
+		Stage:     out.Stage,
+		LastLine:  out.LastLine,
+		Limits:    make([]AgentLimitResponse, 0, len(out.Limits)),
+	}
+
+	if !out.StartedAt.IsZero() {
+		res.StartedAt = out.StartedAt.UnixMilli()
+	}
+
+	for _, l := range out.Limits {
+		res.Limits = append(res.Limits, AgentLimitResponse{Agent: l.Agent, ResetAt: l.ResetAt.UnixMilli()})
+	}
+
+	return res
+}
+
+// ListRequestLogRequest は、ログを読む依頼の ID。
+type ListRequestLogRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// RequestLogResponse は画面に返す依頼のログの1行。Level は info・warn・error のどれか。
+type RequestLogResponse struct {
+	Seq int64 `json:"seq"`
+	// At は書いた日時（UTC のミリ秒）
+	At      int64  `json:"at"`
+	Level   string `json:"level"`
+	Message string `json:"message"`
+}
+
+// RequestLogListResponse は画面に返す依頼のログ。書いた順に並ぶ。
+type RequestLogListResponse struct {
+	Items []RequestLogResponse `json:"items"`
+}
+
+func newRequestLogListResponse(out *usecase.RequestLogListOutput) RequestLogListResponse {
+	res := RequestLogListResponse{Items: make([]RequestLogResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(res.Items, RequestLogResponse{
+			Seq:     item.Seq,
+			At:      item.At.UnixMilli(),
+			Level:   item.Level,
+			Message: item.Message,
+		})
+	}
+
+	return res
+}
+
 // TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
 // 直す操作は同じ「テンプレート」の画面（ui.md）にあるので、直す欄の中身と、保存で送る版も入れる。
 type TemplateResponse struct {
