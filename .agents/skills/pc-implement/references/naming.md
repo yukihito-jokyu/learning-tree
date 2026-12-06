@@ -72,6 +72,7 @@
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
+| （作成の）AIを変える。人が決めた（2026-12-07、PR #168） | `SwitchAgent` | `SwitchAgentRequest` |
 | （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
 | （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
 | （PCの性能を）調べる | `Inspect` | `VoiceUsecase.Inspect` |
@@ -128,6 +129,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画 | `videos` | `video` | pc |
 | 作成の依頼 | `requests` | `request` | pc |
 | 作成のAIとのつながり（状態「PCアプリから外へのつながりの状態」のうち Claude Code と Codex の2つ） | なし（中核のメモリの状態で保存しない） | `agent_connection` | pc |
+| 依頼のログ | `request_logs` | `request_log` | pc |
+| 作成キューの運転と実行枠 | `queue_control` | `queue_control` | pc |
+| 作成キューの処理役（設計書の「処理役は1つだけ」。rules.md 3.7 の `QueueWorker`） | なし（中核のメモリの状態で保存しない） | `queue_worker` | pc |
 | 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
 
 ### 2.2 機能
@@ -151,10 +155,14 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 記録を読み取る（`op=queue`） | `request` | `List` | — |
 | 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=move`） | `request` | `Reorder` | `useReorderRequestMutation` |
 | 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=edit_instruction`） | `request` | `Update` | `useUpdateRequestMutation` |
+| 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=set_agent`） | `request` | `SwitchAgent` | `useSwitchAgentRequestMutation` |
 | テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
+| 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
+| 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
+| 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
@@ -187,10 +195,11 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 中身（`data`） | 画面が取り直すキー |
 |---|---|---|
-| `queue_changed` | `request_id` | `["request"]` |
+| `queue_changed` | `request_id` | `["request"]`・`["request-log"]` |
 | `map_changed` | `project_id` | `["video"]` |
 | `connection_changed` | `agent`・`state` | `["agent-connection"]` |
 | `publication_changed` | `project_id` | `["publication"]` |
+| `notice` | `message` | なし（文を右の領域の上に出す。`notices.ts`） |
 
 ### 2.6 エラーのコード
 

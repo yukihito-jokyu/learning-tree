@@ -31,6 +31,9 @@ type Config struct {
 	TmpDir       string
 	// AgentsDir は、作成の AI の接続の部品を取り込み、起動に使う場所。
 	AgentsDir string
+	// MotionDeckDir は、アプリに同梱した motion-deck を展開して使う場所
+	// （設計書の判断「書き出しと声の作り直しは、作成のAIを通さず…」）。同梱と展開はまだ作っていない。
+	MotionDeckDir string
 	// LocalTTSDir は、アプリに同梱した local-tts を展開して使う場所（設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。
 	// 同梱と展開はまだ作っていない。
 	LocalTTSDir string
@@ -60,12 +63,13 @@ func Load() (Config, error) {
 // New は、dataDir をデータのフォルダとする Config を返す。
 func New(dataDir string) Config {
 	return Config{
-		DataDir:      dataDir,
-		DatabasePath: filepath.Join(dataDir, databaseName),
-		LogDir:       filepath.Join(dataDir, logDirName),
-		TmpDir:       filepath.Join(dataDir, tmpDirName),
-		AgentsDir:    filepath.Join(dataDir, agentsDir),
-		LocalTTSDir:  filepath.Join(dataDir, runtimeDir, "local-tts"),
+		DataDir:       dataDir,
+		DatabasePath:  filepath.Join(dataDir, databaseName),
+		LogDir:        filepath.Join(dataDir, logDirName),
+		TmpDir:        filepath.Join(dataDir, tmpDirName),
+		AgentsDir:     filepath.Join(dataDir, agentsDir),
+		MotionDeckDir: filepath.Join(dataDir, runtimeDir, "motion-deck"),
+		LocalTTSDir:   filepath.Join(dataDir, runtimeDir, "local-tts"),
 	}
 }
 

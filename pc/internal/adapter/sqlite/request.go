@@ -141,6 +141,8 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -176,6 +178,8 @@ func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*reque
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -207,6 +211,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -233,6 +239,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -284,6 +292,22 @@ func (r *RequestRepository) UpdateInstruction(ctx context.Context, req *request.
 	return r.updateWaiting(ctx, q, req.Instruction(), req)
 }
 
+// UpdateAgent は、待ちのままで保存した版が req.Revision() - 1 のときだけ、作成の AI と版を書き換える。
+// 処理役が先に取り出した（待ちでなくなった）ときと版が違うときは、書かずに usecase.ErrRevisionConflict を返す。
+func (r *RequestRepository) UpdateAgent(ctx context.Context, req *request.Request) error {
+	const q = `
+		UPDATE requests
+		SET
+			agent = ?,
+			revision = ?
+		WHERE id = ?
+			AND state = 'waiting'
+			AND revision = ?
+	`
+
+	return r.updateWaiting(ctx, q, string(req.Agent()), req)
+}
+
 // updateWaiting は、待ちの依頼の1つの列と版を書き換える条件付きの更新 q を、value・新しい版・ID・保存した版の順の値で流す。
 // 1行も変わらなければ（待ちでないか版が違えば）usecase.ErrRevisionConflict を返す。
 func (r *RequestRepository) updateWaiting(ctx context.Context, q string, value any, req *request.Request) error {
@@ -329,6 +353,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		videoID, templateID, agent, instruction, errorSummary sql.Null[string]
 		title                                                 sql.Null[string]
 		position, revision, createdAt                         int64
+		startedAt, finishedAt                                 sql.Null[int64]
 	)
 
 	err := row.Scan(
@@ -345,6 +370,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		&revision,
 		&errorSummary,
 		&createdAt,
+		&startedAt,
+		&finishedAt,
 		&title,
 	)
 	if err != nil {
@@ -366,6 +393,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Revision:      revision,
 			ErrorSummary:  errorSummary.V,
 			CreatedAt:     time.UnixMilli(createdAt).UTC(),
+			StartedAt:     fromNullMilli(startedAt),
+			FinishedAt:    fromNullMilli(finishedAt),
 		}),
 		Title: title.V,
 	}, nil

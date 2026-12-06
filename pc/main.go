@@ -163,6 +163,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	projectRepo := sqlite.NewProjectRepository(db)
 	videoRepo := sqlite.NewVideoRepository(db)
 	requestRepo := sqlite.NewRequestRepository(db)
+	requestLogRepo := sqlite.NewRequestLogRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -177,10 +178,32 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	}
 
 	notifier := wails.NewNotifier(app.Event)
-	connections := usecase.NewAgentConnectionUsecase(
-		acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ),
+	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ)
+	worker := usecase.NewQueueWorker(
+		usecase.QueueWorkerRecords{
+			Requests:     requestRepo,
+			Videos:       videoRepo,
+			Projects:     projectRepo,
+			Settings:     settingRepo,
+			QueueControl: sqlite.NewQueueControlRepository(db),
+			Logs:         requestLogRepo,
+		},
+		usecase.QueueWorkerClients{
+			Agents: agents,
+			Commands: command.NewClient(
+				agentEnv.Shell,
+				agentEnv.Environ,
+				cfg.MotionDeckDir,
+				cfg.LocalTTSDir,
+				command.DefaultBrowsers(agentEnv.HomeDir),
+			),
+			Folders: folders,
+		},
+		sqlite.NewTxManager(db),
 		notifier,
 	)
+
+	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	tts := command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir)
 	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
@@ -209,6 +232,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		},
 		sqlite.NewTxManager(db),
 		notifier,
+		worker,
+		worker,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
@@ -229,6 +254,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
+	app.RegisterService(
+		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
+	)
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 
@@ -236,6 +264,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
 	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
 	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
+	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
+	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
 	return nil
 }
@@ -283,17 +313,22 @@ type resources struct {
 	db         io.Closer
 	log        io.Closer
 	stopAgents func()
+	stopWorker func()
 	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
 	stopVoice context.CancelFunc
 	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
 	stopInspect func()
 }
 
-// close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
-// 依頼の取り出しの停止・session/cancel・子のプロセスと音声のサーバーの停止（#31）、
-// 取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
+// close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
+// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める）。続けて作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
+// ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
+
+	if r.stopWorker != nil {
+		r.stopWorker()
+	}
 
 	if r.stopAgents != nil {
 		r.stopAgents()

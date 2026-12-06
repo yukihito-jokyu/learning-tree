@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -44,6 +45,12 @@ type RequestOutput struct {
 	Instruction   string
 	ErrorSummary  string
 	CreatedAt     time.Time
+	// Stage・StartedAt・LastLine は作成中の依頼だけに入れる（設計書の op=queue の stage・started_at と、PC の画面の作成の AI の最後の1行）。
+	Stage     string
+	StartedAt time.Time
+	LastLine  string
+	// ResetAt は、待ちの依頼の作成の AI が利用の上限に当たっているときの、上限が戻る時刻。当たっていなければゼロの値。
+	ResetAt time.Time
 }
 
 // RequestListOutput は、作成キューの依頼の一覧。
@@ -79,6 +86,20 @@ type UpdateRequestOutput struct {
 	QueuePosition int64
 }
 
+// SwitchAgentRequestInput は、待ちの依頼の作成の AI を変えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。ExpectedRevision は画面が持っている版。
+type SwitchAgentRequestInput struct {
+	RequestID        string
+	ExpectedRevision int64
+	Agent            string
+}
+
+// SwitchAgentRequestOutput は、作成の AI を変えた依頼の版と待ちの並び。
+type SwitchAgentRequestOutput struct {
+	Revision      int64
+	QueuePosition int64
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -88,6 +109,8 @@ type RequestUsecase struct {
 	settings  AppSettingRepository
 	tx        TxManager
 	notifier  Notifier
+	waker     QueueWaker
+	progress  QueueProgressReader
 	now       func() time.Time
 }
 
@@ -101,8 +124,15 @@ type RequestRecords struct {
 	Settings  AppSettingRepository
 }
 
-// NewRequestUsecase は RequestUsecase を作る。
-func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier) *RequestUsecase {
+// NewRequestUsecase は RequestUsecase を作る。waker は、依頼を足した後に作成の処理役を起こす。progress は、一覧に入れる
+// 作成の処理役の様子を読む。
+func NewRequestUsecase(
+	records RequestRecords,
+	tx TxManager,
+	notifier Notifier,
+	waker QueueWaker,
+	progress QueueProgressReader,
+) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
 		videos:    records.Videos,
@@ -111,6 +141,8 @@ func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier) 
 		settings:  records.Settings,
 		tx:        tx,
 		notifier:  notifier,
+		waker:     waker,
+		progress:  progress,
 		now:       time.Now,
 	}
 }
@@ -173,9 +205,10 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 	}
 
 	// 確定の後に、作成キューに依頼が加わったことと、マップに作成中の帯が加わったことを知らせる。
-	// スマホから頼んだときも PC の画面が取り直せるようにするため。処理役を起こすことは #31 で、ここに足す
+	// スマホから頼んだときも PC の画面が取り直せるようにするため。続けて、取り出せるように処理役を起こす
 	uc.notifier.QueueChanged(ctx, out.RequestID)
 	uc.notifier.MapChanged(ctx, projectID.String())
+	uc.waker.Wake()
 
 	return &out, nil
 }
@@ -187,10 +220,12 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 		return nil, fmt.Errorf("list queue: %w", err)
 	}
 
+	progress := uc.progress.Progress()
+
 	out := RequestListOutput{Items: make([]RequestOutput, 0, len(queued))}
 	for _, q := range queued {
 		r := q.Request
-		out.Items = append(out.Items, RequestOutput{
+		out.Items = append(out.Items, withProgress(RequestOutput{
 			ID:            r.ID().String(),
 			Kind:          string(r.Kind()),
 			State:         string(r.State()),
@@ -202,10 +237,31 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 			Instruction:   r.Instruction(),
 			ErrorSummary:  r.ErrorSummary(),
 			CreatedAt:     r.CreatedAt(),
-		})
+		}, r, progress))
 	}
 
 	return &out, nil
+}
+
+// withProgress は、一覧の1件に作成の処理役の様子を入れる。作成中なら段階・始めた時刻・最後の1行を、待ちで作成の AI が
+// 上限に当たっていれば戻る時刻を入れる。処理役がまだその依頼を始めていなければ、段階は台本にする。
+func withProgress(out RequestOutput, r *request.Request, p QueueProgress) RequestOutput {
+	switch r.State() {
+	case request.StateRunning:
+		out.Stage = string(request.StageScript)
+		out.StartedAt = r.StartedAt()
+
+		if p.RequestID == r.ID() {
+			out.Stage = string(p.Stage)
+			out.LastLine = p.LastLine
+		}
+
+	case request.StateWaiting:
+		out.ResetAt = p.Limits[agentconnection.Agent(r.Agent())]
+	case request.StateCanceling, request.StateDone, request.StateFailed, request.StateCanceled:
+	}
+
+	return out
 }
 
 // Reorder は、待ちの依頼の順番を、隣の待ちの依頼と入れ替える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。
@@ -225,22 +281,9 @@ func (uc *RequestUsecase) Reorder(ctx context.Context, in ReorderRequestInput) (
 		return nil, err
 	}
 
-	var out *ReorderRequestOutput
-
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		var txErr error
-
-		out, txErr = uc.swapWithNeighbor(ctx, id, in.ExpectedRevision, direction)
-
-		return txErr
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*ReorderRequestOutput, error) {
+		return uc.swapWithNeighbor(ctx, id, in.ExpectedRevision, direction)
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	uc.notifier.QueueChanged(ctx, id.String())
-
-	return out, nil
 }
 
 // Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
@@ -259,12 +302,54 @@ func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*U
 		return nil, err
 	}
 
-	var out *UpdateRequestOutput
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*UpdateRequestOutput, error) {
+		return uc.editInstruction(ctx, id, in.ExpectedRevision, in.Instruction)
+	})
+}
 
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+// SwitchAgent は、待ちの依頼の作成の AI を Claude Code か Codex に変える
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
+// 入力だけで決まる検査（ID の形・AI の値）を先にし、1つのトランザクションの中で、依頼の有無、作成の AI が要る種類か、
+// 待ちか、版の一致の順に確かめて書く。作成の AI が要らない種類は request.ErrInvalidAgent、待ちでないときは今の状態を付けた
+// *StateConflictError、版が違うときは ErrRevisionConflict を返す。書き込みは待ちのままのときだけ行うので、
+// 読んだ後に処理役が取り出しても、作成中の依頼の AI は変わらない。選んだ AI とつながっているかは見ない
+// （つながらなければ待ちのまま残す。設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
+// 確定の後に、作成キューが変わったことを知らせる。
+func (uc *RequestUsecase) SwitchAgent(
+	ctx context.Context,
+	in SwitchAgentRequestInput,
+) (*SwitchAgentRequestOutput, error) {
+	// ID の誤りを先に返す（設計書の検査順は、項目の並びどおり）
+	id, idErr := request.ParseID(in.RequestID)
+	agent, agentErr := request.ParseAgent(in.Agent)
+
+	switch {
+	case idErr != nil:
+		return nil, idErr
+	case agentErr != nil:
+		return nil, agentErr
+	}
+
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*SwitchAgentRequestOutput, error) {
+		return uc.replaceAgent(ctx, id, in.ExpectedRevision, agent)
+	})
+}
+
+// editWaiting は、待ちの依頼を変える edit を1つのトランザクションの中で流し、確定の後に、作成キューが変わったことを知らせる。
+// 並べ替え・指示文の直し・AI の変更（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」）で共通の流れ。
+// edit が失敗したら、ロールバックして知らせない。
+func editWaiting[T any](
+	ctx context.Context,
+	uc *RequestUsecase,
+	id request.ID,
+	edit func(ctx context.Context) (*T, error),
+) (*T, error) {
+	var out *T
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
 		var txErr error
 
-		out, txErr = uc.editInstruction(ctx, id, in.ExpectedRevision, in.Instruction)
+		out, txErr = edit(ctx)
 
 		return txErr
 	})
@@ -275,6 +360,41 @@ func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*U
 	uc.notifier.QueueChanged(ctx, id.String())
 
 	return out, nil
+}
+
+// replaceAgent は、トランザクションの中で、依頼を取って確かめ、作成の AI を変えて保存する。
+func (uc *RequestUsecase) replaceAgent(
+	ctx context.Context,
+	id request.ID,
+	expectedRevision int64,
+	agent request.Agent,
+) (*SwitchAgentRequestOutput, error) {
+	r, err := uc.requests.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("find request: %w", err)
+	}
+
+	if err = r.CheckAgentSwitchable(); err != nil {
+		if errors.Is(err, request.ErrInvalidTransition) {
+			return nil, &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		return nil, err
+	}
+
+	if r.Revision() != expectedRevision {
+		return nil, ErrRevisionConflict
+	}
+
+	if err = r.SwitchAgent(agent); err != nil {
+		return nil, err
+	}
+
+	if err = uc.requests.UpdateAgent(ctx, r); err != nil {
+		return nil, fmt.Errorf("update request agent: %w", err)
+	}
+
+	return &SwitchAgentRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
 }
 
 // swapWithNeighbor は、トランザクションの中で、依頼を取って確かめ、隣の待ちの依頼と待ちの並びを入れ替えて保存する。

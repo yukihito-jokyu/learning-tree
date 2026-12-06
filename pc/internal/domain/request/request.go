@@ -76,10 +76,12 @@ type Request struct {
 	revision      int64
 	errorSummary  string
 	createdAt     time.Time
+	startedAt     time.Time
+	finishedAt    time.Time
 }
 
 // Record は、保存した依頼の1行の値。Reconstruct に渡す。
-// 作成の AI・テンプレート・動画・指示文・失敗の要約は、無いときは空（ゼロの値）にする。
+// 作成の AI・テンプレート・動画・指示文・失敗の要約・始めた時刻・終えた時刻は、無いときは空（ゼロの値）にする。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -94,6 +96,8 @@ type Record struct {
 	Revision      int64
 	ErrorSummary  string
 	CreatedAt     time.Time
+	StartedAt     time.Time
+	FinishedAt    time.Time
 }
 
 // RootCreate は、元の動画の作成の依頼を作るのに使う値。
@@ -196,6 +200,8 @@ func Reconstruct(r Record) *Request {
 		revision:      r.Revision,
 		errorSummary:  r.ErrorSummary,
 		createdAt:     r.CreatedAt,
+		startedAt:     r.StartedAt,
+		finishedAt:    r.FinishedAt,
 	}
 }
 

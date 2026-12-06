@@ -105,7 +105,13 @@ func TestRequestUsecase_Update(t *testing.T) {
 			}
 
 			notifier := &fakeNotifier{}
-			uc := NewRequestUsecase(RequestRecords{Requests: requests}, recordingTxManager{}, notifier)
+			uc := NewRequestUsecase(
+				RequestRecords{Requests: requests},
+				recordingTxManager{},
+				notifier,
+				&fakeQueueWaker{},
+				&fakeQueueWaker{},
+			)
 
 			got, err := uc.Update(t.Context(), UpdateRequestInput{
 				RequestID: requestID, ExpectedRevision: tt.revision, Instruction: tt.instruction,

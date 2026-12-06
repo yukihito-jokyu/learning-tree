@@ -1,0 +1,9 @@
+# 公開ページの静的ファイルに付ける見出し（設計書「住所と経路で静的ファイルと窓口に振り分ける」の出力）。
+# Vite がビルドで dist/ に写し、Cloudflare が静的ファイルを返すときに付ける。
+# 窓口の答えの見出しは relay/src/http.ts にあり、同じ値にそろえる。Cache-Control は付けず Cloudflare の既定に任せる
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
