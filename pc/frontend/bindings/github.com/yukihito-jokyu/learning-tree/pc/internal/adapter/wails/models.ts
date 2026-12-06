@@ -34,6 +34,22 @@ export interface CreateProjectResponse {
 }
 
 /**
+ * CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
+ */
+export interface CreateTemplateRequest {
+    "kind": string;
+}
+
+/**
+ * CreateTemplateResponse は画面に返す、作った下書きの ID と版と状態（設計書の success の項目）。
+ */
+export interface CreateTemplateResponse {
+    "templateId": string;
+    "revision": number;
+    "state": string;
+}
+
+/**
  * DeleteProjectRequest はプロジェクトを削除するときの入力（設計書の「プロジェクトを削除する」の confirm=true）。
  */
 export interface DeleteProjectRequest {
@@ -77,11 +93,50 @@ export interface ProjectResponse {
 }
 
 /**
+ * TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
+ */
+export interface TemplateListResponse {
+    "items": TemplateResponse[] | null;
+}
+
+/**
+ * TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
+ */
+export interface TemplateResponse {
+    "id": string;
+    "kind": string;
+    "name": string;
+    "state": string;
+}
+
+/**
  * UpdateAppSettingRequest は設定を1つ保存するときの入力。
  */
 export interface UpdateAppSettingRequest {
     "key": string;
     "value": string;
+}
+
+/**
+ * UpdateDraftTemplateRequest はテンプレートの下書きを差し込む項目の検査なしで保存するときの入力（設計書の op=save_draft）。
+ * ExpectedRevision は画面が持っている版。
+ */
+export interface UpdateDraftTemplateRequest {
+    "templateId": string;
+    "name": string;
+    "description": string | null;
+    "lengthLabel": string | null;
+    "body": string;
+    "expectedRevision": number;
+}
+
+/**
+ * UpdateDraftTemplateResponse は画面に返す、保存した下書きの ID と保存後の版と状態（設計書の success の項目）。
+ */
+export interface UpdateDraftTemplateResponse {
+    "templateId": string;
+    "revision": number;
+    "state": string;
 }
 
 /**
@@ -101,4 +156,26 @@ export interface UpdateProjectRequest {
 export interface UpdateProjectResponse {
     "projectId": string;
     "revision": number;
+}
+
+/**
+ * UpdateTemplateRequest はテンプレートを検査して保存済みにするときの入力（設計書の op=save）。
+ * ExpectedRevision は画面が持っている版。
+ */
+export interface UpdateTemplateRequest {
+    "templateId": string;
+    "name": string;
+    "description": string | null;
+    "lengthLabel": string | null;
+    "body": string;
+    "expectedRevision": number;
+}
+
+/**
+ * UpdateTemplateResponse は画面に返す、保存したテンプレートの ID と保存後の版と状態（設計書の success の項目）。
+ */
+export interface UpdateTemplateResponse {
+    "templateId": string;
+    "revision": number;
+    "state": string;
 }
