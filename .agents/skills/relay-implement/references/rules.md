@@ -416,7 +416,7 @@ export function logEvent(entry: LogEntry): void {
 ## 10 設定（`wrangler.jsonc`）と秘密の値
 
 - 秘密の値は `env` から読み、コードと `wrangler.jsonc` の `vars` に書かない
-- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `secrets.required` に宣言してあり、`Env` の型に入っている。wrangler は、この3つが入っていないと配備を止める
+- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。初めて使うときに `wrangler.jsonc` に `"secrets": { "required": ["PC_ID", "PC_KEY_SHA256", "FCM_SERVICE_ACCOUNT"] }` を足し、`pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
 - `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。用意していない間は配備の命令が空の文字列を入れ、コードは空の文字列を「無い」として扱う
 - 手元で動かすときの秘密の値は `relay/.dev.vars` に置く。初めて作るときに `.gitignore` に `.dev.vars` を足す
 - 住所（`routes`）は `wrangler.jsonc` に書かない。配備のときに入れる（`relay/AGENTS.md`）

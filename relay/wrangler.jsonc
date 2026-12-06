@@ -18,9 +18,4 @@
     "bindings": [{ "name": "RELAY", "class_name": "PcRelay" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PcRelay"] }],
-  // 値は配備の命令が wrangler deploy --secrets-file で入れる。
-  // FCM_SERVICE_ACCOUNT は Firebase を用意するまで空の文字列にする
-  "secrets": {
-    "required": ["PC_ID", "PC_KEY_SHA256", "FCM_SERVICE_ACCOUNT"],
-  },
 }
