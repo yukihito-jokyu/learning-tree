@@ -23,13 +23,15 @@ func newAppSettingResponse(out usecase.AppSettingOutput) AppSettingResponse {
 	return AppSettingResponse{Key: out.Key, Value: out.Value}
 }
 
-// CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+// CreateProjectRequest はプロジェクトを作るときの入力。
 // DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
+// Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
 type CreateProjectRequest struct {
 	Name                    string  `json:"name"`
 	Description             *string `json:"description"`
 	DefaultRootTemplateID   *string `json:"defaultRootTemplateId"`
 	DefaultDeriveTemplateID *string `json:"defaultDeriveTemplateId"`
+	Voice                   *string `json:"voice"`
 }
 
 // CreateProjectResponse は画面に返す、作ったプロジェクトの ID と版（設計書の「プロジェクトを作る・直す」の success の項目）。

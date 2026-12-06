@@ -34,14 +34,16 @@ export interface AppSettingResponse {
 }
 
 /**
- * CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+ * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
+ * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
  */
 export interface CreateProjectRequest {
     "name": string;
     "description": string | null;
     "defaultRootTemplateId": string | null;
     "defaultDeriveTemplateId": string | null;
+    "voice": string | null;
 }
 
 /**

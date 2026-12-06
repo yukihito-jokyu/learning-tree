@@ -35,6 +35,7 @@ func (s *ProjectService) Create(ctx context.Context, req CreateProjectRequest) (
 		Description:             valueOrEmpty(req.Description), // 説明の null は空とする（設計書）
 		DefaultRootTemplateID:   req.DefaultRootTemplateID,
 		DefaultDeriveTemplateID: req.DefaultDeriveTemplateID,
+		Voice:                   req.Voice,
 	}
 
 	out, err := s.uc.Create(ctx, in)
