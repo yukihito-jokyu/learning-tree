@@ -771,3 +771,34 @@ func (f *fakeAfter) after(d time.Duration) <-chan time.Time {
 
 	return ch
 }
+
+// fakeLocalTTSClient は、決めた状態かエラーを返す local-tts。
+type fakeLocalTTSClient struct {
+	status *LocalTTSStatus
+	err    error
+}
+
+func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.status, nil
+}
+
+// fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。聞かれた場所を asked に順に残す。
+type fakeVoicevoxClient struct {
+	speakers []VoicevoxSpeaker
+	err      error
+	asked    []string
+}
+
+func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
+	c.asked = append(c.asked, baseURL)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.speakers, nil
+}

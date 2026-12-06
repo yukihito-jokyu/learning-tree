@@ -20,6 +20,7 @@ func TestNew(t *testing.T) {
 		LogDir:       filepath.Join(dir, "logs"),
 		TmpDir:       filepath.Join(dir, "tmp"),
 		AgentsDir:    filepath.Join(dir, "agents"),
+		LocalTTSDir:  filepath.Join(dir, "runtime", "local-tts"),
 	}
 
 	if got != want {

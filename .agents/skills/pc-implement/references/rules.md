@@ -24,7 +24,7 @@ pc/
     adapter/wails/                 <集約>.go（サービス）・dto.go・error.go・notifier.go
     adapter/sqlite/                db.go・tx.go・migrate.go・<集約>.go
     adapter/sqlite/migrations/     0001_<内容>.sql …
-    adapter/<相手>/                 acp・command・relay・youtube・keyring・folder（6 章）
+    adapter/<相手>/                 acp・command・relay・youtube・keyring・folder・voicevox（6 章）
     infra/config/                  アプリのデータのフォルダの場所（7 章）
     infra/database/                SQLite を開く
     infra/logger/                  slog と logs/app.log（7 章）
@@ -678,11 +678,12 @@ CREATE TABLE projects (
 | フォルダ | 相手 | 満たす port |
 |---|---|---|
 | `acp` | 作成の AI（Claude Code・Codex。Agent Client Protocol） | `AgentClient` |
-| `command` | motion-deck・local-tts の命令 | `CommandRunner` |
+| `command` | motion-deck・local-tts の命令 | `CommandRunner`・`LocalTTSClient`（local-tts の doctor と登録した声） |
 | `relay` | 取り次ぎ役（WebSocket） | `RelayClient` |
 | `youtube` | YouTube Data API | `YouTubeClient` |
 | `keyring` | OS の資格情報の保管（go-keyring） | `CredentialStore` |
 | `folder` | OS のファイルとフォルダ（既存か・書き込めるかを調べる） | `FolderClient` |
+| `voicevox` | 学習者が起動した VOICEVOX ENGINE（HTTP。話者の一覧） | `VoicevoxClient` |
 
 - `var _ usecase.Xxx = (*Xxx)(nil)` で port を満たすことを確かめる
 - 取り次ぎ役との1通の JSON の名前は、設計書どおり snake_case にする。`.golangci.yml` の tagliatelle は camelCase に決めているので、`internal/adapter/relay` だけを snake にする上書き（`tagliatelle.case.overrides`）が要る。**初めて `adapter/relay` を書くときに、上書きを足すことをユーザーに示して承認を得る**

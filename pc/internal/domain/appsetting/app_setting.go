@@ -4,6 +4,8 @@ package appsetting
 import (
 	"path/filepath"
 	"unicode/utf8"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
@@ -14,9 +16,14 @@ const (
 	KeyProjectsRoot Key = "projects_root"
 )
 
-// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
-// 保存はまだ受けない（声の参照の検査を作る #43 で受ける名前に足す）。
-const KeyDefaultVoice Key = "default_voice"
+// 声の設定の名前。汎用の New では受けず、声の画面の保存（NewVoiceSettings）だけで作る。
+// 登録した声か・話者があるかの確かめは、声の画面の保存の手順にしかないため。
+const (
+	// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
+	KeyDefaultVoice Key = "default_voice"
+	// KeyVoicevoxURL は、VOICEVOX ENGINE の場所の設定の名前。値は自分の PC の中の http の URL。
+	KeyVoicevoxURL Key = "voicevox_url"
+)
 
 // KeyDefaultAgent は、既定の作成の AI の設定の名前。値は claude_code か codex で、元の動画の作成を頼むときに読む。
 // 保存はまだ受けない（設定の画面で既定の AI を選べるようにする issue で受ける名前に足す）。
@@ -56,6 +63,18 @@ func New(key, value string) (*AppSetting, error) {
 	return &AppSetting{key: k, value: value}, nil
 }
 
+// NewVoiceSettings は、検査した声の選び方から、既定の声（default_voice）と VOICEVOX ENGINE の場所（voicevox_url）の
+// 2つの設定を作る。値の形は voice.NewSelection で確かめ済み。
+func NewVoiceSettings(sel voice.Selection) (*AppSetting, *AppSetting) {
+	return &AppSetting{
+		key:   KeyDefaultVoice,
+		value: sel.Ref(),
+	}, &AppSetting{
+		key:   KeyVoicevoxURL,
+		value: sel.VoicevoxURL(),
+	}
+}
+
 // Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
 func Reconstruct(key, value string) *AppSetting {
 	return &AppSetting{key: Key(key), value: value}
@@ -90,8 +109,8 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice, KeyDefaultAgent:
-		// まだ受けない名前なので、ここには来ない（accepted で断る）。声の参照の検査は #43 で書く
+	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent:
+		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}
 
 	return nil
