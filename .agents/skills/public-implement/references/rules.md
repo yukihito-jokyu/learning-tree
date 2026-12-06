@@ -5,7 +5,7 @@ web/public（公開ページ。React の画面で、取り次ぎ役が静的フ�
 画面の書き方の大部分は PC アプリの画面と同じなので、**pc のルールの 10 章 [../../pc-implement/references/rules.md](../../pc-implement/references/rules.md) を正本とし、このファイルには違うところだけを書く**。「pc rules 10.4」は pc のルールの節を指す。
 
 - 例は、公開中のプロジェクトの一覧（`GET /pub/projects`）と、マップ（`POST /pub/maps/{slug}`）で示す
-- 値（経路・項目・エラーのコード・画面の項目と文）は、設計書 `docs/detailed/publish/interfaces.md` と `ui.md` の「公開ページ（トップ・合言葉・動画とマップ）」が正である
+- 値（経路・項目・エラーのコード・画面の項目と呼び名・文で何を言うか）は、設計書 `docs/detailed/publish/interfaces.md` と `ui.md` の「公開ページ（トップ・合言葉・動画とマップ）」が正である。配置・部品・文の書き方はデザインを正とする（pc rules 10.8 の分け方）
 
 ---
 
