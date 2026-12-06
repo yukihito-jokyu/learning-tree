@@ -118,26 +118,31 @@ describe("Dialog の操作", () => {
     expect(dialog.hasAttribute("open")).toBe(true);
   });
 
-  // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、ブラウザが dialog を閉じて close を送る
+  // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、ブラウザが dialog を閉じて close を送る。
+  // 実行している間に cancel が来て、close が届くまでに実行が終わっているかどうかで分ける。cancel と close の両方の呼び出しを数える
   it.each([
     {
-      name: "実行していないときにブラウザが閉じたら、onCancel で閉じたことを伝える",
-      pending: false,
+      name: "実行が終わってから close が届いたら、onCancel で閉じたことを伝える",
+      pendingAtClose: false,
       wantCalls: 1,
       wantOpen: false,
     },
     {
       name: "実行している間にブラウザが閉じたら、開き直して答えの Banner が見えるようにする",
-      pending: true,
+      pendingAtClose: true,
       wantCalls: 0,
       wantOpen: true,
     },
-  ])("$name", ({ pending, wantCalls, wantOpen }) => {
-    const { handlers } = renderDialog({ pending });
+  ])("$name", ({ pendingAtClose, wantCalls, wantOpen }) => {
+    const { rerender, handlers } = renderDialog({ pending: true });
     const dialog = screen.getByRole("alertdialog");
     fireEvent(dialog, new Event("cancel", { cancelable: false }));
     dialog.removeAttribute("open");
-    vi.mocked(handlers.onCancel).mockClear();
+    rerender(
+      <Dialog open title="題" confirmLabel="削除する" pending={pendingAtClose} {...handlers}>
+        本文
+      </Dialog>,
+    );
     fireEvent(dialog, new Event("close"));
     expect(handlers.onCancel).toHaveBeenCalledTimes(wantCalls);
     expect(dialog.hasAttribute("open")).toBe(wantOpen);
