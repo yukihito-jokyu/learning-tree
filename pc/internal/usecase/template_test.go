@@ -100,13 +100,27 @@ func TestTemplateUsecase_Update(t *testing.T) {
 			name:  "下書きの版が合い、差し込む項目がそろえば保存済みにし、進んだ版を返す",
 			state: template.StateDraft,
 			input: UpdateTemplateInput{TemplateID: id.String(), Name: " 入門 ", Body: rootBody, ExpectedRevision: 1},
-			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+			want: TemplateOutput{
+				ID:       id.String(),
+				Kind:     "root",
+				Name:     "入門",
+				Body:     rootBody,
+				State:    "saved",
+				Revision: 2,
+			},
 		},
 		{
 			name:  "保存済みを直しても保存済みのまま",
 			state: template.StateSaved,
 			input: UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
-			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+			want: TemplateOutput{
+				ID:       id.String(),
+				Kind:     "root",
+				Name:     "入門",
+				Body:     rootBody,
+				State:    "saved",
+				Revision: 2,
+			},
 		},
 		{
 			name:  "ID の大文字は小文字にそろえて探す",
@@ -114,7 +128,14 @@ func TestTemplateUsecase_Update(t *testing.T) {
 			input: UpdateTemplateInput{
 				TemplateID: strings.ToUpper(id.String()), Name: "入門", Body: rootBody, ExpectedRevision: 1,
 			},
-			want: TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+			want: TemplateOutput{
+				ID:       id.String(),
+				Kind:     "root",
+				Name:     "入門",
+				Body:     rootBody,
+				State:    "saved",
+				Revision: 2,
+			},
 		},
 		{
 			name:      "必ず入れる項目が足りなければ ErrMissingPlaceholder と名前を返し、保存しない",
@@ -244,7 +265,14 @@ func TestTemplateUsecase_UpdateDraft(t *testing.T) {
 			name:  "下書きは差し込む項目がそろわなくても保存でき、下書きのまま進んだ版を返す",
 			state: template.StateDraft,
 			input: UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", Body: "{用語x}", ExpectedRevision: 1},
-			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "途中", State: "draft", Revision: 2},
+			want: TemplateOutput{
+				ID:       id.String(),
+				Kind:     "root",
+				Name:     "途中",
+				Body:     "{用語x}",
+				State:    "draft",
+				Revision: 2,
+			},
 		},
 		{
 			name:    "保存済みには、今の状態 saved を付けた StateConflictError を返し、保存しない",
@@ -335,11 +363,17 @@ func TestTemplateUsecase_List(t *testing.T) {
 	}{
 		{name: "1つも無ければ空", want: []TemplateOutput{}},
 		{
-			name:  "記録の順のまま、下書きと保存済みの両方を返す",
+			name:  "記録の順のまま、下書きと保存済みの両方を、直す欄の中身と版とともに返す",
 			saved: []*template.Template{saved, draft},
 			want: []TemplateOutput{
-				{ID: saved.ID().String(), Kind: "root", Name: "前の名前", State: "saved", Revision: 1},
-				{ID: draft.ID().String(), Kind: "root", Name: "前の名前", State: "draft", Revision: 1},
+				{
+					ID: saved.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
+					Body: "前の本文", State: "saved", Revision: 1,
+				},
+				{
+					ID: draft.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
+					Body: "前の本文", State: "draft", Revision: 1,
+				},
 			},
 		},
 		{name: "記録を読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
@@ -370,8 +404,16 @@ func TestTemplateUsecase_List(t *testing.T) {
 // reconstructTemplate は、版1の元の動画用のテンプレートを作る。
 func reconstructTemplate(id template.ID, state template.State, at time.Time) *template.Template {
 	return template.Reconstruct(template.Record{
-		ID: id, Kind: template.KindRoot, Name: "前の名前", Body: "前の本文", State: state,
-		Revision: 1, CreatedAt: at, UpdatedAt: at,
+		ID:          id,
+		Kind:        template.KindRoot,
+		Name:        "前の名前",
+		Description: "前の説明",
+		LengthLabel: "3分",
+		Body:        "前の本文",
+		State:       state,
+		Revision:    1,
+		CreatedAt:   at,
+		UpdatedAt:   at,
 	})
 }
 
