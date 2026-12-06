@@ -72,7 +72,7 @@
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
-| （作成の）AIを変える | `SwitchAgent` | `SwitchAgentRequest` |
+| （作成の）AIを変える。人が決めた（2026-12-07、PR #168） | `SwitchAgent` | `SwitchAgentRequest` |
 | （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
 | （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
 
