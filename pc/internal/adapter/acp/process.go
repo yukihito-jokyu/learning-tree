@@ -68,6 +68,7 @@ func marked(out []byte, begin string) (string, bool) {
 // findNode は、学習者のシェルを対話のログインシェル（-ilc）で起こし、node の絶対パスと、そのシェルの PATH を聞く。
 // nvm などは PATH を ~/.zshrc に書くので、対話のシェルにして ~/.zshrc も読ませる。
 // シェルとその子は findNodeTimeout か ctx の終わりで止め、初期化が後ろに残したものが出力を閉じなくても waitDelay で戻る。
+// 答えを読んだ後も、初期化が後ろに残したものをシェルのプロセスグループごと止める。
 func (c *Client) findNode(ctx context.Context) (string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, findNodeTimeout)
 	defer cancel()
@@ -79,6 +80,10 @@ func (c *Client) findNode(ctx context.Context) (string, string, error) {
 
 	// 初期化が後ろに残したものが出力を閉じないときは、答えを出した後でも err が入る。答えが読めれば使う
 	out, runErr := cmd.Output()
+
+	if err := stopGroup(cmd); err != nil {
+		return "", "", fmt.Errorf("stop %s -ilc group: %w", c.shell, err)
+	}
 
 	node, ok := marked(out, nodeBegin)
 	if !ok {

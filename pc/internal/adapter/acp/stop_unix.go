@@ -3,6 +3,8 @@
 package acp
 
 import (
+	"errors"
+	"fmt"
 	"os/exec"
 	"syscall"
 )
@@ -15,4 +17,19 @@ func stopWithChildren(cmd *exec.Cmd) {
 	cmd.Cancel = func() error {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+}
+
+// stopGroup は、終わった命令のプロセスグループに残ったもの（シェルの初期化が後ろに残したもの）を止める。
+// 命令は自分のグループで起動している（stopWithChildren）ので、止まるのは命令が起こしたものだけ。残っていなければ何もしない。
+func stopGroup(cmd *exec.Cmd) error {
+	if cmd.Process == nil {
+		return nil
+	}
+
+	// 残ったものが無いときは ESRCH になる。止めるものが無いだけなので、誤りにしない
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("kill group %d: %w", cmd.Process.Pid, err)
+	}
+
+	return nil
 }

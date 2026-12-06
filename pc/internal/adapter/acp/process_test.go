@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -29,6 +31,7 @@ func TestClient_findNode(t *testing.T) {
 		name string
 		// script は、シェルの代わりに起こす台本の中身。$2 に聞く命令が入る。空なら本物の /bin/zsh を使う
 		script string
+		// script の {{pid}} は、後ろに残したものの pid を書くファイルに変える
 		// zshrc は、/bin/zsh を使うときに HOME の .zshrc に書く中身。{{nodeDir}} は node を置いたフォルダに変える
 		zshrc string
 		// nodeOnPath は、環境変数の PATH に node のフォルダを入れるか
@@ -37,7 +40,9 @@ func TestClient_findNode(t *testing.T) {
 		stopAfter time.Duration
 		// wantNode なら、node の場所と、node のフォルダから始まるシェルの PATH を返す
 		wantNode bool
-		wantErr  error
+		// wantNoLeftover なら、戻った後に、台本が後ろに残したもの（{{pid}} に書いた pid）が止まっている
+		wantNoLeftover bool
+		wantErr        error
 		// within は、呼んでから戻るまでの上限
 		within time.Duration
 	}{
@@ -61,11 +66,12 @@ func TestClient_findNode(t *testing.T) {
 			within:  stopMargin,
 		},
 		{
-			name:       "初期化が後ろに残したものが出力を閉じなくても、答えを出したら waitDelay で戻る",
-			script:     "sleep 30 &\neval \"$2\"\n",
-			nodeOnPath: true,
-			wantNode:   true,
-			within:     waitDelay + stopMargin,
+			name:           "初期化が後ろに残したものが出力を閉じなくても、答えを出したら waitDelay で戻り、残したものを止める",
+			script:         "sleep 60 &\necho $! > '{{pid}}'\neval \"$2\"\n",
+			nodeOnPath:     true,
+			wantNode:       true,
+			wantNoLeftover: true,
+			within:         waitDelay + stopMargin,
 		},
 		{
 			name:      "初期化が終わらなくても、ctx を止めるとシェルとその子を止めて戻る",
@@ -87,8 +93,10 @@ func TestClient_findNode(t *testing.T) {
 			t.Parallel()
 
 			home := t.TempDir()
+			pidFile := filepath.Join(home, "leftover-pid")
 			node := writeScript(t, filepath.Join(home, "nvm", "bin", "node"), "exit 0\n")
-			shell := prepareShell(t, home, tt.script, strings.ReplaceAll(tt.zshrc, "{{nodeDir}}", filepath.Dir(node)))
+			script := strings.ReplaceAll(tt.script, "{{pid}}", pidFile)
+			shell := prepareShell(t, home, script, strings.ReplaceAll(tt.zshrc, "{{nodeDir}}", filepath.Dir(node)))
 
 			environ := []string{"HOME=" + home, basePath}
 			if tt.nodeOnPath {
@@ -110,6 +118,10 @@ func TestClient_findNode(t *testing.T) {
 
 			if tt.wantNode {
 				assertFoundNode(t, got, path, node)
+			}
+
+			if tt.wantNoLeftover {
+				assertStopped(t, pidFile)
 			}
 		})
 	}
@@ -286,6 +298,34 @@ func assertFoundNode(t *testing.T, got, path, node string) {
 
 	if want := filepath.Dir(node) + ":"; !strings.HasPrefix(path, want) {
 		t.Errorf("PATH = %q, want %q から始まる", path, want)
+	}
+}
+
+// assertStopped は、pidFile に書かれた pid のプロセスが止まっている（遅くとも stopMargin のうちに消える）かを確かめる。
+// 止めたものは親のシェルが終わっているので、init に引き取られて消えるまで少し待つ。
+func assertStopped(t *testing.T, pidFile string) {
+	t.Helper()
+
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("read %s: %v", pidFile, err)
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatalf("pid %q: %v", b, err)
+	}
+
+	for deadline := time.Now().Add(stopMargin); ; time.Sleep(50 * time.Millisecond) {
+		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			killErr := syscall.Kill(pid, syscall.SIGKILL)
+
+			t.Fatalf("後ろに残したもの（pid %d）が止まっていない（後片付けの SIGKILL: %v）", pid, killErr)
+		}
 	}
 }
 
