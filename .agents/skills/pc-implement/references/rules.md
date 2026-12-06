@@ -356,11 +356,13 @@ type FolderError struct {
 
 func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Reason }
 
-// ErrorInfo は、境界に返すエラーの中身。
+// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
+// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER のときだけ入る。
 type ErrorInfo struct {
 	Code         string
 	Reason       string
 	CurrentState *string
+	Names        []string
 }
 
 var errorCodes = []struct {
@@ -370,6 +372,8 @@ var errorCodes = []struct {
 	{err: project.ErrInvalidProjectID, code: "PROJECT_INVALID_PROJECT_ID"},
 	{err: project.ErrInvalidName, code: "PROJECT_INVALID_NAME"},
 	{err: project.ErrNotFound, code: "PROJECT_NOT_FOUND"},
+	{err: template.ErrMissingPlaceholder, code: "MISSING_PLACEHOLDER"},
+	{err: template.ErrUnknownPlaceholder, code: "UNKNOWN_PLACEHOLDER"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
 
@@ -384,9 +388,14 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
 	}
 
+	var names []string
+	if placeholder, ok := errors.AsType[*template.PlaceholderError](err); ok {
+		names = placeholder.Names
+	}
+
 	for _, m := range errorCodes {
 		if errors.Is(err, m.err) {
-			return ErrorInfo{Code: m.code}, true
+			return ErrorInfo{Code: m.code, Names: names}, true
 		}
 	}
 
@@ -493,11 +502,13 @@ const (
 	fallbackInternal   = "INTERNAL"
 )
 
-// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。
+// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。Reason は FOLDER_FAILED の OS の理由、
+// CurrentState は STATE_CONFLICT の今の状態、Names は MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER の項目の名前の一覧。
 type AppError struct {
-	Code         string  `json:"code"`
-	Reason       string  `json:"reason,omitempty"`
-	CurrentState *string `json:"currentState,omitempty"`
+	Code         string   `json:"code"`
+	Reason       string   `json:"reason,omitempty"`
+	CurrentState *string  `json:"currentState,omitempty"`
+	Names        []string `json:"names,omitempty"`
 }
 
 func (e *AppError) Error() string { return e.Code }
@@ -508,7 +519,7 @@ func toAppError(ctx context.Context, err error, fallback string) error {
 		slog.ErrorContext(ctx, "unexpected error", "error", err)
 	}
 
-	return &AppError{Code: info.Code, Reason: info.Reason, CurrentState: info.CurrentState}
+	return &AppError{Code: info.Code, Reason: info.Reason, CurrentState: info.CurrentState, Names: info.Names}
 }
 ```
 
