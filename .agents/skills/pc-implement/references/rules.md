@@ -325,7 +325,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 |---|---|---|
 | `INVALID_INPUT`（`field` が `<項目>`） | `<集約>_INVALID_<項目の大文字のスネークケース>` | domain の `ErrInvalid<項目>` |
 | `NOT_FOUND` | `<集約>_NOT_FOUND` | domain の `ErrNotFound` |
-| `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む） |
+| `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き。対象が状態を持たないときは null） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む。プロジェクトの削除のように対象が状態を持たないときは、今の状態を空にする） |
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
 | `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
@@ -380,6 +380,9 @@ var errorCodes = []struct {
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
 func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 	if conflict, ok := errors.AsType[*StateConflictError](err); ok {
+		if conflict.CurrentState == "" {
+			return ErrorInfo{Code: "STATE_CONFLICT"}, true // 状態を持たない対象は null
+		}
 		state := conflict.CurrentState
 		return ErrorInfo{Code: "STATE_CONFLICT", CurrentState: &state}, true
 	}
@@ -500,10 +503,13 @@ func newProjectResponse(out *usecase.ProjectOutput) ProjectResponse {
 const (
 	fallbackSaveFailed = "SAVE_FAILED"
 	fallbackInternal   = "INTERNAL"
+
+	codeStateConflict = "STATE_CONFLICT"
 )
 
 // AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。Reason は FOLDER_FAILED の OS の理由、
 // CurrentState は STATE_CONFLICT の今の状態、Names は MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER の項目の名前の一覧。
+// currentState は STATE_CONFLICT で必須なので、対象が状態を持たないときも null で出す（MarshalJSON）。
 type AppError struct {
 	Code         string   `json:"code"`
 	Reason       string   `json:"reason,omitempty"`
@@ -511,7 +517,29 @@ type AppError struct {
 	Names        []string `json:"names,omitempty"`
 }
 
-func (e *AppError) Error() string { return e.Code }
+func (e AppError) Error() string { return e.Code }
+
+// MarshalJSON は、STATE_CONFLICT のときだけ currentState を null でも出す（interfaces.md の conflict の current_state は必須で NULL 可）。
+// ほかのコードでは、使わない項目を出さない。
+func (e AppError) MarshalJSON() ([]byte, error) {
+	type plain AppError
+
+	var value any = plain(e)
+	if e.Code == codeStateConflict {
+		value = struct {
+			plain
+
+			CurrentState *string `json:"currentState"`
+		}{plain: plain(e), CurrentState: e.CurrentState}
+	}
+
+	b, err := json.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("app error: %w", err)
+	}
+
+	return b, nil
+}
 
 func toAppError(ctx context.Context, err error, fallback string) error {
 	info, known := usecase.DescribeError(err, fallback)

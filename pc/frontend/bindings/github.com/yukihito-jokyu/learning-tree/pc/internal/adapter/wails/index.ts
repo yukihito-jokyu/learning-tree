@@ -4,11 +4,13 @@
 import * as AgentConnectionService from "./agentconnectionservice.js";
 import * as AppSettingService from "./appsettingservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
 export {
     AgentConnectionService,
     AppSettingService,
     ProjectService,
+    RequestService,
     TemplateService
 };
 
@@ -19,6 +21,8 @@ export type {
     AppSettingResponse,
     CreateProjectRequest,
     CreateProjectResponse,
+    CreateRequestRequest,
+    CreateRequestResponse,
     CreateTemplateRequest,
     CreateTemplateResponse,
     DeleteProjectRequest,

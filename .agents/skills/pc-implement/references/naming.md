@@ -122,6 +122,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクト | `projects` | `project` | pc |
 | 後で消すフォルダ | `folder_deletions` | `folder_deletion` | pc |
 | テンプレート | `templates` | `template` | pc |
+| 動画 | `videos` | `video` | pc |
+| 作成の依頼 | `requests` | `request` | pc |
 | 作成のAIとのつながり（状態「PCアプリから外へのつながりの状態」のうち Claude Code と Codex の2つ） | なし（中核のメモリの状態で保存しない） | `agent_connection` | pc |
 
 ### 2.2 機能
@@ -141,6 +143,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=save`） | `template` | `Update` | `useUpdateTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
+| 作成キューに入れる依頼を作る（元の動画・派生・指示での手直し） | `request` | `Create` | `useCreateRequestMutation` |
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
@@ -161,6 +164,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
+| 動画を作る（ui.md の「動画を作る・ここから切り出す」の動画を作る） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCreateDialog`） | `screens/project/` | なし（`/projects/$projectId` の「動画を作る」） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -199,3 +203,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `MISSING_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrMissingPlaceholder`） | 必ず入れる項目が足りません。 |
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
+| `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
+| `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
+| `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
+| `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
+| `REQUEST_INVALID_AGENT` | `request.ErrInvalidAgent` | 作成のAIが正しくありません。 |

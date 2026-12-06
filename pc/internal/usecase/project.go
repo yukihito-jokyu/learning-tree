@@ -78,17 +78,21 @@ type ProjectUsecase struct {
 	settings        AppSettingRepository
 	folders         FolderClient
 	folderDeletions FolderDeletionRepository
+	videos          VideoRepository
+	requests        RequestRepository
 	tx              TxManager
 	now             func() time.Time
 }
 
 // ProjectRecords は、ProjectUsecase が読み書きする記録。
-// プロジェクトの操作は、既定のテンプレート・設定・後で消すフォルダの記録も使うので、引数を1つにまとめる。
+// プロジェクトの操作は、既定のテンプレート・設定・後で消すフォルダ・動画・依頼の記録も使うので、引数を1つにまとめる。
 type ProjectRecords struct {
 	Projects        ProjectRepository
 	Templates       TemplateRepository
 	Settings        AppSettingRepository
 	FolderDeletions FolderDeletionRepository
+	Videos          VideoRepository
+	Requests        RequestRepository
 }
 
 // NewProjectUsecase は ProjectUsecase を作る。
@@ -99,6 +103,8 @@ func NewProjectUsecase(records ProjectRecords, folders FolderClient, tx TxManage
 		settings:        records.Settings,
 		folders:         folders,
 		folderDeletions: records.FolderDeletions,
+		videos:          records.Videos,
+		requests:        records.Requests,
 		tx:              tx,
 		now:             time.Now,
 	}
@@ -222,7 +228,7 @@ func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) 
 }
 
 // PreviewDelete は、削除すると一緒に消える元の動画と派生の本数を数える（設計書の「プロジェクトを削除する」の confirm=false）。
-// 記録は変えない。
+// 本数は、削除していない動画だけを数える。記録は変えない。
 func (uc *ProjectUsecase) PreviewDelete(
 	ctx context.Context,
 	in PreviewDeleteProjectInput,
@@ -232,19 +238,25 @@ func (uc *ProjectUsecase) PreviewDelete(
 		return nil, err
 	}
 
-	if _, err := uc.projects.FindByID(ctx, id); err != nil {
+	if _, err = uc.projects.FindByID(ctx, id); err != nil {
 		return nil, fmt.Errorf("find project: %w", err)
 	}
 
-	// 本数は、動画の表（videos）を作る issue で数える。今は動画を作れないので、どちらも 0
-	return &PreviewDeleteProjectOutput{}, nil
+	roots, derived, err := uc.videos.CountByProject(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("count videos: %w", err)
+	}
+
+	return &PreviewDeleteProjectOutput{RootCount: roots, DerivedCount: derived}, nil
 }
 
 // Delete は、プロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
+// 設計書の検査順（有無 → 進行中の依頼）のとおり、待ち・作成中・取り消し中の依頼があれば、何も消さずに StateConflictError を返す。
 // 1つのトランザクションで、行を消し、そのフォルダを後で消すフォルダ（folder_deletions）に入れる。
+// 動画と依頼の行は、参照の制約（ON DELETE CASCADE）で同じトランザクションの中で一緒に消える。
 // 行の folder_path がこのプロジェクトのフォルダの形でなければ、何も消さずに folderdeletion.ErrInvalidPath を返す。
 // 確定した後にフォルダを中身ごと消し、消せたら folder_deletions の行を消す。
-// 進行中の依頼と公開の状態の検査は、依頼の表（requests）と公開の表（publications）を作る issue で足す。
+// 公開の状態の検査は、公開の表（publications）を作る issue で足す。
 func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) error {
 	id, parseErr := project.ParseID(in.ProjectID)
 	if parseErr != nil {
@@ -257,6 +269,10 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 		p, err := uc.projects.FindByID(ctx, id)
 		if err != nil {
 			return fmt.Errorf("find project: %w", err)
+		}
+
+		if err = uc.checkNoActiveRequest(ctx, id); err != nil {
+			return err
 		}
 
 		// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（名前がこの ID）の形でなければ、
@@ -320,6 +336,23 @@ func (uc *ProjectUsecase) newProject(ctx context.Context, in CreateProjectInput)
 	}
 
 	return p, nil
+}
+
+// checkNoActiveRequest は、プロジェクトに待ち・作成中・取り消し中の依頼があれば StateConflictError を返す。
+// プロジェクトは状態を持たないので、今の状態は空にする（境界では null。設計書の「プロジェクトを削除する」の current_state）。
+func (uc *ProjectUsecase) checkNoActiveRequest(ctx context.Context, id project.ID) error {
+	states, err := uc.requests.ListStatesByProject(ctx, id)
+	if err != nil {
+		return fmt.Errorf("list request states: %w", err)
+	}
+
+	for _, s := range states {
+		if s.IsActive() {
+			return &StateConflictError{}
+		}
+	}
+
+	return nil
 }
 
 // cleanUpCreatedFolder は、行を足せなかったときに、Create で作ったフォルダを消し、err と片付けの失敗をまとめて返す。

@@ -1,0 +1,99 @@
+// Package video は、元の動画と派生（表 videos の1行）を表す。
+package video
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+)
+
+const maxTitleLength = 100
+
+// folderPrefix は、動画のフォルダの、プロジェクトのフォルダからの相対パスの頭（設計書の videos.folder_name の videos/<id>）。
+const folderPrefix = "videos/"
+
+// State は動画の状態。値は設計書の「動画の状態」の状態名と同じ文字列。
+type State string
+
+// 動画の状態。
+const (
+	// StateMaking は作成中。作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す。
+	StateMaking State = "making"
+	// StateReady は完了。再生・切り出し・書き出し・公開ができる。
+	StateReady State = "ready"
+	// StateDeleted は削除済み。30日の間はマップから隠して残す。
+	StateDeleted State = "deleted"
+)
+
+// Video は、プロジェクトの中の1本の動画。元の動画は切り出し元を持たない。
+type Video struct {
+	id         ID
+	projectID  project.ID
+	title      string
+	folderName string
+	state      State
+	revision   int64
+	createdAt  time.Time
+	updatedAt  time.Time
+}
+
+// NewRoot は、作成を頼んだばかりの元の動画を作る（設計書の「元の動画の作成を頼む」）。
+// 題は前後の空白を除いて1〜100文字でなければならない。状態は作成中、版は 0 にする。
+func NewRoot(projectID project.ID, title string, now time.Time) (*Video, error) {
+	title = strings.TrimSpace(title)
+	if err := checkTitle(title); err != nil {
+		return nil, err
+	}
+
+	id := NewID()
+
+	return &Video{
+		id:         id,
+		projectID:  projectID,
+		title:      title,
+		folderName: folderPrefix + id.String(),
+		state:      StateMaking,
+		createdAt:  now,
+		updatedAt:  now,
+	}, nil
+}
+
+// ID は識別子を返す。
+func (v *Video) ID() ID { return v.id }
+
+// ProjectID は所属するプロジェクトの ID を返す。
+func (v *Video) ProjectID() project.ID { return v.projectID }
+
+// Title は題を返す。
+func (v *Video) Title() string { return v.title }
+
+// FolderName は、プロジェクトのフォルダからの相対パス（videos/<id>）を返す。
+func (v *Video) FolderName() string { return v.folderName }
+
+// State は状態を返す。
+func (v *Video) State() State { return v.state }
+
+// Revision は同時に直したときの検査に使う版を返す。作ったときは 0。
+func (v *Video) Revision() int64 { return v.revision }
+
+// CreatedAt は作った時刻を返す。
+func (v *Video) CreatedAt() time.Time { return v.createdAt }
+
+// UpdatedAt は最後に変えた時刻を返す。
+func (v *Video) UpdatedAt() time.Time { return v.updatedAt }
+
+// ValidateTitle は、題が NewRoot と同じ規則に合うかを確かめる。
+// 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数がテンプレートの有無より先）。
+func ValidateTitle(title string) error {
+	return checkTitle(strings.TrimSpace(title))
+}
+
+func checkTitle(title string) error {
+	if title == "" || utf8.RuneCountInString(title) > maxTitleLength {
+		return ErrInvalidTitle
+	}
+
+	return nil
+}

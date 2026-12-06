@@ -18,8 +18,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 5 {
-		t.Errorf("user_version = %d, want 5", got)
+	if got := userVersion(t, db); got != 7 {
+		t.Errorf("user_version = %d, want 7", got)
 	}
 
 	want := []string{
@@ -28,14 +28,26 @@ func TestMigrations(t *testing.T) {
 		"idx_projects_default_derive_template",
 		"idx_projects_default_root_template",
 		"idx_projects_opened",
+		"idx_requests_project",
+		"idx_requests_run",
+		"idx_requests_state_position",
+		"idx_requests_template",
+		"idx_requests_video_state",
 		"idx_templates_kind_state",
+		"idx_videos_delete_group",
+		"idx_videos_parent",
+		"idx_videos_project_state",
 		"projects",
+		"requests",
 		"sqlite_autoindex_app_settings_1",
 		"sqlite_autoindex_folder_deletions_1",
 		"sqlite_autoindex_projects_1",
 		"sqlite_autoindex_projects_2",
+		"sqlite_autoindex_requests_1",
 		"sqlite_autoindex_templates_1",
+		"sqlite_autoindex_videos_1",
 		"templates",
+		"videos",
 	}
 	if got := tableNames(t, db); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
