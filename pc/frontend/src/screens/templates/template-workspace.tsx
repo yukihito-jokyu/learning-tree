@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { TemplateEditor } from "./template-editor";
@@ -21,15 +20,9 @@ type TemplateWorkspaceProps = {
 export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorkspaceProps) {
   const search = useSearch({ from: "/templates/" });
   const navigate = useNavigate({ from: "/templates/" });
-  // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ
-  const editor = useTemplateEditSave();
   const { kind, list, selected } = pickTemplate(templates, search);
-  // 選んでいるテンプレートが変わったら（一覧で選び直す・種類を変える・作る・複製する）、前のテンプレートの保存の誤りを消す
-  const [shownId, setShownId] = useState(selected?.id);
-  if (shownId !== selected?.id) {
-    setShownId(selected?.id);
-    editor.clearError();
-  }
+  // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ。選び直したら前のテンプレートの誤りを消す
+  const editor = useTemplateEditSave(selected?.id);
 
   const select = (templateId: string) => {
     void navigate({ search: { templateId } });
