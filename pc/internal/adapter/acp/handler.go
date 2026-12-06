@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	sdk "github.com/coder/acp-go-sdk"
 )
@@ -21,10 +22,12 @@ var (
 	_ sdk.ClientUnstableAuthStatusUpdate = (*handler)(nil)
 )
 
-// handler は、部品からの要求と知らせを受ける。つながりを保つだけの今は、ログインの知らせだけを読む。
-// セッション・許可の要求・ファイルと端末の要求は、作成の処理役（#31）と許可の要求（#32）で受ける。
+// handler は、部品からの要求と知らせを受ける。ログインの知らせと、開いているセッションの進み具合と許可の要求を読む。
+// ファイルと端末の要求は受けない（部品には、能力を何も持たないと名乗っている）。
 type handler struct {
 	authKinds chan string
+	// session は、今開いているセッション。開いていなければ nil。
+	session atomic.Pointer[activeSession]
 }
 
 // authStatusUpdate は、_auth/status_update の中身のうち、読む項目。
@@ -90,16 +93,25 @@ func (*handler) WriteTextFile(context.Context, sdk.WriteTextFileRequest) (sdk.Wr
 	return sdk.WriteTextFileResponse{}, errNotSupported
 }
 
-// RequestPermission は、許可の要求を受けない（#32 で答える）。
-func (*handler) RequestPermission(
-	context.Context,
-	sdk.RequestPermissionRequest,
+// RequestPermission は、許可の要求を断る。許す範囲の判定（設計書の「作成のAIの許可の要求に答える」）は #32 で足す。
+// それまでは、判定に要る情報が無いときと同じく許さず、セッションを止めて依頼を失敗にする。開いているセッションでなければ断る。
+func (h *handler) RequestPermission(
+	_ context.Context,
+	req sdk.RequestPermissionRequest,
 ) (sdk.RequestPermissionResponse, error) {
-	return sdk.RequestPermissionResponse{}, errNotSupported
+	if s := h.session.Load(); s != nil && s.id == req.SessionId {
+		s.reject(describeToolCall(req.ToolCall))
+	}
+
+	return sdk.RequestPermissionResponse{Outcome: rejectOutcome(req.Options)}, nil
 }
 
-// SessionUpdate は、セッションの進み具合の知らせを捨てる（#31 で読む）。
-func (*handler) SessionUpdate(context.Context, sdk.SessionNotification) error {
+// SessionUpdate は、開いているセッションの進み具合の知らせを、作成の AI の文の行と道具の呼出しにして渡す。
+func (h *handler) SessionUpdate(_ context.Context, n sdk.SessionNotification) error {
+	if s := h.session.Load(); s != nil && s.id == n.SessionId {
+		s.update(n.Update)
+	}
+
 	return nil
 }
 

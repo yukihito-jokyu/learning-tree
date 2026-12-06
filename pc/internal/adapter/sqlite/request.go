@@ -141,6 +141,8 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -176,6 +178,8 @@ func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*reque
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -207,6 +211,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -233,6 +239,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.revision,
 			r.error_summary,
 			r.created_at,
+			r.started_at,
+			r.finished_at,
 			v.title
 		FROM requests AS r
 		LEFT JOIN videos AS v ON v.id = r.video_id
@@ -345,6 +353,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		videoID, templateID, agent, instruction, errorSummary sql.Null[string]
 		title                                                 sql.Null[string]
 		position, revision, createdAt                         int64
+		startedAt, finishedAt                                 sql.Null[int64]
 	)
 
 	err := row.Scan(
@@ -361,6 +370,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		&revision,
 		&errorSummary,
 		&createdAt,
+		&startedAt,
+		&finishedAt,
 		&title,
 	)
 	if err != nil {
@@ -382,6 +393,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Revision:      revision,
 			ErrorSummary:  errorSummary.V,
 			CreatedAt:     time.UnixMilli(createdAt).UTC(),
+			StartedAt:     fromNullMilli(startedAt),
+			FinishedAt:    fromNullMilli(finishedAt),
 		}),
 		Title: title.V,
 	}, nil

@@ -48,10 +48,10 @@ tasks:
       - cd mobile && golangci-lint run ./...
 
   test:
-    desc: テストを流す（共通の部品（web/ui）・PC の画面・Go）
+    desc: テストを流す（共通の部品（web/ui）・PC の画面・取り次ぎ役・Go）
     deps: [test:go]
     cmds:
-      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend test
+      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend --filter @learning-tree/relay test
 
   test:go:
     desc: Go のテスト（画面をビルドしてから）

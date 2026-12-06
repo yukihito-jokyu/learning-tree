@@ -9,3 +9,6 @@ func stopWithChildren(*exec.Cmd) {}
 
 // stopGroup は、Windows では何もしない（プロセスグループで止めない）。
 func stopGroup(*exec.Cmd) error { return nil }
+
+// killDescendantGroups は、Windows では何もしない（プロセスグループで止めない。部品だけを止める）。
+func killDescendantGroups(int) {}

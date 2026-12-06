@@ -39,6 +39,7 @@ type AgentConnectionListOutput struct {
 type AgentConnectionUsecase struct {
 	agents   AgentClient
 	notifier Notifier
+	waker    QueueWaker
 	after    func(d time.Duration) <-chan time.Time
 
 	mu        sync.Mutex
@@ -47,11 +48,13 @@ type AgentConnectionUsecase struct {
 }
 
 // NewAgentConnectionUsecase は AgentConnectionUsecase を作る。どの作成の AI もつながっていない状態で始まる。
-func NewAgentConnectionUsecase(agents AgentClient, notifier Notifier) *AgentConnectionUsecase {
+// waker は、つながったときに作成の処理役を起こす（待ちに入れた作成の依頼を取り出せるようになるため）。
+func NewAgentConnectionUsecase(agents AgentClient, notifier Notifier, waker QueueWaker) *AgentConnectionUsecase {
 	conns := agentconnection.NewAll()
 	uc := &AgentConnectionUsecase{
 		agents:    agents,
 		notifier:  notifier,
+		waker:     waker,
 		after:     time.After,
 		conns:     make(map[agentconnection.Agent]*agentconnection.AgentConnection, len(conns)),
 		reconnect: make(map[agentconnection.Agent]chan struct{}, len(conns)),
@@ -211,7 +214,7 @@ func (uc *AgentConnectionUsecase) keep(ctx context.Context, agent agentconnectio
 	}
 }
 
-// connectOnce は、つないで、部品が終わるか ctx が止まるまで待つ。つながらなくなった理由と、一度つながったかを返す。
+// connectOnce は、つないで、部品が終わるか ctx が止まるまで待つ。つながらなくなった理由（部品が終わった理由）と、一度つながったかを返す。
 // ctx が止まったときは、部品のプロセスが終わるまで待ってから戻る。settle は、つなぎ終えた（つながったか、つなげなかった）ときに呼ぶ。
 func (uc *AgentConnectionUsecase) connectOnce(
 	ctx context.Context,
@@ -233,9 +236,7 @@ func (uc *AgentConnectionUsecase) connectOnce(
 
 	settle()
 
-	<-exited
-
-	return agentconnection.ReasonExited, true
+	return <-exited, true
 }
 
 // change は、つながりを fn で変え、変わったら画面へ知らせる。遷移の表にない変化は起きない順に呼ぶので、変えずに戻る。
@@ -251,8 +252,14 @@ func (uc *AgentConnectionUsecase) change(
 	state := c.State()
 	uc.mu.Unlock()
 
-	if err == nil {
-		uc.notifier.ConnectionChanged(context.WithoutCancel(ctx), string(agent), string(state))
+	if err != nil {
+		return
+	}
+
+	uc.notifier.ConnectionChanged(context.WithoutCancel(ctx), string(agent), string(state))
+
+	if state == agentconnection.StateConnected {
+		uc.waker.Wake()
 	}
 }
 
