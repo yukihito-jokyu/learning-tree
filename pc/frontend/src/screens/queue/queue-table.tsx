@@ -10,7 +10,8 @@ type QueueTableProps = {
 };
 
 // 依頼の一覧（ui.md の「依頼の一覧（状態・順番・依頼元・依頼した時刻）」）。並びはデザインの Queue.dc.html。
-// 行を選ぶのは題のボタンで、キーボードでも選べる。選んだ行は地の色と aria-current で示す
+// 行のどこを押しても選べる（デザインの tr の onClick）。キーボードでは題のボタンに Tab で移って選ぶ。
+// ボタンには onClick を付けず、押した（Enter・Space を含む）クリックが行へ伝わって1回だけ選ぶ。選んだ行は地の色と aria-current で示す
 export function QueueTable({ rows, selectedId, onSelect }: QueueTableProps) {
   return (
     <Table>
@@ -27,15 +28,19 @@ export function QueueTable({ rows, selectedId, onSelect }: QueueTableProps) {
         {rows.map((row) => {
           const selected = row.request.id === selectedId;
           return (
-            <TableRow key={row.request.id} data-state={selected ? "selected" : undefined}>
+            <TableRow
+              key={row.request.id}
+              data-state={selected ? "selected" : undefined}
+              onClick={() => {
+                onSelect(row.request.id);
+              }}
+              className="cursor-pointer"
+            >
               <TableCell className="text-caption text-muted-foreground">{row.order}</TableCell>
               <TableCell className="py-2 whitespace-normal">
                 <button
                   type="button"
                   aria-current={selected ? "true" : undefined}
-                  onClick={() => {
-                    onSelect(row.request.id);
-                  }}
                   className="flex flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="text-body font-bold">{row.title}</span>
