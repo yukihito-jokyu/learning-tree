@@ -4,13 +4,13 @@ import { useCreateTemplateMutation, useUpdateDraftTemplateMutation } from "../..
 import type { TemplateKind } from "./template-fields";
 import { splitTemplateError } from "./template-errors";
 
-// 作った空の下書きの ID と版
-type CreatedDraft = { templateId: string; revision: number };
+// 作った空の下書きの ID・版・種類
+export type CreatedDraft = { templateId: string; revision: number; kind: TemplateKind };
 
 // テンプレートを作るモーダルの「作って編集する」。空の下書きを作り（op=create）、続けて名前を入れる（op=save_draft）。
-// 名前を入れるのが落ちたら、作った下書きを覚えておき、次は同じ行へ名前を入れて下書きを増やさない。成功したら Toast を出し、ID を返す
-export function useTemplateCreate() {
-  const [draft, setDraft] = useState<CreatedDraft | null>(null);
+// 名前を入れるのが落ちたときに備え、作った下書きは onDraftCreated でモーダルの外（TemplatesScreen）に覚えてもらう。
+// 覚えた下書き（draft）があれば op=create をやり直さず、同じ行へ名前を入れて下書きを増やさない。成功したら Toast を出し、ID を返す
+export function useTemplateCreate(draft: CreatedDraft | null, onDraftCreated: (draft: CreatedDraft) => void) {
   const [error, setError] = useState<unknown>(null);
   const create = useCreateTemplateMutation();
   const updateDraft = useUpdateDraftTemplateMutation();
@@ -24,8 +24,8 @@ export function useTemplateCreate() {
         if (created === null) {
           return null;
         }
-        target = { templateId: created.templateId, revision: created.revision };
-        setDraft(target);
+        target = { templateId: created.templateId, revision: created.revision, kind };
+        onDraftCreated(target);
       }
       const res = await updateDraft.mutateAsync({
         templateId: target.templateId,

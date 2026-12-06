@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
@@ -9,6 +8,7 @@ import { TextField } from "@learning-tree/ui/components/text-field";
 import { checkTemplateFields, isTemplateKind, templateKinds } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 import { useTemplateCreate } from "./use-template-create";
+import type { CreatedDraft } from "./use-template-create";
 
 // 種類ごとの、どこで使うかの説明（デザインの Templates.dc.html の「新しいテンプレート」）
 const kindDescriptions: Record<TemplateKind, string> = {
@@ -25,20 +25,31 @@ const kindOptions = templateKinds.map((kind) => ({
 type TemplateCreateDialogProps = {
   // 開いたときに選んでおく種類。テンプレートの画面で今出している種類
   initialKind: TemplateKind;
-  // 「やめる」・「閉じる」・Esc と、作った後に呼ぶ
+  // 前に作って名前を入れられなかった下書き。あれば種類はその下書きのものに固定し、op=create をやり直さない
+  draft: CreatedDraft | null;
+  // 空の下書きを作った（op=create が通った）ときに呼ぶ
+  onDraftCreated: (draft: CreatedDraft) => void;
+  // 名前まで入れて作り終えたときに、その ID で呼ぶ
+  onCreated: (templateId: string) => void;
+  // 「やめる」・「閉じる」・Esc で呼ぶ
   onClose: () => void;
 };
 
 // テンプレートを作るモーダル（デザインの TemplateCreate.dc.html）。どこで使うか（種類）と名前を入れて下書きを作り、
-// テンプレートの画面でそれを選んで閉じる。指示文などはテンプレートの画面の編集で書く
-export function TemplateCreateDialog({ initialKind, onClose }: TemplateCreateDialogProps) {
-  const [kind, setKind] = useState(initialKind);
+// テンプレートの画面でそれを選んで閉じる（選ぶのは TemplatesScreen）。指示文などはテンプレートの画面の編集で書く
+export function TemplateCreateDialog({
+  initialKind,
+  draft,
+  onDraftCreated,
+  onCreated,
+  onClose,
+}: TemplateCreateDialogProps) {
+  const [kind, setKind] = useState(draft?.kind ?? initialKind);
   const [name, setName] = useState("");
   // 送る前の確かめで名前の誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
   const [checked, setChecked] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const { run, created, errors, clearError, pending } = useTemplateCreate();
-  const navigate = useNavigate();
+  const { run, created, errors, clearError, pending } = useTemplateCreate(draft, onDraftCreated);
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -66,8 +77,7 @@ export function TemplateCreateDialog({ initialKind, onClose }: TemplateCreateDia
     setChecked(false);
     const templateId = await run(kind, name);
     if (templateId !== null) {
-      void navigate({ to: "/templates", search: { templateId } });
-      onClose();
+      onCreated(templateId);
     }
   };
 

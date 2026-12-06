@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { templateListQueryOptions } from "../../queries/template";
-import { TemplateCreateDialog } from "./template-create-dialog";
+import { TemplateCreate } from "./template-create";
 import { TemplatesHeader } from "./templates-header";
 import { RefetchErrorBanner, TemplatesLoadError } from "./templates-load-error";
 import { pickTemplate } from "./templates-search";
@@ -44,14 +44,14 @@ export function TemplatesScreen() {
     <div className="flex max-w-300 flex-col gap-6 p-8">
       <TemplatesHeader onCreate={openCreate} />
       {body()}
-      {creating ? (
-        <TemplateCreateDialog
-          initialKind={pickTemplate(data ?? [], search).kind}
-          onClose={() => {
-            setCreating(false);
-          }}
-        />
-      ) : null}
+      <TemplateCreate
+        open={creating}
+        initialKind={pickTemplate(data ?? [], search).kind}
+        templates={data ?? []}
+        onClose={() => {
+          setCreating(false);
+        }}
+      />
     </div>
   );
 }
