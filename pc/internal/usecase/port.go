@@ -3,6 +3,7 @@ package usecase
 
 import (
 	"context"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -129,4 +130,47 @@ type Notifier interface {
 	MapChanged(ctx context.Context, projectID string)
 	// ConnectionChanged は、作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
 	ConnectionChanged(ctx context.Context, agent, state string)
+}
+
+// LocalTTSClient は、同梱した local-tts の状態と、学習者が登録した声を読む。
+type LocalTTSClient interface {
+	// Status は、doctor のエンジンの一覧と、local-tts のデータのフォルダにある登録した声を返す。
+	// local-tts を使えないときは、理由の分かるエラーを返す。
+	Status(ctx context.Context) (*LocalTTSStatus, error)
+}
+
+// LocalTTSStatus は、local-tts のエンジンの一覧と登録した声。
+type LocalTTSStatus struct {
+	Engines []TTSEngine
+	Voices  []TTSVoice
+}
+
+// TTSEngine は、doctor の engines の1つ。Installed と Model は、local-tts が入れるエンジン（voxcpm2・omnivoice など）だけで意味を持つ。
+type TTSEngine struct {
+	Engine    string
+	Label     string
+	Installed bool
+	Model     bool
+	Listening bool
+}
+
+// TTSVoice は、録音から作った声の1つ（local-tts の voices の名前.json と名前.wav の組）。
+type TTSVoice struct {
+	Name       string
+	Seconds    float64
+	CreatedAt  time.Time
+	Transcript string
+}
+
+// VoicevoxClient は、学習者がこの PC で起動した VOICEVOX ENGINE に話者を聞く。
+type VoicevoxClient interface {
+	// Speakers は、baseURL の VOICEVOX ENGINE の話し声の話者を返す。答えないときはエラーを返す。
+	Speakers(ctx context.Context, baseURL string) ([]VoicevoxSpeaker, error)
+}
+
+// VoicevoxSpeaker は、VOICEVOX の話者の1つの声の型（キャラクターとスタイルの組）。ID は合成に使う話者の ID。
+type VoicevoxSpeaker struct {
+	ID    int64
+	Name  string
+	Style string
 }

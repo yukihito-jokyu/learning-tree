@@ -9,6 +9,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 )
 
+// spoofedURL は、設計書の「使うエンジンと既定の声を保存する」にある、前方一致をごまかす場所の例。
+const spoofedURL = "http://127.0.0.1:1@example.com/" //nolint:gosec // G101: 利用者の名前の形をした試しの値で、資格情報ではない
+
 func TestNew(t *testing.T) {
 	t.Parallel()
 
@@ -64,6 +67,27 @@ func TestNew(t *testing.T) {
 			name:    "theme が空だと ErrInvalidValue",
 			key:     "theme",
 			value:   "",
+			wantErr: appsetting.ErrInvalidValue,
+		},
+		{name: "default_voice に声の参照を渡すと作れる", key: "default_voice", value: "omnivoice:my-voice"},
+		{name: "default_voice にモデルの声の参照を渡すと作れる", key: "default_voice", value: "voxcpm2:"},
+		{
+			name:    "default_voice に知らないエンジンの参照を渡すと ErrInvalidValue",
+			key:     "default_voice",
+			value:   "s2:my-voice",
+			wantErr: appsetting.ErrInvalidValue,
+		},
+		{
+			name:    "default_voice に負の話者を渡すと ErrInvalidValue",
+			key:     "default_voice",
+			value:   "voicevox:-1",
+			wantErr: appsetting.ErrInvalidValue,
+		},
+		{name: "voicevox_url に自分の PC の場所を渡すと作れる", key: "voicevox_url", value: "http://localhost:50021"},
+		{
+			name:    "voicevox_url に外の住所を渡すと ErrInvalidValue",
+			key:     "voicevox_url",
+			value:   spoofedURL,
 			wantErr: appsetting.ErrInvalidValue,
 		},
 		{

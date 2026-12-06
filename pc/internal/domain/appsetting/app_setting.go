@@ -4,9 +4,11 @@ package appsetting
 import (
 	"path/filepath"
 	"unicode/utf8"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
-// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
+// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つと、下の声の2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
 const (
 	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
 	KeyTheme Key = "theme"
@@ -14,9 +16,13 @@ const (
 	KeyProjectsRoot Key = "projects_root"
 )
 
-// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
-// 保存はまだ受けない（声の参照の検査を作る #43 で受ける名前に足す）。
-const KeyDefaultVoice Key = "default_voice"
+// 声の設定の名前。値の形は domain/voice の規則で確かめる（設計書の「設定を保存する」の検査順）。
+const (
+	// KeyDefaultVoice は、既定の声の設定の名前。値は声の参照で、プロジェクトを作るときに読む。
+	KeyDefaultVoice Key = "default_voice"
+	// KeyVoicevoxURL は、VOICEVOX ENGINE の場所の設定の名前。値は自分の PC の中の http の URL。
+	KeyVoicevoxURL Key = "voicevox_url"
+)
 
 // KeyDefaultAgent は、既定の作成の AI の設定の名前。値は claude_code か codex で、元の動画の作成を頼むときに読む。
 // 保存はまだ受けない（設定の画面で既定の AI を選べるようにする issue で受ける名前に足す）。
@@ -71,7 +77,7 @@ func (s *AppSetting) Value() string { return s.value }
 func (k Key) String() string { return string(k) }
 
 func (k Key) accepted() bool {
-	return k == KeyTheme || k == KeyProjectsRoot
+	return k == KeyTheme || k == KeyProjectsRoot || k == KeyDefaultVoice || k == KeyVoicevoxURL
 }
 
 func validateValue(key Key, value string) error {
@@ -90,8 +96,18 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice, KeyDefaultAgent:
-		// まだ受けない名前なので、ここには来ない（accepted で断る）。声の参照の検査は #43 で書く
+	case KeyDefaultVoice:
+		if voice.ValidateRef(value) != nil {
+			return ErrInvalidValue
+		}
+
+	case KeyVoicevoxURL:
+		if voice.ValidateVoicevoxURL(value) != nil {
+			return ErrInvalidValue
+		}
+
+	case KeyDefaultAgent:
+		// まだ受けない名前なので、ここには来ない（accepted で断る）
 	}
 
 	return nil

@@ -9,6 +9,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -69,6 +70,10 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidDirection, code: "REQUEST_INVALID_DIRECTION"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
+	{err: voice.ErrInvalidSelectionEngine, code: "VOICE_INVALID_SELECTION_ENGINE"},
+	{err: voice.ErrInvalidSelectionVoice, code: "VOICE_INVALID_SELECTION_VOICE"},
+	{err: voice.ErrInvalidSelectionSpeaker, code: "VOICE_INVALID_SELECTION_SPEAKER"},
+	{err: voice.ErrInvalidSelectionVoicevoxURL, code: "VOICE_INVALID_SELECTION_VOICEVOX_URL"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
