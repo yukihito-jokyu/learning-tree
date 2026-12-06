@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type {
   VoicePageResponse,
@@ -22,17 +22,16 @@ export type VoiceTryOptions = {
   speakers: VoicePageResponse["voicevoxSpeakers"];
 };
 
-// 試しに読めなかったときの文。VOICEVOX が答えなければ起動を促し、local-tts の失敗（表にない誤り）は読めなかったことを示す。
+// 読ませた WAV を鳴らせなかったときの文（再生が断られた・WAV を読めなかった）
+export const playFailedText: ErrorText = {
+  title: "試しの文を鳴らせませんでした。",
+  description: "もう一度押してください。続くときは、アプリを起動し直してください。",
+};
+
+// 試しに読めなかったときの文。local-tts の失敗（表にない誤り）は読めなかったことを示し、ほかはコードの文にする。
 // 誤りの中身はログにだけ残る
-function tryErrorText(error: unknown, engine: string | undefined): ErrorText {
-  const code = errorCode(error);
-  if (code === "TTS_NOT_READY" && engine === "voicevox") {
-    return {
-      title: "VOICEVOX が起動していません。",
-      description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
-    };
-  }
-  if (code === "INTERNAL") {
+function tryErrorText(error: unknown): ErrorText {
+  if (errorCode(error) === "INTERNAL") {
     return {
       title: "試しの文を読めませんでした。",
       description: "エンジンの準備の状態を確かめてから、もう一度お試しください。",
@@ -48,6 +47,8 @@ export function useVoiceTry({ selection, speakers }: VoiceTryOptions) {
   const mutation = useTryVoiceMutation();
   // 鳴らしている WAV。次の WAV を鳴らすときと画面を閉じるときに止める
   const player = useRef<HTMLAudioElement | null>(null);
+  // 返った WAV を鳴らせなかった
+  const [playFailed, setPlayFailed] = useState(false);
   // 読ませている選び方
   const sending = mutation.isPending ? mutation.variables.selection : null;
 
@@ -59,24 +60,40 @@ export function useVoiceTry({ selection, speakers }: VoiceTryOptions) {
     [],
   );
 
+  // 前の WAV を止めてから鳴らす。鳴らせたときだけ知らせ、断られたら鳴らせなかったことを示す
+  const play = async (wav: string, label: string) => {
+    player.current?.pause();
+    const audio = new Audio(`data:audio/wav;base64,${wav}`);
+    player.current = audio;
+    try {
+      await audio.play();
+      showToast({ message: `${label} で試しの文を読みました` });
+    } catch {
+      setPlayFailed(true);
+    }
+  };
+
   const send = (next: VoiceSelection, label: string) => {
     if (mutation.isPending) {
       return;
     }
     mutation.reset();
+    setPlayFailed(false);
     mutation.mutate(
       { text: trialText, selection: next },
       {
         onSuccess: (res) => {
-          player.current?.pause();
-          const audio = new Audio(`data:audio/wav;base64,${res.wav}`);
-          player.current = audio;
-          void audio.play();
-          showToast({ message: `${label} で試しの文を読みました` });
+          void play(res.wav, label);
         },
       },
     );
   };
+
+  // 読めなかった・鳴らせなかったときに示す文
+  let errorText: ErrorText | null = playFailed ? playFailedText : null;
+  if (mutation.error !== null) {
+    errorText = tryErrorText(mutation.error);
+  }
 
   return {
     // 録音から作った声の「聞く」。録音から作れるエンジンを選んでいればそのエンジンで、VOICEVOX なら既定のエンジンで読む
@@ -97,6 +114,6 @@ export function useVoiceTry({ selection, speakers }: VoiceTryOptions) {
     trying: sending !== null,
     // 声の画面の中身に付ける。画面を閉じて外れたら、鳴らしている WAV を止める（React 19 の ref のコールバックの後片付け）
     playerRef,
-    tryErrorText: mutation.error === null ? null : tryErrorText(mutation.error, mutation.variables?.selection.engine),
+    tryErrorText: errorText,
   };
 }

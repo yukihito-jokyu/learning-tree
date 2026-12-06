@@ -46,6 +46,8 @@ export const fakeVoiceService = {
 
 // 鳴らした WAV。Audio の代わりに置き、作った順に残す
 export const audios: FakeAudio[] = [];
+// true なら play を断る（WebView が操作の無い再生を断ったときの形）
+let refusePlay = false;
 
 export class FakeAudio {
   readonly src: string;
@@ -57,7 +59,7 @@ export class FakeAudio {
   }
 
   play(): Promise<void> {
-    return Promise.resolve();
+    return refusePlay ? Promise.reject(new DOMException("play() was refused", "NotAllowedError")) : Promise.resolve();
   }
 
   pause() {
@@ -78,6 +80,10 @@ export function fakeShowToast({ message }: { message: string }) {
 
 export function answerUpdate(value: unknown) {
   updateAnswer = value;
+}
+
+export function refusePlays(value: boolean) {
+  refusePlay = value;
 }
 
 export function answerTry(value: unknown) {
@@ -128,6 +134,7 @@ export function resetFakes() {
   calls.length = 0;
   shownToasts.length = 0;
   audios.length = 0;
+  refusePlay = false;
   picks.length = 0;
   updateAnswer = null;
   voicePageAnswer = null;

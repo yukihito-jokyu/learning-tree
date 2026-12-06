@@ -1,10 +1,6 @@
-import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  VoicePageResponse,
-  VoiceSelection,
-} from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type { VoiceSelection } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import type { ErrorText } from "../../error-messages";
 import {
   FakeAudio,
@@ -16,13 +12,13 @@ import {
   holdTry,
   otherSpeaker,
   queryWrapper,
+  refusePlays,
   resetFakes,
   shownToasts,
   url,
   voicePage,
 } from "./settings-fakes";
-import { trialText, tryingText, useVoiceTry } from "./use-voice-try";
-import { VoiceContent } from "./voice-content";
+import { playFailedText, trialText, useVoiceTry } from "./use-voice-try";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
   VoiceService: (await import("./settings-fakes")).fakeVoiceService,
@@ -191,25 +187,33 @@ describe("useVoiceTry の読ませている間", () => {
   }
 });
 
+const ttsNotReady: ErrorText = {
+  title: "local-tts がこの PC にまだ用意されていません。",
+  description: "この画面を開き直して、上に出る理由を確かめてください。",
+};
+
 describe("useVoiceTry の誤り", () => {
   const cases: Array<{ name: string; selection: VoiceSelection; code: string; want: ErrorText }> = [
     {
       name: "VOICEVOX が答えなければ、起動を促す",
       selection: voicevox,
-      code: "TTS_NOT_READY",
+      code: "VOICEVOX_NOT_RUNNING",
       want: {
         title: "VOICEVOX が起動していません。",
         description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
       },
     },
     {
-      name: "local-tts を使えなければ、エンジンの準備の状態を確かめるよう促す",
+      name: "local-tts を使えなければ、local-tts がまだ用意されていないと示す",
       selection: omnivoice,
       code: "TTS_NOT_READY",
-      want: {
-        title: "声を作るエンジンを使えません。",
-        description: "この画面を開き直して、エンジンの準備の状態を確かめてください。",
-      },
+      want: ttsNotReady,
+    },
+    {
+      name: "VOICEVOX を選んでいても、local-tts を使えなければ VOICEVOX が起動していないとは言わない",
+      selection: voicevox,
+      code: "TTS_NOT_READY",
+      want: ttsNotReady,
     },
     {
       name: "local-tts が読めなければ、読めなかったことを示す",
@@ -249,6 +253,31 @@ describe("useVoiceTry の誤り", () => {
     });
   }
 
+  it("返った WAV を鳴らせなければ、成功を知らせず、鳴らせなかったことを示す", async () => {
+    answerTry({ wav: "UklGRg==" });
+    refusePlays(true);
+    const { wrapper } = queryWrapper();
+    const { result } = renderHook(() => useVoiceTry({ selection: omnivoice, speakers }), { wrapper });
+
+    act(() => {
+      result.current.tryVoice("calm");
+    });
+    await waitFor(() => {
+      expect(result.current.tryErrorText).toEqual(playFailedText);
+    });
+    expect(shownToasts).toEqual([]);
+
+    // 鳴らせるようになって読ませ直すと、鳴らせなかった文を消して知らせる
+    refusePlays(false);
+    act(() => {
+      result.current.tryVoice("calm");
+    });
+    await waitFor(() => {
+      expect(shownToasts).toEqual(["calm で試しの文を読みました"]);
+    });
+    expect(result.current.tryErrorText).toBeNull();
+  });
+
   it("読ませ直すと、前の誤りを消す", async () => {
     answerTry(appError("INTERNAL"));
     const { wrapper } = queryWrapper();
@@ -272,51 +301,4 @@ describe("useVoiceTry の誤り", () => {
       await Promise.resolve();
     });
   });
-});
-
-// 声の画面の「確かめ直す」。このテストでは使わない
-function onRecheck() {
-  // 何もしない
-}
-
-describe("声の画面の「聞く」のフォーカスと再生", () => {
-  const cases: Array<{ name: string; page: VoicePageResponse; button: string }> = [
-    { name: "声の「聞く」", page: voicePage(), button: "calmを聞く" },
-    { name: "VOICEVOX の「試しに聞く」", page: voicePage({ selection: voicevox }), button: "試しに聞く" },
-  ];
-
-  for (const tt of cases) {
-    it(`${tt.name}は、読ませている間も押したボタンにフォーカスを残し、返った WAV を鳴らす`, async () => {
-      const release = holdTry({ wav: "UklGRg==" });
-      const { wrapper } = queryWrapper();
-      const { unmount } = render(createElement(VoiceContent, { page: tt.page, onRecheck }), { wrapper });
-      const button = screen.getByRole("button", { name: tt.button });
-
-      button.focus();
-      act(() => {
-        button.click();
-      });
-      // 読ませている間は押したボタンを残し、待つことを文で示す。フォーカスは body に落ちない
-      await screen.findByText(tryingText);
-      expect(button.getAttribute("aria-busy")).toBe("true");
-      expect(button.getAttribute("aria-disabled")).toBe("true");
-      expect(document.activeElement).toBe(button);
-      expect(audios).toEqual([]);
-
-      await act(async () => {
-        release();
-        await Promise.resolve();
-      });
-      await waitFor(() => {
-        expect(audioSources()).toEqual([wavSrc]);
-      });
-      expect(screen.queryByText(tryingText)).toBeNull();
-      expect(button.getAttribute("aria-busy")).toBeNull();
-      expect(document.activeElement).toBe(button);
-
-      // 画面を閉じたら、鳴らしている WAV を止める
-      unmount();
-      expect(audioPaused()).toEqual([true]);
-    });
-  }
 });

@@ -111,8 +111,12 @@ const messages: Record<string, ErrorText> = {
     description: "1文字以上200文字以下にしてください。",
   },
   TTS_NOT_READY: {
-    title: "声を作るエンジンを使えません。",
-    description: "この画面を開き直して、エンジンの準備の状態を確かめてください。",
+    title: "local-tts がこの PC にまだ用意されていません。",
+    description: "この画面を開き直して、上に出る理由を確かめてください。",
+  },
+  VOICEVOX_NOT_RUNNING: {
+    title: "VOICEVOX が起動していません。",
+    description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
   },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
