@@ -4,6 +4,7 @@ package usecase
 import (
 	"context"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -68,4 +69,12 @@ type TemplateRepository interface {
 	Update(ctx context.Context, t *template.Template) error
 	// List は、すべてのテンプレートを最後に保存した順（新しいものから）に返す。
 	List(ctx context.Context) ([]*template.Template, error)
+}
+
+// AgentClient は、作成の AI（Claude Code・Codex）の接続の部品を起動してつなぐ。
+type AgentClient interface {
+	// Connect は、agent の接続の部品を起動し、初めのやり取りとログインの確かめをする。
+	// つながったら、部品のプロセスが終わると閉じるチャネルを返す。ctx を止めると部品を止める。
+	// つなげなかったときは、理由を持つ *agentconnection.ConnectError を返す。
+	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error)
 }

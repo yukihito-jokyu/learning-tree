@@ -3,8 +3,13 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -355,4 +360,123 @@ func reconstructTemplateCopy(t *template.Template) *template.Template {
 		CreatedAt:   t.CreatedAt(),
 		UpdatedAt:   t.UpdatedAt(),
 	})
+}
+
+// fakeConnectResult は、fakeAgentClient の Connect の1回分の結果。err が nil ならつながり、drop が閉じるか ctx が止まると部品が終わる。
+type fakeConnectResult struct {
+	err  error
+	drop chan struct{}
+}
+
+// fakeAgentClient は、作成の AI ごとに決めた結果を順に返す。結果が尽きたら、ctx が止まるまで待つ（取り込みが長いときと同じ）。
+type fakeAgentClient struct {
+	mu      sync.Mutex
+	results map[agentconnection.Agent][]fakeConnectResult
+	calls   map[agentconnection.Agent]int
+	exited  map[agentconnection.Agent][]chan struct{} // つながった部品の、終わると閉じるチャネル
+}
+
+func newFakeAgentClient(results map[agentconnection.Agent][]fakeConnectResult) *fakeAgentClient {
+	return &fakeAgentClient{
+		results: results,
+		calls:   map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 0, agentconnection.AgentCodex: 0},
+		exited: map[agentconnection.Agent][]chan struct{}{
+			agentconnection.AgentClaudeCode: nil,
+			agentconnection.AgentCodex:      nil,
+		},
+	}
+}
+
+func (c *fakeAgentClient) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error) {
+	c.mu.Lock()
+	c.calls[agent]++
+
+	if len(c.results[agent]) == 0 {
+		c.mu.Unlock()
+		<-ctx.Done()
+
+		return nil, fmt.Errorf("connect: %w", ctx.Err())
+	}
+
+	r := c.results[agent][0]
+	c.results[agent] = c.results[agent][1:]
+
+	if r.err != nil {
+		c.mu.Unlock()
+
+		return nil, r.err
+	}
+
+	exited := make(chan struct{})
+	c.exited[agent] = append(c.exited[agent], exited)
+	c.mu.Unlock()
+
+	drop := r.drop
+	if drop == nil {
+		drop = make(chan struct{})
+	}
+
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-drop:
+		}
+
+		close(exited)
+	}()
+
+	return exited, nil
+}
+
+func (c *fakeAgentClient) callCount(agent agentconnection.Agent) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.calls[agent]
+}
+
+// stateRecorder は、つながりの状態が変わった順を残す。
+type stateRecorder struct {
+	mu                sync.Mutex
+	connectionChanged []string // "<agent> <state>" の形
+}
+
+func (n *stateRecorder) record(agent agentconnection.Agent, state agentconnection.State) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.connectionChanged = append(n.connectionChanged, string(agent)+" "+string(state))
+}
+
+// connectionStates は、agent の変わった状態を順に返す。
+func (n *stateRecorder) connectionStates(agent agentconnection.Agent) []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	var states []string
+
+	for _, s := range n.connectionChanged {
+		if a, state, _ := strings.Cut(s, " "); a == string(agent) {
+			states = append(states, state)
+		}
+	}
+
+	return states
+}
+
+// fakeAfter は、頼まれた待ち時間を残し、待たずにすぐ時が来たことにする。
+type fakeAfter struct {
+	mu     sync.Mutex
+	delays []time.Duration
+}
+
+func (f *fakeAfter) after(d time.Duration) <-chan time.Time {
+	f.mu.Lock()
+	f.delays = append(f.delays, d)
+	f.mu.Unlock()
+
+	ch := make(chan time.Time, 1)
+	ch <- time.Time{}
+
+	return ch
 }
