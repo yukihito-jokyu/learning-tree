@@ -19,8 +19,11 @@ func TestDescribeError(t *testing.T) {
 		wantKnown        bool
 	}{
 		{
-			name:             "既定のテンプレートは、既定にしているプロジェクトの名前を付けて TEMPLATE_IS_DEFAULT",
-			err:              fmt.Errorf("delete: %w", &TemplateIsDefaultError{ProjectNames: []string{"線形代数", "量子力学"}}),
+			name: "既定のテンプレートは、既定にしているプロジェクトの名前を付けて TEMPLATE_IS_DEFAULT",
+			err: fmt.Errorf("delete: %w", &template.DefaultError{
+				Err:          template.ErrTemplateIsDefault,
+				ProjectNames: []string{"線形代数", "量子力学"},
+			}),
 			wantCode:         "TEMPLATE_IS_DEFAULT",
 			wantProjectNames: []string{"線形代数", "量子力学"},
 			wantKnown:        true,

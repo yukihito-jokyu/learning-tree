@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -25,16 +24,6 @@ type StateConflictError struct {
 }
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
-
-// TemplateIsDefaultError は、テンプレートがどれかのプロジェクトの既定なので削除できないことを表す
-// （設計書の「テンプレートを削除する」の is_default）。ProjectNames は既定にしているプロジェクトの名前の一覧。
-type TemplateIsDefaultError struct {
-	ProjectNames []string
-}
-
-func (e *TemplateIsDefaultError) Error() string {
-	return "usecase: template is default: " + strings.Join(e.ProjectNames, ", ")
-}
 
 // ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
 // Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT のときだけ入る。
@@ -67,6 +56,7 @@ var errorCodes = []struct {
 	{err: template.ErrNotFound, code: "TEMPLATE_NOT_FOUND"},
 	{err: template.ErrMissingPlaceholder, code: "MISSING_PLACEHOLDER"},
 	{err: template.ErrUnknownPlaceholder, code: "UNKNOWN_PLACEHOLDER"},
+	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
 
@@ -82,18 +72,18 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
 	}
 
-	if isDefault, ok := errors.AsType[*TemplateIsDefaultError](err); ok {
-		return ErrorInfo{Code: "TEMPLATE_IS_DEFAULT", ProjectNames: isDefault.ProjectNames}, true
-	}
-
-	var names []string
+	var names, projectNames []string
 	if placeholder, ok := errors.AsType[*template.PlaceholderError](err); ok {
 		names = placeholder.Names
 	}
 
+	if isDefault, ok := errors.AsType[*template.DefaultError](err); ok {
+		projectNames = isDefault.ProjectNames
+	}
+
 	for _, m := range errorCodes {
 		if errors.Is(err, m.err) {
-			return ErrorInfo{Code: m.code, Names: names}, true
+			return ErrorInfo{Code: m.code, Names: names, ProjectNames: projectNames}, true
 		}
 	}
 

@@ -586,9 +586,10 @@ func TestTemplateUsecase_Delete(t *testing.T) {
 
 			err := uc.Delete(t.Context(), DeleteTemplateInput{TemplateID: tt.id})
 			if tt.wantProjectNames != nil {
-				isDefault, ok := errors.AsType[*TemplateIsDefaultError](err)
-				if !ok || !slices.Equal(isDefault.ProjectNames, tt.wantProjectNames) {
-					t.Fatalf("Delete() error = %v, want TemplateIsDefaultError%v", err, tt.wantProjectNames)
+				isDefault, ok := errors.AsType[*template.DefaultError](err)
+				if !ok || !errors.Is(err, template.ErrTemplateIsDefault) ||
+					!slices.Equal(isDefault.ProjectNames, tt.wantProjectNames) {
+					t.Fatalf("Delete() error = %v, want template.DefaultError%v", err, tt.wantProjectNames)
 				}
 
 				checkTemplateCount(t, templates, 1)

@@ -161,7 +161,7 @@ func (uc *TemplateUsecase) List(ctx context.Context) (*TemplateListOutput, error
 
 // Delete は、テンプレートの行を消す（設計書の「テンプレートを削除する」）。下書きも保存済みも消せる。
 // 設計書の検査順（ID の形 → テンプレートの有無 → どれかのプロジェクトの既定か）のとおりに確かめ、
-// 既定にしているプロジェクトがあれば、消さずにその名前を付けた *TemplateIsDefaultError を返す。
+// 既定にしているプロジェクトがあれば、消さずにその名前を付けた *template.DefaultError を返す。
 // 依頼（requests）の template_id を空にするのは、表の参照の ON DELETE SET NULL に任せる。
 func (uc *TemplateUsecase) Delete(ctx context.Context, in DeleteTemplateInput) error {
 	id, parseErr := template.ParseID(in.TemplateID)
@@ -180,7 +180,7 @@ func (uc *TemplateUsecase) Delete(ctx context.Context, in DeleteTemplateInput) e
 		}
 
 		if len(names) > 0 {
-			return &TemplateIsDefaultError{ProjectNames: names}
+			return &template.DefaultError{Err: template.ErrTemplateIsDefault, ProjectNames: names}
 		}
 
 		if err := uc.templates.Delete(ctx, id); err != nil {
