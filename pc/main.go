@@ -144,6 +144,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	settingRepo := sqlite.NewAppSettingRepository(db)
 	folderDeletionRepo := sqlite.NewFolderDeletionRepository(db)
+	templateRepo := sqlite.NewTemplateRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -155,13 +156,16 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projectRepo := sqlite.NewProjectRepository(db)
 	projects := usecase.NewProjectUsecase(
-		projectRepo,
-		settingRepo,
+		usecase.ProjectRecords{
+			Projects:        projectRepo,
+			Templates:       templateRepo,
+			Settings:        settingRepo,
+			FolderDeletions: folderDeletionRepo,
+		},
 		folders,
-		folderDeletionRepo,
 		sqlite.NewTxManager(db),
 	)
-	templates := usecase.NewTemplateUsecase(sqlite.NewTemplateRepository(db), projectRepo, sqlite.NewTxManager(db))
+	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))

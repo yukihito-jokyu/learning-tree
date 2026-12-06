@@ -270,15 +270,17 @@ func (fakeTxManager) Do(ctx context.Context, fn func(ctx context.Context) error)
 // reconstructCopy は、p と同じ値の別のプロジェクトを作る。
 func reconstructCopy(p *project.Project) *project.Project {
 	return project.Reconstruct(project.Record{
-		ID:          p.ID(),
-		Name:        p.Name(),
-		Description: p.Description(),
-		FolderPath:  p.FolderPath(),
-		Voice:       p.Voice(),
-		Revision:    p.Revision(),
-		CreatedAt:   p.CreatedAt(),
-		UpdatedAt:   p.UpdatedAt(),
-		OpenedAt:    p.OpenedAt(),
+		ID:                      p.ID(),
+		Name:                    p.Name(),
+		Description:             p.Description(),
+		FolderPath:              p.FolderPath(),
+		DefaultRootTemplateID:   p.DefaultTemplates().Root(),
+		DefaultDeriveTemplateID: p.DefaultTemplates().Derive(),
+		Voice:                   p.Voice(),
+		Revision:                p.Revision(),
+		CreatedAt:               p.CreatedAt(),
+		UpdatedAt:               p.UpdatedAt(),
+		OpenedAt:                p.OpenedAt(),
 	})
 }
 

@@ -2,8 +2,28 @@ import { errorCode, errorMessage, errorReason } from "../../error-messages";
 
 // プロジェクトを作る・直すのモーダルで使う、名前と説明の欄の検査と誤りの振り分け
 
-const invalidNameCode = "PROJECT_INVALID_NAME";
-const invalidDescriptionCode = "PROJECT_INVALID_DESCRIPTION";
+// fieldCodes は、欄の下に出す誤りのコードと、その欄
+const fieldCodes = {
+  PROJECT_INVALID_NAME: "name",
+  PROJECT_INVALID_DESCRIPTION: "description",
+  PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID: "defaultRootTemplate",
+  PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID: "defaultDeriveTemplate",
+} as const;
+
+export type ProjectField = (typeof fieldCodes)[keyof typeof fieldCodes];
+
+// ProjectFormValues は、作る・直すのモーダルで送る値。既定のテンプレートの空は選んでいない
+export type ProjectFormValues = {
+  name: string;
+  description: string;
+  defaultRootTemplateId: string;
+  defaultDeriveTemplateId: string;
+};
+
+// templateIdOrNull は、選んでいない（空の）既定のテンプレートを、中核に送る null にする
+export function templateIdOrNull(id: string): string | null {
+  return id === "" ? null : id;
+}
 const maxNameLength = 100;
 // 送る前の検査に落ちたときに名前の欄の下に出す文
 export const nameRuleText = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
@@ -15,24 +35,28 @@ export function nameIsValid(name: string): boolean {
   return length >= 1 && length <= maxNameLength;
 }
 
-// 誤りの文を、入力欄の下に出すもの（名前・説明）と Banner に出すものに分ける
-export function splitProjectError(error: unknown) {
+function isFieldCode(code: string | undefined): code is keyof typeof fieldCodes {
+  return code !== undefined && Object.hasOwn(fieldCodes, code);
+}
+
+// 誤りの文を、入力欄の下に出すもの（名前・説明・既定のテンプレート）と Banner に出すものに分ける
+export function splitProjectError(error: unknown): {
+  field: ProjectField | undefined;
+  fieldText: string | undefined;
+  bannerText: { title: string; description: string } | null;
+} {
   if (error === null) {
-    return { nameError: undefined, descriptionError: undefined, bannerText: null };
+    return { field: undefined, fieldText: undefined, bannerText: null };
   }
   const code = errorCode(error);
   const text = errorMessage(error);
-  const fieldText = `${text.title}${text.description}`;
-  if (code === invalidNameCode) {
-    return { nameError: fieldText, descriptionError: undefined, bannerText: null };
-  }
-  if (code === invalidDescriptionCode) {
-    return { nameError: undefined, descriptionError: fieldText, bannerText: null };
+  if (isFieldCode(code)) {
+    return { field: fieldCodes[code], fieldText: `${text.title}${text.description}`, bannerText: null };
   }
   const reason = errorReason(error);
   return {
-    nameError: undefined,
-    descriptionError: undefined,
+    field: undefined,
+    fieldText: undefined,
     bannerText: reason === undefined ? text : { title: text.title, description: `${text.description}（${reason}）` },
   };
 }

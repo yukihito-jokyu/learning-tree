@@ -12,6 +12,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // errAnyFolder は、FolderError が返ることを期待する印。
@@ -21,10 +22,12 @@ func TestProjectUsecase_Create(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	tpl := newTemplateFixtures(now)
 
 	tests := []struct {
 		name           string
 		saved          map[string]string
+		templatesErr   error
 		settingsErr    error
 		createErr      error // フォルダを作るときの失敗
 		repoErr        error
@@ -32,9 +35,10 @@ func TestProjectUsecase_Create(t *testing.T) {
 		scheduleErr    error // 後で消すフォルダに入れるときの失敗
 		input          CreateProjectInput
 		wantVoice      string
-		wantReason     string // FolderError の理由
-		wantFolderGone bool   // 失敗の後に作ったフォルダが残っていないこと
-		wantScheduled  bool   // 消せなかったフォルダを後で消すフォルダに入れたこと
+		wantDefaults   [2]string // 保存した既定のテンプレートの ID（元の動画用・派生用）。空は選んでいない
+		wantReason     string    // FolderError の理由
+		wantFolderGone bool      // 失敗の後に作ったフォルダが残っていないこと
+		wantScheduled  bool      // 消せなかったフォルダを後で消すフォルダに入れたこと
 		wantErr        error
 	}{
 		{
@@ -42,6 +46,69 @@ func TestProjectUsecase_Create(t *testing.T) {
 			saved:     map[string]string{"projects_root": folderA},
 			input:     CreateProjectInput{Name: "線形代数", Description: "行列"},
 			wantVoice: "voicevox:3",
+		},
+		{
+			name:  "種類ごとに保存済みのテンプレートを既定に選んで作れる",
+			saved: map[string]string{"projects_root": folderA},
+			input: CreateProjectInput{
+				Name:                    "線形代数",
+				DefaultRootTemplateID:   new(tpl.root.ID().String()),
+				DefaultDeriveTemplateID: new(strings.ToUpper(tpl.derive.ID().String())),
+			},
+			wantVoice:    "voicevox:3",
+			wantDefaults: [2]string{tpl.root.ID().String(), tpl.derive.ID().String()},
+		},
+		{
+			name:         "元の動画用だけを既定に選んで作れる",
+			saved:        map[string]string{"projects_root": folderA},
+			input:        CreateProjectInput{Name: "線形代数", DefaultRootTemplateID: new(tpl.root.ID().String())},
+			wantVoice:    "voicevox:3",
+			wantDefaults: [2]string{tpl.root.ID().String(), ""},
+		},
+		{
+			name:           "元の動画用に派生用のテンプレートを選ぶと ErrInvalidDefaultRootTemplateID を返し、フォルダも行も作らない",
+			saved:          map[string]string{"projects_root": folderA},
+			input:          CreateProjectInput{Name: "線形代数", DefaultRootTemplateID: new(tpl.derive.ID().String())},
+			wantErr:        project.ErrInvalidDefaultRootTemplateID,
+			wantFolderGone: true,
+		},
+		{
+			name:  "派生用に下書きを選ぶと ErrInvalidDefaultDeriveTemplateID を返す",
+			saved: map[string]string{"projects_root": folderA},
+			input: CreateProjectInput{
+				Name:                    "線形代数",
+				DefaultDeriveTemplateID: new(tpl.draftDerive.ID().String()),
+			},
+			wantErr:        project.ErrInvalidDefaultDeriveTemplateID,
+			wantFolderGone: true,
+		},
+		{
+			name:           "無いテンプレートを選ぶと ErrInvalidDefaultRootTemplateID を返す",
+			saved:          map[string]string{"projects_root": folderA},
+			input:          CreateProjectInput{Name: "線形代数", DefaultRootTemplateID: new(template.NewID().String())},
+			wantErr:        project.ErrInvalidDefaultRootTemplateID,
+			wantFolderGone: true,
+		},
+		{
+			name:           "テンプレートの ID が UUID の形でなければ ErrInvalidDefaultDeriveTemplateID を返す",
+			saved:          map[string]string{"projects_root": folderA},
+			input:          CreateProjectInput{Name: "線形代数", DefaultDeriveTemplateID: new("x")},
+			wantErr:        project.ErrInvalidDefaultDeriveTemplateID,
+			wantFolderGone: true,
+		},
+		{
+			name:    "名前とテンプレートの両方が正しくなければ、設計書の検査順のとおり ErrInvalidName を先に返す",
+			saved:   map[string]string{"projects_root": folderA},
+			input:   CreateProjectInput{Name: " ", DefaultRootTemplateID: new("x")},
+			wantErr: project.ErrInvalidName,
+		},
+		{
+			name:           "テンプレートを読めなければ、エラーを包んで返す",
+			saved:          map[string]string{"projects_root": folderA},
+			templatesErr:   errFake,
+			input:          CreateProjectInput{Name: "線形代数", DefaultRootTemplateID: new(tpl.root.ID().String())},
+			wantErr:        errFake,
+			wantFolderGone: true,
 		},
 		{
 			name:      "既定の声を保存してあれば、その声で作る",
@@ -138,7 +205,17 @@ func TestProjectUsecase_Create(t *testing.T) {
 			folders := &fakeFolderClient{createErr: tt.createErr, removeErr: tt.removeErr}
 			projects := &fakeProjectRepository{err: tt.repoErr}
 			deletions := &fakeFolderDeletionRepository{createErr: tt.scheduleErr}
-			uc := NewProjectUsecase(projects, settings, folders, deletions, fakeTxManager{})
+			templates := &fakeTemplateRepository{templates: tpl.all(), err: tt.templatesErr}
+			uc := NewProjectUsecase(
+				ProjectRecords{
+					Projects:        projects,
+					Templates:       templates,
+					Settings:        settings,
+					FolderDeletions: deletions,
+				},
+				folders,
+				fakeTxManager{},
+			)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -160,7 +237,7 @@ func TestProjectUsecase_Create(t *testing.T) {
 				return
 			}
 
-			checkCreatedProject(t, got, projects, folders, tt.wantVoice)
+			checkCreatedProject(t, got, projects, folders, createdWant{voice: tt.wantVoice, defaults: tt.wantDefaults})
 		})
 	}
 }
@@ -197,10 +274,13 @@ func TestProjectUsecase_List(t *testing.T) {
 
 			projects := &fakeProjectRepository{projects: tt.saved, err: tt.repoErr}
 			uc := NewProjectUsecase(
-				projects,
-				&fakeAppSettingRepository{},
+				ProjectRecords{
+					Projects:        projects,
+					Templates:       &fakeTemplateRepository{},
+					Settings:        &fakeAppSettingRepository{},
+					FolderDeletions: &fakeFolderDeletionRepository{},
+				},
 				&fakeFolderClient{},
-				&fakeFolderDeletionRepository{},
 				fakeTxManager{},
 			)
 
@@ -226,14 +306,16 @@ func TestProjectUsecase_Update(t *testing.T) {
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	now := base.Add(time.Hour)
 	id := project.NewID()
+	tpl := newTemplateFixtures(base)
 
 	tests := []struct {
-		name      string
-		repoErr   error
-		updateErr error
-		input     UpdateProjectInput
-		want      ProjectOutput
-		wantErr   error
+		name         string
+		repoErr      error
+		updateErr    error
+		templatesErr error
+		input        UpdateProjectInput
+		want         ProjectOutput
+		wantErr      error
 	}{
 		{
 			name:  "版が合えば名前と説明を直して保存し、進んだ版を返す",
@@ -241,6 +323,61 @@ func TestProjectUsecase_Update(t *testing.T) {
 			want: ProjectOutput{
 				ID: id.String(), Name: "微分積分", Description: "極限", Revision: 3, CreatedAt: base, OpenedAt: base,
 			},
+		},
+		{
+			name: "既定のテンプレートを選び直すと、元の動画用を外して派生用を選べる",
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultDeriveTemplateID: new(tpl.derive.ID().String()),
+				ExpectedRevision: 2,
+			},
+			want: ProjectOutput{
+				ID: id.String(), Name: "線形代数", DefaultDeriveTemplateID: tpl.derive.ID().String(),
+				Revision: 3, CreatedAt: base, OpenedAt: base,
+			},
+		},
+		{
+			name: "既定のテンプレートをそのまま送れば、そのまま残る",
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultRootTemplateID: new(tpl.root.ID().String()),
+				ExpectedRevision: 2,
+			},
+			want: ProjectOutput{
+				ID: id.String(), Name: "線形代数", DefaultRootTemplateID: tpl.root.ID().String(),
+				Revision: 3, CreatedAt: base, OpenedAt: base,
+			},
+		},
+		{
+			name: "派生用に元の動画用のテンプレートを選ぶと ErrInvalidDefaultDeriveTemplateID を返し、保存しない",
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultDeriveTemplateID: new(tpl.root.ID().String()),
+				ExpectedRevision: 2,
+			},
+			wantErr: project.ErrInvalidDefaultDeriveTemplateID,
+		},
+		{
+			name: "元の動画用に下書きを選ぶと ErrInvalidDefaultRootTemplateID を返す",
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultRootTemplateID: new(tpl.draftRoot.ID().String()),
+				ExpectedRevision: 2,
+			},
+			wantErr: project.ErrInvalidDefaultRootTemplateID,
+		},
+		{
+			name: "版が古くても既定のテンプレートが選べないものなら、設計書の検査順のとおりその誤りを先に返す",
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultRootTemplateID: new(template.NewID().String()),
+				ExpectedRevision: 1,
+			},
+			wantErr: project.ErrInvalidDefaultRootTemplateID,
+		},
+		{
+			name:         "テンプレートを読めなければエラーを包んで返す",
+			templatesErr: errFake,
+			input: UpdateProjectInput{
+				ProjectID: id.String(), Name: "線形代数", DefaultRootTemplateID: new(tpl.root.ID().String()),
+				ExpectedRevision: 2,
+			},
+			wantErr: errFake,
 		},
 		{
 			name:  "ID の大文字は小文字にそろえて探す",
@@ -327,15 +464,20 @@ func TestProjectUsecase_Update(t *testing.T) {
 			t.Parallel()
 
 			projects := &fakeProjectRepository{
-				projects:  []*project.Project{reconstructProject(id, "線形代数", base, base)},
+				projects: []*project.Project{
+					withDefaultRoot(reconstructProject(id, "線形代数", base, base), tpl.root.ID()),
+				},
 				err:       tt.repoErr,
 				updateErr: tt.updateErr,
 			}
 			uc := NewProjectUsecase(
-				projects,
-				&fakeAppSettingRepository{},
+				ProjectRecords{
+					Projects:        projects,
+					Templates:       &fakeTemplateRepository{templates: tpl.all(), err: tt.templatesErr},
+					Settings:        &fakeAppSettingRepository{},
+					FolderDeletions: &fakeFolderDeletionRepository{},
+				},
 				&fakeFolderClient{},
-				&fakeFolderDeletionRepository{},
 				fakeTxManager{},
 			)
 			uc.now = func() time.Time { return now }
@@ -405,7 +547,16 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 			}
 			folders := &fakeFolderClient{}
 			deletions := &fakeFolderDeletionRepository{}
-			uc := NewProjectUsecase(projects, &fakeAppSettingRepository{}, folders, deletions, fakeTxManager{})
+			uc := NewProjectUsecase(
+				ProjectRecords{
+					Projects:        projects,
+					Templates:       &fakeTemplateRepository{},
+					Settings:        &fakeAppSettingRepository{},
+					FolderDeletions: deletions,
+				},
+				folders,
+				fakeTxManager{},
+			)
 
 			got, err := uc.PreviewDelete(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {
@@ -540,7 +691,16 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			}
 			folders := &fakeFolderClient{removeAllErr: tt.removeAllErr}
 			deletions := &fakeFolderDeletionRepository{createErr: tt.scheduleErr}
-			uc := NewProjectUsecase(projects, &fakeAppSettingRepository{}, folders, deletions, fakeTxManager{})
+			uc := NewProjectUsecase(
+				ProjectRecords{
+					Projects:        projects,
+					Templates:       &fakeTemplateRepository{},
+					Settings:        &fakeAppSettingRepository{},
+					FolderDeletions: deletions,
+				},
+				folders,
+				fakeTxManager{},
+			)
 			uc.now = func() time.Time { return now }
 
 			err := uc.Delete(t.Context(), tt.input)
@@ -571,7 +731,7 @@ func checkNotUpdated(t *testing.T, projects *fakeProjectRepository) {
 	}
 }
 
-// checkUpdated は、記録の行が want の名前と版と、最後に変えた時刻 now で1回だけ保存されたことを確かめる。
+// checkUpdated は、記録の行が want の名前・既定のテンプレート・版と、最後に変えた時刻 now で1回だけ保存されたことを確かめる。
 func checkUpdated(t *testing.T, projects *fakeProjectRepository, want ProjectOutput, now time.Time) {
 	t.Helper()
 
@@ -581,6 +741,53 @@ func checkUpdated(t *testing.T, projects *fakeProjectRepository, want ProjectOut
 		t.Errorf("保存した値 = (%q, %d, %v, %d 回), want (%q, %d, %v, 1 回)",
 			saved.Name(), saved.Revision(), saved.UpdatedAt(), projects.updated, want.Name, want.Revision, now)
 	}
+
+	d := saved.DefaultTemplates()
+	if d.Root().String() != want.DefaultRootTemplateID || d.Derive().String() != want.DefaultDeriveTemplateID {
+		t.Errorf("保存した既定のテンプレート = (%q, %q), want (%q, %q)",
+			d.Root(), d.Derive(), want.DefaultRootTemplateID, want.DefaultDeriveTemplateID)
+	}
+}
+
+// templateFixtures は、既定のテンプレートを選ぶテストで使う、種類と状態の違うテンプレート。
+type templateFixtures struct {
+	root, derive, draftRoot, draftDerive *template.Template
+}
+
+func newTemplateFixtures(at time.Time) templateFixtures {
+	saved := func(kind template.Kind) *template.Template {
+		return template.Reconstruct(template.Record{
+			ID: template.NewID(), Kind: kind, Name: "保存済み", Body: "本文",
+			State: template.StateSaved, Revision: 1, CreatedAt: at, UpdatedAt: at,
+		})
+	}
+
+	return templateFixtures{
+		root:        saved(template.KindRoot),
+		derive:      saved(template.KindDerive),
+		draftRoot:   template.New(template.KindRoot, at),
+		draftDerive: template.New(template.KindDerive, at),
+	}
+}
+
+func (f templateFixtures) all() []*template.Template {
+	return []*template.Template{f.root, f.derive, f.draftRoot, f.draftDerive}
+}
+
+// withDefaultRoot は、p の元の動画用の既定のテンプレートだけを rootID に変えた写しを作る。
+func withDefaultRoot(p *project.Project, rootID template.ID) *project.Project {
+	return project.Reconstruct(project.Record{
+		ID:                    p.ID(),
+		Name:                  p.Name(),
+		Description:           p.Description(),
+		FolderPath:            p.FolderPath(),
+		DefaultRootTemplateID: rootID,
+		Voice:                 p.Voice(),
+		Revision:              p.Revision(),
+		CreatedAt:             p.CreatedAt(),
+		UpdatedAt:             p.UpdatedAt(),
+		OpenedAt:              p.OpenedAt(),
+	})
 }
 
 // errRemove は、フォルダを消せなかった失敗。errSchedule は、後で消すフォルダに入れられなかった失敗。
@@ -627,8 +834,14 @@ func matchCreateErr(err, want error, reason string) bool {
 }
 
 // checkCreatedProject は、返した Output と、足した行と、作ったフォルダが合っているかを確かめる。
+// createdWant は、作ったプロジェクトに期待する声と既定のテンプレートの ID（元の動画用・派生用。空は選んでいない）。
+type createdWant struct {
+	voice    string
+	defaults [2]string
+}
+
 func checkCreatedProject(
-	t *testing.T, got *ProjectOutput, projects *fakeProjectRepository, folders *fakeFolderClient, wantVoice string,
+	t *testing.T, got *ProjectOutput, projects *fakeProjectRepository, folders *fakeFolderClient, want createdWant,
 ) {
 	t.Helper()
 
@@ -638,15 +851,21 @@ func checkCreatedProject(
 
 	p := projects.projects[0]
 
-	want := ProjectOutput{
-		ID:          p.ID().String(),
-		Name:        p.Name(),
-		Description: p.Description(),
-		CreatedAt:   p.CreatedAt(),
-		OpenedAt:    p.OpenedAt(),
+	wantOut := ProjectOutput{
+		ID:                      p.ID().String(),
+		Name:                    p.Name(),
+		Description:             p.Description(),
+		DefaultRootTemplateID:   want.defaults[0],
+		DefaultDeriveTemplateID: want.defaults[1],
+		CreatedAt:               p.CreatedAt(),
+		OpenedAt:                p.OpenedAt(),
 	}
-	if *got != want {
-		t.Errorf("Create() = %+v, want %+v", *got, want)
+	if *got != wantOut {
+		t.Errorf("Create() = %+v, want %+v", *got, wantOut)
+	}
+
+	if d := p.DefaultTemplates(); d.Root().String() != want.defaults[0] || d.Derive().String() != want.defaults[1] {
+		t.Errorf("保存した既定のテンプレート = (%q, %q), want %q", d.Root(), d.Derive(), want.defaults)
 	}
 
 	wantFolder := filepath.Join(folderA, p.ID().String())
@@ -654,8 +873,8 @@ func checkCreatedProject(
 		t.Errorf("フォルダ = %q（作った %v）, want %q", p.FolderPath(), folders.created, wantFolder)
 	}
 
-	if p.Voice() != wantVoice {
-		t.Errorf("Voice() = %q, want %q", p.Voice(), wantVoice)
+	if p.Voice() != want.voice {
+		t.Errorf("Voice() = %q, want %q", p.Voice(), want.voice)
 	}
 }
 

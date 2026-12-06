@@ -23,10 +23,13 @@ func newAppSettingResponse(out usecase.AppSettingOutput) AppSettingResponse {
 	return AppSettingResponse{Key: out.Key, Value: out.Value}
 }
 
-// CreateProjectRequest はプロジェクトを作るときの入力。既定のテンプレート（#26）と声はまだ受けない。
+// CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
 type CreateProjectRequest struct {
-	Name        string  `json:"name"`
-	Description *string `json:"description"`
+	Name                    string  `json:"name"`
+	Description             *string `json:"description"`
+	DefaultRootTemplateID   *string `json:"defaultRootTemplateId"`
+	DefaultDeriveTemplateID *string `json:"defaultDeriveTemplateId"`
 }
 
 // CreateProjectResponse は画面に返す、作ったプロジェクトの ID と版（設計書の「プロジェクトを作る・直す」の success の項目）。
@@ -36,13 +39,15 @@ type CreateProjectResponse struct {
 	Revision  int64  `json:"revision"`
 }
 
-// UpdateProjectRequest はプロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
-// 既定のテンプレート（#26）と声はまだ受けない。
+// UpdateProjectRequest はプロジェクトの名前・説明・既定のテンプレートを直すときの入力。ExpectedRevision は画面が持っている版。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。声はまだ受けない。
 type UpdateProjectRequest struct {
-	ProjectID        string  `json:"projectId"`
-	Name             string  `json:"name"`
-	Description      *string `json:"description"`
-	ExpectedRevision int64   `json:"expectedRevision"`
+	ProjectID               string  `json:"projectId"`
+	Name                    string  `json:"name"`
+	Description             *string `json:"description"`
+	DefaultRootTemplateID   *string `json:"defaultRootTemplateId"`
+	DefaultDeriveTemplateID *string `json:"defaultDeriveTemplateId"`
+	ExpectedRevision        int64   `json:"expectedRevision"`
 }
 
 // UpdateProjectResponse は画面に返す、直したプロジェクトの ID と保存後の版（設計書の「プロジェクトを作る・直す」の success の項目）。
@@ -69,14 +74,17 @@ type DeleteProjectRequest struct {
 }
 
 // ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
-// 一覧の画面から直すので、直すときに送る版（revision）も入れる。
+// 一覧の画面から直すので、直すときに送る版（revision）と、直すモーダルの初めの値の既定のテンプレートも入れる。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は、選んでいなければ null。
 type ProjectResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Revision    int64  `json:"revision"`
-	CreatedAt   int64  `json:"createdAt"`
-	OpenedAt    int64  `json:"openedAt"`
+	ID                      string  `json:"id"`
+	Name                    string  `json:"name"`
+	Description             string  `json:"description"`
+	DefaultRootTemplateID   *string `json:"defaultRootTemplateId"`
+	DefaultDeriveTemplateID *string `json:"defaultDeriveTemplateId"`
+	Revision                int64   `json:"revision"`
+	CreatedAt               int64   `json:"createdAt"`
+	OpenedAt                int64   `json:"openedAt"`
 }
 
 // ProjectListResponse は画面に返すプロジェクトの一覧。最近開いた順に並ぶ。
@@ -86,13 +94,24 @@ type ProjectListResponse struct {
 
 func newProjectResponse(out usecase.ProjectOutput) ProjectResponse {
 	return ProjectResponse{
-		ID:          out.ID,
-		Name:        out.Name,
-		Description: out.Description,
-		Revision:    out.Revision,
-		CreatedAt:   out.CreatedAt.UnixMilli(),
-		OpenedAt:    out.OpenedAt.UnixMilli(),
+		ID:                      out.ID,
+		Name:                    out.Name,
+		Description:             out.Description,
+		DefaultRootTemplateID:   nilIfEmpty(out.DefaultRootTemplateID),
+		DefaultDeriveTemplateID: nilIfEmpty(out.DefaultDeriveTemplateID),
+		Revision:                out.Revision,
+		CreatedAt:               out.CreatedAt.UnixMilli(),
+		OpenedAt:                out.OpenedAt.UnixMilli(),
 	}
+}
+
+// nilIfEmpty は、空の文字列を null にする。
+func nilIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+
+	return &s
 }
 
 func newProjectListResponse(out *usecase.ProjectListOutput) ProjectListResponse {

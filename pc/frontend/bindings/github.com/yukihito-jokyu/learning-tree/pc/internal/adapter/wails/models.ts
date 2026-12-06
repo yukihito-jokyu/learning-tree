@@ -17,11 +17,14 @@ export interface AppSettingResponse {
 }
 
 /**
- * CreateProjectRequest はプロジェクトを作るときの入力。既定のテンプレート（#26）と声はまだ受けない。
+ * CreateProjectRequest はプロジェクトを作るときの入力。声はまだ受けない。
+ * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  */
 export interface CreateProjectRequest {
     "name": string;
     "description": string | null;
+    "defaultRootTemplateId": string | null;
+    "defaultDeriveTemplateId": string | null;
 }
 
 /**
@@ -104,12 +107,15 @@ export interface ProjectListResponse {
 
 /**
  * ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
- * 一覧の画面から直すので、直すときに送る版（revision）も入れる。
+ * 一覧の画面から直すので、直すときに送る版（revision）と、直すモーダルの初めの値の既定のテンプレートも入れる。
+ * DefaultRootTemplateID と DefaultDeriveTemplateID は、選んでいなければ null。
  */
 export interface ProjectResponse {
     "id": string;
     "name": string;
     "description": string;
+    "defaultRootTemplateId": string | null;
+    "defaultDeriveTemplateId": string | null;
     "revision": number;
     "createdAt": number;
     "openedAt": number;
@@ -173,13 +179,15 @@ export interface UpdateDraftTemplateResponse {
 }
 
 /**
- * UpdateProjectRequest はプロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
- * 既定のテンプレート（#26）と声はまだ受けない。
+ * UpdateProjectRequest はプロジェクトの名前・説明・既定のテンプレートを直すときの入力。ExpectedRevision は画面が持っている版。
+ * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。声はまだ受けない。
  */
 export interface UpdateProjectRequest {
     "projectId": string;
     "name": string;
     "description": string | null;
+    "defaultRootTemplateId": string | null;
+    "defaultDeriveTemplateId": string | null;
     "expectedRevision": number;
 }
 

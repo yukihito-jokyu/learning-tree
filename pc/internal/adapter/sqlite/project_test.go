@@ -4,12 +4,14 @@ package sqlite
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -19,11 +21,13 @@ func TestProjectRepository_Create(t *testing.T) {
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 	tests := []struct {
-		name  string
-		saved int // 先に同じ作業フォルダの下に作っておく数
+		name     string
+		saved    int  // 先に同じ作業フォルダの下に作っておく数
+		defaults bool // 種類ごとの既定のテンプレートを選んで作る
 	}{
-		{name: "行を1つ足し、すべての列を読み直せる"},
+		{name: "行を1つ足し、すべての列を読み直せる。既定のテンプレートを選ばなければ NULL"},
 		{name: "同じ作業フォルダの下に2つ目を足せる", saved: 1},
+		{name: "既定のテンプレートを選べば、その ID を書く", defaults: true},
 	}
 
 	for _, tt := range tests {
@@ -41,14 +45,18 @@ func TestProjectRepository_Create(t *testing.T) {
 				}
 			}
 
-			p := newProject(t, "線形代数", now)
+			defaults := maybeSaveDefaultTemplates(t, db, tt.defaults, now)
+
+			p := newProjectWith(t, "線形代数", defaults, now)
 			if err := repo.Create(t.Context(), p); err != nil {
 				t.Fatalf("Create() error = %v", err)
 			}
 
 			want := projectRow{
-				name: "線形代数", description: "行列", folderPath: p.FolderPath(), voice: "voicevox:3",
-				revision: 0, createdAt: now.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: now.UnixMilli(),
+				name: "線形代数", description: "行列", folderPath: p.FolderPath(),
+				defaultRoot: nullTemplateID(defaults.Root()), defaultDerive: nullTemplateID(defaults.Derive()),
+				voice: "voicevox:3", revision: 0,
+				createdAt: now.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: now.UnixMilli(),
 			}
 			if got := readProjectRow(t, db, p.ID()); got != want {
 				t.Errorf("行 = %+v, want %+v", got, want)
@@ -128,7 +136,8 @@ func TestProjectRepository_FindByID(t *testing.T) {
 			migrateApp(t, db)
 
 			repo := NewProjectRepository(db)
-			saved := createProject(t, repo, now)
+
+			saved := createProjectWith(t, repo, saveDefaultTemplates(t, db, now), now)
 
 			id := saved.ID()
 			if tt.missing {
@@ -144,10 +153,8 @@ func TestProjectRepository_FindByID(t *testing.T) {
 				return
 			}
 
-			if got.ID() != saved.ID() || got.Name() != saved.Name() || got.Description() != saved.Description() ||
-				got.FolderPath() != saved.FolderPath() || got.Voice() != saved.Voice() || got.Revision() != 0 ||
-				!got.CreatedAt().Equal(now) || !got.UpdatedAt().Equal(now) || !got.OpenedAt().Equal(now) {
-				t.Errorf("FindByID() = %+v, want 保存した値", got)
+			if !sameProject(got, saved) {
+				t.Errorf("FindByID() = %+v, want 保存した値 %+v", got, saved)
 			}
 		})
 	}
@@ -164,7 +171,7 @@ func TestProjectRepository_Update(t *testing.T) {
 		stale   bool // 取った後に別の変更を先に保存しておく
 		wantErr error
 	}{
-		{name: "名前・説明・版・最後に変えた時刻を書き換え、ほかの列は変えない"},
+		{name: "名前・説明・既定のテンプレート・版・最後に変えた時刻を書き換え、ほかの列は変えない"},
 		{
 			name:    "取った後に別の変更が保存されていたら ErrRevisionConflict で、行を変えない",
 			stale:   true,
@@ -182,6 +189,8 @@ func TestProjectRepository_Update(t *testing.T) {
 			repo := NewProjectRepository(db)
 			saved := createProject(t, repo, created)
 
+			defaults := saveDefaultTemplates(t, db, created)
+
 			p := findProject(t, repo, saved.ID())
 			if tt.stale {
 				updateProject(t, repo, findProject(t, repo, saved.ID()), "先の変更", created)
@@ -189,13 +198,16 @@ func TestProjectRepository_Update(t *testing.T) {
 
 			before := readProjectRow(t, db, saved.ID())
 
-			if err := repo.Update(t.Context(), updated(t, p, "微分積分", "極限", now)); !errors.Is(err, tt.wantErr) {
+			c := project.Content{Name: "微分積分", Description: "極限", DefaultTemplates: defaults}
+			if err := repo.Update(t.Context(), updated(t, p, c, now)); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
 			want := projectRow{
-				name: "微分積分", description: "極限", folderPath: saved.FolderPath(), voice: "voicevox:3",
-				revision: 1, createdAt: created.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: created.UnixMilli(),
+				name: "微分積分", description: "極限", folderPath: saved.FolderPath(),
+				defaultRoot: nullTemplateID(defaults.Root()), defaultDerive: nullTemplateID(defaults.Derive()),
+				voice: "voicevox:3", revision: 1,
+				createdAt: created.UnixMilli(), updatedAt: now.UnixMilli(), openedAt: created.UnixMilli(),
 			}
 			if tt.wantErr != nil {
 				want = before
@@ -295,9 +307,91 @@ func TestMigrations_ProjectsCheck(t *testing.T) {
 	}
 }
 
+func TestMigrations_ProjectsDefaultTemplates(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		stmts    func(d project.DefaultTemplates) []statement // 順に流す SQL
+		wantFail bool
+	}{
+		{
+			name: "既定にしているテンプレートは消せない（ON DELETE RESTRICT）",
+			stmts: func(d project.DefaultTemplates) []statement {
+				return []statement{{q: "DELETE FROM templates WHERE id = ?", args: []any{d.Derive().String()}}}
+			},
+			wantFail: true,
+		},
+		{
+			name: "無いテンプレートを既定にはできない",
+			stmts: func(project.DefaultTemplates) []statement {
+				return []statement{
+					{q: "UPDATE projects SET default_root_template_id = ?", args: []any{template.NewID().String()}},
+				}
+			},
+			wantFail: true,
+		},
+		{
+			name: "既定から外したテンプレートは消せる",
+			stmts: func(d project.DefaultTemplates) []statement {
+				return []statement{
+					{q: "UPDATE projects SET default_root_template_id = NULL"},
+					{q: "DELETE FROM templates WHERE id = ?", args: []any{d.Root().String()}},
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			// 外部キーの検査は接続ごとの設定なので、接続を1つにしてから有効にする（アプリは infra/database で有効にする）
+			db.SetMaxOpenConns(1)
+
+			if _, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys = ON"); err != nil {
+				t.Fatalf("PRAGMA foreign_keys: %v", err)
+			}
+
+			migrateApp(t, db)
+
+			defaults := saveDefaultTemplates(t, db, now)
+
+			createProjectWith(t, NewProjectRepository(db), defaults, now)
+
+			if err := execAll(t, db, tt.stmts(defaults)); (err != nil) != tt.wantFail {
+				t.Errorf("error = %v, wantFail %v", err, tt.wantFail)
+			}
+		})
+	}
+}
+
+// statement は、テストで流す1つの SQL とその値。
+type statement struct {
+	q    string
+	args []any
+}
+
+// execAll は、stmts を順に流し、最初の失敗を返す。
+func execAll(t *testing.T, db *sql.DB, stmts []statement) error {
+	t.Helper()
+
+	for _, st := range stmts {
+		if _, err := db.ExecContext(t.Context(), st.q, st.args...); err != nil {
+			return fmt.Errorf("exec %q: %w", st.q, err)
+		}
+	}
+
+	return nil
+}
+
 // projectRow は、読み直した projects の1行（ID を除く）。
 type projectRow struct {
 	name, description, folderPath, voice string
+	defaultRoot, defaultDerive           sql.Null[string]
 	revision, createdAt, updatedAt       int64
 	openedAt                             int64
 }
@@ -305,7 +399,19 @@ type projectRow struct {
 func newProject(t *testing.T, name string, now time.Time) *project.Project {
 	t.Helper()
 
-	p, err := project.New(name, "行列", "/Users/a/学習", "", now)
+	return newProjectWith(t, name, project.DefaultTemplates{}, now)
+}
+
+// newProjectWith は、既定のテンプレートを defaults にしたプロジェクトを作る（記録にはまだ書かない）。
+func newProjectWith(t *testing.T, name string, defaults project.DefaultTemplates, now time.Time) *project.Project {
+	t.Helper()
+
+	p, err := project.New(
+		project.Content{Name: name, Description: "行列", DefaultTemplates: defaults},
+		"/Users/a/学習",
+		"",
+		now,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,11 +419,66 @@ func newProject(t *testing.T, name string, now time.Time) *project.Project {
 	return p
 }
 
+// maybeSaveDefaultTemplates は、want なら saveDefaultTemplates の値を、そうでなければ選んでいない値を返す。
+func maybeSaveDefaultTemplates(t *testing.T, db *sql.DB, want bool, now time.Time) project.DefaultTemplates {
+	t.Helper()
+
+	if !want {
+		return project.DefaultTemplates{}
+	}
+
+	return saveDefaultTemplates(t, db, now)
+}
+
+// sameProject は、読み直したプロジェクトが保存したものとすべての値で同じかを返す。
+func sameProject(got, want *project.Project) bool {
+	return got.ID() == want.ID() && got.Name() == want.Name() && got.Description() == want.Description() &&
+		got.FolderPath() == want.FolderPath() && got.DefaultTemplates() == want.DefaultTemplates() &&
+		got.Voice() == want.Voice() && got.Revision() == want.Revision() &&
+		got.CreatedAt().Equal(want.CreatedAt()) && got.UpdatedAt().Equal(want.UpdatedAt()) &&
+		got.OpenedAt().Equal(want.OpenedAt())
+}
+
+// saveDefaultTemplates は、種類ごとに保存済みのテンプレートを1つずつ記録に足し、それを既定にした値を返す。
+func saveDefaultTemplates(t *testing.T, db *sql.DB, now time.Time) project.DefaultTemplates {
+	t.Helper()
+
+	repo := NewTemplateRepository(db)
+	saved := make(map[template.Kind]*template.Template, 2)
+
+	for _, kind := range []template.Kind{template.KindRoot, template.KindDerive} {
+		tp := template.Reconstruct(template.Record{
+			ID: template.NewID(), Kind: kind, Name: "既定", State: template.StateSaved, CreatedAt: now, UpdatedAt: now,
+		})
+		if err := repo.Create(t.Context(), tp); err != nil {
+			t.Fatalf("テンプレートの Create() error = %v", err)
+		}
+
+		saved[kind] = tp
+	}
+
+	d, err := project.NewDefaultTemplates(saved[template.KindRoot], saved[template.KindDerive])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return d
+}
+
 // createProject は「線形代数」のプロジェクトを now に作って保存する。
 func createProject(t *testing.T, repo *ProjectRepository, now time.Time) *project.Project {
 	t.Helper()
 
-	p := newProject(t, "線形代数", now)
+	return createProjectWith(t, repo, project.DefaultTemplates{}, now)
+}
+
+// createProjectWith は、既定のテンプレートを defaults にした「線形代数」のプロジェクトを now に作って保存する。
+func createProjectWith(
+	t *testing.T, repo *ProjectRepository, defaults project.DefaultTemplates, now time.Time,
+) *project.Project {
+	t.Helper()
+
+	p := newProjectWith(t, "線形代数", defaults, now)
 	if err := repo.Create(t.Context(), p); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -341,16 +502,16 @@ func findProject(t *testing.T, repo *ProjectRepository, id project.ID) *project.
 func updateProject(t *testing.T, repo *ProjectRepository, p *project.Project, name string, now time.Time) {
 	t.Helper()
 
-	if err := repo.Update(t.Context(), updated(t, p, name, "", now)); err != nil {
+	if err := repo.Update(t.Context(), updated(t, p, project.Content{Name: name}, now)); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
 }
 
-// updated は p の名前と説明を直して返す。
-func updated(t *testing.T, p *project.Project, name, description string, now time.Time) *project.Project {
+// updated は p の中身を c に直して返す。
+func updated(t *testing.T, p *project.Project, c project.Content, now time.Time) *project.Project {
 	t.Helper()
 
-	if err := p.Update(name, description, now); err != nil {
+	if err := p.Update(c, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -374,6 +535,8 @@ func readProjectRow(t *testing.T, db *sql.DB, id project.ID) projectRow {
 			name,
 			description,
 			folder_path,
+			default_root_template_id,
+			default_derive_template_id,
 			voice,
 			revision,
 			created_at,
@@ -385,8 +548,18 @@ func readProjectRow(t *testing.T, db *sql.DB, id project.ID) projectRow {
 
 	var r projectRow
 
-	err := db.QueryRowContext(t.Context(), q, id.String()).
-		Scan(&r.name, &r.description, &r.folderPath, &r.voice, &r.revision, &r.createdAt, &r.updatedAt, &r.openedAt)
+	err := db.QueryRowContext(t.Context(), q, id.String()).Scan(
+		&r.name,
+		&r.description,
+		&r.folderPath,
+		&r.defaultRoot,
+		&r.defaultDerive,
+		&r.voice,
+		&r.revision,
+		&r.createdAt,
+		&r.updatedAt,
+		&r.openedAt,
+	)
 	if err != nil {
 		t.Fatalf("SELECT error = %v", err)
 	}

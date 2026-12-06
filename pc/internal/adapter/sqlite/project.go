@@ -32,6 +32,8 @@ func (r *ProjectRepository) Create(ctx context.Context, p *project.Project) erro
 			name,
 			description,
 			folder_path,
+			default_root_template_id,
+			default_derive_template_id,
 			voice,
 			revision,
 			created_at,
@@ -39,6 +41,8 @@ func (r *ProjectRepository) Create(ctx context.Context, p *project.Project) erro
 			opened_at
 		)
 		VALUES (
+			?,
+			?,
 			?,
 			?,
 			?,
@@ -56,6 +60,8 @@ func (r *ProjectRepository) Create(ctx context.Context, p *project.Project) erro
 		p.Name(),
 		p.Description(),
 		p.FolderPath(),
+		nullTemplateID(p.DefaultTemplates().Root()),
+		nullTemplateID(p.DefaultTemplates().Derive()),
 		p.Voice(),
 		p.Revision(),
 		p.CreatedAt().UnixMilli(),
@@ -77,6 +83,8 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 			name,
 			description,
 			folder_path,
+			default_root_template_id,
+			default_derive_template_id,
 			voice,
 			revision,
 			created_at,
@@ -89,7 +97,7 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanProject, project.ErrNotFound)
 }
 
-// Update は、保存した版が p.Revision() - 1 のときだけ、名前・説明・版・最後に変えた時刻を書き換える。
+// Update は、保存した版が p.Revision() - 1 のときだけ、名前・説明・既定のテンプレート・版・最後に変えた時刻を書き換える。
 // 書き換えた行が無ければ usecase.ErrRevisionConflict を返す（同じトランザクションの中で取ってから直すので、行が無いことはない）。
 func (r *ProjectRepository) Update(ctx context.Context, p *project.Project) error {
 	const q = `
@@ -97,6 +105,8 @@ func (r *ProjectRepository) Update(ctx context.Context, p *project.Project) erro
 		SET
 			name = ?,
 			description = ?,
+			default_root_template_id = ?,
+			default_derive_template_id = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
@@ -106,6 +116,8 @@ func (r *ProjectRepository) Update(ctx context.Context, p *project.Project) erro
 	res, err := conn(ctx, r.db).ExecContext(ctx, q,
 		p.Name(),
 		p.Description(),
+		nullTemplateID(p.DefaultTemplates().Root()),
+		nullTemplateID(p.DefaultTemplates().Derive()),
 		p.Revision(),
 		p.UpdatedAt().UnixMilli(),
 		p.ID().String(),
@@ -135,6 +147,8 @@ func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error
 			name,
 			description,
 			folder_path,
+			default_root_template_id,
+			default_derive_template_id,
 			voice,
 			revision,
 			created_at,
@@ -177,23 +191,43 @@ func (*ProjectRepository) ListNamesByDefaultTemplate(context.Context, template.I
 func scanProject(row scanner) (*project.Project, error) {
 	var (
 		id, name, description, folderPath, voice string
+		defaultRoot, defaultDerive               sql.Null[string]
 		revision, createdAt, updatedAt, openedAt int64
 	)
 
-	err := row.Scan(&id, &name, &description, &folderPath, &voice, &revision, &createdAt, &updatedAt, &openedAt)
+	err := row.Scan(
+		&id,
+		&name,
+		&description,
+		&folderPath,
+		&defaultRoot,
+		&defaultDerive,
+		&voice,
+		&revision,
+		&createdAt,
+		&updatedAt,
+		&openedAt,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("scan project: %w", err)
 	}
 
 	return project.Reconstruct(project.Record{
-		ID:          project.ID(id),
-		Name:        name,
-		Description: description,
-		FolderPath:  folderPath,
-		Voice:       voice,
-		Revision:    revision,
-		CreatedAt:   time.UnixMilli(createdAt).UTC(),
-		UpdatedAt:   time.UnixMilli(updatedAt).UTC(),
-		OpenedAt:    time.UnixMilli(openedAt).UTC(),
+		ID:                      project.ID(id),
+		Name:                    name,
+		Description:             description,
+		FolderPath:              folderPath,
+		DefaultRootTemplateID:   template.ID(defaultRoot.V),
+		DefaultDeriveTemplateID: template.ID(defaultDerive.V),
+		Voice:                   voice,
+		Revision:                revision,
+		CreatedAt:               time.UnixMilli(createdAt).UTC(),
+		UpdatedAt:               time.UnixMilli(updatedAt).UTC(),
+		OpenedAt:                time.UnixMilli(openedAt).UTC(),
 	}), nil
+}
+
+// nullTemplateID は、選んでいない（空の）既定のテンプレートを NULL にして書き込む。
+func nullTemplateID(id template.ID) sql.Null[string] {
+	return sql.Null[string]{V: id.String(), Valid: id != ""}
 }

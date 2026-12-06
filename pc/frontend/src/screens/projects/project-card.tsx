@@ -14,7 +14,7 @@ type ProjectCardProps = {
 };
 
 // 一覧のカード1枚（デザインの ProjectList.dc.html）。カードを押すとプロジェクトの画面（マップ）を開く。
-// 右上の「…」のメニューから、マップを開く・名前と説明を直すモーダルを開く・削除の確かめを開く。
+// 右上の「…」のメニューから、マップを開く・プロジェクトを直すモーダルを開く・削除の確かめを開く。
 // デザインのカードの上の帯の縮図と、本数・更新日・作成中・公開中の表示は、中核にその値が無いので出さない
 export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
   return (
@@ -40,7 +40,7 @@ export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
             onEdit(project);
           }}
         >
-          名前と説明を直す
+          プロジェクトを直す
         </MenuItem>
         <MenuSeparator />
         <MenuItem
