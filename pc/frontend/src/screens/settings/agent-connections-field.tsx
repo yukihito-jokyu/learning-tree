@@ -30,7 +30,7 @@ function AgentConnectionRow({ connection }: AgentConnectionRowProps) {
         </output>
         <Button
           variant="outline"
-          // 押せなくすると Tab の位置が外れるので、送っている間も押せるままにする（中核は何度頼まれても1回つなぎ直す）
+          // 押せなくすると Tab の位置が外れるので、送っている間も押せるままにする（中核は、前の部品を止めている間と、つなぎ直しで始めた「つないでいる」の間に来た頼みを捨てる）
           aria-label={`${name} に接続し直す`}
           onClick={() => {
             mutation.reset();

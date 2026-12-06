@@ -84,7 +84,8 @@ func (uc *AgentConnectionUsecase) List(_ context.Context) (*AgentConnectionListO
 }
 
 // Reconnect は、作成の AI の接続の部品を止めてから、つなぎ直す（設定の「接続し直す」）。
-// つなぎ直しは Run の中で進み、ここでは待たない。つなぎ直しの途中で何度頼まれても、つなぎ直すのは1回にする。名前が決まった作成の AI でなければ ErrInvalidAgent を返す。
+// つなぎ直しは Run の中で進み、ここでは待たない。前の部品を止めている間と、つなぎ直しで始めた connecting
+// （初めての取り込みを含む）の間に頼まれた分は捨て、つなぎ直すのは1回にする。名前が決まった作成の AI でなければ ErrInvalidAgent を返す。
 func (uc *AgentConnectionUsecase) Reconnect(_ context.Context, in ReconnectAgentConnectionInput) error {
 	a, err := agentconnection.ParseAgent(in.Agent)
 	if err != nil {
@@ -114,21 +115,22 @@ func (uc *AgentConnectionUsecase) Run(ctx context.Context) error {
 }
 
 // supervise は、1つの作成の AI のつながりを保つ。つなぎ直しを頼まれたら、今のつながりを止めて初めからつなぐ。
+// つなぎ直しで始めた connecting の間に来た頼みは捨てる（取り込みを初めからやり直さない）。
 func (uc *AgentConnectionUsecase) supervise(ctx context.Context, agent agentconnection.Agent) {
+	reconnected := false
+
 	for {
 		keepCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
+		settled := make(chan struct{})
 
 		go func() {
 			defer close(done)
 
-			uc.keep(keepCtx, agent)
+			uc.keep(keepCtx, agent, sync.OnceFunc(func() { close(settled) }))
 		}()
 
-		select {
-		case <-ctx.Done():
-		case <-uc.reconnect[agent]:
-		}
+		uc.waitReconnect(ctx, agent, reconnected, settled)
 
 		cancel()
 		<-done
@@ -142,16 +144,45 @@ func (uc *AgentConnectionUsecase) supervise(ctx context.Context, agent agentconn
 		case <-uc.reconnect[agent]:
 		default:
 		}
+
+		reconnected = true
+	}
+}
+
+// waitReconnect は、ctx が止まるか、つなぎ直しを頼まれるまで待つ。reconnected なら、settled が閉じる
+// （初めのつなぎが connected か disconnected になる）までに来た頼みは捨てる。
+func (uc *AgentConnectionUsecase) waitReconnect(
+	ctx context.Context,
+	agent agentconnection.Agent,
+	reconnected bool,
+	settled <-chan struct{},
+) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-uc.reconnect[agent]:
+		}
+
+		select {
+		case <-settled:
+			return
+		default:
+			if !reconnected {
+				return
+			}
+		}
 	}
 }
 
 // keep は、つないで、切れたらつなぎ直す。自動でつなぎ直さない理由で失敗したら、ctx が止まるまで待つ。
 // ctx が止まったら、部品のプロセスが終わるのを待ち、理由なしで disconnected にして戻る。
-func (uc *AgentConnectionUsecase) keep(ctx context.Context, agent agentconnection.Agent) {
+// settle は、初めのつなぎが connected か disconnected になったときに呼ぶ。
+func (uc *AgentConnectionUsecase) keep(ctx context.Context, agent agentconnection.Agent, settle func()) {
 	delay := firstRetryDelay
 
 	for {
-		reason, connected := uc.connectOnce(ctx, agent)
+		reason, connected := uc.connectOnce(ctx, agent, settle)
 		if ctx.Err() != nil {
 			uc.disconnect(ctx, agent, agentconnection.ReasonNone)
 
@@ -181,21 +212,26 @@ func (uc *AgentConnectionUsecase) keep(ctx context.Context, agent agentconnectio
 }
 
 // connectOnce は、つないで、部品が終わるか ctx が止まるまで待つ。つながらなくなった理由と、一度つながったかを返す。
-// ctx が止まったときは、部品のプロセスが終わるまで待ってから戻る。
+// ctx が止まったときは、部品のプロセスが終わるまで待ってから戻る。settle は、つなぎ終えた（つながったか、つなげなかった）ときに呼ぶ。
 func (uc *AgentConnectionUsecase) connectOnce(
 	ctx context.Context,
 	agent agentconnection.Agent,
+	settle func(),
 ) (agentconnection.Reason, bool) {
 	uc.change(ctx, agent, (*agentconnection.AgentConnection).Start)
 
 	exited, err := uc.agents.Connect(ctx, agent)
 	if err != nil {
+		settle()
+
 		return reasonOf(err), false
 	}
 
 	if ctx.Err() == nil {
 		uc.change(ctx, agent, (*agentconnection.AgentConnection).Succeed)
 	}
+
+	settle()
 
 	<-exited
 

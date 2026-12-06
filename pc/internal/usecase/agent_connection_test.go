@@ -256,6 +256,98 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 	}
 }
 
+func TestAgentConnectionUsecase_Reconnect_afterReconnect(t *testing.T) {
+	t.Parallel()
+
+	connected := fakeConnectResult{}
+
+	tests := []struct {
+		name string
+		// Claude Code の Connect の結果。尽きたら ctx が止まるまで戻らない（取り込み中と同じ）
+		results []fakeConnectResult
+		// 2回目に頼む前に待つ、つなぎ直しの状態
+		stateBefore string
+		// 2回目に頼んだ後の Connect の回数と、知らせた状態
+		wantCalls  int
+		wantStates []string
+	}{
+		{
+			name:        "つなぎ直しで始めた connecting（取り込み中）の間に頼んでも捨て、取り込みをやり直さない",
+			results:     []fakeConnectResult{connected},
+			stateBefore: "connecting",
+			wantCalls:   2,
+			wantStates:  []string{"connecting", "connected", "disconnected", "connecting"},
+		},
+		{
+			name:        "つなぎ直しが connected になった後に頼むと、もう一度つなぎ直す",
+			results:     []fakeConnectResult{connected, connected, connected},
+			stateBefore: "connected",
+			wantCalls:   3,
+			wantStates: []string{
+				"connecting",
+				"connected",
+				"disconnected",
+				"connecting",
+				"connected",
+				"disconnected",
+				"connecting",
+				"connected",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
+				agentconnection.AgentClaudeCode: tt.results,
+				agentconnection.AgentCodex:      {connected},
+			})
+			defer run.stop()
+
+			in := ReconnectAgentConnectionInput{Agent: "claude_code"}
+
+			waitFor(t, "connected", func() bool {
+				return connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == "connected"
+			})
+
+			if err := run.uc.Reconnect(t.Context(), in); err != nil {
+				t.Fatal(err)
+			}
+
+			waitFor(t, "つなぎ直しが "+tt.stateBefore, func() bool {
+				return run.client.callCount(agentconnection.AgentClaudeCode) == 2 &&
+					connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == tt.stateBefore
+			})
+
+			if err := run.uc.Reconnect(t.Context(), in); err != nil {
+				t.Fatal(err)
+			}
+
+			want := map[agentconnection.Agent]int{
+				agentconnection.AgentClaudeCode: tt.wantCalls,
+				agentconnection.AgentCodex:      1,
+			}
+			wantStates := map[agentconnection.Agent][]string{
+				agentconnection.AgentClaudeCode: tt.wantStates,
+				agentconnection.AgentCodex:      {"connecting", "connected"},
+			}
+
+			waitFor(t, "頼んだ後の形", func() bool { return reached(run, want, wantStates) })
+
+			// 捨てた頼みで、遅れてつなぎ直さない
+			time.Sleep(300 * time.Millisecond)
+
+			if !reached(run, want, wantStates) {
+				t.Errorf("Connect の回数 = %d, want %d; 知らせた状態 = %v, want %v",
+					run.client.callCount(agentconnection.AgentClaudeCode), tt.wantCalls,
+					run.notifier.connectionStates(agentconnection.AgentClaudeCode), tt.wantStates)
+			}
+		})
+	}
+}
+
 // reconnectTimes は、つなぎ直しを times 回、100ms ずつあけて頼む。失敗したら、その err を返す。
 func reconnectTimes(t *testing.T, uc *AgentConnectionUsecase, in ReconnectAgentConnectionInput, times int) error {
 	t.Helper()
