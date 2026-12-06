@@ -89,3 +89,12 @@ type RequestRepository interface {
 	// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
 	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
 }
+
+// Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。
+// 記録を確定した後に呼ぶ。知らせは送りっぱなしで、失敗しても操作の答えは変えない。
+type Notifier interface {
+	// QueueChanged は作成キューの依頼が変わったことを知らせる。
+	QueueChanged(ctx context.Context, requestID string)
+	// MapChanged はプロジェクトのマップが変わったことを知らせる。
+	MapChanged(ctx context.Context, projectID string)
+}

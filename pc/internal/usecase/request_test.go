@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 		requestsErr     error
 		templatesErr    error
 		settingsErr     error
+		commitErr       error
 		input           CreateRequestInput
 		wantAgent       request.Agent
 		wantInstruction string
@@ -149,6 +151,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 		{name: "設定を読めなければエラーを包んで返す", settingsErr: errFake, input: valid(), wantErr: errFake},
 		{name: "動画の記録に書けなければエラーを包んで返す", videosErr: errFake, input: valid(), wantErr: errFake},
 		{name: "依頼の記録に書けなければエラーを包んで返す", requestsErr: errFake, input: valid(), wantErr: errFake},
+		{name: "確定に失敗したらエラーを返し、知らせない", commitErr: errFake, input: valid(), wantErr: errFake},
 	}
 
 	for _, tt := range tests {
@@ -162,6 +165,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 
 			videos := &fakeVideoRepository{latestRootTitle: "行列の積", err: tt.videosErr}
 			requests := &fakeRequestRepository{maxPosition: 4, err: tt.requestsErr}
+			notifier := &fakeNotifier{}
 			uc := NewRequestUsecase(RequestRecords{
 				Requests: requests,
 				Videos:   videos,
@@ -171,7 +175,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 					err:       tt.templatesErr,
 				},
 				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
-			}, recordingTxManager{})
+			}, recordingTxManager{commitErr: tt.commitErr}, notifier)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -180,12 +184,17 @@ func TestRequestUsecase_Create(t *testing.T) {
 			}
 
 			if tt.wantErr != nil {
-				if len(requests.requests) != 0 {
+				// 確定に失敗したときは、トランザクションの中では足してから戻されるので、足した数は見ない
+				if tt.commitErr == nil && len(requests.requests) != 0 {
 					t.Errorf("失敗したのに依頼を足した: %d", len(requests.requests))
 				}
 
+				checkNotified(t, notifier, nil)
+
 				return
 			}
+
+			checkNotified(t, notifier, []string{"queue_changed:" + got.RequestID, "map_changed:" + p.ID().String()})
 
 			checkCreatedRequest(t, got, videos, requests, createdRequestWant{
 				projectID:   p.ID(),
@@ -195,6 +204,15 @@ func TestRequestUsecase_Create(t *testing.T) {
 				now:         now,
 			})
 		})
+	}
+}
+
+// checkNotified は、want の知らせを順に、すべて確定の後（トランザクションの外）で呼んだかを確かめる。
+func checkNotified(t *testing.T, notifier *fakeNotifier, want []string) {
+	t.Helper()
+
+	if !slices.Equal(notifier.calls, want) || notifier.calledInTx != 0 {
+		t.Errorf("知らせ = %v（トランザクションの中で %d 回）, want %v を確定の後に", notifier.calls, notifier.calledInTx, want)
 	}
 }
 

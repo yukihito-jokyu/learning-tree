@@ -38,6 +38,7 @@ type RequestUsecase struct {
 	templates TemplateRepository
 	settings  AppSettingRepository
 	tx        TxManager
+	notifier  Notifier
 	now       func() time.Time
 }
 
@@ -52,7 +53,7 @@ type RequestRecords struct {
 }
 
 // NewRequestUsecase は RequestUsecase を作る。
-func NewRequestUsecase(records RequestRecords, tx TxManager) *RequestUsecase {
+func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
 		videos:    records.Videos,
@@ -60,13 +61,14 @@ func NewRequestUsecase(records RequestRecords, tx TxManager) *RequestUsecase {
 		templates: records.Templates,
 		settings:  records.Settings,
 		tx:        tx,
+		notifier:  notifier,
 		now:       time.Now,
 	}
 }
 
 // Create は、元の動画の作成の依頼を作って作成キューに入れる（設計書の「元の動画の作成を頼む」）。
 // 設計書の検査順（題 → 解説する内容 → テンプレート）のとおり、テンプレートは ID の形も題と内容の後に確かめる。入力だけで決まる検査を先にし、
-// その後に1つのトランザクションの中で、プロジェクトとテンプレートを確かめ、作成中の動画と待ちの依頼を足す。
+// その後に1つのトランザクションの中で、プロジェクトとテンプレートを確かめ、作成中の動画と待ちの依頼を足し、確定の後に画面へ知らせる。
 // テンプレートの ID の形が違うときと、テンプレートが無いときは、選べないものを選んだとして request.ErrInvalidTemplateID を返す。
 func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*CreateRequestOutput, error) {
 	if _, err := request.ParseKind(in.Kind); err != nil {
@@ -121,7 +123,11 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 		return nil, err
 	}
 
-	// 画面への知らせ（queue_changed・map_changed）は #28 で、処理役を起こすことは #31 で、確定の後のここに足す
+	// 確定の後に、作成キューに依頼が加わったことと、マップに作成中の帯が加わったことを知らせる。
+	// スマホから頼んだときも PC の画面が取り直せるようにするため。処理役を起こすことは #31 で、ここに足す
+	uc.notifier.QueueChanged(ctx, out.RequestID)
+	uc.notifier.MapChanged(ctx, projectID.String())
+
 	return &out, nil
 }
 

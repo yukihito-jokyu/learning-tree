@@ -178,6 +178,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 			Settings:  settingRepo,
 		},
 		sqlite.NewTxManager(db),
+		wails.NewNotifier(app.Event),
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, sqlite.NewTxManager(db))
 

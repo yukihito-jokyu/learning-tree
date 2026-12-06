@@ -489,3 +489,25 @@ func (r *fakeRequestRepository) ListStatesByProject(context.Context, project.ID)
 
 	return r.states, nil
 }
+
+// fakeNotifier は、呼んだ知らせを「<知らせの名前>:<ID>」の形で順に覚え、トランザクションの中で呼んだ回数を数える。
+type fakeNotifier struct {
+	calls      []string
+	calledInTx int
+}
+
+func (n *fakeNotifier) QueueChanged(ctx context.Context, requestID string) {
+	n.record(ctx, "queue_changed:"+requestID)
+}
+
+func (n *fakeNotifier) MapChanged(ctx context.Context, projectID string) {
+	n.record(ctx, "map_changed:"+projectID)
+}
+
+func (n *fakeNotifier) record(ctx context.Context, call string) {
+	if inTx(ctx) {
+		n.calledInTx++
+	}
+
+	n.calls = append(n.calls, call)
+}
