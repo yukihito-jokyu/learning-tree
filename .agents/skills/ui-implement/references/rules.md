@@ -256,7 +256,7 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 - `className` を受ける部品は、`cn(<部品の見た目>, className)` の順でまとめる
 - 文は部品の中に書かない（「もう一度読み込む」「やめる」「クリア」のように晴天が決めた文を除く）。使う側が props で渡す
 - すべての操作をキーボードだけでできるようにする。`div` に `onClick` を付けない
-- `useEffect`・`useLayoutEffect` はできるだけ使わない。方針は pc-implement の rules 10.10 と同じ（値は描画中に計算・操作はイベントの手当て・作り直しは `key`・購読は `useSyncExternalStore`・DOM の命令は ref のコールバックや属性で代える）。代えられないときだけ使い、その行に理由のコメントを書く。今ある dialog・form-dialog・menu・skeleton の effect の作り直しは別に扱う
+- `useEffect`・`useLayoutEffect` はできるだけ使わない。方針は pc-implement の rules 10.10 と同じ（値は描画中に計算・操作はイベントの手当て・作り直しは `key`・購読は `useSyncExternalStore`・DOM の命令は ref のコールバックや属性で代える）。代えられないときだけ使い、その行に理由のコメントを書く。dialog・form-dialog の `showModal` と `close`、menu の開いたときのフォーカス、skeleton の0.3秒の待ちは、どれも ref のコールバック（片付けを返す形）で書いている
 
 ### 3.6 部品のテスト
 
