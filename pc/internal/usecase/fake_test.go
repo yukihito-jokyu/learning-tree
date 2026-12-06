@@ -804,14 +804,23 @@ func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]Voic
 }
 
 // fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。
+// wait があれば、閉じるまで答えを止める。ctxErr は読まれたときの ctx の誤り（取り消しから切り離されていれば nil）。
 type fakeMachineClient struct {
-	spec  *MachineSpec
-	err   error
-	calls int
+	spec   *MachineSpec
+	err    error
+	wait   chan struct{}
+	calls  int
+	ctxErr error
 }
 
-func (c *fakeMachineClient) Spec(context.Context) (*MachineSpec, error) {
+func (c *fakeMachineClient) Spec(ctx context.Context) (*MachineSpec, error) {
 	c.calls++
+
+	if c.wait != nil {
+		<-c.wait
+	}
+
+	c.ctxErr = ctx.Err()
 
 	if c.err != nil {
 		return nil, c.err

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf8"
 )
 
 // 勧めるエンジンの閾値（設計書の判断「PCアプリは起動のときにPCの性能を調べ、エンジンを勧める」）。等号は上の段に入れる。
@@ -32,16 +33,20 @@ const (
 	useVoicevoxText = "VOICEVOX のキャラクターの声を使います。"
 )
 
-// Spec は、PC の性能の読んだ値。OS と Arch は Go の GOOS と GOARCH の値、MemoryBytes はメモリ、
-// GPU と VRAMBytes は NVIDIA の GPU の名前とメモリ（無ければ空と 0）。読めなかった項目は空か 0 にする。
-// 保存した1行の Record と同じく、読んだ値を渡すための入れ物なのでフィールドを公開する。
+// Spec は、検証した PC の性能。os と arch は Go の GOOS と GOARCH の値、memoryBytes はメモリ、
+// gpu は NVIDIA の GPU（無ければ空）。読めなかった名前は空、読めなかった大きさは 0 にする。
 type Spec struct {
-	OS          string
-	Arch        string
-	CPU         string
-	MemoryBytes int64
-	GPU         string
-	VRAMBytes   int64
+	os          string
+	arch        string
+	cpu         string
+	memoryBytes int64
+	gpu         GPU
+}
+
+// GPU は、検証した NVIDIA の GPU の名前とメモリ。無ければ名前が空でメモリは 0。
+type GPU struct {
+	name      string
+	vramBytes int64
 }
 
 // Recommendation は、性能から勧めるエンジンと、録音から声を作れるかと、学習者に見せる理由の文。
@@ -51,20 +56,43 @@ type Recommendation struct {
 	reason string
 }
 
-// Recommend は、性能から勧めるエンジンを決める（設計書の「性能から勧めるエンジン」の分かれ道）。
-// Apple Silicon の Mac はメモリ、Windows は NVIDIA の GPU のメモリで決め、それ以外は voicevox を勧めて声を作れない PC とする。
-// 範囲を外れた値は、性能を読めなかったものとして扱う。
-func Recommend(s Spec) Recommendation {
-	if !s.valid() {
-		return RecommendUnread()
+// NewGPU は、GPU の名前とメモリを検証して作る。名前が200文字を超えるか改行を含めば ErrInvalidSpecGPU、
+// メモリが 0 から 1PiB の外なら ErrInvalidSpecVRAM を返す。
+func NewGPU(name string, vramBytes int64) (GPU, error) {
+	if !validSpecText(name) {
+		return GPU{}, ErrInvalidSpecGPU
 	}
 
+	if !validSpecBytes(vramBytes) {
+		return GPU{}, ErrInvalidSpecVRAM
+	}
+
+	return GPU{name: name, vramBytes: vramBytes}, nil
+}
+
+// NewSpec は、読んだ性能を検証して作る。中央処理装置の名前が200文字を超えるか改行を含めば ErrInvalidSpecCPU、
+// メモリが 0 から 1PiB の外なら ErrInvalidSpecMemory を返す。範囲を外れた値は、使う側が性能を読めなかったものとして扱う。
+func NewSpec(goos, arch, cpu string, memoryBytes int64, gpu GPU) (Spec, error) {
+	if !validSpecText(cpu) {
+		return Spec{}, ErrInvalidSpecCPU
+	}
+
+	if !validSpecBytes(memoryBytes) {
+		return Spec{}, ErrInvalidSpecMemory
+	}
+
+	return Spec{os: goos, arch: arch, cpu: cpu, memoryBytes: memoryBytes, gpu: gpu}, nil
+}
+
+// Recommend は、性能から勧めるエンジンを決める（設計書の「性能から勧めるエンジン」の分かれ道）。
+// Apple Silicon の Mac はメモリ、Windows は NVIDIA の GPU のメモリで決め、それ以外は voicevox を勧めて声を作れない PC とする。
+func Recommend(s Spec) Recommendation {
 	switch {
-	case s.OS == osMac && s.Arch == archApple:
+	case s.os == osMac && s.arch == archApple:
 		return recommendMac(s)
-	case s.OS == osMac:
+	case s.os == osMac:
 		return cannotClone("Apple Silicon ではない Mac では、声を作るエンジンが動きません。")
-	case s.OS == osWindows:
+	case s.os == osWindows:
 		return recommendWindows(s)
 	default:
 		return cannotClone("この OS では、声を作るエンジンが動きません。")
@@ -76,6 +104,27 @@ func Recommend(s Spec) Recommendation {
 func RecommendUnread() Recommendation {
 	return cannotClone("PC の性能を読めなかったため、声を作れない PC として扱います。")
 }
+
+// OS は Go の GOOS の値を返す。
+func (s Spec) OS() string { return s.os }
+
+// Arch は Go の GOARCH の値を返す。
+func (s Spec) Arch() string { return s.arch }
+
+// CPU は中央処理装置の名前を返す。読めなかったときは空。
+func (s Spec) CPU() string { return s.cpu }
+
+// MemoryBytes はメモリのバイト数を返す。読めなかったときは 0。
+func (s Spec) MemoryBytes() int64 { return s.memoryBytes }
+
+// GPU は NVIDIA の GPU を返す。
+func (s Spec) GPU() GPU { return s.gpu }
+
+// Name は GPU の名前を返す。無ければ空。
+func (g GPU) Name() string { return g.name }
+
+// VRAMBytes は GPU のメモリのバイト数を返す。無ければ 0。
+func (g GPU) VRAMBytes() int64 { return g.vramBytes }
 
 // Engine は勧めるエンジンを返す。
 func (r Recommendation) Engine() Engine { return r.engine }
@@ -103,32 +152,32 @@ func (r Recommendation) DefaultRef() string {
 }
 
 func recommendMac(s Spec) Recommendation {
-	spec := joinSpec(s.CPU, "メモリ "+formatGB(s.MemoryBytes))
+	spec := joinSpec(s.cpu, "メモリ "+formatGB(s.memoryBytes))
 
 	switch {
-	case s.MemoryBytes >= macVoxCPM2Memory:
+	case s.memoryBytes >= macVoxCPM2Memory:
 		return canClone(EngineVoxCPM2, spec)
-	case s.MemoryBytes >= macOmniVoiceMemory:
+	case s.memoryBytes >= macOmniVoiceMemory:
 		return canClone(EngineOmniVoice, spec)
 	default:
-		return cannotClone(fmt.Sprintf("メモリが %s で、声を作るエンジンには足りません。", formatGB(s.MemoryBytes)))
+		return cannotClone(fmt.Sprintf("メモリが %s で、声を作るエンジンには足りません。", formatGB(s.memoryBytes)))
 	}
 }
 
 func recommendWindows(s Spec) Recommendation {
-	if s.GPU == "" {
+	if s.gpu.name == "" {
 		return cannotClone("NVIDIA の GPU が見つからないため、声を作るエンジンが動きません。")
 	}
 
-	spec := joinSpec(s.GPU, "GPU のメモリ "+formatGB(s.VRAMBytes))
+	spec := joinSpec(s.gpu.name, "GPU のメモリ "+formatGB(s.gpu.vramBytes))
 
 	switch {
-	case s.VRAMBytes >= windowsVoxCPM2VRAM:
+	case s.gpu.vramBytes >= windowsVoxCPM2VRAM:
 		return canClone(EngineVoxCPM2, spec)
-	case s.VRAMBytes >= windowsOmniVoiceVRAM:
+	case s.gpu.vramBytes >= windowsOmniVoiceVRAM:
 		return canClone(EngineOmniVoice, spec)
 	default:
-		return cannotClone(fmt.Sprintf("GPU のメモリが %s で、声を作るエンジンには足りません。", formatGB(s.VRAMBytes)))
+		return cannotClone(fmt.Sprintf("GPU のメモリが %s で、声を作るエンジンには足りません。", formatGB(s.gpu.vramBytes)))
 	}
 }
 
@@ -167,19 +216,12 @@ func formatGB(bytes int64) string {
 	return fmt.Sprintf("%dGB", int64(math.Round(float64(bytes)/gib)))
 }
 
-// valid は、読んだ値が受ける範囲にあるかを返す。
-func (s Spec) valid() bool {
-	for _, b := range []int64{s.MemoryBytes, s.VRAMBytes} {
-		if b < minSpecBytes || b > maxSpecBytes {
-			return false
-		}
-	}
+// validSpecBytes は、読んだ大きさが受ける範囲にあるかを返す。
+func validSpecBytes(b int64) bool {
+	return b >= minSpecBytes && b <= maxSpecBytes
+}
 
-	for _, t := range []string{s.CPU, s.GPU} {
-		if len([]rune(t)) > maxSpecTextLength || strings.ContainsAny(t, "\n\r") {
-			return false
-		}
-	}
-
-	return true
+// validSpecText は、読んだ名前が受ける長さで、改行を含まないかを返す。
+func validSpecText(t string) bool {
+	return utf8.RuneCountInString(t) <= maxSpecTextLength && !strings.ContainsAny(t, "\n\r")
 }
