@@ -128,6 +128,11 @@ export interface TemplateResponse {
     "body": string;
     "state": string;
     "revision": number;
+
+    /**
+     * UpdatedAt は最後に保存した日時（UTC のミリ秒）
+     */
+    "updatedAt": number;
 }
 
 /**

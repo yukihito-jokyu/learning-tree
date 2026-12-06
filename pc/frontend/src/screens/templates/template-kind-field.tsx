@@ -1,6 +1,6 @@
 import { Radio } from "@learning-tree/ui/components/radio";
-import { templateKinds } from "../../template-fields";
-import type { TemplateKind } from "../../template-fields";
+import { templateKinds } from "./template-fields";
+import type { TemplateKind } from "./template-fields";
 
 type TemplateKindFieldProps = {
   value: TemplateKind;
