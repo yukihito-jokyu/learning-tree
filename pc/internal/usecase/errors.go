@@ -21,6 +21,7 @@ type FolderError struct {
 func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Reason }
 
 // StateConflictError は、今の状態では操作できないことを表す。
+// CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {
 	CurrentState string
 }
@@ -68,6 +69,10 @@ var errorCodes = []struct {
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
 func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 	if conflict, ok := errors.AsType[*StateConflictError](err); ok {
+		if conflict.CurrentState == "" {
+			return ErrorInfo{Code: "STATE_CONFLICT"}, true
+		}
+
 		state := conflict.CurrentState
 
 		return ErrorInfo{Code: "STATE_CONFLICT", CurrentState: &state}, true

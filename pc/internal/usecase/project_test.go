@@ -663,25 +663,25 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			wantScheduled: -1,
 		},
 		{
-			name:          "待ちの依頼があれば StateConflictError を返し、何も消さない",
+			name:          "待ちの依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
 			requestStates: []request.State{request.StateDone, request.StateWaiting},
 			input:         DeleteProjectInput{ProjectID: id.String()},
 			wantScheduled: -1,
-			wantErr:       errAnyStateConflict,
+			wantErr:       &StateConflictError{},
 		},
 		{
-			name:          "作成中の依頼があれば StateConflictError を返し、何も消さない",
+			name:          "作成中の依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
 			requestStates: []request.State{request.StateRunning},
 			input:         DeleteProjectInput{ProjectID: id.String()},
 			wantScheduled: -1,
-			wantErr:       errAnyStateConflict,
+			wantErr:       &StateConflictError{},
 		},
 		{
-			name:          "取り消し中の依頼があれば StateConflictError を返し、何も消さない",
+			name:          "取り消し中の依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
 			requestStates: []request.State{request.StateCanceling},
 			input:         DeleteProjectInput{ProjectID: id.String()},
 			wantScheduled: -1,
-			wantErr:       errAnyStateConflict,
+			wantErr:       &StateConflictError{},
 		},
 		{
 			name:          "依頼の状態を読めなければエラーを包んで返し、何も消さない",
@@ -779,7 +779,7 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			uc.now = func() time.Time { return now }
 
 			err := uc.Delete(t.Context(), tt.input)
-			if !matchStateConflict(err, tt.wantErr) {
+			if !sameError(err, tt.wantErr) {
 				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
@@ -1029,17 +1029,4 @@ func checkLeftDeletion(t *testing.T, deletions *fakeFolderDeletionRepository, pa
 	if d.Path() != path || !d.CreatedAt().Equal(now) || d.Attempts() != want {
 		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, %d)", d.Path(), d.CreatedAt(), d.Attempts(), path, now, want)
 	}
-}
-
-// errAnyStateConflict は、テストの期待で「StateConflictError であればよい」を表す印。
-var errAnyStateConflict = errors.New("any state conflict")
-
-// matchStateConflict は、err が want に合うかを返す。want が errAnyStateConflict なら、StateConflictError であれば合う。
-func matchStateConflict(err, want error) bool {
-	if errors.Is(want, errAnyStateConflict) {
-		_, ok := errors.AsType[*StateConflictError](err)
-		return ok
-	}
-
-	return errors.Is(err, want)
 }

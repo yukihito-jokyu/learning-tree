@@ -338,8 +338,8 @@ func (uc *ProjectUsecase) newProject(ctx context.Context, in CreateProjectInput)
 	return p, nil
 }
 
-// checkNoActiveRequest は、プロジェクトに待ち・作成中・取り消し中の依頼があれば、その状態を付けた StateConflictError を返す。
-// プロジェクトは状態を持たないので、今の状態には見つけた依頼の状態を入れる。
+// checkNoActiveRequest は、プロジェクトに待ち・作成中・取り消し中の依頼があれば StateConflictError を返す。
+// プロジェクトは状態を持たないので、今の状態は空にする（境界では null。設計書の「プロジェクトを削除する」の current_state）。
 func (uc *ProjectUsecase) checkNoActiveRequest(ctx context.Context, id project.ID) error {
 	states, err := uc.requests.ListStatesByProject(ctx, id)
 	if err != nil {
@@ -348,7 +348,7 @@ func (uc *ProjectUsecase) checkNoActiveRequest(ctx context.Context, id project.I
 
 	for _, s := range states {
 		if s.IsActive() {
-			return &StateConflictError{CurrentState: string(s)}
+			return &StateConflictError{}
 		}
 	}
 
