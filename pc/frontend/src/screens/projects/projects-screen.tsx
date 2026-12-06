@@ -5,15 +5,17 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { projectListQueryOptions } from "../../queries/project";
+import { ProjectCreateDialog } from "./project-create-dialog";
 import { ProjectList } from "./project-list";
 import { ProjectsHeader } from "./projects-header";
 
 // プロジェクトの画面。見出しの行に題・名前の検索・「プロジェクトを作る」を並べ（デザインの ProjectList.dc.html）、
-// 下に作ったプロジェクトのカードを出す。1つを選ぶとそのプロジェクトの画面を開く
+// 下に作ったプロジェクトのカードを出す。1つを選ぶとそのプロジェクトの画面を開く。「プロジェクトを作る」は一覧の上にモーダルを開く
 export function ProjectsScreen() {
   const { data, error, isPending, refetch } = useQuery(projectListQueryOptions());
   const [query, setQuery] = useState("");
-  const createLinkRef = useRef<HTMLAnchorElement>(null);
+  const [creating, setCreating] = useState(false);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const body = () => {
@@ -41,7 +43,7 @@ export function ProjectsScreen() {
         />
       );
     }
-    return <ProjectList projects={data} query={query} searchRef={searchRef} createLinkRef={createLinkRef} />;
+    return <ProjectList projects={data} query={query} searchRef={searchRef} createButtonRef={createButtonRef} />;
   };
 
   return (
@@ -50,10 +52,20 @@ export function ProjectsScreen() {
         searchable={data !== undefined && data.length > 0}
         query={query}
         onQueryChange={setQuery}
+        onCreate={() => {
+          setCreating(true);
+        }}
         searchRef={searchRef}
-        createLinkRef={createLinkRef}
+        createButtonRef={createButtonRef}
       />
       {body()}
+      {creating ? (
+        <ProjectCreateDialog
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

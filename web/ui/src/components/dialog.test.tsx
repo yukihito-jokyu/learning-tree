@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Dialog } from "@learning-tree/ui/components/dialog";
 
@@ -58,6 +59,16 @@ function renderDialog(
   return { ...view, handlers };
 }
 
+// when が true になった描画の layout effect で、前にある dialog へ close を送る
+function CloseArrives({ when }: { when: boolean }) {
+  useLayoutEffect(() => {
+    if (when) {
+      document.querySelector("dialog")?.dispatchEvent(new Event("close"));
+    }
+  }, [when]);
+  return null;
+}
+
 describe("Dialog の見た目", () => {
   it("晴天の Dialog の地・角丸・幅・背後で、題を名前に、本文を説明にした alertdialog として開く", () => {
     renderDialog();
@@ -111,6 +122,75 @@ describe("Dialog の操作", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(handlers.onCancel).toHaveBeenCalledTimes(wantCalls);
     expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
+  // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、ブラウザが dialog を閉じて close を送る。
+  // 実行している間に cancel が来て、close が届くまでに実行が終わっているかどうかで分ける。cancel と close の両方の呼び出しを数える
+  it.each([
+    {
+      name: "実行が終わってから close が届いたら、onCancel で閉じたことを伝える",
+      pendingAtClose: false,
+      wantCalls: 1,
+      wantOpen: false,
+    },
+    {
+      name: "実行している間にブラウザが閉じたら、開き直して答えの Banner が見えるようにする",
+      pendingAtClose: true,
+      wantCalls: 0,
+      wantOpen: true,
+    },
+  ])("$name", ({ pendingAtClose, wantCalls, wantOpen }) => {
+    const { rerender, handlers } = renderDialog({ pending: true });
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent(dialog, new Event("cancel", { cancelable: false }));
+    dialog.removeAttribute("open");
+    rerender(
+      <Dialog open title="題" confirmLabel="削除する" pending={pendingAtClose} {...handlers}>
+        本文
+      </Dialog>,
+    );
+    fireEvent(dialog, new Event("close"));
+    expect(handlers.onCancel).toHaveBeenCalledTimes(wantCalls);
+    expect(dialog.hasAttribute("open")).toBe(wantOpen);
+  });
+
+  it("close が届いたときにもう開き直していれば onCancel を呼ばない", () => {
+    const { handlers } = renderDialog();
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent(dialog, new Event("close"));
+    expect(handlers.onCancel).not.toHaveBeenCalled();
+    expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
+  // 閉じた後の close の知らせが、開き直して描き終わった後、effect より先に届く場面。後ろの部品の layout effect で送る
+  it("閉じてすぐ open を true に戻し、前の close の知らせが後から届いても、開いたままで onCancel を呼ばない", () => {
+    const onCancel = vi.fn<() => void>();
+    function Reopen({ open, closeArrives }: { open: boolean; closeArrives: boolean }) {
+      return (
+        <>
+          <Dialog open={open} title="題" confirmLabel="削除する" onConfirm={vi.fn<() => void>()} onCancel={onCancel}>
+            本文
+          </Dialog>
+          <CloseArrives when={closeArrives} />
+        </>
+      );
+    }
+    const { rerender } = render(<Reopen open closeArrives={false} />);
+    rerender(<Reopen open={false} closeArrives={false} />);
+    rerender(<Reopen open closeArrives />);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog").hasAttribute("open")).toBe(true);
+  });
+
+  it("open を false にして閉じたときの close では onCancel を呼ばない", () => {
+    const { rerender, handlers } = renderDialog();
+    rerender(
+      <Dialog open={false} title="題" confirmLabel="削除する" {...handlers}>
+        本文
+      </Dialog>,
+    );
+    fireEvent(screen.getByRole("alertdialog", { hidden: true }), new Event("close"));
+    expect(handlers.onCancel).not.toHaveBeenCalled();
   });
 
   it.each([

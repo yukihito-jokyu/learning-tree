@@ -11,11 +11,12 @@ import type { ProjectSort } from "./project-sort";
 type ProjectGridProps = {
   projects: readonly ProjectResponse[];
   query: string;
+  onEdit: (project: ProjectResponse) => void;
   onDelete: (project: ProjectResponse) => void;
 };
 
 // 並び順と、絞り込んだカードの格子。格子は右の領域の幅で1〜3列にする（デザインの1枚の最小の幅 320px に合わせる）
-export function ProjectGrid({ projects, query, onDelete }: ProjectGridProps) {
+export function ProjectGrid({ projects, query, onEdit, onDelete }: ProjectGridProps) {
   const [sort, setSort] = useState<ProjectSort>("opened");
 
   const shown = filterAndSort(projects, query, sort);
@@ -40,7 +41,7 @@ export function ProjectGrid({ projects, query, onDelete }: ProjectGridProps) {
       ) : (
         <ul aria-label="プロジェクトの一覧" className="grid grid-cols-1 gap-6 @2xl:grid-cols-2 @5xl:grid-cols-3">
           {shown.map((project) => (
-            <ProjectCard key={project.id} project={project} onDelete={onDelete} />
+            <ProjectCard key={project.id} project={project} onEdit={onEdit} onDelete={onDelete} />
           ))}
         </ul>
       )}
