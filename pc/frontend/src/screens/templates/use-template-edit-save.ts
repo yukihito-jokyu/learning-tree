@@ -24,7 +24,7 @@ export type TemplateSaveResult = { outcome: TemplateSaveOutcome; field: Template
 
 // テンプレートの画面の保存と複製。asDraft なら検査なしで下書きのまま保存し（op=save_draft）、そうでなければ検査して保存済みにする
 // （op=save）。成功したら Toast を出す。保存の答えで一覧を読み直す。誤りは選んでいるテンプレートが変わるまで持つ
-// （一覧で選び直す・種類を変える・作る・複製する）
+// （一覧で選び直す・種類を変える・作る・複製する・削除する）
 export function useTemplateEditSave(selectedId: string | undefined) {
   const [error, setError] = useState<unknown>(null);
   const [shownId, setShownId] = useState(selectedId);

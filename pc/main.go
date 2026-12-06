@@ -154,9 +154,10 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	}
 
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
+	projectRepo := sqlite.NewProjectRepository(db)
 	projects := usecase.NewProjectUsecase(
 		usecase.ProjectRecords{
-			Projects:        sqlite.NewProjectRepository(db),
+			Projects:        projectRepo,
 			Templates:       templateRepo,
 			Settings:        settingRepo,
 			FolderDeletions: folderDeletionRepo,
@@ -164,7 +165,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		folders,
 		sqlite.NewTxManager(db),
 	)
-	templates := usecase.NewTemplateUsecase(templateRepo, sqlite.NewTxManager(db))
+	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))

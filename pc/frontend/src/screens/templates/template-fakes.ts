@@ -6,7 +6,7 @@ import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jok
 // テンプレートの画面のフックのテストで使う、手書きの差し替え。bindings の TemplateService と showToast の代わりに置き、
 // 呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
 
-type Op = "Create" | "Update" | "UpdateDraft" | "Duplicate";
+type Op = "Create" | "Update" | "UpdateDraft" | "Duplicate" | "Delete";
 
 export type ServiceCall = { op: Op; request: unknown };
 
@@ -29,6 +29,7 @@ export const fakeTemplateService = {
   Update: (request: unknown) => call("Update", request),
   UpdateDraft: (request: unknown) => call("UpdateDraft", request),
   Duplicate: (request: unknown) => call("Duplicate", request),
+  Delete: (request: unknown) => call("Delete", request),
 };
 
 export function fakeShowToast({ message }: { message: string }) {

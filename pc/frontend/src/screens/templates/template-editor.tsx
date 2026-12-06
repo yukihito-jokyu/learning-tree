@@ -10,8 +10,8 @@ const statusId = "template-status";
 
 // 中と右の区画。選んだテンプレートの欄と下の操作と、差し込める項目（判断は useTemplateForm）。「下書きを保存する」は
 // 下書きのときだけ出す。欄の変更は写しに入らないので、保存していない変更がある間は「複製する」を押せなくし、
-// 保存してから複製できることを近くに出す
-export function TemplateEditor(props: TemplateFormOptions) {
+// 保存してから複製できることを近くに出す。「削除する」は確かめを開く（確かめは欄の外の useTemplateDelete が持つ）
+export function TemplateEditor({ onDelete, ...props }: TemplateFormOptions & { onDelete: () => void }) {
   const form = useTemplateForm(props);
 
   return (
@@ -41,6 +41,7 @@ export function TemplateEditor(props: TemplateFormOptions) {
             duplicating={form.duplicating}
             statusId={statusId}
             onDuplicate={form.duplicate}
+            onDelete={onDelete}
             onDiscard={form.discard}
             onSaveDraft={form.saveDraft}
           />

@@ -1,35 +1,46 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { TemplateDeleteDialog } from "./template-delete-dialog";
 import { TemplateEditor } from "./template-editor";
 import { TemplateKindEmpty } from "./template-kind-empty";
 import { TemplateLeaveDialog } from "./template-leave-dialog";
 import { TemplateList } from "./template-list";
 import { pickTemplate } from "./templates-search";
+import { useTemplateDelete } from "./use-template-delete";
 import { useTemplateEditSave } from "./use-template-edit-save";
 import type { TemplateEdits } from "./use-template-edits";
 
 type TemplateWorkspaceProps = {
-  templates: readonly TemplateResponse[];
+  // テンプレートの一覧（pickTemplate が選ぶ元）
+  templates: Parameters<typeof pickTemplate>[0];
   // 保存していない変更。作るモーダルも見るので TemplatesScreen で持つ
   edits: TemplateEdits;
   // 種類のテンプレートが無いときの「テンプレートを作る」で呼ぶ。作るモーダルを開く
   onCreate: () => void;
 };
 
-// テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ
+// テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ。
+// 削除できたら、保存していない変更を捨て、同じ種類の一覧の最初の1つを選ぶ（無ければ空の区画）
 export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorkspaceProps) {
   const search = useSearch({ from: "/templates/" });
   const navigate = useNavigate({ from: "/templates/" });
   const { kind, list, selected } = pickTemplate(templates, search);
   // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ。選び直したら前のテンプレートの誤りを消す
   const editor = useTemplateEditSave(selected?.id);
+  const { rootRef, openDelete, deleting } = useTemplateDelete({
+    templates,
+    onDeleted: (deleted) => {
+      edits.discard(deleted.id);
+      editor.clearError();
+      void navigate({ search: { kind } });
+    },
+  });
 
   const select = (templateId: string) => {
     void navigate({ search: { templateId } });
   };
 
   return (
-    <div className="flex flex-wrap items-start gap-6">
+    <div ref={rootRef} className="flex flex-wrap items-start gap-6">
       <TemplateList
         kind={kind}
         templates={list}
@@ -58,7 +69,15 @@ export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorksp
             edits.discard(selected.id);
           }}
           onDuplicated={select}
+          onDelete={() => {
+            // 確かめの題とトーストは、一覧の行と同じく保存していない変更があれば直している名前で呼ぶ
+            openDelete(selected, edits.editedNames.get(selected.id) ?? selected.name);
+          }}
         />
+      )}
+      {deleting === null ? null : (
+        // 欄（TemplateEditor）と同じ親に並ぶので、欄のキー（テンプレートの ID）と重ならないキーにする
+        <TemplateDeleteDialog key={`delete-${deleting.template.id}`} deleting={deleting} />
       )}
       <TemplateLeaveDialog editedNames={edits.editedNames} />
     </div>

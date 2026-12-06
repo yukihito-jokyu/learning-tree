@@ -329,6 +329,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
 | `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
+| `TEMPLATE_IS_DEFAULT` | そのまま（`projectNames` 付き） | domain の `ErrTemplateIsDefault` を包んだ `*template.DefaultError` |
 | `SAVE_FAILED` | `SAVE_FAILED` | 表にないエラー。境界の「エラーと終了値」に `SAVE_FAILED` があるとき |
 | — | `INTERNAL` | 表にないエラー。境界に `SAVE_FAILED` がないとき |
 
@@ -829,7 +830,7 @@ export const Route = createFileRoute("/projects/$projectId/")({ component: Proje
 - キーは `[集約, 操作, 引数]` の形にする
 - 取得と変更の中では、Wails が作った bindings の関数だけを呼ぶ
 - 変更が成功したら、その集約のキーを全部 `invalidateQueries` する
-- 中核のイベント（4.4）は `__root.tsx` でまとめて受け、対応するキーを `invalidateQueries` する
+- 中核のイベント（4.4）は `notifications.ts` の `subscribeNotifications` でまとめて受け、対応するキーを `invalidateQueries` する。購読はアプリと同じ寿命なので、`main.tsx` で `queryClient` を作った直後に1回だけ呼び、`useEffect` を使わない
 - 画面では `useQuery(xxxQueryOptions())` を使い、次の順で分ける：読み込み中 → `Skeleton`、失敗 → `ErrorState`（`errorMessage` の題と説明、`onRetry` で `refetch`）、空 → `EmptyState`、それ以外 → 中身
 
 ```ts
@@ -913,9 +914,13 @@ import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { subscribeNotifications } from "./notifications";
 import { routeTree } from "./routeTree.gen";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// 知らせの購読はアプリと同じ寿命なので外さない。開発中の作り直し（HMR）で二重に張らないよう、そのときだけ外す
+const unsubscribeNotifications = subscribeNotifications(queryClient);
+import.meta.hot?.dispose(unsubscribeNotifications);
 const router = createRouter({ routeTree, history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
@@ -939,7 +944,7 @@ createRoot(root).render(
 );
 ```
 
-中核は同じ PC の中なので、取得の失敗は繰り返さない（`retry: false`）。
+中核は同じ PC の中なので、取得の失敗は繰り返さない（`retry: false`）。中核からの知らせ（4.4）は `queryClient` を作った直後に `subscribeNotifications` で1回だけ受け始める（10.3）。
 
 ---
 
@@ -1013,7 +1018,7 @@ const { kind, changeKind, name, changeName, nameRef, nameError, banner, submit, 
 | 操作で起きること（送る・保存する・誤りの欄へ移る） | その操作のイベントの手当て（`onClick`・`onSubmit`、フックの `submit` など）に書く |
 | 入力が替わったら初めからにする | 部品に `key` を付けて作り直す（`<TemplateEditor key={selected.id} …>`） |
 | 中核の読み書き | TanStack Query（10.3） |
-| 外の仕組みへの購読（Wails の `Events.On` など） | `useSyncExternalStore`。値を読まない購読などでそれができないときだけ `useEffect` にする |
+| 外の仕組みへの購読（Wails の `Events.On` など） | アプリと同じ寿命の購読（中核の知らせ）は React の外で張る（`main.tsx` の `subscribeNotifications`。10.3）。部品の間だけ値を読む購読は `useSyncExternalStore`。どちらでも書けないときだけ `useEffect` にする |
 | DOM の命令（dialog の `showModal`、フォーカスなど） | ref のコールバックや HTML の属性（dialog の中の最初のフォーカスは `autofocus`）で代える。代えられないときだけ `useEffect` にする |
 
 - `useEffect` を使うときは、その行の上に、上の表のどれで書けないかの理由をコメントで書く
@@ -1062,6 +1067,6 @@ const nameRef = (element: HTMLInputElement | null) => {
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
 8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
-9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `__root.tsx` の受け取りの両方に書いた
+9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `notifications.ts` の表 `refetchKeys`（名前と取り直すキー）の両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った

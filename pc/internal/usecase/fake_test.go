@@ -183,6 +183,8 @@ type fakeProjectRepository struct {
 	err              error // 設定すると全メソッドがこのエラーを返す
 	updateErr        error // 設定すると Update がこのエラーを返す
 	deleteErr        error // 設定すると Delete がこのエラーを返す
+	// defaultNames は、テンプレートごとの、それを既定にしているプロジェクトの名前
+	defaultNames map[template.ID][]string
 }
 
 func (r *fakeProjectRepository) Create(ctx context.Context, p *project.Project) error {
@@ -260,6 +262,14 @@ func (r *fakeProjectRepository) Delete(_ context.Context, id project.ID) error {
 	return nil
 }
 
+func (r *fakeProjectRepository) ListNamesByDefaultTemplate(_ context.Context, id template.ID) ([]string, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.defaultNames[id], nil
+}
+
 // fakeTxManager は、fn をそのまま呼ぶ。
 type fakeTxManager struct{}
 
@@ -316,6 +326,7 @@ type fakeTemplateRepository struct {
 	err            error // 設定すると全メソッドがこのエラーを返す
 	updateErr      error // 設定すると Update がこのエラーを返す
 	createErr      error // 設定すると Create がこのエラーを返す
+	deleteErr      error // 設定すると Delete がこのエラーを返す
 }
 
 func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template) error {
@@ -380,6 +391,21 @@ func (r *fakeTemplateRepository) List(context.Context) ([]*template.Template, er
 	}
 
 	return r.templates, nil
+}
+
+func (r *fakeTemplateRepository) Delete(_ context.Context, id template.ID) error {
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+
+	n := len(r.templates)
+
+	r.templates = slices.DeleteFunc(r.templates, func(t *template.Template) bool { return t.ID() == id })
+	if len(r.templates) == n {
+		return template.ErrNotFound
+	}
+
+	return nil
 }
 
 // reconstructTemplateCopy は、t と同じ値の別のテンプレートを作る。

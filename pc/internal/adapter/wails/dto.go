@@ -183,6 +183,11 @@ type DuplicateTemplateResponse struct {
 	State      string `json:"state"`
 }
 
+// DeleteTemplateRequest はテンプレートを削除するときの入力（設計書の「テンプレートを削除する」）。
+type DeleteTemplateRequest struct {
+	TemplateID string `json:"templateId"`
+}
+
 // TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
 // 直す操作は同じ「テンプレート」の画面（ui.md）にあるので、直す欄の中身と、保存で送る版も入れる。
 type TemplateResponse struct {
