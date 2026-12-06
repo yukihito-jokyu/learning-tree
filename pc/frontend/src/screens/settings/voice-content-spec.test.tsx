@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calls, queryWrapper, resetFakes, voicePage } from "./settings-fakes";
+import { answerUpdate, appError, calls, queryWrapper, resetFakes, voicePage } from "./settings-fakes";
 import { VoiceContent } from "./voice-content";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -48,6 +48,16 @@ describe("声を作れない PC の声の画面", () => {
     expect(button.disabled).toBe(true);
     await user.click(button);
     expect(calls).toEqual([]);
+  });
+
+  it("中核がエンジンを断ったときの文は、選べないエンジンを勧めない", async () => {
+    const user = userEvent.setup();
+    answerUpdate(appError("VOICE_INVALID_SELECTION_ENGINE"));
+    renderContent();
+    await user.selectOptions(screen.getByRole("combobox", { name: "話者" }), "8");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("このPCで使えるエンジンから選び直してください。");
+    expect(alert.textContent).not.toMatch(/VoxCPM2|OmniVoice/u);
   });
 
   it("キーボードだけで、選べるエンジン（VOICEVOX）に止まり、選べないエンジンは飛ばす", async () => {
