@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { useCreateTemplateMutation, useUpdateDraftTemplateMutation } from "../../queries/template";
+import { checkTemplateFields, isTemplateKind } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 import { splitTemplateError } from "./template-errors";
 
@@ -15,15 +16,45 @@ function findNamelessDraft(
   return templates.find((t) => t.kind === kind && t.state === "draft" && t.name === "" && !editedNames.has(t.id));
 }
 
-// テンプレートを作るモーダルの「作って編集する」。空の下書きを作り（op=create）、続けて名前を入れる（op=save_draft）。
-// 一覧に同じ種類の名前の無い下書きがあれば、op=create をせずその行へ名前を入れて下書きを増やさない（版は一覧の値）。
-// 一覧から探すので、名前を入れるのが落ちた後に閉じても、画面を離れて戻っても使い直す。成功したら Toast を出し、ID を返す
-export function useTemplateCreate(templates: readonly TemplateResponse[], editedNames: ReadonlyMap<string, string>) {
+type TemplateCreateOptions = {
+  // 開いたときに選んでおく種類
+  initialKind: TemplateKind;
+  // テンプレートの一覧。前に作って名前を入れられなかった下書きを探す
+  templates: readonly TemplateResponse[];
+  // 編集の欄に保存していない変更があるテンプレートの ID と欄の名前。その下書きには名前を入れない
+  editedNames: ReadonlyMap<string, string>;
+  // 名前まで入れて作り終えたときに、その ID で呼ぶ
+  onCreated: (templateId: string) => void;
+};
+
+// テンプレートを作るモーダルの、種類と名前の欄と「作って編集する」。空の下書きを作り（op=create）、続けて名前を入れる
+// （op=save_draft）。一覧に同じ種類の名前の無い下書きがあれば、op=create をせずその行へ名前を入れて下書きを増やさない
+// （版は一覧の値）。一覧から探すので、名前を入れるのが落ちた後に閉じても、画面を離れて戻っても使い直す。
+// 成功したら Toast を出して onCreated を呼ぶ。開いたときと、名前の誤りが出たときは名前の欄へ移る
+export function useTemplateCreate({ initialKind, templates, editedNames, onCreated }: TemplateCreateOptions) {
+  const [kind, setKind] = useState(initialKind);
+  const [name, setName] = useState("");
+  // 送る前の確かめで名前の誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
+  const [checked, setChecked] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const nameInput = useRef<HTMLInputElement | null>(null);
   const create = useCreateTemplateMutation();
   const updateDraft = useUpdateDraftTemplateMutation();
+  // 入力欄の下と Banner に分けた誤りの文
+  const errors = splitTemplateError(error);
 
-  const run = async (kind: TemplateKind, name: string): Promise<string | null> => {
+  // 名前の欄に付ける ref。開いたときに名前の欄へ移すのは、dialog の showModal に任せる（autofocus の欄へ移す）。
+  // 閉じた dialog の中の欄はまだフォーカスできないので、欄が付いたときに focus を呼んでも効かない
+  const nameRef = (element: HTMLInputElement | null) => {
+    nameInput.current = element;
+    if (element !== null) {
+      element.setAttribute("autofocus", "");
+    }
+  };
+
+  const ruleError = checkTemplateFields({ name, description: "", lengthLabel: "", body: "" }).name;
+
+  const run = async (): Promise<string | null> => {
     setError(null);
     try {
       const draft = findNamelessDraft(templates, kind, editedNames);
@@ -51,17 +82,42 @@ export function useTemplateCreate(templates: readonly TemplateResponse[], edited
       return res.templateId;
     } catch (error_) {
       setError(error_);
+      // 中核が名前の誤りを返したら、名前の欄へ戻す
+      if (splitTemplateError(error_).name !== undefined) {
+        nameInput.current?.focus();
+      }
       return null;
     }
   };
 
-  return {
-    run,
-    // 入力欄の下と Banner に分けた誤りの文
-    errors: splitTemplateError(error),
-    clearError: () => {
+  const submit = async () => {
+    // 名前が無いまま空の下書きを作らないよう、送る前に確かめる
+    if (ruleError !== undefined) {
+      setChecked(true);
       setError(null);
+      nameInput.current?.focus();
+      return;
+    }
+    setChecked(false);
+    const templateId = await run();
+    if (templateId !== null) {
+      onCreated(templateId);
+    }
+  };
+
+  return {
+    kind,
+    changeKind: (next: string) => {
+      if (isTemplateKind(next)) {
+        setKind(next);
+      }
     },
+    name,
+    changeName: setName,
+    nameRef,
+    nameError: checked && ruleError !== undefined ? ruleError : errors.name,
+    banner: errors.banner,
+    submit,
     pending: create.isPending || updateDraft.isPending,
   };
 }
