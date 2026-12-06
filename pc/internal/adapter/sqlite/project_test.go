@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -109,6 +110,57 @@ func TestProjectRepository_List(t *testing.T) {
 
 			if gotIDs, want := projectIDs(got), tt.want(ids); !slices.Equal(gotIDs, want) {
 				t.Errorf("List() の順 = %v, want %v", gotIDs, want)
+			}
+		})
+	}
+}
+
+func TestProjectRepository_ListNamesByDefaultTemplate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name   string
+		target func(d project.DefaultTemplates) template.ID
+		want   []string
+	}{
+		{
+			name:   "元の動画の既定にしているプロジェクトの名前を、名前の順に返す",
+			target: func(d project.DefaultTemplates) template.ID { return d.Root() },
+			want:   []string{"線形代数", "量子力学"},
+		},
+		{
+			name:   "派生の既定にしているプロジェクトの名前も返す",
+			target: func(d project.DefaultTemplates) template.ID { return d.Derive() },
+			want:   []string{"線形代数", "量子力学"},
+		},
+		{
+			name:   "どれの既定でもなければ空",
+			target: func(project.DefaultTemplates) template.ID { return template.NewID() },
+			want:   []string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewProjectRepository(db)
+			defaults := saveDefaultTemplates(t, db, now)
+
+			createProjectsInMixedOrder(t, repo, defaults, now)
+
+			got, err := repo.ListNamesByDefaultTemplate(t.Context(), tt.target(defaults))
+			if err != nil {
+				t.Fatalf("ListNamesByDefaultTemplate() error = %v", err)
+			}
+
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("ListNamesByDefaultTemplate() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -348,14 +400,7 @@ func TestMigrations_ProjectsDefaultTemplates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := openDB(t, 0)
-			// 外部キーの検査は接続ごとの設定なので、接続を1つにしてから有効にする（アプリは infra/database で有効にする）
-			db.SetMaxOpenConns(1)
-
-			if _, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys = ON"); err != nil {
-				t.Fatalf("PRAGMA foreign_keys: %v", err)
-			}
-
+			db := openDBWithForeignKeys(t)
 			migrateApp(t, db)
 
 			defaults := saveDefaultTemplates(t, db, now)
@@ -366,6 +411,29 @@ func TestMigrations_ProjectsDefaultTemplates(t *testing.T) {
 				t.Errorf("error = %v, wantFail %v", err, tt.wantFail)
 			}
 		})
+	}
+}
+
+// createProjectsInMixedOrder は、名前の順と作る順を変えて、defaults を既定にした「量子力学」「線形代数」と、
+// 既定を持たない「解析」を作って保存する。
+func createProjectsInMixedOrder(
+	t *testing.T, repo *ProjectRepository, defaults project.DefaultTemplates, now time.Time,
+) {
+	t.Helper()
+
+	for i, c := range []project.Content{
+		{Name: "量子力学", DefaultTemplates: defaults},
+		{Name: "解析"},
+		{Name: "線形代数", DefaultTemplates: defaults},
+	} {
+		p, err := project.New(c, "/Users/a/学習"+strconv.Itoa(i), "", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := repo.Create(t.Context(), p); err != nil {
+			t.Fatalf("Create() error = %v", err)
+		}
 	}
 }
 

@@ -180,11 +180,37 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 	return deleteByID(ctx, r.db, q, id.String(), project.ErrNotFound)
 }
 
-// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を返す。
-// 既定のテンプレートの2列（default_root_template_id・default_derive_template_id）は、#26 の移行で projects に足す。
-// 列が無い間はどのプロジェクトも既定を持てないので、空を返す。列を足すときに、2列を読む問い合わせに替える。
-func (*ProjectRepository) ListNamesByDefaultTemplate(context.Context, template.ID) ([]string, error) {
-	return []string{}, nil
+// ListNamesByDefaultTemplate は、ID のテンプレートを元の動画か派生の既定にしているプロジェクトの名前を、
+// 名前の順（同じ名前なら id の順）に返す。どれの既定でもなければ空を返す。
+func (r *ProjectRepository) ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error) {
+	const q = `
+		SELECT name
+		FROM projects
+		WHERE default_root_template_id = ?
+			OR default_derive_template_id = ?
+		ORDER BY
+			name,
+			id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, id.String(), id.String())
+	if err != nil {
+		return nil, fmt.Errorf("select project names by default template: %w", err)
+	}
+
+	names, err := scanAll(rows, scanProjectName)
+
+	return names, errors.Join(err, closeRows(rows))
+}
+
+// scanProjectName は、プロジェクトの名前だけの1行を読む。
+func scanProjectName(row scanner) (string, error) {
+	var name string
+	if err := row.Scan(&name); err != nil {
+		return "", fmt.Errorf("scan project name: %w", err)
+	}
+
+	return name, nil
 }
 
 // scanProject は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
