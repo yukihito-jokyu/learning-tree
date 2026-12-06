@@ -162,21 +162,7 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 		WHERE id = ?
 	`
 
-	res, err := conn(ctx, r.db).ExecContext(ctx, q, id.String())
-	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
-	}
-
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count deleted projects: %w", err)
-	}
-
-	if n == 0 {
-		return project.ErrNotFound
-	}
-
-	return nil
+	return deleteByID(ctx, r.db, q, id.String(), project.ErrNotFound)
 }
 
 // scanProject は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
