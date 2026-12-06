@@ -53,7 +53,7 @@ func TestTemplateUsecase_Create(t *testing.T) {
 			t.Parallel()
 
 			templates := &fakeTemplateRepository{err: tt.repoErr}
-			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc := NewTemplateUsecase(templates, &fakeProjectRepository{}, fakeTxManager{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -225,7 +225,7 @@ func TestTemplateUsecase_Update(t *testing.T) {
 				err:       tt.repoErr,
 				updateErr: tt.updateErr,
 			}
-			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc := NewTemplateUsecase(templates, &fakeProjectRepository{}, fakeTxManager{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Update(t.Context(), tt.input)
@@ -328,7 +328,7 @@ func TestTemplateUsecase_UpdateDraft(t *testing.T) {
 				templates: []*template.Template{reconstructTemplate(id, tt.state, base)},
 				err:       tt.repoErr,
 			}
-			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc := NewTemplateUsecase(templates, &fakeProjectRepository{}, fakeTxManager{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.UpdateDraft(t.Context(), tt.input)
@@ -426,7 +426,7 @@ func TestTemplateUsecase_Duplicate(t *testing.T) {
 				err:       tt.repoErr,
 				createErr: tt.createErr,
 			}
-			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc := NewTemplateUsecase(templates, &fakeProjectRepository{}, fakeTxManager{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Duplicate(t.Context(), DuplicateTemplateInput{TemplateID: tt.id})
@@ -492,7 +492,11 @@ func TestTemplateUsecase_List(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			uc := NewTemplateUsecase(&fakeTemplateRepository{templates: tt.saved, err: tt.repoErr}, fakeTxManager{})
+			uc := NewTemplateUsecase(
+				&fakeTemplateRepository{templates: tt.saved, err: tt.repoErr},
+				&fakeProjectRepository{},
+				fakeTxManager{},
+			)
 
 			got, err := uc.List(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -506,6 +510,104 @@ func TestTemplateUsecase_List(t *testing.T) {
 			if !slices.Equal(got.Items, tt.want) {
 				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
 			}
+		})
+	}
+}
+
+func TestTemplateUsecase_Delete(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	id := template.NewID()
+	other := template.NewID()
+
+	tests := []struct {
+		name             string
+		state            template.State
+		defaultNames     map[template.ID][]string
+		projectsErr      error
+		repoErr          error
+		deleteErr        error
+		id               string
+		wantProjectNames []string
+		wantErr          error
+	}{
+		{name: "保存済みを消す", state: template.StateSaved, id: id.String()},
+		{name: "下書きも消す", state: template.StateDraft, id: id.String()},
+		{name: "大文字の ID もそろえて探す", state: template.StateSaved, id: strings.ToUpper(id.String())},
+		{
+			name:         "別のテンプレートが既定でも消す",
+			state:        template.StateSaved,
+			defaultNames: map[template.ID][]string{other: {"量子力学"}},
+			id:           id.String(),
+		},
+		{
+			name:             "どれかのプロジェクトの既定なら消さずに、その名前を付けて返す",
+			state:            template.StateSaved,
+			defaultNames:     map[template.ID][]string{id: {"線形代数", "量子力学"}},
+			id:               id.String(),
+			wantProjectNames: []string{"線形代数", "量子力学"},
+		},
+		{
+			name:    "ID が UUID の形でなければ ErrInvalidTemplateID",
+			state:   template.StateSaved,
+			id:      "x",
+			wantErr: template.ErrInvalidTemplateID,
+		},
+		{
+			name:         "無い ID なら、既定かを確かめる前に ErrNotFound",
+			state:        template.StateSaved,
+			defaultNames: map[template.ID][]string{other: {"量子力学"}},
+			id:           other.String(),
+			wantErr:      template.ErrNotFound,
+		},
+		{name: "記録を読めなければエラーを包んで返す", state: template.StateSaved, repoErr: errFake, id: id.String(), wantErr: errFake},
+		{
+			name:        "既定かを確かめられなければエラーを包んで返す",
+			state:       template.StateSaved,
+			projectsErr: errFake,
+			id:          id.String(),
+			wantErr:     errFake,
+		},
+		{name: "消せなければエラーを包んで返す", state: template.StateSaved, deleteErr: errFake, id: id.String(), wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			templates := &fakeTemplateRepository{
+				templates: []*template.Template{reconstructTemplate(id, tt.state, base)},
+				err:       tt.repoErr,
+				deleteErr: tt.deleteErr,
+			}
+			projects := &fakeProjectRepository{defaultNames: tt.defaultNames, err: tt.projectsErr}
+			uc := NewTemplateUsecase(templates, projects, fakeTxManager{})
+
+			err := uc.Delete(t.Context(), DeleteTemplateInput{TemplateID: tt.id})
+			if tt.wantProjectNames != nil {
+				isDefault, ok := errors.AsType[*template.DefaultError](err)
+				if !ok || !errors.Is(err, template.ErrTemplateIsDefault) ||
+					!slices.Equal(isDefault.ProjectNames, tt.wantProjectNames) {
+					t.Fatalf("Delete() error = %v, want template.DefaultError%v", err, tt.wantProjectNames)
+				}
+
+				checkTemplateCount(t, templates, 1)
+
+				return
+			}
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkTemplateCount(t, templates, 1)
+
+				return
+			}
+
+			checkTemplateCount(t, templates, 0)
 		})
 	}
 }

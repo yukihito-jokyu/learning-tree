@@ -19,8 +19,14 @@ export type TemplateSaveOutcome = "draft" | "saved" | "conflict" | "failed";
 
 // テンプレートの画面の保存と複製。asDraft なら検査なしで下書きのまま保存し（op=save_draft）、そうでなければ検査して保存済みにする
 // （op=save）。成功したら Toast を出す。保存の答えで一覧を読み直す。誤りは選び直すまで画面の側で持つ
-export function useTemplateEditSave() {
+// selectedId は選んでいるテンプレート。変わったら（一覧で選び直す・種類を変える・作る・複製する・削除する）、前のテンプレートの誤りを消す
+export function useTemplateEditSave(selectedId: string | undefined) {
   const [error, setError] = useState<unknown>(null);
+  const [shownId, setShownId] = useState(selectedId);
+  if (shownId !== selectedId) {
+    setShownId(selectedId);
+    setError(null);
+  }
   const queryClient = useQueryClient();
   const update = useUpdateTemplateMutation();
   const updateDraft = useUpdateDraftTemplateMutation();

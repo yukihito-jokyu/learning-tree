@@ -177,21 +177,40 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 		WHERE id = ?
 	`
 
-	res, err := conn(ctx, r.db).ExecContext(ctx, q, id.String())
+	return deleteByID(ctx, r.db, q, id.String(), project.ErrNotFound)
+}
+
+// ListNamesByDefaultTemplate は、ID のテンプレートを元の動画か派生の既定にしているプロジェクトの名前を、
+// 名前の順（同じ名前なら id の順）に返す。どれの既定でもなければ空を返す。
+func (r *ProjectRepository) ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error) {
+	const q = `
+		SELECT name
+		FROM projects
+		WHERE default_root_template_id = ?
+			OR default_derive_template_id = ?
+		ORDER BY
+			name,
+			id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, id.String(), id.String())
 	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
+		return nil, fmt.Errorf("select project names by default template: %w", err)
 	}
 
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count deleted projects: %w", err)
+	names, err := scanAll(rows, scanProjectName)
+
+	return names, errors.Join(err, closeRows(rows))
+}
+
+// scanProjectName は、プロジェクトの名前だけの1行を読む。
+func scanProjectName(row scanner) (string, error) {
+	var name string
+	if err := row.Scan(&name); err != nil {
+		return "", fmt.Errorf("scan project name: %w", err)
 	}
 
-	if n == 0 {
-		return project.ErrNotFound
-	}
-
-	return nil
+	return name, nil
 }
 
 // scanProject は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。

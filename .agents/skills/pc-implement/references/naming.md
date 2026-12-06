@@ -142,6 +142,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
 | 作成キューに入れる依頼を作る（元の動画・派生・指示での手直し） | `request` | `Create` | `useCreateRequestMutation` |
+| テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
 
 ### 2.3 画面
 
@@ -202,3 +203,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
 | `REQUEST_INVALID_AGENT` | `request.ErrInvalidAgent` | 作成のAIが正しくありません。 |
+| `TEMPLATE_IS_DEFAULT` | 設計書の「テンプレートを削除する」（`template.ErrTemplateIsDefault`。既定にしているプロジェクトの名前を `*template.DefaultError` から `projectNames` に付ける） | 既定のテンプレートは削除できません。 |

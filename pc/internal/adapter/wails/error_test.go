@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -39,6 +40,18 @@ func TestAppErrorMarshalJSON(t *testing.T) {
 			name: "FOLDER_FAILED は理由を出す",
 			err:  &AppError{Code: "FOLDER_FAILED", Reason: "permission denied"},
 			want: `{"code":"FOLDER_FAILED","reason":"permission denied"}`,
+		},
+		{
+			name: "既定のテンプレートの削除は、プロジェクトの名前の一覧を出し、currentState を出さない",
+			err: toAppError(
+				t.Context(),
+				fmt.Errorf("delete template: %w", &template.DefaultError{
+					Err:          template.ErrTemplateIsDefault,
+					ProjectNames: []string{"線形代数"},
+				}),
+				fallbackSaveFailed,
+			),
+			want: `{"code":"TEMPLATE_IS_DEFAULT","projectNames":["線形代数"]}`,
 		},
 		{
 			name: "MISSING_PLACEHOLDER は名前の一覧を出す",
