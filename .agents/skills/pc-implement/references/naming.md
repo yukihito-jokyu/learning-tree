@@ -232,4 +232,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |
 | `VOICE_INVALID_TEXT` | `voice.ErrInvalidText` | 試しに読む文が正しくありません。 |
 | `TTS_NOT_READY` | 設計書の声の道具の「local-ttsを使えないとTTS_NOT_READY」（`usecase.ErrLocalTTSMissing`・`usecase.ErrUVMissing`・`usecase.ErrShellNoAnswer`） | local-tts がこの PC にまだ用意されていません。 |
-| `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（設計書にコードが無い。`ErrRevisionConflict` → `REVISION_CONFLICT` と同じく、エラーの名前から `Err` を除いて大文字のスネークケースにする。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |
+| `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（人が決めた（2026-12-07、PR #173）。設計書の IF010 は VOICEVOX ENGINE が答えないときも `TTS_NOT_READY` としているが、local-tts を使えないときと画面で分けるためにこの名前にした。IF010 と IF006 の「エラーと終了値」に足すことは #171 に残した。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |
