@@ -86,6 +86,22 @@ const messages: Record<string, ErrorText> = {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",
   },
+  VOICE_INVALID_SELECTION_ENGINE: {
+    title: "このエンジンは選べません。",
+    description: "VoxCPM2・OmniVoice・VOICEVOX から選んでください。",
+  },
+  VOICE_INVALID_SELECTION_VOICE: {
+    title: "声の名前が正しくありません。",
+    description: "録音から作った声の一覧から選び直してください。",
+  },
+  VOICE_INVALID_SELECTION_SPEAKER: {
+    title: "この話者は VOICEVOX にありません。",
+    description: "話者の一覧から選び直してください。",
+  },
+  VOICE_INVALID_SELECTION_VOICEVOX_URL: {
+    title: "VOICEVOX の場所が正しくありません。",
+    description: "このPCの http://127.0.0.1 か http://localhost の、ポートのある場所にしてください。",
+  },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
     title: "差し込めない項目があります。",

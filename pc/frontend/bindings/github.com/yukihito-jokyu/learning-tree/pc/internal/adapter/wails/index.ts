@@ -6,12 +6,14 @@ import * as AppSettingService from "./appsettingservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
+import * as VoiceService from "./voiceservice.js";
 export {
     AgentConnectionService,
     AppSettingService,
     ProjectService,
     RequestService,
-    TemplateService
+    TemplateService,
+    VoiceService
 };
 
 export type {
@@ -38,6 +40,7 @@ export type {
     ReorderRequestResponse,
     RequestListResponse,
     RequestResponse,
+    SaveVoiceRequest,
     TemplateListResponse,
     TemplateResponse,
     UpdateAppSettingRequest,
@@ -46,5 +49,10 @@ export type {
     UpdateProjectRequest,
     UpdateProjectResponse,
     UpdateTemplateRequest,
-    UpdateTemplateResponse
+    UpdateTemplateResponse,
+    VoiceEngineResponse,
+    VoicePageResponse,
+    VoiceResponse,
+    VoiceSelection,
+    VoicevoxSpeakerResponse
 } from "./models.js";

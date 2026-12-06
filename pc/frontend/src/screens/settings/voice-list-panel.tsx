@@ -1,0 +1,60 @@
+import type * as React from "react";
+import { Badge } from "@learning-tree/ui/components/badge";
+import { Button } from "@learning-tree/ui/components/button";
+import { SettingsPanel } from "./settings-panel";
+import type { VoiceRow } from "./use-voice-selection";
+
+type VoiceListPanelProps = {
+  // local-tts を使えなければ null
+  voices: VoiceRow[] | null;
+  onMakeDefault: (name: string) => void;
+  // 既定にした後にフォーカスを移す一覧（押した「既定にする」が消えるため）
+  listRef: React.Ref<HTMLUListElement>;
+};
+
+// 一覧の中身。local-tts を使えないときと、声がまだ無いときは文だけを出す
+function VoiceList({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
+  if (voices === null) {
+    return <p className="text-label text-muted-foreground">local-tts を使えないため、声の一覧を読めません。</p>;
+  }
+  if (voices.length === 0) {
+    return <p className="text-label text-muted-foreground">録音から作った声はまだありません。</p>;
+  }
+  return (
+    <ul ref={listRef} tabIndex={-1} aria-label="録音から作った声の一覧" className="flex flex-col outline-none">
+      {voices.map((voice) => (
+        <li key={voice.name} className="flex items-center gap-3.5 border-t border-border px-1 py-2 first:border-t-0">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex items-center gap-2">
+              <span className="text-body font-bold">{voice.name}</span>
+              {voice.isDefault ? <Badge>既定</Badge> : null}
+            </div>
+            <span className="text-caption text-muted-foreground">{voice.meta}</span>
+            <span className="truncate text-caption text-muted-foreground">{voice.transcript}</span>
+          </div>
+          {voice.isDefault ? null : (
+            <Button
+              variant="outline"
+              aria-label={`${voice.name}を既定にする`}
+              onClick={() => {
+                onMakeDefault(voice.name);
+              }}
+            >
+              既定にする
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// 録音から作った声の区画。名前・既定・長さと登録の日・文字起こしの先頭と「既定にする」を並べる（デザインの Voice.dc.html）。
+// 「聞く」は試しに聞く #44 で足す
+export function VoiceListPanel({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
+  return (
+    <SettingsPanel headingId="voice-list-heading" title="録音から作った声">
+      <VoiceList voices={voices} onMakeDefault={onMakeDefault} listRef={listRef} />
+    </SettingsPanel>
+  );
+}
