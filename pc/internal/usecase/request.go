@@ -30,6 +30,27 @@ type CreateRequestOutput struct {
 	VideoID   string
 }
 
+// RequestOutput は、作成キューの一覧の1件（設計書の「記録を読み取る」の op=queue の依頼）。
+// Agent・Instruction・ErrorSummary は、無いときは空。
+type RequestOutput struct {
+	ID            string
+	Kind          string
+	State         string
+	Title         string
+	QueuePosition int64
+	Revision      int64
+	Origin        string
+	Agent         string
+	Instruction   string
+	ErrorSummary  string
+	CreatedAt     time.Time
+}
+
+// RequestListOutput は、作成キューの依頼の一覧。
+type RequestListOutput struct {
+	Items []RequestOutput
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -127,6 +148,34 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 	// スマホから頼んだときも PC の画面が取り直せるようにするため。処理役を起こすことは #31 で、ここに足す
 	uc.notifier.QueueChanged(ctx, out.RequestID)
 	uc.notifier.MapChanged(ctx, projectID.String())
+
+	return &out, nil
+}
+
+// List は、作成キューの依頼を、取り消し済みを除いて待ちの並びの順で返す（設計書の「記録を読み取る」の op=queue）。記録は変えない。
+func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) {
+	queued, err := uc.requests.ListQueue(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list queue: %w", err)
+	}
+
+	out := RequestListOutput{Items: make([]RequestOutput, 0, len(queued))}
+	for _, q := range queued {
+		r := q.Request
+		out.Items = append(out.Items, RequestOutput{
+			ID:            r.ID().String(),
+			Kind:          string(r.Kind()),
+			State:         string(r.State()),
+			Title:         q.Title,
+			QueuePosition: r.QueuePosition(),
+			Revision:      r.Revision(),
+			Origin:        string(r.Origin()),
+			Agent:         string(r.Agent()),
+			Instruction:   r.Instruction(),
+			ErrorSummary:  r.ErrorSummary(),
+			CreatedAt:     r.CreatedAt(),
+		})
+	}
 
 	return &out, nil
 }

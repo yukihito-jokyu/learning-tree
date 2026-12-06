@@ -141,6 +141,49 @@ type CreateRequestResponse struct {
 	VideoID   string `json:"videoId"`
 }
 
+// RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
+// 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
+// device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+type RequestResponse struct {
+	ID            string  `json:"id"`
+	Kind          string  `json:"kind"`
+	State         string  `json:"state"`
+	Title         string  `json:"title"`
+	QueuePosition int64   `json:"queuePosition"`
+	Revision      int64   `json:"revision"`
+	Origin        string  `json:"origin"`
+	Agent         *string `json:"agent"`
+	Instruction   *string `json:"instruction"`
+	ErrorSummary  *string `json:"errorSummary"`
+	CreatedAt     int64   `json:"createdAt"`
+}
+
+// RequestListResponse は画面に返す作成キューの依頼の一覧。取り消し済みを除き、待ちの並びの順に並ぶ。
+type RequestListResponse struct {
+	Items []RequestResponse `json:"items"`
+}
+
+func newRequestListResponse(out *usecase.RequestListOutput) RequestListResponse {
+	res := RequestListResponse{Items: make([]RequestResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(res.Items, RequestResponse{
+			ID:            item.ID,
+			Kind:          item.Kind,
+			State:         item.State,
+			Title:         item.Title,
+			QueuePosition: item.QueuePosition,
+			Revision:      item.Revision,
+			Origin:        item.Origin,
+			Agent:         nilIfEmpty(item.Agent),
+			Instruction:   nilIfEmpty(item.Instruction),
+			ErrorSummary:  nilIfEmpty(item.ErrorSummary),
+			CreatedAt:     item.CreatedAt.UnixMilli(),
+		})
+	}
+
+	return res
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

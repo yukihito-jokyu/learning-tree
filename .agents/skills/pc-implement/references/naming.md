@@ -142,6 +142,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
 | 作成キューに入れる依頼を作る（元の動画・派生・指示での手直し） | `request` | `Create` | `useCreateRequestMutation` |
+| 記録を読み取る（`op=queue`） | `request` | `List` | — |
 
 ### 2.3 画面
 

@@ -74,7 +74,26 @@ type Request struct {
 	state         State
 	queuePosition int64
 	revision      int64
+	errorSummary  string
 	createdAt     time.Time
+}
+
+// Record は、保存した依頼の1行の値。Reconstruct に渡す。
+// 作成の AI・テンプレート・動画・指示文・失敗の要約は、無いときは空（ゼロの値）にする。
+type Record struct {
+	ID            ID
+	ProjectID     project.ID
+	VideoID       video.ID
+	Kind          Kind
+	Origin        Origin
+	TemplateID    template.ID
+	Agent         Agent
+	Instruction   string
+	State         State
+	QueuePosition int64
+	Revision      int64
+	ErrorSummary  string
+	CreatedAt     time.Time
 }
 
 // RootCreate は、元の動画の作成の依頼を作るのに使う値。
@@ -161,6 +180,25 @@ func NewRootCreate(in RootCreate, now time.Time) (*Request, error) {
 	}, nil
 }
 
+// Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
+func Reconstruct(r Record) *Request {
+	return &Request{
+		id:            r.ID,
+		projectID:     r.ProjectID,
+		videoID:       r.VideoID,
+		kind:          r.Kind,
+		origin:        r.Origin,
+		templateID:    r.TemplateID,
+		agent:         r.Agent,
+		instruction:   r.Instruction,
+		state:         r.State,
+		queuePosition: r.QueuePosition,
+		revision:      r.Revision,
+		errorSummary:  r.ErrorSummary,
+		createdAt:     r.CreatedAt,
+	}
+}
+
 // ID は識別子を返す。
 func (r *Request) ID() ID { return r.id }
 
@@ -193,6 +231,9 @@ func (r *Request) QueuePosition() int64 { return r.queuePosition }
 
 // Revision は同時に直したときの検査に使う版を返す。作ったときは 0。
 func (r *Request) Revision() int64 { return r.revision }
+
+// ErrorSummary は失敗の要約を返す。失敗していなければ空。
+func (r *Request) ErrorSummary() string { return r.errorSummary }
 
 // CreatedAt は作った時刻を返す。
 func (r *Request) CreatedAt() time.Time { return r.createdAt }

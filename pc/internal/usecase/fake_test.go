@@ -446,9 +446,10 @@ func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64
 }
 
 // fakeRequestRepository は、足した依頼を順に持つ記録。
-// MaxQueuePosition は maxPosition を、ListStatesByProject は states を返す。
+// MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
 type fakeRequestRepository struct {
 	requests         []*request.Request
+	queued           []QueuedRequest
 	createdOutsideTx int // recordingTxManager のトランザクションの外で Create を呼んだ回数
 	maxPosition      int64
 	states           []request.State
@@ -488,6 +489,14 @@ func (r *fakeRequestRepository) ListStatesByProject(context.Context, project.ID)
 	}
 
 	return r.states, nil
+}
+
+func (r *fakeRequestRepository) ListQueue(context.Context) ([]QueuedRequest, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.queued, nil
 }
 
 // fakeNotifier は、呼んだ知らせを「<知らせの名前>:<ID>」の形で順に覚え、トランザクションの中で呼んだ回数を数える。

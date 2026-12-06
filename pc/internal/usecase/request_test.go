@@ -207,6 +207,73 @@ func TestRequestUsecase_Create(t *testing.T) {
 	}
 }
 
+func TestRequestUsecase_List(t *testing.T) {
+	t.Parallel()
+
+	createdAt := time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC)
+	waiting := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: project.NewID(), VideoID: video.NewID(), Kind: request.KindRootCreate,
+		Origin: request.OriginPC, TemplateID: template.NewID(), Agent: request.AgentClaudeCode,
+		Instruction: "行列の固有値を3分で", State: request.StateWaiting, QueuePosition: 2, Revision: 1,
+		CreatedAt: createdAt,
+	})
+	failed := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: project.NewID(), Kind: request.Kind("export"), Origin: request.OriginPC,
+		State: request.StateFailed, QueuePosition: 1, ErrorSummary: "書き出せませんでした。", CreatedAt: createdAt,
+	})
+
+	tests := []struct {
+		name    string
+		queued  []QueuedRequest
+		repoErr error
+		want    []RequestOutput
+		wantErr error
+	}{
+		{
+			name:   "記録の順のまま、題と画面に出す値を返す",
+			queued: []QueuedRequest{{Request: failed}, {Request: waiting, Title: "行列の固有値"}},
+			want: []RequestOutput{
+				{
+					ID: failed.ID().String(), Kind: "export", State: "failed", QueuePosition: 1, Origin: "pc",
+					ErrorSummary: "書き出せませんでした。", CreatedAt: createdAt,
+				},
+				{
+					ID: waiting.ID().String(), Kind: "root_create", State: "waiting", Title: "行列の固有値",
+					QueuePosition: 2, Revision: 1, Origin: "pc", Agent: "claude_code",
+					Instruction: "行列の固有値を3分で", CreatedAt: createdAt,
+				},
+			},
+		},
+		{name: "1つも無ければ空の一覧を返す", want: []RequestOutput{}},
+		{name: "読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			uc := NewRequestUsecase(
+				RequestRecords{Requests: &fakeRequestRepository{queued: tt.queued, err: tt.repoErr}},
+				fakeTxManager{},
+				&fakeNotifier{},
+			)
+
+			got, err := uc.List(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("List() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !slices.Equal(got.Items, tt.want) {
+				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
+			}
+		})
+	}
+}
+
 // checkNotified は、want の知らせを順に、すべて確定の後（トランザクションの外）で呼んだかを確かめる。
 func checkNotified(t *testing.T, notifier *fakeNotifier, want []string) {
 	t.Helper()
