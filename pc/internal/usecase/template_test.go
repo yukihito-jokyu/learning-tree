@@ -347,6 +347,110 @@ func TestTemplateUsecase_UpdateDraft(t *testing.T) {
 	}
 }
 
+func TestTemplateUsecase_Duplicate(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := base.Add(time.Hour)
+	id := template.NewID()
+
+	tests := []struct {
+		name      string
+		state     template.State
+		repoErr   error
+		createErr error
+		id        string
+		want      TemplateOutput
+		wantErr   error
+	}{
+		{
+			name:  "保存済みから、種類と中身を写した下書きを版0で作る",
+			state: template.StateSaved,
+			id:    id.String(),
+			want: TemplateOutput{
+				Kind: "root", Name: "前の名前のコピー", Description: "前の説明", LengthLabel: "3分", Body: "前の本文",
+				State: "draft", Revision: 0,
+			},
+		},
+		{
+			name:  "下書きからも写した下書きを作る",
+			state: template.StateDraft,
+			id:    id.String(),
+			want: TemplateOutput{
+				Kind: "root", Name: "前の名前のコピー", Description: "前の説明", LengthLabel: "3分", Body: "前の本文",
+				State: "draft", Revision: 0,
+			},
+		},
+		{
+			name:  "大文字の ID もそろえて探す",
+			state: template.StateSaved,
+			id:    strings.ToUpper(id.String()),
+			want: TemplateOutput{
+				Kind:        "root",
+				Name:        "前の名前のコピー",
+				Description: "前の説明",
+				LengthLabel: "3分",
+				Body:        "前の本文",
+				State:       "draft",
+			},
+		},
+		{
+			name:    "ID が UUID の形でなければ ErrInvalidTemplateID",
+			state:   template.StateSaved,
+			id:      "x",
+			wantErr: template.ErrInvalidTemplateID,
+		},
+		{
+			name:    "無い ID なら ErrNotFound",
+			state:   template.StateSaved,
+			id:      template.NewID().String(),
+			wantErr: template.ErrNotFound,
+		},
+		{name: "記録を読めなければエラーを包んで返す", state: template.StateSaved, repoErr: errFake, id: id.String(), wantErr: errFake},
+		{name: "保存できなければエラーを包んで返す", state: template.StateSaved, createErr: errFake, id: id.String(), wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			src := reconstructTemplate(id, tt.state, base)
+			before := newTemplateOutput(src)
+			templates := &fakeTemplateRepository{
+				templates: []*template.Template{src},
+				err:       tt.repoErr,
+				createErr: tt.createErr,
+			}
+			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Duplicate(t.Context(), DuplicateTemplateInput{TemplateID: tt.id})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Duplicate() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkTemplateCount(t, templates, 1)
+
+				return
+			}
+
+			want := tt.want
+			want.ID = got.ID
+
+			if *got != want || got.ID == id.String() {
+				t.Errorf("Duplicate() = %+v, want %+v（元と違う ID）", *got, want)
+			}
+
+			checkTemplateCount(t, templates, 2)
+
+			if newTemplateOutput(templates.templates[0]) != before {
+				t.Errorf("元が変わった: %+v", newTemplateOutput(templates.templates[0]))
+			}
+		})
+	}
+}
+
 func TestTemplateUsecase_List(t *testing.T) {
 	t.Parallel()
 
