@@ -139,6 +139,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=save`） | `template` | `Update` | `useUpdateTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
+| テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
 
 ### 2.3 画面
 
@@ -189,3 +190,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `MISSING_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrMissingPlaceholder`） | 必ず入れる項目が足りません。 |
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
+| `TEMPLATE_IS_DEFAULT` | 設計書の「テンプレートを削除する」（`template.ErrTemplateIsDefault`。既定にしているプロジェクトの名前を `*template.DefaultError` から `projectNames` に付ける） | 既定のテンプレートは削除できません。 |
