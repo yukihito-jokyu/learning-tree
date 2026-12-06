@@ -65,7 +65,7 @@ func NewRequestUsecase(records RequestRecords, tx TxManager) *RequestUsecase {
 }
 
 // Create は、元の動画の作成の依頼を作って作成キューに入れる（設計書の「元の動画の作成を頼む」）。
-// 設計書の検査順（kind → 必須の項目と形 → 文字数 → テンプレートの有無と種類）のとおり、入力だけで決まる検査を先にし、
+// 設計書の検査順（題 → 解説する内容 → テンプレート）のとおり、テンプレートは ID の形も題と内容の後に確かめる。入力だけで決まる検査を先にし、
 // その後に1つのトランザクションの中で、プロジェクトとテンプレートを確かめ、作成中の動画と待ちの依頼を足す。
 // テンプレートの ID の形が違うときと、テンプレートが無いときは、選べないものを選んだとして request.ErrInvalidTemplateID を返す。
 func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*CreateRequestOutput, error) {
@@ -78,17 +78,17 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 		return nil, err
 	}
 
-	templateID, err := template.ParseID(in.TemplateID)
-	if err != nil {
-		return nil, request.ErrInvalidTemplateID
-	}
-
 	if err = video.ValidateTitle(in.Title); err != nil {
 		return nil, err
 	}
 
 	if err = request.ValidateDescription(in.Description); err != nil {
 		return nil, err
+	}
+
+	templateID, err := template.ParseID(in.TemplateID)
+	if err != nil {
+		return nil, request.ErrInvalidTemplateID
 	}
 
 	if in.Agent != nil {

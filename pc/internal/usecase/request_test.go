@@ -109,6 +109,18 @@ func TestRequestUsecase_Create(t *testing.T) {
 			wantErr: video.ErrInvalidTitle,
 		},
 		{
+			name:    "題が空白だけでテンプレートの ID も空なら、題の誤りを先に返す",
+			input:   with(func(in *CreateRequestInput) { in.Title, in.TemplateID = "   ", "" }),
+			wantErr: video.ErrInvalidTitle,
+		},
+		{
+			name: "解説する内容が長すぎてテンプレートの ID の形も違えば、内容の誤りを先に返す",
+			input: with(func(in *CreateRequestInput) {
+				in.Description, in.TemplateID = strings.Repeat("あ", 4001), "x"
+			}),
+			wantErr: request.ErrInvalidDescription,
+		},
+		{
 			name:    "頼んだ AI が決まった値でなければ ErrInvalidAgent",
 			input:   with(func(in *CreateRequestInput) { in.Agent = ptr("gpt") }),
 			wantErr: request.ErrInvalidAgent,
