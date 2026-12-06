@@ -70,6 +70,10 @@ const messages: Record<string, ErrorText> = {
     title: "この種類の依頼はまだ作れません。",
     description: "アプリを新しい版にしてからお試しください。",
   },
+  REQUEST_INVALID_REQUEST_ID: {
+    title: "依頼が見つかりませんでした。",
+    description: "作成キューの一覧から選び直してください。",
+  },
   TEMPLATE_IS_DEFAULT: {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",

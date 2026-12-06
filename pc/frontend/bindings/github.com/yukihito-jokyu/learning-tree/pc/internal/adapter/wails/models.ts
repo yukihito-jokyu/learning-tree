@@ -19,6 +19,14 @@ export interface AgentConnectionResponse {
 }
 
 /**
+ * AgentLimitResponse は、利用の上限に当たっている作成の AI（claude_code か codex）と、上限が戻る日時（UTC のミリ秒）。
+ */
+export interface AgentLimitResponse {
+    "agent": string;
+    "resetAt": number;
+}
+
+/**
  * AppSettingListResponse は画面に返す設定の一覧。
  */
 export interface AppSettingListResponse {
@@ -122,6 +130,13 @@ export interface DuplicateTemplateResponse {
 }
 
 /**
+ * ListRequestLogRequest は、ログを読む依頼の ID。
+ */
+export interface ListRequestLogRequest {
+    "requestId": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */
@@ -161,6 +176,23 @@ export interface ProjectResponse {
 }
 
 /**
+ * QueueWorkerResponse は画面に返す作成キューの今の様子（設計書の op=queue の stage・started_at と、作成の AI の最後の1行）。
+ * 作成中の依頼が無ければ RequestID は空。Stage は script・voice・export のどれか。
+ * Limits は利用の上限に当たっている作成の AI と、戻る時刻。
+ */
+export interface QueueWorkerResponse {
+    "requestId": string;
+    "stage": string;
+
+    /**
+     * StartedAt は処理役が取り出した日時（UTC のミリ秒）。作成中の依頼が無ければ 0
+     */
+    "startedAt": number;
+    "lastLine": string;
+    "limits": AgentLimitResponse[] | null;
+}
+
+/**
  * ReconnectAgentConnectionRequest は、つなぎ直す作成の AI（claude_code か codex）。
  */
 export interface ReconnectAgentConnectionRequest {
@@ -172,6 +204,27 @@ export interface ReconnectAgentConnectionRequest {
  */
 export interface RequestListResponse {
     "items": RequestResponse[] | null;
+}
+
+/**
+ * RequestLogListResponse は画面に返す依頼のログ。書いた順に並ぶ。
+ */
+export interface RequestLogListResponse {
+    "items": RequestLogResponse[] | null;
+}
+
+/**
+ * RequestLogResponse は画面に返す依頼のログの1行。Level は info・warn・error のどれか。
+ */
+export interface RequestLogResponse {
+    "seq": number;
+
+    /**
+     * At は書いた日時（UTC のミリ秒）
+     */
+    "at": number;
+    "level": string;
+    "message": string;
 }
 
 /**
