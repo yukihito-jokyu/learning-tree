@@ -84,7 +84,7 @@ func (uc *AgentConnectionUsecase) List(_ context.Context) (*AgentConnectionListO
 }
 
 // Reconnect は、作成の AI の接続の部品を止めてから、つなぎ直す（設定の「接続し直す」）。
-// つなぎ直しは Run の中で進み、ここでは待たない。名前が決まった作成の AI でなければ ErrInvalidAgent を返す。
+// つなぎ直しは Run の中で進み、ここでは待たない。つなぎ直しの途中で何度頼まれても、つなぎ直すのは1回にする。名前が決まった作成の AI でなければ ErrInvalidAgent を返す。
 func (uc *AgentConnectionUsecase) Reconnect(_ context.Context, in ReconnectAgentConnectionInput) error {
 	a, err := agentconnection.ParseAgent(in.Agent)
 	if err != nil {
@@ -135,6 +135,12 @@ func (uc *AgentConnectionUsecase) supervise(ctx context.Context, agent agentconn
 
 		if ctx.Err() != nil {
 			return
+		}
+
+		// 前のつながりを止めている間に重ねて頼まれた分は、これからのつなぎ直しで果たす
+		select {
+		case <-uc.reconnect[agent]:
+		default:
 		}
 	}
 }

@@ -193,6 +193,17 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			},
 		},
 		{
+			name:      "前の部品を止めている間に続けて頼んでも、つなぎ直すのは1回",
+			input:     ReconnectAgentConnectionInput{Agent: "claude_code"},
+			times:     2,
+			stopDelay: 300 * time.Millisecond,
+			wantCalls: map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 2, agentconnection.AgentCodex: 1},
+			wantStates: map[agentconnection.Agent][]string{
+				agentconnection.AgentClaudeCode: {"connecting", "connected", "disconnected", "connecting", "connected"},
+				agentconnection.AgentCodex:      {"connecting", "connected"},
+			},
+		},
+		{
 			name:    "決まった名前にない作成の AI は ErrInvalidAgent",
 			input:   ReconnectAgentConnectionInput{Agent: "gemini"},
 			wantErr: agentconnection.ErrInvalidAgent,
