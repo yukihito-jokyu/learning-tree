@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // uuidVersion4 は UUID の版4。版は7バイト目の上の4ビットにある。
@@ -19,6 +20,7 @@ func TestNew(t *testing.T) {
 
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	root := filepath.Join(string(filepath.Separator), "Users", "a", "学習")
+	defaults := mustDefaultTemplates(t, savedTemplate(template.KindRoot, now), nil)
 
 	tests := []struct {
 		name            string
@@ -90,7 +92,9 @@ func TestNew(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := project.New(tt.inName, tt.inDescription, root, tt.defaultVoice, now)
+			c := project.Content{Name: tt.inName, Description: tt.inDescription, DefaultTemplates: defaults}
+
+			got, err := project.New(c, root, tt.defaultVoice, now)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("New() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -104,6 +108,10 @@ func TestNew(t *testing.T) {
 					got.Name(), got.Description(), got.Voice(), tt.wantName, tt.wantDescription, tt.wantVoice)
 			}
 
+			if got.DefaultTemplates() != defaults {
+				t.Errorf("DefaultTemplates() = %+v, want %+v", got.DefaultTemplates(), defaults)
+			}
+
 			checkCreated(t, got, root, now)
 		})
 	}
@@ -115,6 +123,7 @@ func TestReconstruct(t *testing.T) {
 	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	updated := created.Add(time.Hour)
 	opened := created.Add(2 * time.Hour)
+	rootID := template.ID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
 
 	tests := []struct {
 		name string
@@ -128,9 +137,14 @@ func TestReconstruct(t *testing.T) {
 			t.Parallel()
 
 			p := project.Reconstruct(project.Record{
-				ID: tt.id, Name: "線形代数", Description: "行列", FolderPath: "/r/x", Voice: "voicevox:3",
+				ID: tt.id, Name: "線形代数", Description: "行列", FolderPath: "/r/x",
+				DefaultRootTemplateID: rootID, Voice: "voicevox:3",
 				Revision: 2, CreatedAt: created, UpdatedAt: updated, OpenedAt: opened,
 			})
+
+			if d := p.DefaultTemplates(); d.Root() != rootID || d.Derive() != "" {
+				t.Errorf("DefaultTemplates() = (%q, %q), want (%q, 空)", d.Root(), d.Derive(), rootID)
+			}
 
 			if p.ID() != tt.id || p.Name() != "線形代数" || p.Description() != "行列" ||
 				p.FolderPath() != "/r/x" || p.Voice() != "voicevox:3" || p.Revision() != 2 {
@@ -148,13 +162,14 @@ func TestReconstruct(t *testing.T) {
 // updatedState は、Update で変わりうる値。
 type updatedState struct {
 	name, description string
+	defaults          project.DefaultTemplates
 	revision          int64
 	updatedAt         time.Time
 }
 
 func (s updatedState) equal(o updatedState) bool {
-	return s.name == o.name && s.description == o.description && s.revision == o.revision &&
-		s.updatedAt.Equal(o.updatedAt)
+	return s.name == o.name && s.description == o.description && s.defaults == o.defaults &&
+		s.revision == o.revision && s.updatedAt.Equal(o.updatedAt)
 }
 
 func TestProject_Update(t *testing.T) {
@@ -162,11 +177,15 @@ func TestProject_Update(t *testing.T) {
 
 	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	now := created.Add(time.Hour)
+	oldRoot := savedTemplate(template.KindRoot, created)
+	oldDefaults := mustDefaultTemplates(t, oldRoot, nil)
+	newDefaults := mustDefaultTemplates(t, nil, savedTemplate(template.KindDerive, created))
 
 	tests := []struct {
 		name            string
 		inName          string
 		inDescription   string
+		inDefaults      project.DefaultTemplates
 		wantName        string
 		wantDescription string
 		wantErr         error
@@ -175,8 +194,24 @@ func TestProject_Update(t *testing.T) {
 			name:            "名前と説明を直すと、版が1つ進み、最後に変えた時刻が今になる",
 			inName:          "微分積分",
 			inDescription:   "極限と導関数",
+			inDefaults:      oldDefaults,
 			wantName:        "微分積分",
 			wantDescription: "極限と導関数",
+		},
+		{
+			name:            "既定のテンプレートを選び直すと、元の動画用を外して派生用を選べる",
+			inName:          "線形代数",
+			inDescription:   "行列",
+			inDefaults:      newDefaults,
+			wantName:        "線形代数",
+			wantDescription: "行列",
+		},
+		{
+			name:            "既定のテンプレートを両方とも選ばないことにできる",
+			inName:          "線形代数",
+			inDescription:   "行列",
+			wantName:        "線形代数",
+			wantDescription: "行列",
 		},
 		{
 			name:            "名前と説明の前後の空白を除き、説明を空にもできる",
@@ -207,24 +242,36 @@ func TestProject_Update(t *testing.T) {
 			t.Parallel()
 
 			p := project.Reconstruct(project.Record{
-				ID: project.NewID(), Name: "線形代数", Description: "行列", FolderPath: "/r/x", Voice: "voicevox:3",
+				ID: project.NewID(), Name: "線形代数", Description: "行列", FolderPath: "/r/x",
+				DefaultRootTemplateID: oldRoot.ID(), Voice: "voicevox:3",
 				Revision: 3, CreatedAt: created, UpdatedAt: created, OpenedAt: created,
 			})
 
-			err := p.Update(tt.inName, tt.inDescription, now)
+			c := project.Content{Name: tt.inName, Description: tt.inDescription, DefaultTemplates: tt.inDefaults}
+
+			err := p.Update(c, now)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
 			// 検証に落ちたときは何も変えない
-			want := updatedState{name: "線形代数", description: "行列", revision: 3, updatedAt: created}
+			want := updatedState{
+				name: "線形代数", description: "行列", defaults: oldDefaults, revision: 3, updatedAt: created,
+			}
 			if tt.wantErr == nil {
-				want = updatedState{name: tt.wantName, description: tt.wantDescription, revision: 4, updatedAt: now}
+				want = updatedState{
+					name:        tt.wantName,
+					description: tt.wantDescription,
+					defaults:    tt.inDefaults,
+					revision:    4,
+					updatedAt:   now,
+				}
 			}
 
 			got := updatedState{
 				name:        p.Name(),
 				description: p.Description(),
+				defaults:    p.DefaultTemplates(),
 				revision:    p.Revision(),
 				updatedAt:   p.UpdatedAt(),
 			}

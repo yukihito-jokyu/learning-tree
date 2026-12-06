@@ -13,7 +13,7 @@ export function FieldError({ id, message }: FieldErrorProps) {
   }
   return (
     <p id={id} className="flex items-center gap-1 text-label text-destructive">
-      <CircleAlertIcon className="size-5" />
+      <CircleAlertIcon className="size-5 shrink-0" />
       {message}
     </p>
   );

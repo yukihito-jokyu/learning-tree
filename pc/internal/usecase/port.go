@@ -49,7 +49,7 @@ type ProjectRepository interface {
 	Create(ctx context.Context, p *project.Project) error
 	// FindByID は ID でプロジェクトを取る。なければ project.ErrNotFound を返す。
 	FindByID(ctx context.Context, id project.ID) (*project.Project, error)
-	// Update は、保存した版が p.Revision() - 1 のときだけ名前・説明・版・最後に変えた時刻を書き換える。
+	// Update は、保存した版が p.Revision() - 1 のときだけ名前・説明・既定のテンプレート・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	Update(ctx context.Context, p *project.Project) error
 	// List は、すべてのプロジェクトを最近開いた順に返す。

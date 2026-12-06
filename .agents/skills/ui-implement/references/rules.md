@@ -172,7 +172,7 @@ export function formatTime(ms: number): string {
 | Checkbox | `checkbox.tsx` | checkbox | 枠 `border-input`、選ぶと地 `bg-primary`・印 `text-primary-foreground`、`rounded-[6px]`。`<label>` で包み、行の高さ `min-h-11` |
 | Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個。説明を添える選択肢は `variant="card"`：横に並べた枠（`rounded-xl`・`border-border`・`bg-card`・`p-4`）で、選んだ枠は `border-primary` と `ring-1 ring-primary ring-inset` と地 `bg-accent`。名前は `font-bold`、説明は `text-caption text-muted-foreground` で、説明は aria-describedby で読ませる |
 | Switch | `switch.tsx` | switch | オフ `bg-input`、オン `bg-primary`、つまみは白、`duration-200`。完全な丸はこの部品だけ |
-| Select | `select.tsx` | select | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印。6個以上 |
+| Select | `select.tsx` | なし（shadcn の select は radix-ui などの外の部品が増え、HTML の label と select で TextField と同じ形とキーボードの操作まで足りるため。デザインの `st-select` も HTML の select） | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印（`chev` を `rotate-90`）。選択肢は使う側が `option` で渡す。誤りは FieldError で下に出す。6個以上 |
 | FeatureCard | `feature-card.tsx` | card | 地 `bg-card`、枠 `border-border`、`rounded-xl`、`shadow-card`。地を `primary` で塗らない。主ボタンは1つ |
 | ListRow | `list-row.tsx` | なし | 3.3 |
 | Table | `table.tsx` | table | 3.3 |

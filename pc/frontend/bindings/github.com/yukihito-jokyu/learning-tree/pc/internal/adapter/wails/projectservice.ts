@@ -43,7 +43,7 @@ export function PreviewDelete(req: $models.PreviewDeleteProjectRequest): $Cancel
 }
 
 /**
- * Update はプロジェクトの名前と説明を直す（設計書の「プロジェクトを作る・直す」の op=update）。
+ * Update はプロジェクトの名前・説明・既定のテンプレートを直す（設計書の「プロジェクトを作る・直す」の op=update）。
  */
 export function Update(req: $models.UpdateProjectRequest): $CancellablePromise<$models.UpdateProjectResponse | null> {
     return $Call.ByID(597797747, req);

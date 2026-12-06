@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { useCreateProjectMutation } from "../../queries/project";
+import { templateIdOrNull } from "./project-fields";
 import { ProjectForm } from "./project-form";
 
 type ProjectCreateDialogProps = {
@@ -25,14 +26,18 @@ export function ProjectCreateDialog({ onClose }: ProjectCreateDialogProps) {
       className="max-w-140"
     >
       <ProjectForm
-        name=""
-        description=""
+        initial={{ name: "", description: "", defaultRootTemplateId: "", defaultDeriveTemplateId: "" }}
         error={mutation.error}
         pending={mutation.isPending}
         submitLabel="作ってマップを開く"
-        onSubmit={(name, description) => {
+        onSubmit={({ name, description, defaultRootTemplateId, defaultDeriveTemplateId }) => {
           mutation.mutate(
-            { name, description },
+            {
+              name,
+              description,
+              defaultRootTemplateId: templateIdOrNull(defaultRootTemplateId),
+              defaultDeriveTemplateId: templateIdOrNull(defaultDeriveTemplateId),
+            },
             {
               onSuccess: (res) => {
                 if (res === null) {
