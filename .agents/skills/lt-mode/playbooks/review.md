@@ -30,6 +30,10 @@
 
 - 開発サーバーを headless の Chrome で開き（bindings は差し替え）、指摘や直しの場面を作って撮る。明と暗のどちらかで違いが出るなら両方撮る
 - 赤枠と連番は、撮る前にページへ要素を足して描く。見せたい要素の `getBoundingClientRect()` の位置に、`position: fixed`・`border: 3px solid red`・`pointer-events: none` の枠を置き、枠の左上に白抜きの赤い丸の番号（①②…）を置く。画像を後から加工する道具は入れない
+- 枠・番号・札は、どれも `popover="manual"` の要素にし、ページに足したら `showPopover()` を呼んで最上層に出す。`position: fixed` だけでは、`showModal()` で開いたモーダルと覆いの下に入り、暗くなるか写らない。popover の既定の見た目は `inset: auto`・`margin: 0`・`overflow: visible` で打ち消し、`border`・`padding`・`background` は自分で書く。足した後にモーダルを開いたら、足したもの全部に `hidePopover()` と `showPopover()` を呼び直して、モーダルより上に戻す
+- 画像と動画には、どの時点のものかを示すラベルを付ける。指摘に付けるものは「修正前」、直しの返信に付けるものは「修正後」、PR の説明文に置くもの（今の作りの姿）は「現在」にする
+  - 写すラベル：撮る前に、画面の右上に `position: fixed`・`pointer-events: none` の札を足す（最上層へ出し方は上の枠と同じ）。赤枠や番号と重なるときは、重ならない隅（左上・右下・左下の順）へ移す。地は修正前が赤、修正後が緑、現在が青で、白い太字で「修正前」「修正後」「現在」と書く。動画では、初めから終わりまで写す
+  - 貼る所のラベル：画像と動画の真上に、`**修正前**（画像の①②）` のように、ラベルの太字を1行書く。前と後を並べるときは、修正前を先に置く
 - 動画は、同じ headless の Chrome で操作を流しながら CDP の `Page.startScreencast` で枠を受け取り（受け取るたびに `Page.screencastFrameAck` を返す）、番号付きの JPEG と、枠ごとの `metadata.timestamp` を書き出す。枠は画面が変わったときしか届かないので、決まった fps でつながず、時刻の差を ffmpeg の concat の `duration` に渡して、止まっている間の長さも残す。枠と番号の要素は、見せたい場面の間だけ足す
 - まとめるのは Nix の ffmpeg（`nix shell --inputs-from <リポジトリの直下> nixpkgs#ffmpeg -c ffmpeg ...`。Homebrew などの環境の外の道具は使わない）。headless の Chrome の枠は高さが奇数になることがあるので、どちらも `scale=trunc(iw/2)*2:trunc(ih/2)*2` を入れて偶数にそろえる
   - MP4：主に見せるもの（`-c:v libx264 -pix_fmt yuv420p`）
