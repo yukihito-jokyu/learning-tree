@@ -16,9 +16,10 @@ type TemplateEditFormProps = {
 };
 
 // テンプレートを直す欄とボタン。「保存する」は検査して保存済みにし一覧へ戻る。「下書きを保存する」は下書きのときだけ出し、
-// 検査なしで保存してこの画面に残る。保存済みは下書きに戻せない（設計書の op=save_draft は draft だけ）
+// 検査なしで保存してこの画面に残る。保存済みは下書きに戻せない（設計書の op=save_draft は draft だけ）。
+// 「複製する」は保存してある中身を写した下書きを作り、その写しを直す画面へ移る
 export function TemplateEditForm({ template, editor }: TemplateEditFormProps) {
-  const { save, errors, clearError, pending } = editor;
+  const { save, duplicate, errors, clearError, pending, duplicating } = editor;
   const form = useTemplateForm(
     {
       name: template.name,
@@ -67,7 +68,7 @@ export function TemplateEditForm({ template, editor }: TemplateEditFormProps) {
       <TemplateKindField value={kind} locked />
       <TemplateContentFields kind={kind} form={form} />
       <div className="flex gap-3">
-        <Button type="submit" pending={pending}>
+        <Button type="submit" pending={pending} disabled={duplicating}>
           保存する
         </Button>
         {isDraft ? (
@@ -84,6 +85,17 @@ export function TemplateEditForm({ template, editor }: TemplateEditFormProps) {
         <Link to="/templates" className={buttonVariants({ variant: "outline" })}>
           やめる
         </Link>
+        <Button
+          variant="outline"
+          className="ml-auto"
+          pending={duplicating}
+          disabled={pending}
+          onClick={() => {
+            void duplicate(template.id);
+          }}
+        >
+          複製する
+        </Button>
       </div>
     </form>
   );
