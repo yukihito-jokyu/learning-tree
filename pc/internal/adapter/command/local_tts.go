@@ -40,12 +40,6 @@ var _ usecase.LocalTTSClient = (*LocalTTSClient)(nil)
 // voiceNamePattern は、local-tts が声として読む名前の形。
 var voiceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-var (
-	errNoLocalTTS  = errors.New("command: local-tts is not unpacked")
-	errNoTTSLookup = errors.New("command: no uv mark in shell output")
-	errNoTTSUV     = errors.New("command: uv not found")
-)
-
 // LocalTTSClient は、アプリのデータのフォルダに展開した local-tts を uv で動かし、状態と登録した声を読む。
 type LocalTTSClient struct {
 	shell    string
@@ -91,7 +85,7 @@ func NewLocalTTSClient(shell string, environ []string, localTTS string) *LocalTT
 func (c *LocalTTSClient) Status(ctx context.Context) (*usecase.LocalTTSStatus, error) {
 	project := filepath.Join(c.localTTS, "tools")
 	if _, err := os.Stat(project); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", errNoLocalTTS, project)
+		return nil, fmt.Errorf("%w: %s", usecase.ErrLocalTTSMissing, project)
 	}
 
 	uv, path, err := c.lookupUV(ctx)
@@ -158,11 +152,11 @@ func (c *LocalTTSClient) lookupUV(ctx context.Context) (string, string, error) {
 
 	uv, path, found := strings.Cut(rest, "\n")
 	if !ok || !found || path == "" {
-		return "", "", fmt.Errorf("%w: %s -ilc: %w", errNoTTSLookup, c.shell, runErr)
+		return "", "", fmt.Errorf("%w: %s -ilc: %w", usecase.ErrShellNoAnswer, c.shell, runErr)
 	}
 
 	if uv == "" {
-		return "", "", errNoTTSUV
+		return "", "", usecase.ErrUVMissing
 	}
 
 	return uv, path, nil

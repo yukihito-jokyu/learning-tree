@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -27,6 +28,11 @@ func (s *VoiceService) Page(ctx context.Context) (*VoicePageResponse, error) {
 	out, err := s.uc.Page(ctx)
 	if err != nil {
 		return nil, toAppError(ctx, err, fallbackInternal)
+	}
+
+	// 画面には学習者向けの文（out.Error）だけを渡し、誤りの中身はログにだけ残す
+	if out.Cause != nil {
+		slog.WarnContext(ctx, "local-tts status", "reason", out.Error, "error", out.Cause)
 	}
 
 	res := newVoicePageResponse(out)

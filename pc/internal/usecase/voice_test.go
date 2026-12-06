@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"testing"
@@ -79,14 +80,15 @@ func TestVoiceUsecase_Page(t *testing.T) {
 			wantAskedURL: defaultVoicevoxURL,
 		},
 		{
-			name:     "local-tts を使えなければ、エンジンと声を nil にして理由を入れる",
+			name:     "local-tts を使えなければ、エンジンと声を nil にして学習者向けの理由を入れる",
 			saved:    map[string]string{"default_voice": "voicevox:8"},
 			tts:      &fakeLocalTTSClient{err: errFake},
 			voicevox: &fakeVoicevoxClient{speakers: speakers},
 			want: VoicePageOutput{
 				Selection:        VoiceSelectionOutput{Engine: "voicevox", Speaker: 8, VoicevoxURL: defaultVoicevoxURL},
 				VoicevoxSpeakers: speakers,
-				Error:            errFake.Error(),
+				Error:            ttsFailedText,
+				Cause:            errFake,
 			},
 			wantAskedURL: defaultVoicevoxURL,
 		},
@@ -128,12 +130,55 @@ func TestVoiceUsecase_Page(t *testing.T) {
 				return
 			}
 
-			if !reflect.DeepEqual(*got, tt.want) {
+			if !samePage(*got, tt.want) {
 				t.Errorf("Page() = %+v, want %+v", *got, tt.want)
 			}
 
 			if !reflect.DeepEqual(tt.voicevox.asked, []string{tt.wantAskedURL}) {
 				t.Errorf("VOICEVOX に聞いた場所 = %v, want [%s]", tt.voicevox.asked, tt.wantAskedURL)
+			}
+		})
+	}
+}
+
+func TestVoiceUsecase_Page_ttsReason(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "local-tts がまだ無い",
+			err:  fmt.Errorf("%w: /Users/someone/runtime", ErrLocalTTSMissing),
+			want: ttsMissingText,
+		},
+		{name: "uv が無い", err: ErrUVMissing, want: uvMissingText},
+		{name: "シェルが答えない", err: fmt.Errorf("%w: /bin/zsh -ilc", ErrShellNoAnswer), want: shellNoReplyText},
+		{name: "doctor が失敗した", err: errFake, want: ttsFailedText},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := &fakeAppSettingRepository{settings: map[string]string{}}
+			uc := NewVoiceUsecase(
+				repo,
+				fakeTxManager{},
+				&fakeLocalTTSClient{err: tt.err},
+				&fakeVoicevoxClient{err: errFake},
+			)
+
+			got, err := uc.Page(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// 画面に渡す文にはパスや英語の文を入れず、中身は Cause に残す
+			if got.Error != tt.want || !errors.Is(got.Cause, tt.err) {
+				t.Errorf("Page() = (%q, %v), want (%q, %v)", got.Error, got.Cause, tt.want, tt.err)
 			}
 		})
 	}
@@ -226,4 +271,11 @@ func TestVoiceUsecase_Save(t *testing.T) {
 			}
 		})
 	}
+}
+
+// samePage は、声の画面の値が同じかを返す。誤りの中身（Cause）は errors.Is で比べる。
+func samePage(got, want VoicePageOutput) bool {
+	return got.Selection == want.Selection && got.Error == want.Error && errors.Is(got.Cause, want.Cause) &&
+		reflect.DeepEqual(got.Engines, want.Engines) && reflect.DeepEqual(got.Voices, want.Voices) &&
+		reflect.DeepEqual(got.VoicevoxSpeakers, want.VoicevoxSpeakers)
 }

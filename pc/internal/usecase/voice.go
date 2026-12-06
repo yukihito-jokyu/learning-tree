@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -26,13 +27,15 @@ type VoiceSelectionOutput struct {
 }
 
 // VoicePageOutput は、声の画面の値（設計書の「声の画面の値を読む」）。
-// Engines と Voices は local-tts を使えなければ nil にし、理由を Error に入れる。VoicevoxSpeakers は VOICEVOX ENGINE が答えなければ nil にする。
+// Engines と Voices は local-tts を使えなければ nil にし、学習者に見せる理由を Error に入れる。
+// 誤りの中身（パスや英語の文）は画面に出さず、Cause に入れてログにだけ残す。VoicevoxSpeakers は VOICEVOX ENGINE が答えなければ nil にする。
 type VoicePageOutput struct {
 	Selection        VoiceSelectionOutput
 	Engines          []TTSEngine
 	Voices           []TTSVoice
 	VoicevoxSpeakers []VoicevoxSpeaker
 	Error            string
+	Cause            error
 }
 
 // VoiceUsecase は声の画面の操作。
@@ -74,7 +77,8 @@ func (uc *VoiceUsecase) Page(ctx context.Context) (*VoicePageOutput, error) {
 	}}
 
 	if status, err := uc.tts.Status(ctx); err != nil {
-		out.Error = err.Error()
+		out.Error = ttsReason(err)
+		out.Cause = err
 	} else {
 		out.Engines = status.Engines
 		out.Voices = status.Voices
@@ -128,4 +132,26 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 	}
 
 	return nil
+}
+
+// local-tts を使えない理由の、学習者に見せる文。
+const (
+	ttsMissingText   = "local-tts がこの PC にまだ用意されていません。"
+	uvMissingText    = "uv が見つかりません。uv を入れてから、この画面を開き直してください。"
+	shellNoReplyText = "シェルから uv の場所を読めませんでした。ターミナルでシェルが起動するかを確かめてから、この画面を開き直してください。"
+	ttsFailedText    = "local-tts の状態を読めませんでした。しばらくしてから、この画面を開き直してください。"
+)
+
+// ttsReason は、local-tts を使えない誤りを、学習者に見せる文に置き換える。
+func ttsReason(err error) string {
+	switch {
+	case errors.Is(err, ErrLocalTTSMissing):
+		return ttsMissingText
+	case errors.Is(err, ErrUVMissing):
+		return uvMissingText
+	case errors.Is(err, ErrShellNoAnswer):
+		return shellNoReplyText
+	default:
+		return ttsFailedText
+	}
 }

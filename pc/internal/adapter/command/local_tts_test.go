@@ -69,9 +69,13 @@ JSON
 			uv:   `echo '{"home": {"path": "'"$HOME"'/none"}, "engines": []}'` + "\n",
 			want: &usecase.LocalTTSStatus{Engines: []usecase.TTSEngine{}, Voices: []usecase.TTSVoice{}},
 		},
-		{name: "local-tts を展開していなければ失敗にする", noLocalTTS: true, uv: "exit 0\n", wantErr: errNoLocalTTS},
-		{name: "シェルが答えなければ失敗にする", shell: "exit 1\n", uv: "exit 0\n", wantErr: errNoTTSLookup},
-		{name: "uv が無ければ失敗にする", shell: `printf '\n__LT_TTS__\n/usr/bin__LT_TTS_END__\n'` + "\n", wantErr: errNoTTSUV},
+		{name: "local-tts を展開していなければ失敗にする", noLocalTTS: true, uv: "exit 0\n", wantErr: usecase.ErrLocalTTSMissing},
+		{name: "シェルが答えなければ失敗にする", shell: "exit 1\n", uv: "exit 0\n", wantErr: usecase.ErrShellNoAnswer},
+		{
+			name:    "uv が無ければ失敗にする",
+			shell:   `printf '\n__LT_TTS__\n/usr/bin__LT_TTS_END__\n'` + "\n",
+			wantErr: usecase.ErrUVMissing,
+		},
 		{
 			name: "doctor が失敗すれば、出力の最後の行を付けて失敗にする",
 			uv:   "echo 'ERROR: Voices are still in the old folder' >&2\nexit 2\n", wantErrText: "old folder",

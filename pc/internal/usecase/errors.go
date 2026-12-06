@@ -15,6 +15,16 @@ import (
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
 var ErrRevisionConflict = errors.New("usecase: revision conflict")
 
+// local-tts を使えない理由のうち、学習者に入れ方を伝えられるもの。LocalTTSClient がこれで包んで返す。
+var (
+	// ErrLocalTTSMissing は、local-tts がアプリのデータのフォルダにまだ無いことを表す。
+	ErrLocalTTSMissing = errors.New("usecase: local-tts missing")
+	// ErrUVMissing は、学習者のシェルで uv が見つからないことを表す。
+	ErrUVMissing = errors.New("usecase: uv missing")
+	// ErrShellNoAnswer は、学習者のシェルが uv の場所を答えなかったことを表す。
+	ErrShellNoAnswer = errors.New("usecase: shell gave no answer")
+)
+
 // FolderError は、フォルダを作れなかったことを表す。Reason は OS の返した理由。
 type FolderError struct {
 	Reason string
