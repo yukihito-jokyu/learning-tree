@@ -145,6 +145,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	settingRepo := sqlite.NewAppSettingRepository(db)
 	folderDeletionRepo := sqlite.NewFolderDeletionRepository(db)
 	templateRepo := sqlite.NewTemplateRepository(db)
+	projectRepo := sqlite.NewProjectRepository(db)
+	videoRepo := sqlite.NewVideoRepository(db)
+	requestRepo := sqlite.NewRequestRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -156,18 +159,31 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projects := usecase.NewProjectUsecase(
 		usecase.ProjectRecords{
-			Projects:        sqlite.NewProjectRepository(db),
+			Projects:        projectRepo,
 			Templates:       templateRepo,
 			Settings:        settingRepo,
 			FolderDeletions: folderDeletionRepo,
+			Videos:          videoRepo,
+			Requests:        requestRepo,
 		},
 		folders,
+		sqlite.NewTxManager(db),
+	)
+	requests := usecase.NewRequestUsecase(
+		usecase.RequestRecords{
+			Requests:  requestRepo,
+			Videos:    videoRepo,
+			Projects:  projectRepo,
+			Templates: templateRepo,
+			Settings:  settingRepo,
+		},
 		sqlite.NewTxManager(db),
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
+	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 
 	return nil

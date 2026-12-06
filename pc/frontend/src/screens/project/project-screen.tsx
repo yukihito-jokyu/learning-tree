@@ -7,9 +7,10 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { projectListQueryOptions } from "../../queries/project";
+import { ProjectHeader } from "./project-header";
 
 // プロジェクトの画面。一覧の読み取り（op=projects）からこの ID の行を探して名前を出す
-// マップ（帯のマップと再生の枠）を作るまでの仮で、見出しだけを出す
+// マップ（帯のマップと再生の枠）は #51 で作る。今は見出しの行と「動画を作る」だけを出す
 export function ProjectScreen() {
   const { projectId } = useParams({ from: "/projects/$projectId/" });
   const { data, error, isPending, refetch } = useQuery(projectListQueryOptions());
@@ -54,8 +55,8 @@ export function ProjectScreen() {
     );
   }
   return (
-    <div className="flex flex-col gap-2 p-8">
-      <h1 className="text-title">{project.name}</h1>
+    <div className="flex flex-col gap-5 p-8">
+      <ProjectHeader project={project} />
       <p className="text-body text-muted-foreground">マップはまだ作っていません。</p>
     </div>
   );
