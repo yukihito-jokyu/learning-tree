@@ -41,7 +41,8 @@ relay/
 
 ### 1.2 依存の向き
 
-- `index.ts` → `api.ts`・`pc.ts`・`pub.ts` → `hub.ts`・`http.ts`・`auth.ts`・`log.ts`・`schemas/` の一方向。逆向きの import をしない
+- `index.ts` → `route.ts`・`http.ts`・`api.ts`・`pc.ts`・`pub.ts`、`api.ts`・`pc.ts`・`pub.ts` → `hub.ts`・`http.ts`・`auth.ts`・`log.ts`・`schemas/` の一方向。逆向きの import をしない
+- `route.ts` は何も import しない（Workers に依らない純粋な関数にし、Workers の外でもテストできるようにする）
 - `hub.ts` は `store/`・`migrations.ts`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
 - `store/` は何も import しない（`SqlStorage` は Workers の型）
 - `ctx.storage` を触るのは `hub.ts` の中だけ。表の読み書きは `store/` の関数に `ctx.storage.sql` を渡して行う。窓口は Durable Object のメソッドを呼ぶ
@@ -59,33 +60,39 @@ relay/
 
 ---
 
-## 2 入口（`index.ts`）
+## 2 入口（`index.ts`）と振り分け（`route.ts`）
 
-- 経路の先頭（`/api/`・`/pc/`・`/pub/`）で窓口の関数に渡すだけにする。ほかの判断を書かない
-- 当たらない経路は `404` と `NOT_FOUND` を返す
+- 住所・経路・方法から窓口を決めるのは `route.ts` の `routeRequest` だけにする。設計書「住所と経路で静的ファイルと窓口に振り分ける」の検査順のとおり、住所（`env.PUBLIC_HOST` と比べる）→ 経路 → 方法の順に確かめ、`{ kind: "endpoint", area }`・`{ kind: "not_found" }`・`{ kind: "method_not_allowed" }` のどれかを返す
+- 窓口の経路と許す方法は、`route.ts` の窓口の表（`endpoints`）に1行ずつ書く。窓口を足すときは、この表に行を足す
+- `index.ts` は `routeRequest` の答えで分けるだけにする。ほかの判断を書かない
+  - `not_found` は `404` と `NOT_FOUND`、`method_not_allowed` は `405` と `METHOD_NOT_ALLOWED` を返す
+  - `endpoint` は `area`（`api`・`pc`・`pub`）で窓口の関数に渡す。窓口のファイルがまだ無い `area` は `NOT_FOUND` を返す
 - `PcRelay` をここから書き出す（wrangler の決まり）
+
+窓口がそろったときの形：
 
 ```ts
 import { handleApi } from "./api";
 import { errorResponse } from "./http";
 import { handlePc } from "./pc";
 import { handlePub } from "./pub";
+import { routeRequest } from "./route";
 
 export { PcRelay } from "./hub";
 
+const handlers = { api: handleApi, pc: handlePc, pub: handlePub } as const;
+
 export default {
   fetch(request, env): Response | Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/api/")) {
-      return handleApi(request, env);
+    const { hostname, pathname } = new URL(request.url);
+    const route = routeRequest({ hostname, pathname, method: request.method }, env.PUBLIC_HOST);
+    if (route.kind === "not_found") {
+      return errorResponse("NOT_FOUND");
     }
-    if (pathname.startsWith("/pc/")) {
-      return handlePc(request, env);
+    if (route.kind === "method_not_allowed") {
+      return errorResponse("METHOD_NOT_ALLOWED");
     }
-    if (pathname.startsWith("/pub/")) {
-      return handlePub(request, env);
-    }
-    return errorResponse("NOT_FOUND");
+    return handlers[route.area](request, env);
   },
 } satisfies ExportedHandler<Env>;
 ```
@@ -98,7 +105,7 @@ export default {
 
 - 書き出すのは `handle<窓口>(request: Request, env: Env): Response | Promise<Response>` の1つだけ。`await` のない関数に `async` を付けない（lint で止まる）
 - ファイルの中は、使われる関数を先に、書き出す `handle<窓口>` を最後に書く（定義より前に使うと lint で止まる）
-- 中で `` `${request.method} ${pathname}` `` を `switch` で分け、経路ごとの関数 `handle<動詞><名詞>`（例：`handlePair`）を呼ぶ。当たらなければ `NOT_FOUND`
+- 中で `` `${request.method} ${pathname}` `` を `switch` で分け、経路ごとの関数 `handle<動詞><名詞>`（例：`handlePair`）を呼ぶ。当たらなければ `NOT_FOUND`。住所の違い（404）と方法の違い（405）は入口の `routeRequest` で先に断るので、ここの既定は窓口の表にある経路の取りこぼしとして `NOT_FOUND` のままでよい
 - 住所の中の値（`/pub/maps/{slug}`）は、`switch` の前に `URLPattern` で取り出す
 - 経路ごとの関数は、**設計書の「検査順」の順に**検査を書く。順を入れ替えない
 - Durable Object は `env.RELAY.getByName(env.PC_ID)` で取り、メソッドを直接呼ぶ（RPC）。`fetch` を使うのは WebSocket の受け渡し（5.3）だけ
@@ -519,7 +526,7 @@ describe("POST /api/pair", () => {
 ## 14 完了前チェックリスト
 
 1. `task check` と `pnpm --filter @learning-tree/relay test` が通る
-2. 窓口を足したら、`index.ts` の振り分け・窓口の `switch`・`schemas/<窓口>.ts`・`test/<窓口>.test.ts` の4か所に足した
+2. 窓口を足したら、`route.ts` の窓口の表・窓口の `switch`・`schemas/<窓口>.ts`・`test/<窓口>.test.ts` の4か所に足した
 3. 検査は、設計書の「検査順」と同じ順に書いた
 4. エラーのコードを足したら、`http.ts` の `statusByCode` に設計書と同じ状態値で足した
 5. 表を変えたら、`migrations.ts` の最後に新しい文を足し、`store/<表>.ts` の行の型を合わせた（入れた文は直していない）
