@@ -1,5 +1,5 @@
 -- 全プロジェクトで共有する指示文のテンプレート（設計書 data.md の templates）。
--- 名前は下書きでは空でもよく、保存済みでは1文字以上にする。長さの文字は設計書に上限が無いので、題と同じ100文字にする。
+-- 名前は下書きでは空でもよく、保存済みでは1文字以上にする。長さの文字は設計書（data.md の templates.length_label）のとおり100文字以下にする。
 CREATE TABLE templates (
     id           TEXT    NOT NULL PRIMARY KEY CHECK (length(id) = 36),
     kind         TEXT    NOT NULL CHECK (kind IN ('root', 'derive')),

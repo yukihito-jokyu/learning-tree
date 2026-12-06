@@ -12,7 +12,7 @@ import (
 const (
 	maxNameLength        = 100
 	maxDescriptionLength = 1000
-	// maxLengthLabelLength は {長さ} に入る文字の上限。設計書に上限が無いので、題と同じ100文字にする。
+	// maxLengthLabelLength は {長さ} に入る文字の上限。設計書（data.md の templates.length_label）のとおり100文字にする。
 	maxLengthLabelLength = 100
 	maxBodyLength        = 4000
 )
