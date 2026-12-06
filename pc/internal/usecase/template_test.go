@@ -28,12 +28,12 @@ func TestTemplateUsecase_Create(t *testing.T) {
 		{
 			name:  "元の動画用の空の下書きを作って保存する",
 			input: CreateTemplateInput{Kind: "root"},
-			want:  TemplateOutput{Kind: "root", State: "draft"},
+			want:  TemplateOutput{Kind: "root", State: "draft", UpdatedAt: now},
 		},
 		{
 			name:  "派生用の空の下書きを作って保存する",
 			input: CreateTemplateInput{Kind: "derive"},
-			want:  TemplateOutput{Kind: "derive", State: "draft"},
+			want:  TemplateOutput{Kind: "derive", State: "draft", UpdatedAt: now},
 		},
 		{
 			name:    "種類が root・derive でなければ ErrInvalidKind",
@@ -101,12 +101,13 @@ func TestTemplateUsecase_Update(t *testing.T) {
 			state: template.StateDraft,
 			input: UpdateTemplateInput{TemplateID: id.String(), Name: " 入門 ", Body: rootBody, ExpectedRevision: 1},
 			want: TemplateOutput{
-				ID:       id.String(),
-				Kind:     "root",
-				Name:     "入門",
-				Body:     rootBody,
-				State:    "saved",
-				Revision: 2,
+				ID:        id.String(),
+				Kind:      "root",
+				Name:      "入門",
+				Body:      rootBody,
+				State:     "saved",
+				Revision:  2,
+				UpdatedAt: now,
 			},
 		},
 		{
@@ -114,12 +115,13 @@ func TestTemplateUsecase_Update(t *testing.T) {
 			state: template.StateSaved,
 			input: UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
 			want: TemplateOutput{
-				ID:       id.String(),
-				Kind:     "root",
-				Name:     "入門",
-				Body:     rootBody,
-				State:    "saved",
-				Revision: 2,
+				ID:        id.String(),
+				Kind:      "root",
+				Name:      "入門",
+				Body:      rootBody,
+				State:     "saved",
+				Revision:  2,
+				UpdatedAt: now,
 			},
 		},
 		{
@@ -129,12 +131,13 @@ func TestTemplateUsecase_Update(t *testing.T) {
 				TemplateID: strings.ToUpper(id.String()), Name: "入門", Body: rootBody, ExpectedRevision: 1,
 			},
 			want: TemplateOutput{
-				ID:       id.String(),
-				Kind:     "root",
-				Name:     "入門",
-				Body:     rootBody,
-				State:    "saved",
-				Revision: 2,
+				ID:        id.String(),
+				Kind:      "root",
+				Name:      "入門",
+				Body:      rootBody,
+				State:     "saved",
+				Revision:  2,
+				UpdatedAt: now,
 			},
 		},
 		{
@@ -266,12 +269,13 @@ func TestTemplateUsecase_UpdateDraft(t *testing.T) {
 			state: template.StateDraft,
 			input: UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", Body: "{用語x}", ExpectedRevision: 1},
 			want: TemplateOutput{
-				ID:       id.String(),
-				Kind:     "root",
-				Name:     "途中",
-				Body:     "{用語x}",
-				State:    "draft",
-				Revision: 2,
+				ID:        id.String(),
+				Kind:      "root",
+				Name:      "途中",
+				Body:      "{用語x}",
+				State:     "draft",
+				Revision:  2,
+				UpdatedAt: now,
 			},
 		},
 		{
@@ -369,7 +373,7 @@ func TestTemplateUsecase_Duplicate(t *testing.T) {
 			id:    id.String(),
 			want: TemplateOutput{
 				Kind: "root", Name: "前の名前のコピー", Description: "前の説明", LengthLabel: "3分", Body: "前の本文",
-				State: "draft", Revision: 0,
+				State: "draft", Revision: 0, UpdatedAt: now,
 			},
 		},
 		{
@@ -378,7 +382,7 @@ func TestTemplateUsecase_Duplicate(t *testing.T) {
 			id:    id.String(),
 			want: TemplateOutput{
 				Kind: "root", Name: "前の名前のコピー", Description: "前の説明", LengthLabel: "3分", Body: "前の本文",
-				State: "draft", Revision: 0,
+				State: "draft", Revision: 0, UpdatedAt: now,
 			},
 		},
 		{
@@ -392,6 +396,7 @@ func TestTemplateUsecase_Duplicate(t *testing.T) {
 				LengthLabel: "3分",
 				Body:        "前の本文",
 				State:       "draft",
+				UpdatedAt:   now,
 			},
 		},
 		{
@@ -472,11 +477,11 @@ func TestTemplateUsecase_List(t *testing.T) {
 			want: []TemplateOutput{
 				{
 					ID: saved.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
-					Body: "前の本文", State: "saved", Revision: 1,
+					Body: "前の本文", State: "saved", Revision: 1, UpdatedAt: base,
 				},
 				{
 					ID: draft.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
-					Body: "前の本文", State: "draft", Revision: 1,
+					Body: "前の本文", State: "draft", Revision: 1, UpdatedAt: base,
 				},
 			},
 		},

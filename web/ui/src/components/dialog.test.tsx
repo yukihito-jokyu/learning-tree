@@ -37,7 +37,9 @@ afterEach(() => {
 
 type Handlers = { onConfirm: () => void; onCancel: () => void };
 
-function renderDialog(props: { open?: boolean; pending?: boolean; confirmDisabled?: boolean } = {}) {
+function renderDialog(
+  props: { open?: boolean; pending?: boolean; confirmDisabled?: boolean; cancelLabel?: string } = {},
+) {
   const handlers: Handlers = { onConfirm: vi.fn<() => void>(), onCancel: vi.fn<() => void>() };
   const view = render(
     <Dialog
@@ -47,6 +49,7 @@ function renderDialog(props: { open?: boolean; pending?: boolean; confirmDisable
       confirmVariant="destructive"
       pending={props.pending}
       confirmDisabled={props.confirmDisabled}
+      cancelLabel={props.cancelLabel}
       {...handlers}
     >
       元に戻せません。
@@ -69,10 +72,13 @@ describe("Dialog の見た目", () => {
     expect(screen.getByText("元に戻せません。").classList).toContain("text-muted-foreground");
   });
 
-  it("ボタンは右寄せで、左が「やめる」、右が実行", () => {
-    renderDialog();
+  it.each([
+    { name: "ボタンは右寄せで、左が「やめる」、右が実行", cancelLabel: undefined, wantCancel: "やめる" },
+    { name: "cancelLabel を渡すと、左の文を替える", cancelLabel: "このまま残る", wantCancel: "このまま残る" },
+  ])("$name", ({ cancelLabel, wantCancel }) => {
+    renderDialog({ cancelLabel });
     const buttons = screen.getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toStrictEqual(["やめる", "削除する"]);
+    expect(buttons.map((button) => button.textContent)).toStrictEqual([wantCancel, "削除する"]);
     expect(buttons[0]?.parentElement?.classList).toContain("justify-end");
     expect(buttons[1]?.dataset.variant).toBe("destructive");
   });
