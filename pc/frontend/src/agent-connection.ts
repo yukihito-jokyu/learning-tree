@@ -38,7 +38,8 @@ const autoRetry = "しばらくすると自動でつなぎ直します。";
 
 // つながっていない理由ごとの説明。学習者がすることを書く
 const disconnectedDescriptions: Partial<Record<string, (agent: string) => string>> = {
-  node_not_found: () => "Node.js が見つかりません。Node.js 22 以上を入れてから、接続し直してください。",
+  node_not_found: () =>
+    "Node.js が見つかりません。Node.js 22 以上を入れ、ターミナルで node が使えることを確かめてから、接続し直してください。",
   install_failed: () =>
     "接続の部品を取り込めませんでした。ネットにつながっているかを確かめてから、接続し直してください。",
   start_failed: () => `接続の部品を起動できませんでした。${autoRetry}`,

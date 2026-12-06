@@ -17,11 +17,16 @@ import (
 )
 
 const (
-	// findNodeCommand は、学習者のログインシェルで node の場所を聞く命令。GUI から起動したアプリの PATH には
-	// Homebrew や nvm の場所が入っていないので、ログインシェルの PATH で探す。
-	findNodeCommand = "command -v node"
-	// findNodeTimeout は、ログインシェルの答えを待つ上限。
+	// nodeBegin と nodeEnd は、シェルの答えの node の場所を囲む印。シェルの初期化が出す文字に混ざっても取り出せるようにする。
+	nodeBegin = "__LT_NODE__"
+	nodeEnd   = "__LT_END__"
+	// findNodeCommand は、学習者のシェルで node の場所を聞く命令。GUI から起動したアプリの PATH には
+	// Homebrew や nvm の場所が入っていないので、ターミナルと同じ PATH で探す。
+	findNodeCommand = `printf '\n` + nodeBegin + `%s` + nodeEnd + `\n' "$(command -v node)"`
+	// findNodeTimeout は、シェルの答えを待つ上限。過ぎたらシェルとその子を止める。
 	findNodeTimeout = 15 * time.Second
+	// installTimeout は、npm ci の取り込み（約800MB）を待つ上限。過ぎたら npm とその子を止める。
+	installTimeout = 20 * time.Minute
 
 	// installedLockName は、取り込みが終わったときに写す package-lock.json の名前。
 	// アプリに入れた版と同じなら、取り込み直さない。
@@ -40,25 +45,43 @@ const (
 //go:embed agents/package.json agents/package-lock.json
 var agentFiles embed.FS
 
-var errNodeNotFound = errors.New("node not found in login shell")
+var (
+	errNodeNotFound = errors.New("node not found in login shell")
+	errNoNodeMark   = errors.New("no node mark in shell output")
+)
 
-// findNode は、学習者のログインシェルに node の絶対パスを聞く。
+// markedNode は、シェルの出力から印で囲んだ node の場所を取り出す。印が無ければ ok は false。
+func markedNode(out []byte) (string, bool) {
+	_, rest, ok := strings.Cut(string(out), nodeBegin)
+	if !ok {
+		return "", false
+	}
+
+	node, _, ok := strings.Cut(rest, nodeEnd)
+
+	return node, ok
+}
+
+// findNode は、学習者のシェルを対話のログインシェル（-ilc）で起こし、node の絶対パスを聞く。
+// nvm などは PATH を ~/.zshrc に書くので、対話のシェルにして ~/.zshrc も読ませる。
+// シェルとその子は findNodeTimeout か ctx の終わりで止め、初期化が後ろに残したものが出力を閉じなくても waitDelay で戻る。
 func (c *Client) findNode(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, findNodeTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, c.shell, "-lc", findNodeCommand) //nolint:gosec // G204: 学習者のログインシェルに決まった命令を聞く
+	cmd := exec.CommandContext(ctx, c.shell, "-ilc", findNodeCommand) //nolint:gosec // G204: 学習者のシェルに決まった命令を聞く
 	cmd.Env = c.environ
+	cmd.WaitDelay = waitDelay
+	stopWithChildren(cmd)
 
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("%w: %s -lc: %w", errNodeNotFound, c.shell, err)
+	// 初期化が後ろに残したものが出力を閉じないときは、答えを出した後でも err が入る。答えが読めれば使う
+	out, runErr := cmd.Output()
+
+	node, ok := markedNode(out)
+	if !ok {
+		return "", fmt.Errorf("%w: %s -ilc: %w", errNodeNotFound, c.shell, errors.Join(errNoNodeMark, runErr))
 	}
 
-	// ログインシェルが挨拶などを先に出しても、最後の行が答え
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-
-	node := strings.TrimSpace(lines[len(lines)-1])
 	if !filepath.IsAbs(node) {
 		return "", fmt.Errorf("%w: %q", errNodeNotFound, node)
 	}
@@ -70,8 +93,10 @@ func (c *Client) findNode(ctx context.Context) (string, error) {
 	return node, nil
 }
 
-// install は、アプリに入れた版の部品がまだ取り込まれていなければ、npm ci で取り込む。npm は node と同じフォルダのものを使う。
+// install は、アプリに入れた版の部品がまだ取り込まれていなければ、npm ci で取り込む。npm は node と同じフォルダのものを直に起動する
+// （asdf・mise・Volta では npm が台本や実行ファイルなので、node の引数にしない）。PATH の先頭には node のフォルダを入れる。
 // 取り込みのスクリプトは動かさない（部品の実行ファイルは OS ごとの optionalDependencies で入る）。
+// npm とその子は installTimeout か ctx の終わりで止める。
 func (c *Client) install(ctx context.Context, node string) error {
 	c.installMu.Lock()
 	defer c.installMu.Unlock()
@@ -105,11 +130,16 @@ func (c *Client) install(ctx context.Context, node string) error {
 		}
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, installTimeout)
+	defer cancel()
+
 	npm := filepath.Join(filepath.Dir(node), "npm")
 
-	cmd := exec.CommandContext(ctx, node, npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+	cmd := exec.CommandContext(ctx, npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
 	cmd.Dir = c.dir
 	cmd.Env = withNodePath(c.environ, node)
+	cmd.WaitDelay = waitDelay
+	stopWithChildren(cmd)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("npm ci: %w: %s", err, lastLine(out))
