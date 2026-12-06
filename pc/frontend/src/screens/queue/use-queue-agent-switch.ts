@@ -38,11 +38,12 @@ const stateConflictText: ErrorText = {
   description: "作成キューを読み直しました。作成のAIを変えられるのは待ちの依頼だけです。",
 };
 
-// ほかの画面で作成の AI が変えられていたときの文。読み直した AI を今の AI として示し、選んだものは残す
+// ほかの画面で作成の AI が変えられていたときの文。AI は2つだけなので、このとき今の AI は選んだ AI と同じになっている。
+// 「保存する」は押せないので、保存を促す文は出さない
 function agentChangedText(latest: Agent): ErrorText {
   return {
-    title: "別の画面で作成のAIが変わりました。",
-    description: `今は ${agentLabel(latest)} です。選んだAIはそのまま残しています。保存すると、選んだAIに変えます。`,
+    title: "別の画面でAIが変わりました。",
+    description: `今のAIは ${agentLabel(latest)} です。`,
   };
 }
 
@@ -65,10 +66,10 @@ export function agentOptions(connections: readonly AgentConnectionResponse[] | u
 type FocusTarget = "choice" | "save" | "closedBanner";
 
 // 送るのは開いたときの版にする。開いている間に別の画面で変わったら REVISION_CONFLICT になり、読み直した版へ進める。
-// AI も変えられていたら、選んだものは残したまま、今の AI を示す（もう一度保存すれば選んだ AI に変わる）。
+// AI も変えられていたら（AI は2つだけなので、今の AI は選んだ AI と同じになっている）、今の AI を示して選んでいる丸へ移す。
 // 処理役が先に取り出した（STATE_CONFLICT）ときは、もう変えられないので閉じ、誤りを右の枠に残して、その文へフォーカスを移す。
 // 保存の間は「保存する」が押せなくなりフォーカスが外れるので、終わったら flushSync で描いてから、誤りに合う所へ移す。
-// 読み直した AI が選んだものと同じになり「保存する」が押せないときは、選んでいる丸へ移す（rules 10.10）
+// 選んでいる丸も保存の間は押せないので、丸へ移すのも flushSync の後にする（rules 10.10）
 export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
   const queryClient = useQueryClient();
   const mutation = useSwitchAgentRequestMutation();
@@ -79,7 +80,7 @@ export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
   const [error, setError] = useState<ErrorText | null>(null);
   // 閉じた後に右の枠に残す誤り
   const [closedError, setClosedError] = useState<ErrorText | null>(null);
-  const choiceGroup = useRef<HTMLDivElement | null>(null);
+  const choiceGroup = useRef<HTMLElement | null>(null);
   const saveButton = useRef<HTMLButtonElement | null>(null);
   const banner = useRef<HTMLDivElement | null>(null);
   const unchangedNoteId = useId();
@@ -92,7 +93,7 @@ export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
 
   // 選択肢を包む要素に付ける ref。開いたときに選んでいる丸へ移すのは、dialog の showModal に任せる（autofocus の丸へ移す）。
   // 子の ref は dialog の ref より先に走るので、showModal の前に属性が付く
-  const choiceRef = (element: HTMLDivElement | null) => {
+  const choiceRef = (element: HTMLElement | null) => {
     choiceGroup.current = element;
     element?.querySelector<HTMLInputElement>("input:checked")?.setAttribute("autofocus", "");
   };
@@ -135,7 +136,7 @@ export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
         setDraft({ ...current, revision: latest.revision, base: latest.agent });
         if (latest.agent !== current.base) {
           setError(agentChangedText(latest.agent));
-          return latest.agent === current.choice ? "choice" : "save";
+          return "choice";
         }
       }
     }

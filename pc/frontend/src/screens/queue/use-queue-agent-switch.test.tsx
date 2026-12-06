@@ -152,6 +152,8 @@ type SaveCase = {
   wantChoice: string;
   wantUnchanged: boolean;
   wantError: string | null;
+  // 見るときだけ書く Banner の説明
+  wantErrorDescription?: string;
   wantClosedError: string | null;
   // null なら見ない（閉じたときに開いたボタンへ戻すのは dialog の close に任せている）
   wantFocus: string | null;
@@ -197,11 +199,12 @@ const saveCases: SaveCase[] = [
   },
   {
     ...failedSave,
-    name: "別の画面で同じ AI に変えられた REVISION_CONFLICT は、今の AI を示し、保存するが押せないので選んでいる丸へ移る",
+    name: "別の画面で同じ AI に変えられた REVISION_CONFLICT は、今の AI だけを示し、保存するが押せないので選んでいる丸へ移る",
     answer: appError("REVISION_CONFLICT"),
     listAfter: [running, { ...waiting, revision: 4, agent: "codex" }],
     wantUnchanged: true,
-    wantError: "別の画面で作成のAIが変わりました。",
+    wantError: "別の画面でAIが変わりました。",
+    wantErrorDescription: "今のAIは Codex です。",
     wantFocus: "Codex",
   },
   {
@@ -240,6 +243,9 @@ describe("useQueueAgentSwitch の保存するとき", () => {
       expect(hook().choice).toBe(tt.wantChoice);
       expect(hook().unchanged).toBe(tt.wantUnchanged);
       expect(hook().error?.title ?? null).toBe(tt.wantError);
+      if (tt.wantErrorDescription !== undefined) {
+        expect(hook().error?.description).toBe(tt.wantErrorDescription);
+      }
       expect(hook().closedError?.title ?? null).toBe(tt.wantClosedError);
       if (tt.wantFocus !== null) {
         expect(focusName()).toBe(tt.wantFocus);
