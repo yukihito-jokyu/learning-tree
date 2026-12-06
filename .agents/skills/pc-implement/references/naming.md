@@ -74,6 +74,7 @@
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
 | （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
 | （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
+| （文を）試しに読む。設計書の境界の名前が `VoiceService.Try` と決めている | `Try` | `VoiceService.Try` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -156,6 +157,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
+| 文を試しに読む（VoiceService.Try） | `voice` | `Try` | `useTryVoiceMutation` |
 
 ### 2.3 画面
 
@@ -227,3 +229,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice`（名前の形が違うか、local-tts が答えて登録した声に無い） | 登録した声ではありません。 |
 | `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
 | `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |
+| `VOICE_INVALID_TEXT` | `voice.ErrInvalidText` | 試しに読む文が正しくありません。 |
+| `TTS_NOT_READY` | 設計書の声の道具の「local-ttsを使えないとTTS_NOT_READY」（`usecase.ErrLocalTTSMissing`・`usecase.ErrUVMissing`・`usecase.ErrShellNoAnswer`） | local-tts がこの PC にまだ用意されていません。 |
+| `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（設計書にコードが無い。`ErrRevisionConflict` → `REVISION_CONFLICT` と同じく、エラーの名前から `Err` を除いて大文字のスネークケースにする。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |

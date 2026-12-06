@@ -800,16 +800,18 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 }
 
 // fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。聞かれた場所を asked に順に残す。
+// answerFirst は、err を決めていても初めのその回数だけは話者を答える（途中で止まった ENGINE）。
 type fakeVoicevoxClient struct {
-	speakers []VoicevoxSpeaker
-	err      error
-	asked    []string
+	speakers    []VoicevoxSpeaker
+	err         error
+	answerFirst int
+	asked       []string
 }
 
 func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
 	c.asked = append(c.asked, baseURL)
 
-	if c.err != nil {
+	if c.err != nil && len(c.asked) > c.answerFirst {
 		return nil, c.err
 	}
 

@@ -140,6 +140,7 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 // Try は、文と声を検査し、local-tts の speak で読ませた WAV を返す（設計書の「試しに読む（VoiceService.Try）」）。
 // 状態は変えない。VOICEVOX なら先に ENGINE に話者を聞き、答えなければ ErrVoicevoxNotRunning、話者が無ければ断る
 // （speak の失敗を待たずに「VOICEVOX が起動していません」と示すため。設計書の確認条件「プロジェクトの声の参照がvoicevox:3で…」）。
+// 合成の途中で止まったときも ErrVoicevoxNotRunning にする（speakError）。
 // 同じエンジンで前の作業があれば、local-tts のエンジンのサーバーが終わるまで待たせる（設計書の並行制御「local-ttsのエンジンのサーバー」）。
 func (uc *VoiceUsecase) Try(ctx context.Context, in TryVoiceInput) (*TryVoiceOutput, error) {
 	trial, err := voice.NewTrial(in.Text, in.Engine, in.Voice, in.Speaker, in.VoicevoxURL)
@@ -167,10 +168,24 @@ func (uc *VoiceUsecase) Try(ctx context.Context, in TryVoiceInput) (*TryVoiceOut
 		VoicevoxURL: sel.VoicevoxURL(),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("speak: %w", err)
+		return nil, uc.speakError(ctx, sel, err)
 	}
 
 	return &TryVoiceOutput{WAV: wav}, nil
+}
+
+// speakError は speak の失敗を包む。VOICEVOX で、local-tts は動いたのに失敗したときは、ENGINE に聞き直し、
+// 答えなければ合成の途中で止まったとして ErrVoicevoxNotRunning にする（設計書の確認条件「プロジェクトの声の参照がvoicevox:3で…」）。
+func (uc *VoiceUsecase) speakError(ctx context.Context, sel voice.Selection, err error) error {
+	ttsUnavailable := errors.Is(err, ErrLocalTTSMissing) || errors.Is(err, ErrUVMissing) ||
+		errors.Is(err, ErrShellNoAnswer)
+	if sel.Engine() == voice.EngineVoicevox && !ttsUnavailable {
+		if _, askErr := uc.voicevox.Speakers(ctx, sel.VoicevoxURL()); askErr != nil {
+			return fmt.Errorf("speak: %w: %w: %w", ErrVoicevoxNotRunning, err, askErr)
+		}
+	}
+
+	return fmt.Errorf("speak: %w", err)
 }
 
 // checkRegistered は、選んだ声が今あるかを確かめる。録音から作った声は local-tts の登録した声に、

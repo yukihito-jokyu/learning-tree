@@ -313,6 +313,7 @@ func TestVoiceUsecase_Try(t *testing.T) {
 		want       TryVoiceOutput
 		wantSpoken []TTSSpeech
 		wantErr    error
+		wantNotErr error // 返すエラーが包んでいてはいけないもの
 	}{
 		{
 			name:     "録音から作った声で読ませた WAV を返す",
@@ -379,6 +380,38 @@ func TestVoiceUsecase_Try(t *testing.T) {
 			wantErr: ErrUVMissing,
 		},
 		{
+			name:     "VOICEVOX ENGINE が合成の途中で止まれば ErrVoicevoxNotRunning にする",
+			tts:      &fakeLocalTTSClient{speakErr: errFake},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, err: errFake, answerFirst: 1},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr: ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "VOICEVOX ENGINE が答え続けていれば、speak の失敗をそのまま包む",
+			tts:      &fakeLocalTTSClient{speakErr: errFake},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr:    errFake,
+			wantNotErr: ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "VOICEVOX でも local-tts を使えなければ、ENGINE が止まっていても local-tts の理由を返す",
+			tts:      &fakeLocalTTSClient{speakErr: ErrUVMissing},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, err: errFake, answerFirst: 1},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr:    ErrUVMissing,
+			wantNotErr: ErrVoicevoxNotRunning,
+		},
+		{
 			name:     "speak が失敗すれば、エラーを包んで返す",
 			tts:      &fakeLocalTTSClient{speakErr: errFake},
 			voicevox: &fakeVoicevoxClient{speakers: speakers},
@@ -398,8 +431,8 @@ func TestVoiceUsecase_Try(t *testing.T) {
 			uc := NewVoiceUsecase(repo, fakeTxManager{}, tt.tts, tt.voicevox)
 
 			got, err := uc.Try(t.Context(), tt.input)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Try() error = %v, wantErr %v", err, tt.wantErr)
+			if !errors.Is(err, tt.wantErr) || (tt.wantNotErr != nil && errors.Is(err, tt.wantNotErr)) {
+				t.Fatalf("Try() error = %v, wantErr %v, wantNotErr %v", err, tt.wantErr, tt.wantNotErr)
 			}
 
 			if !reflect.DeepEqual(tt.tts.spoken, tt.wantSpoken) {
