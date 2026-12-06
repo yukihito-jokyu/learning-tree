@@ -195,7 +195,7 @@ func (id ID) String() string { return string(id) }
 
 1つだけでも `var ( ... )` のブロックで書き、メッセージは `"<集約>: "` で始める。
 
-エラーの名前は次の4つの形だけにする。画面とスマホに返すコードは、この名前から機械的に決まる（4.3）。
+エラーの名前は次の5つの形だけにする。画面とスマホに返すコードは、この名前から機械的に決まる（4.3）。
 
 | 場面 | 名前 | 例 |
 |---|---|---|
@@ -203,8 +203,9 @@ func (id ID) String() string { return string(id) }
 | 対象が無い（設計書の `NOT_FOUND`） | `ErrNotFound` | — |
 | 状態の遷移の表にない変化（設計書の `STATE_CONFLICT`） | `ErrInvalidTransition` | — |
 | 設計書の境界に、`INVALID_INPUT` などの共通のコードとは別の名前のコードと項目がある（「テンプレートを作る・保存する・複製する」の `placeholder_error` の `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` と `names`） | `Err<コードの PascalCase>` と、項目を持つ `<名前>Error` の struct（`Err` に `Err<コード>` を入れ、`Unwrap` で返す） | `template.ErrMissingPlaceholder` と `*template.PlaceholderError` |
+| 入力の検査に落ちたことに、設計書の境界が値を添える（「録音を確かめる」の「長さの誤りの文には測った長さを入れる」） | `ErrInvalid<項目>` と、値を持つ `<値の名前>Error` の struct（`Err` に `ErrInvalid<項目>` を入れ、`Unwrap` で返す）。使う側は `errors.Is` で `ErrInvalid<項目>` と見分け（コードは同じ）、`errors.As` で値を取る | `voice.ErrInvalidRecording` と `*voice.SecondsError` |
 
-- この4つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
+- この5つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
 - ID の形の誤りは、項目のパス（`project_id` なら `ErrInvalidProjectID`）で名付ける
 
 ```go
