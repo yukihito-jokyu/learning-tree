@@ -8,19 +8,24 @@ type TextAreaProps = React.ComponentProps<"textarea"> & {
   label: string;
   // 入力欄の下に出す誤りの文。空か無ければ出さない
   error?: string;
+  // ラベルと同じ行の右端に出す補足（テンプレートの「差し込む位置」）。無ければ出さない
+  labelAside?: React.ReactNode;
 };
 
 // 晴天の TextArea。複数行の TextField で、HTML の label と textarea で作る。見た目と誤りの出し方は TextField と同じ
-export function TextArea({ label, error, id, className, ...props }: TextAreaProps) {
+export function TextArea({ label, error, labelAside, id, className, ...props }: TextAreaProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const errorId = `${inputId}-error`;
   const invalid = error !== undefined && error.trim() !== "";
   return (
     <div data-slot="text-area" className="flex flex-col gap-2">
-      <label htmlFor={inputId} className="text-caption font-bold text-foreground">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={inputId} className="text-caption font-bold text-foreground">
+          {label}
+        </label>
+        {labelAside === undefined ? null : <span className="text-caption text-muted-foreground">{labelAside}</span>}
+      </div>
       <textarea
         id={inputId}
         aria-invalid={invalid ? true : undefined}
