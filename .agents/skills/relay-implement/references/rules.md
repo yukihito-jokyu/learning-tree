@@ -19,7 +19,7 @@ relay/
   vitest.config.ts             テストの設定（初めてのテストで作る。11 章）
   src/
     index.ts                   入口。route.ts の答え（窓口の範囲）で api・pc・pub に振り分けるだけ
-    route.ts                   住所・経路・方法から窓口を決める純粋な関数と、窓口の表（経路と許す方法）
+    route.ts                   経路・方法から窓口を決める純粋な関数と、窓口の表（経路と許す方法）
     api.ts                     /api/ の窓口（スマホアプリ）
     pc.ts                      /pc/ の窓口（PC）
     pub.ts                     /pub/ の窓口（公開ページ）
@@ -62,7 +62,7 @@ relay/
 
 ## 2 入口（`index.ts`）と振り分け（`route.ts`）
 
-- 住所・経路・方法から窓口を決めるのは `route.ts` の `routeRequest` だけにする。設計書「住所と経路で静的ファイルと窓口に振り分ける」の検査順のとおり、住所（`env.PUBLIC_HOST` と比べる）→ 経路 → 方法の順に確かめ、`{ kind: "endpoint", area }`・`{ kind: "not_found" }`・`{ kind: "method_not_allowed" }` のどれかを返す
+- 経路・方法から窓口を決めるのは `route.ts` の `routeRequest` だけにする。設計書「住所と経路で静的ファイルと窓口に振り分ける」の検査順のとおり、経路 → 方法の順に確かめ、`{ kind: "endpoint", area }`・`{ kind: "not_found" }`・`{ kind: "method_not_allowed" }` のどれかを返す
 - 窓口の経路と許す方法は、`route.ts` の窓口の表（`endpoints`）に1行ずつ書く。窓口を足すときは、この表に行を足す
 - `index.ts` は `routeRequest` の答えで分けるだけにする。ほかの判断を書かない
   - `not_found` は `404` と `NOT_FOUND`、`method_not_allowed` は `405` と `METHOD_NOT_ALLOWED` を返す
@@ -84,8 +84,8 @@ const handlers = { api: handleApi, pc: handlePc, pub: handlePub } as const;
 
 export default {
   fetch(request, env): Response | Promise<Response> {
-    const { hostname, pathname } = new URL(request.url);
-    const route = routeRequest({ hostname, pathname, method: request.method }, env.PUBLIC_HOST);
+    const { pathname } = new URL(request.url);
+    const route = routeRequest({ pathname, method: request.method });
     if (route.kind === "not_found") {
       return errorResponse("NOT_FOUND");
     }
@@ -105,7 +105,7 @@ export default {
 
 - 書き出すのは `handle<窓口>(request: Request, env: Env): Response | Promise<Response>` の1つだけ。`await` のない関数に `async` を付けない（lint で止まる）
 - ファイルの中は、使われる関数を先に、書き出す `handle<窓口>` を最後に書く（定義より前に使うと lint で止まる）
-- 中で `` `${request.method} ${pathname}` `` を `switch` で分け、経路ごとの関数 `handle<動詞><名詞>`（例：`handlePair`）を呼ぶ。当たらなければ `NOT_FOUND`。住所の違い（404）と方法の違い（405）は入口の `routeRequest` で先に断るので、ここの既定は窓口の表にある経路の取りこぼしとして `NOT_FOUND` のままでよい
+- 中で `` `${request.method} ${pathname}` `` を `switch` で分け、経路ごとの関数 `handle<動詞><名詞>`（例：`handlePair`）を呼ぶ。当たらなければ `NOT_FOUND`。表に無い経路（404）と方法の違い（405）は入口の `routeRequest` で先に断るので、ここの既定は窓口の表にある経路の取りこぼしとして `NOT_FOUND` のままでよい
 - 住所の中の値（`/pub/maps/{slug}`）は、`switch` の前に `URLPattern` で取り出す
 - 経路ごとの関数は、**設計書の「検査順」の順に**検査を書く。順を入れ替えない
 - Durable Object は `env.RELAY.getByName(env.PC_ID)` で取り、メソッドを直接呼ぶ（RPC）。`fetch` を使うのは WebSocket の受け渡し（5.3）だけ
