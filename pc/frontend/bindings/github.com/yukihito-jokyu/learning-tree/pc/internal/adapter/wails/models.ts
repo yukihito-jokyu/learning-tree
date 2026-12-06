@@ -297,6 +297,24 @@ export interface UpdateProjectResponse {
 }
 
 /**
+ * UpdateRequestRequest は、待ちの依頼の指示文の写しを置き換えるときの入力
+ * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。ExpectedRevision は画面が持っている版。
+ */
+export interface UpdateRequestRequest {
+    "requestId": string;
+    "expectedRevision": number;
+    "instruction": string;
+}
+
+/**
+ * UpdateRequestResponse は、指示文を直した依頼の版と待ちの並び。
+ */
+export interface UpdateRequestResponse {
+    "revision": number;
+    "queuePosition": number;
+}
+
+/**
  * UpdateTemplateRequest はテンプレートを検査して保存済みにするときの入力（設計書の op=save）。
  * ExpectedRevision は画面が持っている版。
  */

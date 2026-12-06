@@ -265,14 +265,36 @@ func (r *RequestRepository) UpdatePosition(ctx context.Context, req *request.Req
 			AND revision = ?
 	`
 
+	return r.updateWaiting(ctx, q, req.QueuePosition(), req)
+}
+
+// UpdateInstruction は、待ちのままで保存した版が req.Revision() - 1 のときだけ、指示文と版を書き換える。
+// 処理役が先に取り出した（待ちでなくなった）ときと版が違うときは、書かずに usecase.ErrRevisionConflict を返す。
+func (r *RequestRepository) UpdateInstruction(ctx context.Context, req *request.Request) error {
+	const q = `
+		UPDATE requests
+		SET
+			instruction = ?,
+			revision = ?
+		WHERE id = ?
+			AND state = 'waiting'
+			AND revision = ?
+	`
+
+	return r.updateWaiting(ctx, q, req.Instruction(), req)
+}
+
+// updateWaiting は、待ちの依頼の1つの列と版を書き換える条件付きの更新 q を、value・新しい版・ID・保存した版の順の値で流す。
+// 1行も変わらなければ（待ちでないか版が違えば）usecase.ErrRevisionConflict を返す。
+func (r *RequestRepository) updateWaiting(ctx context.Context, q string, value any, req *request.Request) error {
 	res, err := conn(ctx, r.db).ExecContext(ctx, q,
-		req.QueuePosition(),
+		value,
 		req.Revision(),
 		req.ID().String(),
 		req.Revision()-1,
 	)
 	if err != nil {
-		return fmt.Errorf("update request position: %w", err)
+		return fmt.Errorf("update waiting request: %w", err)
 	}
 
 	n, err := res.RowsAffected()

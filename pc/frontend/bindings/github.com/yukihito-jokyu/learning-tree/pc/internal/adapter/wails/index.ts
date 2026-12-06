@@ -48,6 +48,8 @@ export type {
     UpdateDraftTemplateResponse,
     UpdateProjectRequest,
     UpdateProjectResponse,
+    UpdateRequestRequest,
+    UpdateRequestResponse,
     UpdateTemplateRequest,
     UpdateTemplateResponse,
     VoiceEngineResponse,
