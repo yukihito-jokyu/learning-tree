@@ -1,0 +1,231 @@
+package usecase
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+func TestRequestUsecase_Create(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	p := reconstructProject(project.NewID(), "線形代数", now, now)
+	newTemplate := func(kind template.Kind, state template.State) *template.Template {
+		return template.Reconstruct(template.Record{
+			ID: template.NewID(), Kind: kind, Name: "回", LengthLabel: "3分",
+			Body:  "{プロジェクト名}の{動画の題}（前：{前の回の題}）。{解説する内容}を{長さ}で{声}",
+			State: state, Revision: 1, CreatedAt: now, UpdatedAt: now,
+		})
+	}
+	root := newTemplate(template.KindRoot, template.StateSaved)
+	derive := newTemplate(template.KindDerive, template.StateSaved)
+	draft := newTemplate(template.KindRoot, template.StateDraft)
+	ptr := func(s string) *string { return &s }
+	valid := func() CreateRequestInput {
+		return CreateRequestInput{
+			Kind: "root", ProjectID: p.ID().String(), TemplateID: root.ID().String(),
+			Title: " 行列の固有値 ", Description: "2行2列の例",
+		}
+	}
+	with := func(f func(*CreateRequestInput)) CreateRequestInput {
+		in := valid()
+		f(&in)
+
+		return in
+	}
+
+	tests := []struct {
+		name            string
+		defaultAgent    string
+		videosErr       error
+		requestsErr     error
+		templatesErr    error
+		settingsErr     error
+		input           CreateRequestInput
+		wantAgent       request.Agent
+		wantInstruction string
+		wantErr         error
+	}{
+		{
+			name:            "作成中の動画と、指示文を写した待ちの依頼を、最大+1 の並びで作る",
+			defaultAgent:    "codex",
+			input:           valid(),
+			wantAgent:       request.AgentCodex,
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:            "AI を頼めば設定の既定より優先する",
+			defaultAgent:    "codex",
+			input:           with(func(in *CreateRequestInput) { in.Agent = ptr("claude_code") }),
+			wantAgent:       request.AgentClaudeCode,
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:            "既定の AI を保存していなければ Claude Code にする",
+			input:           valid(),
+			wantAgent:       request.AgentClaudeCode,
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:    "kind が root でなければ ErrInvalidKind",
+			input:   with(func(in *CreateRequestInput) { in.Kind = "derive" }),
+			wantErr: request.ErrInvalidKind,
+		},
+		{
+			name:    "プロジェクトの ID が UUID の形でなければ ErrInvalidProjectID",
+			input:   with(func(in *CreateRequestInput) { in.ProjectID = "x" }),
+			wantErr: project.ErrInvalidProjectID,
+		},
+		{
+			name:    "テンプレートの ID が無ければ ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = "" }),
+			wantErr: request.ErrInvalidTemplateID,
+		},
+		{
+			name:    "題が空白だけなら ErrInvalidTitle",
+			input:   with(func(in *CreateRequestInput) { in.Title = "　 " }),
+			wantErr: video.ErrInvalidTitle,
+		},
+		{
+			name:    "題が101文字なら ErrInvalidTitle",
+			input:   with(func(in *CreateRequestInput) { in.Title = strings.Repeat("あ", 101) }),
+			wantErr: video.ErrInvalidTitle,
+		},
+		{
+			name:    "解説する内容が4001文字なら ErrInvalidDescription",
+			input:   with(func(in *CreateRequestInput) { in.Description = strings.Repeat("あ", 4001) }),
+			wantErr: request.ErrInvalidDescription,
+		},
+		{
+			name:    "題と内容の両方が正しくなければ、題の誤りを先に返す",
+			input:   with(func(in *CreateRequestInput) { in.Title, in.Description = "", strings.Repeat("あ", 4001) }),
+			wantErr: video.ErrInvalidTitle,
+		},
+		{
+			name:    "頼んだ AI が決まった値でなければ ErrInvalidAgent",
+			input:   with(func(in *CreateRequestInput) { in.Agent = ptr("gpt") }),
+			wantErr: request.ErrInvalidAgent,
+		},
+		{
+			name:    "無いプロジェクトなら ErrNotFound",
+			input:   with(func(in *CreateRequestInput) { in.ProjectID = project.NewID().String() }),
+			wantErr: project.ErrNotFound,
+		},
+		{
+			name:    "無いテンプレートなら ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = template.NewID().String() }),
+			wantErr: request.ErrInvalidTemplateID,
+		},
+		{
+			name:    "派生用のテンプレートなら ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = derive.ID().String() }),
+			wantErr: request.ErrInvalidTemplateID,
+		},
+		{
+			name:    "下書きのテンプレートなら ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = draft.ID().String() }),
+			wantErr: request.ErrInvalidTemplateID,
+		},
+		{name: "テンプレートを読めなければエラーを包んで返す", templatesErr: errFake, input: valid(), wantErr: errFake},
+		{name: "設定を読めなければエラーを包んで返す", settingsErr: errFake, input: valid(), wantErr: errFake},
+		{name: "動画の記録に書けなければエラーを包んで返す", videosErr: errFake, input: valid(), wantErr: errFake},
+		{name: "依頼の記録に書けなければエラーを包んで返す", requestsErr: errFake, input: valid(), wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			settings := map[string]string{}
+			if tt.defaultAgent != "" {
+				settings["default_agent"] = tt.defaultAgent
+			}
+
+			videos := &fakeVideoRepository{latestRootTitle: "行列の積", err: tt.videosErr}
+			requests := &fakeRequestRepository{maxPosition: 4, err: tt.requestsErr}
+			uc := NewRequestUsecase(RequestRecords{
+				Requests: requests,
+				Videos:   videos,
+				Projects: &fakeProjectRepository{projects: []*project.Project{p}},
+				Templates: &fakeTemplateRepository{
+					templates: []*template.Template{root, derive, draft},
+					err:       tt.templatesErr,
+				},
+				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
+			}, recordingTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Create(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Create() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				if len(requests.requests) != 0 {
+					t.Errorf("失敗したのに依頼を足した: %d", len(requests.requests))
+				}
+
+				return
+			}
+
+			checkCreatedRequest(t, got, videos, requests, createdRequestWant{
+				projectID:   p.ID(),
+				templateID:  root.ID(),
+				agent:       tt.wantAgent,
+				instruction: tt.wantInstruction,
+				now:         now,
+			})
+		})
+	}
+}
+
+// createdRequestWant は、作った動画と依頼に期待する値。
+type createdRequestWant struct {
+	projectID   project.ID
+	templateID  template.ID
+	agent       request.Agent
+	instruction string
+	now         time.Time
+}
+
+// checkCreatedRequest は、返した ID と、トランザクションの中で足した動画と依頼の値が合っているかを確かめる。
+func checkCreatedRequest(
+	t *testing.T,
+	got *CreateRequestOutput,
+	videos *fakeVideoRepository,
+	requests *fakeRequestRepository,
+	want createdRequestWant,
+) {
+	t.Helper()
+
+	if len(videos.videos) != 1 || len(requests.requests) != 1 {
+		t.Fatalf("足した動画 = %d, 依頼 = %d, want 1 と 1", len(videos.videos), len(requests.requests))
+	}
+
+	v, r := videos.videos[0], requests.requests[0]
+
+	if wantOut := (CreateRequestOutput{RequestID: r.ID().String(), VideoID: v.ID().String()}); *got != wantOut {
+		t.Errorf("Create() = %+v, want %+v", *got, wantOut)
+	}
+
+	if v.Title() != "行列の固有値" || v.ProjectID() != want.projectID || v.State() != video.StateMaking {
+		t.Errorf("動画 = (%q, %q, %q), want (行列の固有値, %q, making)", v.Title(), v.ProjectID(), v.State(), want.projectID)
+	}
+
+	if r.VideoID() != v.ID() || r.ProjectID() != want.projectID || r.TemplateID() != want.templateID ||
+		r.State() != request.StateWaiting || r.QueuePosition() != 5 || r.Agent() != want.agent ||
+		r.Instruction() != want.instruction || !r.CreatedAt().Equal(want.now) {
+		t.Errorf("依頼 = %+v, want 動画 %q・待ち・並び 5・%q・%q", r, v.ID(), want.agent, want.instruction)
+	}
+
+	if videos.createdOutsideTx != 0 || requests.createdOutsideTx != 0 {
+		t.Errorf("トランザクションの外で足した: 動画 %d, 依頼 %d", videos.createdOutsideTx, requests.createdOutsideTx)
+	}
+}

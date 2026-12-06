@@ -5,7 +5,9 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -55,6 +57,11 @@ var errorCodes = []struct {
 	{err: template.ErrNotFound, code: "TEMPLATE_NOT_FOUND"},
 	{err: template.ErrMissingPlaceholder, code: "MISSING_PLACEHOLDER"},
 	{err: template.ErrUnknownPlaceholder, code: "UNKNOWN_PLACEHOLDER"},
+	{err: request.ErrInvalidKind, code: "REQUEST_INVALID_KIND"},
+	{err: request.ErrInvalidTemplateID, code: "REQUEST_INVALID_TEMPLATE_ID"},
+	{err: request.ErrInvalidDescription, code: "REQUEST_INVALID_DESCRIPTION"},
+	{err: request.ErrInvalidAgent, code: "REQUEST_INVALID_AGENT"},
+	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
 
