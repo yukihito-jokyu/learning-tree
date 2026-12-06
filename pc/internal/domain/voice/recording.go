@@ -5,9 +5,10 @@ import "slices"
 const (
 	// MaxRecordingBytes は、録音の大きさの上限（設計書の「録音を確かめる（VoiceService.CheckRecording）」の20MiB）。
 	MaxRecordingBytes = 20 << 20
-	// minRecordingSeconds と maxRecordingSeconds は、受ける録音の長さ（等号を含む。local-tts の録音の目安）。
+	// minRecordingSeconds は、受ける録音の長さの下限（等号を含む。local-tts の録音の目安）。
 	minRecordingSeconds = 5
-	maxRecordingSeconds = 30
+	// MaxRecordingSeconds は、受ける録音の長さの上限（等号を含む）。長い録音を WAV にするときに切る長さにも使う。
+	MaxRecordingSeconds = 30
 )
 
 // recordingExts は、受ける録音の拡張子（先頭の . を除く）。
@@ -42,7 +43,7 @@ func (r Recording) Ext() string { return r.ext }
 // CheckSeconds は、WAV にした録音の長さが5秒以上30秒以下かを確かめる（設計書の「録音を確かめる」の検査順の最後）。
 // 外れたら、測った長さを持つ *SecondsError を返す。
 func CheckSeconds(seconds float64) error {
-	if seconds < minRecordingSeconds || seconds > maxRecordingSeconds {
+	if seconds < minRecordingSeconds || seconds > MaxRecordingSeconds {
 		return &SecondsError{Err: ErrInvalidRecording, Seconds: seconds}
 	}
 

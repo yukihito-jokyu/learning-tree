@@ -803,15 +803,20 @@ func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]Voic
 	return c.speakers, nil
 }
 
-// fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさを「webm 9」の形で measured に順に残す。
+// fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。
 type fakeRecordingConverter struct {
 	seconds  float64
 	err      error
 	measured []string
 }
 
-func (c *fakeRecordingConverter) Measure(_ context.Context, data []byte, ext string) (float64, error) {
-	c.measured = append(c.measured, fmt.Sprintf("%s %d", ext, len(data)))
+func (c *fakeRecordingConverter) Measure(
+	_ context.Context,
+	data []byte,
+	ext string,
+	maxSeconds float64,
+) (float64, error) {
+	c.measured = append(c.measured, fmt.Sprintf("%s %d %g", ext, len(data), maxSeconds))
 
 	if c.err != nil {
 		return 0, c.err

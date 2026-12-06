@@ -34,7 +34,7 @@ func (uc *VoiceUsecase) CheckRecording(ctx context.Context, in CheckRecordingInp
 		return nil, err
 	}
 
-	seconds, err := uc.recordings.Measure(ctx, rec.Data(), rec.Ext())
+	seconds, err := uc.recordings.Measure(ctx, rec.Data(), rec.Ext(), voice.MaxRecordingSeconds)
 	if err != nil {
 		if errors.Is(err, ErrRecordingUnreadable) {
 			return nil, fmt.Errorf("measure recording: %w: %w", voice.ErrInvalidRecording, err)

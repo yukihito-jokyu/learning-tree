@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,22 +24,38 @@ func TestFFmpegClient_Measure(t *testing.T) {
 		[]wavChunk{{id: "fmt ", size: 16}, {id: "LIST", size: 5}, {id: "data", size: 12 * recordingBytesPerSecond}},
 	)
 
+	// 台本の FFmpeg。受けた引数を1回ごとに1行で残し、出力が - なら $PCM バイトの PCM を標準出力へ流し、ほかは $WAV を写す
+	script := `cat input.webm > "$ARGS_DIR/input"; echo "$@" >> "$ARGS_DIR/args"` + "\n" +
+		`for a; do out=$a; done` + "\n" +
+		`if [ "$out" = - ]; then head -c "$PCM" /dev/zero; else cp "$WAV" "$out"; fi` + "\n"
+	measureArgs := "-nostdin -hide_banner -loglevel error -i input.webm -vn -map_metadata -1 " +
+		"-ac 1 -ar 24000 -c:a pcm_s16le -f s16le -"
+	wavArgs := "-nostdin -hide_banner -loglevel error -i input.webm -vn -map_metadata -1 " +
+		"-ac 1 -ar 24000 -c:a pcm_s16le -t 30 -bitexact -f wav -y output.wav"
+
 	tests := []struct {
 		name        string
 		shell       string // 空なら FFmpeg の台本の場所を答えるシェル
-		ffmpeg      string // FFmpeg の台本の中身。$WAV は出力として写す WAV、最後の引数は出力の名前
+		ffmpeg      string // FFmpeg の台本の中身
+		pcmSeconds  int    // 1回目に流す PCM の長さ（秒）
 		want        float64
-		wantArgs    string
+		wantArgs    []string // FFmpeg が受けた引数（1回ごと）
 		wantErr     error
 		wantErrText string
 	}{
 		{
-			name: "WAV の data の大きさから長さを返す",
-			ffmpeg: `cat input.webm > "$ARGS_DIR/input"; echo "$@" > "$ARGS_DIR/args"` + "\n" +
-				`for a; do out=$a; done; cp "$WAV" "$out"` + "\n",
-			want: 12,
-			wantArgs: "-nostdin -hide_banner -loglevel error -i input.webm -vn -map_metadata -1 " +
-				"-ac 1 -ar 24000 -c:a pcm_s16le -bitexact -f wav -y output.wav",
+			name:       "先に長さを測り、範囲の中なら 30 秒で切った WAV の data の大きさから長さを返す",
+			ffmpeg:     script,
+			pcmSeconds: 12,
+			want:       12,
+			wantArgs:   []string{measureArgs, wavArgs},
+		},
+		{
+			name:       "測った長さが 30 秒を超えたら、WAV を作らずに測った長さを返す",
+			ffmpeg:     script,
+			pcmSeconds: 40,
+			want:       40,
+			wantArgs:   []string{measureArgs},
 		},
 		{
 			name:        "FFmpeg が変換できなければ、出力の最後の行を付けて録音の誤りにする",
@@ -47,7 +65,7 @@ func TestFFmpegClient_Measure(t *testing.T) {
 		},
 		{
 			name:    "FFmpeg が WAV でないものを書いたら、録音の誤りにする",
-			ffmpeg:  `for a; do out=$a; done; echo broken > "$out"` + "\n",
+			ffmpeg:  `for a; do out=$a; done; [ "$out" = - ] || echo broken > "$out"` + "\n",
 			wantErr: usecase.ErrRecordingUnreadable,
 		},
 		{
@@ -55,16 +73,20 @@ func TestFFmpegClient_Measure(t *testing.T) {
 			shell:   `printf '\n__LT_FFMPEG____LT_FFMPEG_END__\n'` + "\n",
 			wantErr: usecase.ErrFFmpegMissing,
 		},
-		{name: "シェルが答えなければ、FFmpeg が見つからないことにする", shell: "exit 1\n", wantErr: usecase.ErrFFmpegMissing},
+		{
+			name:    "シェルが答えなければ、local-tts と同じくシェルが答えないことにする",
+			shell:   "exit 1\n",
+			wantErr: usecase.ErrShellNoAnswer,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			c, f := newFFmpegFixture(t, tt.shell, tt.ffmpeg, twelve)
+			c, f := newFFmpegFixture(t, tt.shell, tt.ffmpeg, twelve, tt.pcmSeconds*recordingBytesPerSecond)
 
-			got, err := c.Measure(t.Context(), []byte("recorded"), "webm")
+			got, err := c.Measure(t.Context(), []byte("recorded"), "webm", 30)
 			if !errors.Is(err, tt.wantErr) || (tt.wantErrText != "" && !strings.Contains(err.Error(), tt.wantErrText)) {
 				t.Fatalf("Measure() error = %v, want %v %q", err, tt.wantErr, tt.wantErrText)
 			}
@@ -120,8 +142,8 @@ type ffmpegFixture struct {
 }
 
 // newFFmpegFixture は、t.TempDir() に FFmpeg の台本と、それを答えるシェルを置き、FFmpegClient を作る。
-// shell が空なら、FFmpeg の台本の場所を答えるシェルにする。台本は $WAV（wav の中身）と $ARGS_DIR を使える。
-func newFFmpegFixture(t *testing.T, shell, ffmpegScript string, wav []byte) (*FFmpegClient, ffmpegFixture) {
+// shell が空なら、FFmpeg の台本の場所を答えるシェルにする。台本は $WAV（wav の中身）・$PCM（pcm のバイト数）・$ARGS_DIR を使える。
+func newFFmpegFixture(t *testing.T, shell, ffmpegScript string, wav []byte, pcm int) (*FFmpegClient, ffmpegFixture) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -141,7 +163,10 @@ func newFFmpegFixture(t *testing.T, shell, ffmpegScript string, wav []byte) (*FF
 
 	writeTTSScript(t, filepath.Join(dir, "shell"), shell)
 
-	environ := []string{ttsBasePath, "HOME=" + filepath.Join(dir, "home"), "WAV=" + wavPath, "ARGS_DIR=" + f.argsDir}
+	environ := []string{
+		ttsBasePath, "HOME=" + filepath.Join(dir, "home"), "WAV=" + wavPath, "ARGS_DIR=" + f.argsDir,
+		"PCM=" + strconv.Itoa(pcm),
+	}
 
 	return NewFFmpegClient(filepath.Join(dir, "shell"), environ, filepath.Join(dir, "data", "tmp")), f
 }
@@ -156,8 +181,8 @@ func (f ffmpegFixture) assertCleaned(t *testing.T) {
 	}
 }
 
-// assertPassed は、FFmpeg の台本が受けた引数と録音の中身を確かめる。
-func (f ffmpegFixture) assertPassed(t *testing.T, wantArgs, wantInput string) {
+// assertPassed は、FFmpeg の台本が1回ごとに受けた引数と、録音の中身を確かめる。
+func (f ffmpegFixture) assertPassed(t *testing.T, wantArgs []string, wantInput string) {
 	t.Helper()
 
 	args, err := os.ReadFile(filepath.Join(f.argsDir, "args"))
@@ -170,7 +195,8 @@ func (f ffmpegFixture) assertPassed(t *testing.T, wantArgs, wantInput string) {
 		t.Fatal(err)
 	}
 
-	if strings.TrimSpace(string(args)) != wantArgs || string(input) != wantInput {
+	got := strings.Split(strings.TrimSpace(string(args)), "\n")
+	if !slices.Equal(got, wantArgs) || string(input) != wantInput {
 		t.Errorf("FFmpeg に渡したもの = %q %q, want %q %q", args, input, wantArgs, wantInput)
 	}
 }

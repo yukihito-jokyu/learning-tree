@@ -31,20 +31,20 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 			converter:    &fakeRecordingConverter{seconds: 12.5},
 			input:        CheckRecordingInput{Recording: rec, Ext: "webm"},
 			want:         CheckRecordingOutput{Seconds: 12.5},
-			wantMeasured: []string{"webm 9"},
+			wantMeasured: []string{"webm 9 30"},
 		},
 		{
 			name:         "ちょうど5秒なら受ける",
 			converter:    &fakeRecordingConverter{seconds: 5},
 			input:        CheckRecordingInput{Recording: rec, Ext: "m4a"},
 			want:         CheckRecordingOutput{Seconds: 5},
-			wantMeasured: []string{"m4a 9"},
+			wantMeasured: []string{"m4a 9 30"},
 		},
 		{
 			name:         "5秒に足りなければ、測った長さを付けて断る",
 			converter:    &fakeRecordingConverter{seconds: 3.2},
 			input:        CheckRecordingInput{Recording: rec, Ext: "mp4"},
-			wantMeasured: []string{"mp4 9"},
+			wantMeasured: []string{"mp4 9 30"},
 			wantErr:      voice.ErrInvalidRecording,
 			wantSeconds:  3.2,
 		},
@@ -52,7 +52,7 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 			name:         "30秒を超えたら、測った長さを付けて断る",
 			converter:    &fakeRecordingConverter{seconds: 30.5},
 			input:        CheckRecordingInput{Recording: rec, Ext: "wav"},
-			wantMeasured: []string{"wav 9"},
+			wantMeasured: []string{"wav 9 30"},
 			wantErr:      voice.ErrInvalidRecording,
 			wantSeconds:  30.5,
 		},
@@ -87,15 +87,30 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 			name:         "FFmpeg が変換できなければ、録音の誤りにする",
 			converter:    &fakeRecordingConverter{err: unreadable},
 			input:        CheckRecordingInput{Recording: rec, Ext: "ogg"},
-			wantMeasured: []string{"ogg 9"},
+			wantMeasured: []string{"ogg 9 30"},
 			wantErr:      ErrRecordingUnreadable,
 		},
 		{
 			name:         "FFmpeg が無ければ、そのことを包んで返す",
 			converter:    &fakeRecordingConverter{err: ErrFFmpegMissing},
 			input:        CheckRecordingInput{Recording: rec, Ext: "aac"},
-			wantMeasured: []string{"aac 9"},
+			wantMeasured: []string{"aac 9 30"},
 			wantErr:      ErrFFmpegMissing,
+		},
+		{
+			name:         "シェルが答えなければ、録音の誤りにせずそのことを包んで返す",
+			converter:    &fakeRecordingConverter{err: ErrShellNoAnswer},
+			input:        CheckRecordingInput{Recording: rec, Ext: "webm"},
+			wantMeasured: []string{"webm 9 30"},
+			wantErr:      ErrShellNoAnswer,
+		},
+		{
+			name:         "30秒を超えて測った長さは、WAV にしなくてもその長さで断る",
+			converter:    &fakeRecordingConverter{seconds: 3600},
+			input:        CheckRecordingInput{Recording: rec, Ext: "webm"},
+			wantMeasured: []string{"webm 9 30"},
+			wantErr:      voice.ErrInvalidRecording,
+			wantSeconds:  3600,
 		},
 	}
 
@@ -136,6 +151,10 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 // assertRecordingErr は、変換できなかった誤りも録音の誤りとして見分けられることと、長さの誤りに測った長さが付くことを確かめる。
 func assertRecordingErr(t *testing.T, err error, wantSeconds float64) {
 	t.Helper()
+
+	if errors.Is(err, ErrShellNoAnswer) && errors.Is(err, voice.ErrInvalidRecording) {
+		t.Errorf("CheckRecording() error = %v, want 録音の誤りにしない", err)
+	}
 
 	if errors.Is(err, ErrRecordingUnreadable) && !errors.Is(err, voice.ErrInvalidRecording) {
 		t.Errorf("CheckRecording() error = %v, want ErrInvalidRecording も包む", err)

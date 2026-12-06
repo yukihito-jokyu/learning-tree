@@ -21,7 +21,7 @@ var (
 	ErrLocalTTSMissing = errors.New("usecase: local-tts missing")
 	// ErrUVMissing は、学習者のシェルで uv が見つからないことを表す。
 	ErrUVMissing = errors.New("usecase: uv missing")
-	// ErrShellNoAnswer は、学習者のシェルが uv の場所を答えなかったことを表す。
+	// ErrShellNoAnswer は、学習者のシェルが uv や FFmpeg の場所を答えなかったことを表す。
 	ErrShellNoAnswer = errors.New("usecase: shell gave no answer")
 )
 

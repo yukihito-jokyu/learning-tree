@@ -26,7 +26,7 @@ const (
 	ffmpegLookupCommand = `printf '\n` + ffmpegLookupBegin + `%s` + ffmpegLookupEnd + `\n' "$(command -v ffmpeg)"`
 	// ffmpegLookupTimeout は、シェルの答えを待つ上限。
 	ffmpegLookupTimeout = 15 * time.Second
-	// ffmpegTimeout は、FFmpeg の変換を待つ上限（設計書の「録音を確かめる（VoiceService.CheckRecording）」の60秒）。
+	// ffmpegTimeout は、FFmpeg の長さの測りと変換を合わせて待つ上限（設計書の「録音を確かめる（VoiceService.CheckRecording）」の60秒）。
 	ffmpegTimeout = 60 * time.Second
 	// ffmpegWaitDelay は、命令を止めた後に、標準入出力が閉じるのを待つ上限。
 	ffmpegWaitDelay = 3 * time.Second
@@ -65,7 +65,10 @@ func NewFFmpegClient(shell string, environ []string, tmpDir string) *FFmpegClien
 
 // Measure は、録音を一時のフォルダに書き、FFmpeg で 24kHz・モノラル・16ビットの WAV にして、data の大きさから長さ（秒）を返す
 // （設計書の「録音を確かめる（VoiceService.CheckRecording）」）。一時のフォルダは返す前に消す。
-func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string) (float64, error) {
+// 小さくても長い録音で一時のフォルダが膨らまないよう、先に同じ形の PCM を標準出力へ流して数え（ディスクに書かない）、
+// maxSeconds を超えるときは WAV を作らずにその長さを返す。範囲の中のときだけ、maxSeconds で切って WAV にする。
+// 2回の FFmpeg は、合わせて ffmpegTimeout で打ち切る。
+func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string, maxSeconds float64) (float64, error) {
 	ffmpeg, err := c.lookupFFmpeg(ctx)
 	if err != nil {
 		return 0, err
@@ -90,7 +93,35 @@ func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string) (fl
 	ctx, cancel := context.WithTimeout(ctx, ffmpegTimeout)
 	defer cancel()
 
-	// -bitexact と -map_metadata -1 で、WAV に書く情報を減らして同じ録音なら同じ WAV にする
+	// 1回目：WAV の data と同じ PCM を標準出力へ流し、大きさだけを数える
+	pcm := &byteCounter{}
+	if err = c.runFFmpeg(ctx, ffmpeg, dir, recordingArgs(input, "-f", "s16le", "-"), pcm); err != nil {
+		return 0, err
+	}
+
+	if seconds := float64(pcm.n) / recordingBytesPerSecond; seconds > maxSeconds {
+		return seconds, nil
+	}
+
+	// 2回目：maxSeconds で切って WAV にする。-bitexact で、同じ録音なら同じ WAV にする
+	limit := strconv.FormatFloat(maxSeconds, 'f', -1, 64)
+	wavArgs := recordingArgs(input, "-t", limit, "-bitexact", "-f", "wav", "-y", recordingOutput)
+
+	if err = c.runFFmpeg(ctx, ffmpeg, dir, wavArgs, io.Discard); err != nil {
+		return 0, err
+	}
+
+	size, err := wavDataSize(filepath.Join(dir, recordingOutput))
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", usecase.ErrRecordingUnreadable, err)
+	}
+
+	return float64(size) / recordingBytesPerSecond, nil
+}
+
+// recordingArgs は、録音を 24kHz・モノラル・16ビットの PCM にする FFmpeg の引数に、出力の形の引数 out を足す。
+// -map_metadata -1 で、出力に書く情報を減らす。
+func recordingArgs(input string, out ...string) []string {
 	args := []string{
 		"-nostdin",
 		"-hide_banner",
@@ -107,12 +138,14 @@ func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string) (fl
 		strconv.Itoa(recordingSampleRate),
 		"-c:a",
 		"pcm_s16le",
-		"-bitexact",
-		"-f",
-		"wav",
-		"-y",
-		recordingOutput,
 	}
+
+	return append(args, out...)
+}
+
+// runFFmpeg は、dir で FFmpeg を動かし、標準出力を stdout へ渡す。失敗したら、標準エラーの最後の行を付けて
+// ErrRecordingUnreadable を包んで返す。
+func (c *FFmpegClient) runFFmpeg(ctx context.Context, ffmpeg, dir string, args []string, stdout io.Writer) error {
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	cmd.Dir = dir
 	cmd.Env = c.environ
@@ -120,22 +153,29 @@ func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string) (fl
 	stopWithChildren(cmd)
 
 	out := &cappedTail{limit: maxFFmpegOutput}
+	cmd.Stdout = stdout
 	cmd.Stderr = out
 
-	if err = cmd.Run(); err != nil {
-		return 0, fmt.Errorf("%w: ffmpeg: %w: %s", usecase.ErrRecordingUnreadable, err, lastFFmpegLine(out.Bytes()))
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%w: ffmpeg: %w: %s", usecase.ErrRecordingUnreadable, err, lastFFmpegLine(out.Bytes()))
 	}
 
-	size, err := wavDataSize(filepath.Join(dir, recordingOutput))
-	if err != nil {
-		return 0, fmt.Errorf("%w: %w", usecase.ErrRecordingUnreadable, err)
-	}
+	return nil
+}
 
-	return float64(size) / recordingBytesPerSecond, nil
+// byteCounter は、書かれたバイトの数だけを数え、中身は捨てる。
+type byteCounter struct {
+	n int64
+}
+
+func (b *byteCounter) Write(p []byte) (int, error) {
+	b.n += int64(len(p))
+
+	return len(p), nil
 }
 
 // lookupFFmpeg は、学習者のシェルを対話のログインシェル（-ilc）で起こし、FFmpeg の場所を聞く。
-// シェルが答えないときも、FFmpeg が見つからないときと同じく ErrFFmpegMissing を包んで返す。
+// シェルが答えないときは、local-tts の uv を探すときと同じく ErrShellNoAnswer を包んで返す。
 func (c *FFmpegClient) lookupFFmpeg(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, ffmpegLookupTimeout)
 	defer cancel()
@@ -154,7 +194,7 @@ func (c *FFmpegClient) lookupFFmpeg(ctx context.Context) (string, error) {
 	}
 
 	if !ok {
-		return "", fmt.Errorf("%w: %s -ilc gave no answer: %w", usecase.ErrFFmpegMissing, c.shell, runErr)
+		return "", fmt.Errorf("%w: %s -ilc: %w", usecase.ErrShellNoAnswer, c.shell, runErr)
 	}
 
 	if rest == "" {
