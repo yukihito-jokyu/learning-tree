@@ -396,6 +396,68 @@ func TestValidateContent(t *testing.T) {
 	}
 }
 
+func TestTemplate_FillRoot(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	values := template.RootValues{
+		Title:         "行列の固有値",
+		Description:   "2行2列の例",
+		PreviousTitle: "行列の積",
+		ProjectName:   "線形代数",
+		Voice:         "voicevox:3",
+	}
+
+	tests := []struct {
+		name        string
+		body        string
+		lengthLabel string
+		values      template.RootValues
+		want        string
+	}{
+		{
+			name:        "差し込める6つの項目を値と長さに置き換える",
+			body:        "{プロジェクト名}の{動画の題}。{前の回の題}の次。{解説する内容}を{長さ}で{声}が話す",
+			lengthLabel: "3分",
+			values:      values,
+			want:        "線形代数の行列の固有値。行列の積の次。2行2列の例を3分でvoicevox:3が話す",
+		},
+		{
+			name:   "前の回の題が無ければ空にする",
+			body:   "{動画の題}（前：{前の回の題}）{解説する内容}",
+			values: template.RootValues{Title: "初回", Description: "内容"},
+			want:   "初回（前：）内容",
+		},
+		{
+			name:   "差し込めない名前はそのまま残す",
+			body:   "{動画の題}{解説する内容}{用語}",
+			values: values,
+			want:   "行列の固有値2行2列の例{用語}",
+		},
+		{
+			name:   "入れた値の中の {名前} は置き換えない",
+			body:   rootBody,
+			values: template.RootValues{Title: "{解説する内容}", Description: "{動画の題}"},
+			want:   "{解説する内容}について{動画の題}を話す",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tpl := template.Reconstruct(template.Record{
+				ID: template.NewID(), Kind: template.KindRoot, Name: "回", LengthLabel: tt.lengthLabel, Body: tt.body,
+				State: template.StateSaved, Revision: 1, CreatedAt: now, UpdatedAt: now,
+			})
+
+			if got := tpl.FillRoot(tt.values); got != tt.want {
+				t.Errorf("FillRoot() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // recordOf は、テンプレートのすべての値。
 func recordOf(tp *template.Template) template.Record {
 	return template.Record{

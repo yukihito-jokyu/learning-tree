@@ -250,6 +250,7 @@ linters:
       allowed:
         - module: github.com/wailsapp/wails/v3
         - module: modernc.org/sqlite # アプリの記録（SQLite）。cgo の要らない部品（#7 で選んだ）
+        - module: github.com/coder/acp-go-sdk # 作成の AI と Agent Client Protocol で話す部品（#8 で試し、#27 で承認を得た）
 
     govet:
       enable-all: true

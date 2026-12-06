@@ -41,6 +41,16 @@ const (
 	StateSaved State = "saved"
 )
 
+// FillRoot と差し込める名前の表の両方で使う、差し込む項目の名前。
+const (
+	placeholderTitle         = "動画の題"
+	placeholderDescription   = "解説する内容"
+	placeholderPreviousTitle = "前の回の題"
+	placeholderLength        = "長さ"
+	placeholderVoice         = "声"
+	placeholderProjectName   = "プロジェクト名"
+)
+
 // placeholderPattern は、指示文の中の差し込む項目（{名前}）。
 var placeholderPattern = regexp.MustCompile(`\{([^{}]+)\}`)
 
@@ -52,11 +62,16 @@ type placeholderRule struct {
 
 var placeholderRules = map[Kind]placeholderRule{
 	KindRoot: {
-		allowed:  []string{"動画の題", "解説する内容", "前の回の題", "長さ", "声", "プロジェクト名"},
-		required: []string{"動画の題", "解説する内容"},
+		allowed: []string{
+			placeholderTitle, placeholderDescription, placeholderPreviousTitle,
+			placeholderLength, placeholderVoice, placeholderProjectName,
+		},
+		required: []string{placeholderTitle, placeholderDescription},
 	},
 	KindDerive: {
-		allowed:  []string{"元の動画の題", "時刻", "用語", "字幕", "前後の字幕", "長さ", "声", "プロジェクト名"},
+		allowed: []string{
+			"元の動画の題", "時刻", "用語", "字幕", "前後の字幕", placeholderLength, placeholderVoice, placeholderProjectName,
+		},
 		required: []string{"元の動画の題", "時刻", "用語"},
 	},
 }
@@ -95,6 +110,20 @@ type Content struct {
 	Description string
 	LengthLabel string
 	Body        string
+}
+
+// RootValues は、元の動画用の指示文に差し込む値。長さはテンプレートの長さの文字を使う。
+type RootValues struct {
+	// Title は「動画を作る」で入れた題。
+	Title string
+	// Description は「動画を作る」で入れた解説する内容。
+	Description string
+	// PreviousTitle はプロジェクトで1つ前の元の動画の題。無いときは空。
+	PreviousTitle string
+	// ProjectName は動画を入れるプロジェクトの名前。
+	ProjectName string
+	// Voice はプロジェクトで選んだ声の参照。
+	Voice string
 }
 
 // ParseKind は文字列を検証して種類に変える。root か derive でなければ ErrInvalidKind を返す。
@@ -182,6 +211,27 @@ func (t *Template) Duplicate(now time.Time) *Template {
 	c.body = t.body
 
 	return c
+}
+
+// FillRoot は、元の動画用の指示文の差し込む項目を v の値と長さに置き換えた文を返す（設計書の「元の動画の作成を頼む」の2）。
+// 置き換えは1回だけ行い、入れた値の中の {名前} はそのまま残す。差し込めない名前も、そのまま残す。
+func (t *Template) FillRoot(v RootValues) string {
+	values := map[string]string{
+		placeholderTitle:         v.Title,
+		placeholderDescription:   v.Description,
+		placeholderPreviousTitle: v.PreviousTitle,
+		placeholderLength:        t.lengthLabel,
+		placeholderVoice:         v.Voice,
+		placeholderProjectName:   v.ProjectName,
+	}
+
+	return placeholderPattern.ReplaceAllStringFunc(t.body, func(m string) string {
+		if value, ok := values[m[1:len(m)-1]]; ok {
+			return value
+		}
+
+		return m
+	})
 }
 
 // ID は識別子を返す。

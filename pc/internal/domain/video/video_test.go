@@ -1,0 +1,82 @@
+package video_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+func TestNewRoot(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	projectID := project.NewID()
+
+	tests := []struct {
+		name      string
+		title     string
+		wantTitle string
+		wantErr   error
+	}{
+		{name: "題を渡すと作成中で作れる", title: "行列の固有値", wantTitle: "行列の固有値"},
+		{name: "題の前後の空白を除く", title: "  行列の固有値\t", wantTitle: "行列の固有値"},
+		{name: "題がちょうど100文字なら作れる", title: strings.Repeat("あ", 100), wantTitle: strings.Repeat("あ", 100)},
+		{name: "題が101文字なら ErrInvalidTitle", title: strings.Repeat("あ", 101), wantErr: video.ErrInvalidTitle},
+		{name: "題が空なら ErrInvalidTitle", title: "", wantErr: video.ErrInvalidTitle},
+		{name: "題が空白だけなら ErrInvalidTitle", title: " \t　", wantErr: video.ErrInvalidTitle},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := video.NewRoot(projectID, tt.title, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NewRoot() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if got.Title() != tt.wantTitle || got.ProjectID() != projectID || got.State() != video.StateMaking ||
+				got.Revision() != 0 || !got.CreatedAt().Equal(now) || !got.UpdatedAt().Equal(now) {
+				t.Errorf("NewRoot() = %q %q %q rev=%d, want %q %q making rev=0",
+					got.Title(), got.ProjectID(), got.State(), got.Revision(), tt.wantTitle, projectID)
+			}
+
+			if want := "videos/" + got.ID().String(); got.FolderName() != want {
+				t.Errorf("FolderName() = %q, want %q", got.FolderName(), want)
+			}
+		})
+	}
+}
+
+func TestValidateTitle(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		title   string
+		wantErr error
+	}{
+		{name: "1文字なら通る", title: "a"},
+		{name: "前後の空白を除いて100文字なら通る", title: " " + strings.Repeat("あ", 100) + " "},
+		{name: "101文字なら ErrInvalidTitle", title: strings.Repeat("あ", 101), wantErr: video.ErrInvalidTitle},
+		{name: "空白だけなら ErrInvalidTitle", title: "  ", wantErr: video.ErrInvalidTitle},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := video.ValidateTitle(tt.title); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ValidateTitle() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

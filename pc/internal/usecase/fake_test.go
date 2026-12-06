@@ -3,12 +3,19 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 // errFake は、fake が返す失敗。
@@ -422,4 +429,239 @@ func reconstructTemplateCopy(t *template.Template) *template.Template {
 		CreatedAt:   t.CreatedAt(),
 		UpdatedAt:   t.UpdatedAt(),
 	})
+}
+
+// fakeConnectResult は、fakeAgentClient の Connect の1回分の結果。err が nil ならつながり、drop が閉じるか ctx が止まると部品が終わる。
+// stopDelay は、ctx が止まってから部品が終わるまでの時間（本物の部品は止めるのに時間がかかる）。
+type fakeConnectResult struct {
+	err       error
+	drop      chan struct{}
+	stopDelay time.Duration
+}
+
+// fakeAgentClient は、作成の AI ごとに決めた結果を順に返す。結果が尽きたら、ctx が止まるまで待つ（取り込みが長いときと同じ）。
+type fakeAgentClient struct {
+	mu      sync.Mutex
+	results map[agentconnection.Agent][]fakeConnectResult
+	calls   map[agentconnection.Agent]int
+	exited  map[agentconnection.Agent][]chan struct{} // つながった部品の、終わると閉じるチャネル
+}
+
+func newFakeAgentClient(results map[agentconnection.Agent][]fakeConnectResult) *fakeAgentClient {
+	return &fakeAgentClient{
+		results: results,
+		calls:   map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 0, agentconnection.AgentCodex: 0},
+		exited: map[agentconnection.Agent][]chan struct{}{
+			agentconnection.AgentClaudeCode: nil,
+			agentconnection.AgentCodex:      nil,
+		},
+	}
+}
+
+func (c *fakeAgentClient) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error) {
+	c.mu.Lock()
+	c.calls[agent]++
+
+	if len(c.results[agent]) == 0 {
+		c.mu.Unlock()
+		<-ctx.Done()
+
+		return nil, fmt.Errorf("connect: %w", ctx.Err())
+	}
+
+	r := c.results[agent][0]
+	c.results[agent] = c.results[agent][1:]
+
+	if r.err != nil {
+		c.mu.Unlock()
+
+		return nil, r.err
+	}
+
+	exited := make(chan struct{})
+	c.exited[agent] = append(c.exited[agent], exited)
+	c.mu.Unlock()
+
+	drop := r.drop
+	if drop == nil {
+		drop = make(chan struct{})
+	}
+
+	go func() {
+		select {
+		case <-ctx.Done():
+			time.Sleep(r.stopDelay)
+		case <-drop:
+		}
+
+		close(exited)
+	}()
+
+	return exited, nil
+}
+
+func (c *fakeAgentClient) callCount(agent agentconnection.Agent) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.calls[agent]
+}
+
+// fakeVideoRepository は、足した動画を順に持つ記録。
+// LatestRootTitle は latestRootTitle を、CountByProject は roots と derived を返す。
+type fakeVideoRepository struct {
+	videos           []*video.Video
+	createdOutsideTx int // recordingTxManager のトランザクションの外で Create を呼んだ回数
+	latestRootTitle  string
+	roots, derived   int64
+	err              error // 設定すると全メソッドがこのエラーを返す
+	createErr        error // 設定すると Create がこのエラーを返す
+}
+
+func (r *fakeVideoRepository) Create(ctx context.Context, v *video.Video) error {
+	if !inTx(ctx) {
+		r.createdOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
+	}
+
+	r.videos = append(r.videos, v)
+
+	return nil
+}
+
+func (r *fakeVideoRepository) LatestRootTitle(context.Context, project.ID) (string, error) {
+	if r.err != nil {
+		return "", r.err
+	}
+
+	return r.latestRootTitle, nil
+}
+
+func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64, int64, error) {
+	if r.err != nil {
+		return 0, 0, r.err
+	}
+
+	return r.roots, r.derived, nil
+}
+
+// fakeRequestRepository は、足した依頼を順に持つ記録。
+// MaxQueuePosition は maxPosition を、ListStatesByProject は states を返す。
+type fakeRequestRepository struct {
+	requests         []*request.Request
+	createdOutsideTx int // recordingTxManager のトランザクションの外で Create を呼んだ回数
+	maxPosition      int64
+	states           []request.State
+	err              error // 設定すると全メソッドがこのエラーを返す
+	createErr        error // 設定すると Create がこのエラーを返す
+}
+
+func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
+	if !inTx(ctx) {
+		r.createdOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
+	}
+
+	r.requests = append(r.requests, req)
+
+	return nil
+}
+
+func (r *fakeRequestRepository) MaxQueuePosition(context.Context) (int64, error) {
+	if r.err != nil {
+		return 0, r.err
+	}
+
+	return r.maxPosition, nil
+}
+
+func (r *fakeRequestRepository) ListStatesByProject(context.Context, project.ID) ([]request.State, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.states, nil
+}
+
+// fakeNotifier は、画面への知らせを受けた順に残す。
+// QueueChanged と MapChanged は「<知らせの名前>:<ID>」の形で calls に覚え、トランザクションの中で呼んだ回数を数える。
+// ConnectionChanged は「<agent> <state>」の形で connectionChanged に覚える（つながりの見張りは別の goroutine から呼ぶので mu で守る）。
+type fakeNotifier struct {
+	mu                sync.Mutex
+	calls             []string
+	calledInTx        int
+	connectionChanged []string
+}
+
+func (n *fakeNotifier) QueueChanged(ctx context.Context, requestID string) {
+	n.record(ctx, "queue_changed:"+requestID)
+}
+
+func (n *fakeNotifier) MapChanged(ctx context.Context, projectID string) {
+	n.record(ctx, "map_changed:"+projectID)
+}
+
+func (n *fakeNotifier) ConnectionChanged(_ context.Context, agent, state string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.connectionChanged = append(n.connectionChanged, agent+" "+state)
+}
+
+func (n *fakeNotifier) record(ctx context.Context, call string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if inTx(ctx) {
+		n.calledInTx++
+	}
+
+	n.calls = append(n.calls, call)
+}
+
+// connectionStates は、agent について知らせた状態を順に返す。
+func (n *fakeNotifier) connectionStates(agent agentconnection.Agent) []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	var states []string
+
+	for _, s := range n.connectionChanged {
+		if a, state, _ := strings.Cut(s, " "); a == string(agent) {
+			states = append(states, state)
+		}
+	}
+
+	return states
+}
+
+// fakeAfter は、頼まれた待ち時間を残し、待たずにすぐ時が来たことにする。
+type fakeAfter struct {
+	mu     sync.Mutex
+	delays []time.Duration
+}
+
+func (f *fakeAfter) after(d time.Duration) <-chan time.Time {
+	f.mu.Lock()
+	f.delays = append(f.delays, d)
+	f.mu.Unlock()
+
+	ch := make(chan time.Time, 1)
+	ch <- time.Time{}
+
+	return ch
 }

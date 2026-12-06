@@ -14,6 +14,10 @@ const (
 	databaseName = "learning-tree.db"
 	logDirName   = "logs"
 	tmpDirName   = "tmp"
+	agentsDir    = "agents"
+
+	// defaultShell は、環境変数 SHELL が空のときに node を探すシェル（macOS の既定のシェル）。
+	defaultShell = "/bin/zsh"
 
 	dirPerm = 0o750
 )
@@ -24,6 +28,18 @@ type Config struct {
 	DatabasePath string
 	LogDir       string
 	TmpDir       string
+	// AgentsDir は、作成の AI の接続の部品を取り込み、起動に使う場所。
+	AgentsDir string
+}
+
+// AgentEnv は、作成の AI の接続の部品を起動するのに要る、学習者の環境。
+type AgentEnv struct {
+	// Shell は、node を探すのに使う学習者のログインシェル。
+	Shell string
+	// HomeDir は、学習者のホームのフォルダ。Codex のログイン（~/.codex/auth.json）を探すのに使う。
+	HomeDir string
+	// Environ は、アプリが受け取った環境変数。部品はこれに足して起動する。
+	Environ []string
 }
 
 // Load は、この OS のデータのフォルダ（macOS は ~/Library/Application Support/learning-tree、
@@ -44,7 +60,27 @@ func New(dataDir string) Config {
 		DatabasePath: filepath.Join(dataDir, databaseName),
 		LogDir:       filepath.Join(dataDir, logDirName),
 		TmpDir:       filepath.Join(dataDir, tmpDirName),
+		AgentsDir:    filepath.Join(dataDir, agentsDir),
 	}
+}
+
+// LoadAgentEnv は、環境変数 SHELL と、学習者のホームのフォルダと、アプリの環境変数から AgentEnv を返す。
+func LoadAgentEnv() (AgentEnv, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return AgentEnv{}, fmt.Errorf("find user home dir: %w", err)
+	}
+
+	return NewAgentEnv(os.Getenv("SHELL"), home, os.Environ()), nil
+}
+
+// NewAgentEnv は AgentEnv を返す。shell が空なら /bin/zsh にする。
+func NewAgentEnv(shell, homeDir string, environ []string) AgentEnv {
+	if shell == "" {
+		shell = defaultShell
+	}
+
+	return AgentEnv{Shell: shell, HomeDir: homeDir, Environ: environ}
 }
 
 // Prepare は、データのフォルダと logs/・tmp/ がなければ作り、tmp/ の中身を消す。

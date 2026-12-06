@@ -23,6 +23,8 @@ tasks:
 
   build:frontend:
     desc: 画面をビルドする（Go の embed と TypeScript の型の検査を兼ねる）
+    # lint:go と test:go の両方が待つので、check の中で1回だけ動かす（同時に dist を書き換えない）
+    run: once
     cmds:
       - pnpm --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/public build
 
@@ -46,9 +48,22 @@ tasks:
       - cd mobile && golangci-lint run ./...
 
   test:
-    desc: 共通の部品（web/ui）と PC の画面のテストを流す
+    desc: テストを流す（共通の部品（web/ui）・PC の画面・Go）
+    deps: [test:go]
     cmds:
       - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend test
+
+  test:go:
+    desc: Go のテスト（画面をビルドしてから）
+    # -race は Linux では cgo と C のコンパイラが要る（flake.nix の ci の環境で用意する）
+    # 直下の main は外す。cgo を有効にすると Linux では Wails が gtk4 と webkitgtk を求めて組めない。main にテストは無く、lint:go が CGO_ENABLED=0 で調べる
+    # main にテストを足しても、ここでは回らない。足すときはこの行を見直す
+    # go list に -e を付ける。付けないと1つの包みの誤りで一覧が空になり、go test が main だけを見て成功してしまう
+    # main が frontend/dist を embed するので、dist が無いと go list も通らない。画面のビルドを待つ
+    deps: [build:frontend]
+    cmds:
+      - cd pc && go test -race $(go list -e ./... | grep -v '/pc$')
+      - cd mobile && go test -race $(go list -e ./... | grep -v '/mobile$')
 
   check:
     desc: 検証一式（完了前に必須）

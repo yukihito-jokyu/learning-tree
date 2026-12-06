@@ -19,10 +19,36 @@ func TestNew(t *testing.T) {
 		DatabasePath: filepath.Join(dir, "learning-tree.db"),
 		LogDir:       filepath.Join(dir, "logs"),
 		TmpDir:       filepath.Join(dir, "tmp"),
+		AgentsDir:    filepath.Join(dir, "agents"),
 	}
 
 	if got != want {
 		t.Errorf("New() = %+v, want %+v", got, want)
+	}
+}
+
+func TestNewAgentEnv(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		shell     string
+		wantShell string
+	}{
+		{name: "SHELL があればそのシェルで node を探す", shell: "/bin/bash", wantShell: "/bin/bash"},
+		{name: "SHELL が空なら /bin/zsh で node を探す", shell: "", wantShell: "/bin/zsh"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := config.NewAgentEnv(tt.shell, "/Users/a", []string{"PATH=/usr/bin"})
+			if got.Shell != tt.wantShell || got.HomeDir != "/Users/a" ||
+				!slices.Equal(got.Environ, []string{"PATH=/usr/bin"}) {
+				t.Errorf("NewAgentEnv() = %+v, want shell %s", got, tt.wantShell)
+			}
+		})
 	}
 }
 
