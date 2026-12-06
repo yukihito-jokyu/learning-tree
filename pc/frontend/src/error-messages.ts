@@ -64,6 +64,11 @@ const messages: Record<string, ErrorText> = {
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
 
+// codeMessage は、エラーのコードに対応する文を返す。画面が送る前に見つけた誤りにも、中核と同じ文を出すのに使う
+export function codeMessage(code: string): ErrorText {
+  return messages[code] ?? fallback;
+}
+
 // errorCode は、中核が返した AppError のコード（error.cause.code）を返す。コードがなければ undefined
 export function errorCode(error: unknown): string | undefined {
   if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "code" in error.cause) {
@@ -103,5 +108,5 @@ export function errorMessage(error: unknown): ErrorText {
   if (code === undefined) {
     return fallback;
   }
-  return messages[code] ?? fallback;
+  return codeMessage(code);
 }

@@ -1,4 +1,6 @@
-// テンプレートの一覧と作る画面で使う、種類・差し込む項目・送られる文の例
+import { codeMessage } from "./error-messages";
+
+// テンプレートの一覧と作る画面で使う、種類・差し込む項目・送られる文の例・送る前の確かめ
 
 export type TemplateKind = "root" | "derive";
 
@@ -38,12 +40,48 @@ export const placeholders: Record<TemplateKind, readonly Placeholder[]> = {
 };
 
 const maxNameLength = 100;
+const maxDescriptionLength = 1000;
+const maxLengthLabelLength = 100;
+const maxBodyLength = 4000;
 
-// 名前の入力検査（ui.md の「必ず入れる項目がそろうまで保存できない」）。前後の空白を除いて1文字以上100文字以下。中核でも同じ検査をする
-export function templateNameIsValid(name: string): boolean {
-  // 中核と同じく、文字を Unicode の符号位置で数える
-  const length = Array.from(name.trim()).length;
+// 中核と同じく、文字を Unicode の符号位置で数える
+function countChars(text: string): number {
+  return Array.from(text).length;
+}
+
+// 名前の入力検査（ui.md の「必ず入れる項目がそろうまで保存できない」）。前後の空白を除いて1文字以上100文字以下
+function templateNameIsValid(name: string): boolean {
+  const length = countChars(name.trim());
   return length >= 1 && length <= maxNameLength;
+}
+
+export type TemplateField = "name" | "description" | "lengthLabel" | "body";
+
+// 欄の並び。誤りが2つ以上あるときは、この順で最初の欄へ戻す
+export const templateFields: readonly TemplateField[] = ["name", "description", "lengthLabel", "body"];
+
+const nameRuleText = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
+
+// 文字数の誤りは、中核が返すときと同じ文にする（template-errors.ts の splitTemplateError と同じ形）
+function ruleText(code: string): string {
+  const text = codeMessage(code);
+  return `${text.title}${text.description}`;
+}
+
+// 送る前に名前と文字数を確かめ、誤りのある欄の文を返す。中核でも同じ検査をする。数え方も中核と同じく、名前・説明・長さは
+// 前後の空白を除いて数え、指示文は書いたまま数える。op=create の後に op=save_draft が文字数で落ちて、名前の無い下書きが
+// 残らないようにする
+export function checkTemplateFields(input: Record<TemplateField, string>): Partial<Record<TemplateField, string>> {
+  return {
+    ...(templateNameIsValid(input.name) ? {} : { name: nameRuleText }),
+    ...(countChars(input.description.trim()) <= maxDescriptionLength
+      ? {}
+      : { description: ruleText("TEMPLATE_INVALID_DESCRIPTION") }),
+    ...(countChars(input.lengthLabel.trim()) <= maxLengthLabelLength
+      ? {}
+      : { lengthLabel: ruleText("TEMPLATE_INVALID_LENGTH_LABEL") }),
+    ...(countChars(input.body) <= maxBodyLength ? {} : { body: ruleText("TEMPLATE_INVALID_BODY") }),
+  };
 }
 
 // 送られる文の例。差し込める項目を例の値に置き換え、差し込めない名前はそのまま残す。長さは入れた文字があればそれにする

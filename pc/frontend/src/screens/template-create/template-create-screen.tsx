@@ -4,13 +4,11 @@ import { Banner } from "@learning-tree/ui/components/banner";
 import { Button, buttonVariants } from "@learning-tree/ui/components/button";
 import { TextField } from "@learning-tree/ui/components/text-field";
 import { showToast } from "@learning-tree/ui/components/toast";
-import { templateNameIsValid } from "../../template-fields";
+import { checkTemplateFields, templateFields } from "../../template-fields";
 import type { TemplateKind } from "../../template-fields";
 import { TemplateBodyField } from "./template-body-field";
 import { TemplateKindField } from "./template-kind-field";
 import { useTemplateSave } from "./use-template-save";
-
-const nameRuleText = "名前を入れてください。前後の空白を除いて、1文字以上100文字以下で入れられます。";
 
 // テンプレートを作る画面。「保存する」は検査して保存済みにし一覧へ戻る。「下書きを保存する」は検査なしで保存しこの画面に残る
 export function TemplateCreateScreen() {
@@ -19,7 +17,8 @@ export function TemplateCreateScreen() {
   const [description, setDescription] = useState("");
   const [lengthLabel, setLengthLabel] = useState("");
   const [body, setBody] = useState("");
-  const [nameChecked, setNameChecked] = useState(false);
+  // 送る前の確かめで誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
+  const [checked, setChecked] = useState(false);
   const { save, created, errors, clearError, pending } = useTemplateSave();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -31,7 +30,8 @@ export function TemplateCreateScreen() {
     nameRef.current?.focus();
   }, []);
 
-  const nameError = nameChecked && !templateNameIsValid(name) ? nameRuleText : errors.name;
+  const fieldErrors = checkTemplateFields({ name, description, lengthLabel, body });
+  const shown = { ...errors, ...(checked ? fieldErrors : {}) };
 
   // 誤りは該当の欄へ戻す
   useEffect(() => {
@@ -45,14 +45,16 @@ export function TemplateCreateScreen() {
   }, [errors.name, errors.description, errors.lengthLabel, errors.body]);
 
   const run = async (asDraft: boolean) => {
-    // 名前が無いまま空の下書きを作らないよう、送る前に名前を確かめる（ui.md の「必ず入れる項目がそろうまで保存できない」）
-    if (!templateNameIsValid(name)) {
-      setNameChecked(true);
+    // 名前が無いまま空の下書きを作らないよう、また文字数の誤りで名前の無い下書きが残らないよう、送る前に確かめる
+    const invalid = templateFields.find((field) => fieldErrors[field] !== undefined);
+    if (invalid !== undefined) {
+      setChecked(true);
       clearError();
-      nameRef.current?.focus();
+      const refs = { name: nameRef, description: descriptionRef, lengthLabel: lengthLabelRef, body: bodyRef };
+      refs[invalid].current?.focus();
       return;
     }
-    setNameChecked(false);
+    setChecked(false);
     const state = await save({ kind, name, description, lengthLabel, body }, asDraft);
     if (state === "draft") {
       showToast({ message: "下書きを保存しました" });
@@ -81,7 +83,7 @@ export function TemplateCreateScreen() {
           ref={nameRef}
           label="名前"
           value={name}
-          error={nameError}
+          error={shown.name}
           onChange={(event) => {
             setName(event.target.value);
           }}
@@ -90,7 +92,7 @@ export function TemplateCreateScreen() {
           ref={descriptionRef}
           label="説明（なくてもかまいません）"
           value={description}
-          error={errors.description}
+          error={shown.description}
           onChange={(event) => {
             setDescription(event.target.value);
           }}
@@ -99,7 +101,7 @@ export function TemplateCreateScreen() {
           ref={lengthLabelRef}
           label="長さ（{長さ} に入ります。例：3分）"
           value={lengthLabel}
-          error={errors.lengthLabel}
+          error={shown.lengthLabel}
           onChange={(event) => {
             setLengthLabel(event.target.value);
           }}
@@ -108,7 +110,7 @@ export function TemplateCreateScreen() {
           kind={kind}
           body={body}
           lengthLabel={lengthLabel}
-          error={errors.body}
+          error={shown.body}
           bodyRef={bodyRef}
           onChange={setBody}
         />
