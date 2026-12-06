@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@learning-tree/ui/components/button";
 
@@ -43,39 +43,31 @@ export function Dialog({
   onConfirm,
   onCancel,
 }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const bodyId = useId();
 
-  // showModal と close は layout effect で呼ぶ（FormDialog と同じ）。閉じてすぐ open を true に戻したとき、
-  // 前の close の知らせが届くより先に開いておき、onClose の「もう開いている」で抜けさせるため
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // 開いたまま外されるときも、DOM から外れる前に close を通す。ブラウザが開く前の場所へフォーカスを戻すのは
-  // close の手順の中だけで、開いた dialog を DOM から外してもフォーカスは戻らず body へ落ちるため。
-  // 外すときの layout effect の片付けは、DOM から外す前に走る
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    return () => {
-      if (dialog?.open === true) {
-        dialog.close();
+  // showModal と close は dialog の ref のコールバックで呼ぶ（FormDialog と同じ）。open が替わるたびに付け直す。
+  // ref のコールバックは描いた直後（effect より先）に走るので、閉じてすぐ open を true に戻したとき、前の close の知らせが
+  // 届くより先に開いておき、onClose の「もう開いている」で抜けさせられる。
+  // 片付けは、open が替わるときと、開いたまま外されるときに、DOM から外れる前に走る。ブラウザが開く前の場所へ
+  // フォーカスを戻すのは close の手順の中だけで、開いた dialog を DOM から外してもフォーカスは戻らず body へ落ちるため
+  const dialogRef = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (open && dialog !== null && !dialog.open) {
+        dialog.showModal();
       }
-    };
-  }, []);
+      return () => {
+        if (dialog?.open === true) {
+          dialog.close();
+        }
+      };
+    },
+    [open],
+  );
 
   return (
     <dialog
-      ref={ref}
+      ref={dialogRef}
       // 元に戻せない操作の確かめだけに使うので alertdialog にし、本文を説明として読ませる
       role="alertdialog"
       aria-labelledby={titleId}
@@ -87,16 +79,17 @@ export function Dialog({
           onCancel();
         }
       }}
-      onClose={() => {
+      onClose={(event) => {
         // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、dialog を閉じてしまう。
         // そのとき open がまだ true なら合わせ直す。実行している間は開き直す。閉じたことにすると、答えが失敗のとき
         // Banner が閉じた dialog の中に出て見えないため。実行していなければ、閉じたことを使う側に伝える
-        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が effect を片付けて開き直したときなど）何もしない
-        if (!open || ref.current?.open === true) {
+        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が ref を付け直して開き直したときなど）何もしない
+        const dialog = event.currentTarget;
+        if (!open || dialog.open) {
           return;
         }
         if (pending) {
-          ref.current?.showModal();
+          dialog.showModal();
         } else {
           onCancel();
         }

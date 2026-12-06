@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useCallback, useId } from "react";
 import { XIcon } from "@learning-tree/ui/icons/x";
 import { cn } from "@learning-tree/ui/lib/utils";
 
@@ -24,8 +24,9 @@ type FormDialogProps = {
 // 晴天の Dialog は元に戻せない操作の確かめ（alertdialog・ボタン2つ・最初のボタンへフォーカス）に決めてあるので、
 // 欄を入れるモーダルは別の部品にした。HTML の dialog を showModal で開き、背後を覆ってほかの場所を押せなくし、
 // Tab を中に閉じ込め、閉じるとブラウザが開く前の場所へフォーカスを戻す。
-// showModal は layout effect で呼ぶ。中の欄が自分の effect でフォーカスを移したとき、その後で showModal が最初のボタンへ
-// フォーカスを動かさないようにするため（layout effect はすべての effect より先に走る）
+// 開いたときのフォーカスは showModal に任せる。中の最初の欄へ移したいときは、欄に autofocus の属性を付ける。
+// showModal は dialog の ref のコールバックで呼ぶ。ref のコールバックはすべての effect より先に走るので、中の欄が自分の effect で
+// フォーカスを移しても、その後で showModal が最初のボタンへフォーカスを動かさない
 export function FormDialog({
   open,
   title,
@@ -36,35 +37,28 @@ export function FormDialog({
   closeButton = false,
   className,
 }: FormDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
 
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // 開いたまま外されるときも、DOM から外れる前に close を通して、開く前の場所へフォーカスを戻す（Dialog と同じ）
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    return () => {
-      if (dialog?.open === true) {
-        dialog.close();
+  // open が替わるたびに付け直す。片付けは、open が替わるときと、開いたまま外されるときに DOM から外れる前に走り、
+  // close を通して開く前の場所へフォーカスを戻す（Dialog と同じ）
+  const dialogRef = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (open && dialog !== null && !dialog.open) {
+        dialog.showModal();
       }
-    };
-  }, []);
+      return () => {
+        if (dialog?.open === true) {
+          dialog.close();
+        }
+      };
+    },
+    [open],
+  );
 
   return (
     <dialog
-      ref={ref}
+      ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={description === undefined ? undefined : descriptionId}
       onCancel={(event) => {
@@ -74,16 +68,17 @@ export function FormDialog({
           onClose();
         }
       }}
-      onClose={() => {
+      onClose={(event) => {
         // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、dialog を閉じてしまう。
         // そのとき open がまだ true なら合わせ直す。送っている間は開き直す。閉じたことにすると、答えが失敗のとき
         // Banner が閉じた dialog の中に出て見えないため。送っていなければ、閉じたことを使う側に伝える
-        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が effect を片付けて開き直したときなど）何もしない
-        if (!open || ref.current?.open === true) {
+        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が ref を付け直して開き直したときなど）何もしない
+        const dialog = event.currentTarget;
+        if (!open || dialog.open) {
           return;
         }
         if (closeDisabled) {
-          ref.current?.showModal();
+          dialog.showModal();
         } else {
           onClose();
         }

@@ -45,6 +45,18 @@ function renderMenu(onDelete = vi.fn<() => void>()) {
   return { trigger: screen.getByRole("button", { name: "Goのメニュー" }), onDelete };
 }
 
+// 開いている間に描き直すため、1つ目の項目の文を props で替えられる Menu
+function Labeled({ suffix }: { suffix: string }) {
+  return (
+    <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
+      <MenuItem icon={<PencilIcon />}>{`名前と説明を直す${suffix}`}</MenuItem>
+      <MenuItem destructive icon={<Trash2Icon />}>
+        削除する
+      </MenuItem>
+    </Menu>
+  );
+}
+
 describe("Menu の開き方", () => {
   it.each([
     { name: "Enter で開くと最初の項目へ移る", keys: "{Enter}", wantFocus: "名前と説明を直す" },
@@ -81,6 +93,18 @@ describe("Menu の中の動き", () => {
     await user.keyboard(keys);
 
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: wantFocus }));
+  });
+
+  it("開いている間に描き直しても、移った項目のフォーカスを最初の項目へ戻さない", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Labeled suffix="" />);
+    screen.getByRole("button", { name: "Goのメニュー" }).focus();
+    await user.keyboard("{Enter}{ArrowDown}");
+
+    rerender(<Labeled suffix="（描き直し）" />);
+
+    expect(screen.getByRole("menuitem", { name: "名前と説明を直す（描き直し）" })).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "削除する" }));
   });
 });
 

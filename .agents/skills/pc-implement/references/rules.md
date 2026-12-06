@@ -1051,6 +1051,8 @@ const { kind, changeKind, name, changeName, nameRef, nameError, banner, submit, 
 
 - `useEffect` を使うときは、その行の上に、上の表のどれで書けないかの理由をコメントで書く
 - dialog の中の最初のフォーカスは、JSX の `autoFocus` では効かない。React は属性を書かずに描いた直後に自分で `focus()` を呼び、その時点の dialog はまだ閉じているので欄へ移らない。ref のコールバックで `autofocus` の属性を付け、`showModal` に移させる
+- 開いている dialog の中で欄が付くとき（`key` で欄を作り直したとき、読み込みを待ってから欄を出すとき）は `showModal` が呼ばれないので、ref のコールバックで、dialog が開いていればその場で `focus()` し、閉じていれば `autofocus` に任せる。誤りが出たまま作り直したときは、名前の欄ではなく誤りの欄へ移す。兄弟の欄の ref は後からつながるので、移す先は、中の欄がすべて描かれてつながった後に走る `<form>` の ref のコールバックで、`aria-invalid` の欄（無ければ名前の欄）にする。ref のコールバックは `useCallback` で同じ関数のままにし、描き直すたびにフォーカスを奪わない（`use-project-form.ts`）
+- 保存の間に押せなくなるボタンへ、保存の後にフォーカスを戻すときは、送っている間を mutation の `isPending` ではなくフックの `useState` で持ち、終わったら `flushSync` で押せるように描いてから移す。`isPending` は TanStack Query が後で知らせたときに描き直されるので、`mutateAsync` が返った時点ではまだボタンが押せない（`use-projects-root.ts`）
 - 誤りの欄へフォーカスを移すときは、`flushSync` で誤りを描いてから移す。`setState` のすぐ後に `focus()` を呼ぶと、移った時点の欄にまだ `aria-invalid` と `aria-describedby` が無く、スクリーンリーダーが誤りの文を読まない。誤りを持つフックと移るフックが別なら、誤りを持つほうが `flushSync` で描いてから返す
 
 ```ts
