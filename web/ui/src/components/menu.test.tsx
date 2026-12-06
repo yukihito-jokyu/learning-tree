@@ -149,6 +149,42 @@ describe("Menu の閉じ方", () => {
   });
 });
 
+describe("Menu の項目の選び方", () => {
+  it("MenuLink を選ぶと、閉じて開くボタンへ戻り、リンクの先へ移る", async () => {
+    const user = userEvent.setup();
+    globalThis.location.hash = "";
+    const { trigger } = renderMenu();
+    trigger.focus();
+    await user.keyboard("{Enter}{Enter}");
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(globalThis.location.hash).toBe("#/projects/go/edit");
+  });
+});
+
+describe("2つの Menu", () => {
+  it("A を開いたまま B を押すと、A が閉じて B だけが開く", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Menu label="Aのメニュー" icon={<EllipsisIcon />}>
+          <MenuItem icon={<PencilIcon />}>Aの項目</MenuItem>
+        </Menu>
+        <Menu label="Bのメニュー" icon={<EllipsisIcon />}>
+          <MenuItem icon={<PencilIcon />}>Bの項目</MenuItem>
+        </Menu>
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "Aのメニュー" }));
+
+    await user.click(screen.getByRole("button", { name: "Bのメニュー" }));
+
+    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual(["Bのメニュー"]);
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Bの項目" }));
+  });
+});
+
 describe("Menu の形", () => {
   it("一覧は晴天の Menu の見た目で、危ない操作は太字の取り消しの色にする", async () => {
     const user = userEvent.setup();
