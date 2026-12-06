@@ -180,7 +180,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		sqlite.NewTxManager(db),
 		wails.NewNotifier(app.Event),
 	)
-	templates := usecase.NewTemplateUsecase(templateRepo, sqlite.NewTxManager(db))
+	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))

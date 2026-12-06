@@ -2,12 +2,14 @@
 package sqlite
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -216,6 +218,126 @@ func TestTemplateRepository_List(t *testing.T) {
 	}
 }
 
+func TestTemplateRepository_Delete(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		target  func(created template.ID) template.ID
+		wantIDs func(created, other template.ID) []template.ID // 消した後に残る ID（id の順）
+		wantErr error
+	}{
+		{
+			name:    "その行だけを消す",
+			target:  func(id template.ID) template.ID { return id },
+			wantIDs: func(_, other template.ID) []template.ID { return []template.ID{other} },
+		},
+		{
+			name:   "無い ID なら ErrNotFound で、何も消さない",
+			target: func(template.ID) template.ID { return template.NewID() },
+			wantIDs: func(id, other template.ID) []template.ID {
+				return slices.Sorted(slices.Values([]template.ID{id, other}))
+			},
+			wantErr: template.ErrNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			created := createTemplate(t, repo, template.KindRoot, now)
+			other := createTemplate(t, repo, template.KindRoot, now)
+
+			err := repo.Delete(t.Context(), tt.target(created.ID()))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			got, err := repo.List(t.Context())
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+
+			gotIDs := make([]template.ID, 0, len(got))
+			for _, tp := range got {
+				gotIDs = append(gotIDs, tp.ID())
+			}
+
+			if want := tt.wantIDs(created.ID(), other.ID()); !slices.Equal(gotIDs, want) {
+				t.Errorf("残った行 = %v, want %v", gotIDs, want)
+			}
+		})
+	}
+}
+
+// アプリと同じく外部キーを有効にした記録で、中核の削除の流れを通して確かめる（設計書の検証の C013）。
+func TestTemplateUsecase_DeleteWithRecords(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name             string
+		target           func(d project.DefaultTemplates, other template.ID) template.ID
+		wantCode         string // 空なら消せる
+		wantProjectNames []string
+	}{
+		{
+			name:             "既定にしているテンプレートは消さずに、TEMPLATE_IS_DEFAULT と名前を返す",
+			target:           func(d project.DefaultTemplates, _ template.ID) template.ID { return d.Derive() },
+			wantCode:         "TEMPLATE_IS_DEFAULT",
+			wantProjectNames: []string{"線形代数"},
+		},
+		{
+			name:   "どれの既定でもないテンプレートは消せる",
+			target: func(_ project.DefaultTemplates, other template.ID) template.ID { return other },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDBWithForeignKeys(t)
+			migrateApp(t, db)
+
+			templates := NewTemplateRepository(db)
+			defaults := saveDefaultTemplates(t, db, now)
+			other := createTemplate(t, templates, template.KindRoot, now).ID()
+			createProjectWith(t, NewProjectRepository(db), defaults, now)
+
+			uc := usecase.NewTemplateUsecase(templates, NewProjectRepository(db), NewTxManager(db))
+			id := tt.target(defaults, other)
+
+			err := uc.Delete(t.Context(), usecase.DeleteTemplateInput{TemplateID: id.String()})
+
+			info, _ := usecase.DescribeError(err, "SAVE_FAILED")
+			if err == nil {
+				info.Code = ""
+			}
+
+			if info.Code != tt.wantCode || !slices.Equal(info.ProjectNames, tt.wantProjectNames) {
+				t.Errorf(
+					"Delete() のコード = %q %v, want %q %v",
+					info.Code, info.ProjectNames, tt.wantCode, tt.wantProjectNames,
+				)
+			}
+
+			_, findErr := templates.FindByID(t.Context(), id)
+			if remains := findErr == nil; remains != (tt.wantCode != "") {
+				t.Errorf("削除の後の FindByID() error = %v, 行が残るか want %v", findErr, tt.wantCode != "")
+			}
+		})
+	}
+}
+
 func TestMigrations_TemplatesCheck(t *testing.T) {
 	t.Parallel()
 
@@ -339,4 +461,19 @@ func readTemplate(t *testing.T, repo *TemplateRepository, id template.ID) templa
 	}
 
 	return snapshot(got)
+}
+
+// openDBWithForeignKeys は、アプリと同じく外部キーの検査を有効にした記録を開く。
+// 外部キーの検査は接続ごとの設定なので、接続を1つにしてから有効にする（アプリは infra/database で有効にする）。
+func openDBWithForeignKeys(t *testing.T) *sql.DB {
+	t.Helper()
+
+	db := openDB(t, 0)
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys = ON"); err != nil {
+		t.Fatalf("PRAGMA foreign_keys: %v", err)
+	}
+
+	return db
 }

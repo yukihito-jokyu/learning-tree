@@ -63,3 +63,22 @@ func scanAll[T any](rows *sql.Rows, scan func(scanner) (T, error)) ([]T, error) 
 
 	return items, nil
 }
+
+// deleteByID は、id の1行を消す DELETE の q を流す。消した行が無ければ notFound を返す。
+func deleteByID(ctx context.Context, db *sql.DB, q, id string, notFound error) error {
+	res, err := conn(ctx, db).ExecContext(ctx, q, id)
+	if err != nil {
+		return fmt.Errorf("delete row: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count deleted rows: %w", err)
+	}
+
+	if n == 0 {
+		return notFound
+	}
+
+	return nil
+}

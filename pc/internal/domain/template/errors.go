@@ -17,6 +17,7 @@ var (
 	ErrInvalidTransition  = errors.New("template: invalid transition")
 	ErrMissingPlaceholder = errors.New("template: missing placeholder")
 	ErrUnknownPlaceholder = errors.New("template: unknown placeholder")
+	ErrTemplateIsDefault  = errors.New("template: template is default")
 )
 
 // PlaceholderError は、指示文の差し込む項目の誤りと、その名前の一覧（設計書の placeholder_error）。
@@ -31,3 +32,16 @@ func (e *PlaceholderError) Error() string {
 }
 
 func (e *PlaceholderError) Unwrap() error { return e.Err }
+
+// DefaultError は、テンプレートがどれかのプロジェクトの既定なので削除できないことと、既定にしているプロジェクトの名前の一覧
+// （設計書の「テンプレートを削除する」の is_default）。Err は ErrTemplateIsDefault で、errors.Is で見分ける。
+type DefaultError struct {
+	Err          error
+	ProjectNames []string
+}
+
+func (e *DefaultError) Error() string {
+	return e.Err.Error() + ": " + strings.Join(e.ProjectNames, ", ")
+}
+
+func (e *DefaultError) Unwrap() error { return e.Err }

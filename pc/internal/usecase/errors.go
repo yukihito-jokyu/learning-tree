@@ -29,12 +29,13 @@ type StateConflictError struct {
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
 // ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
-// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER のときだけ入る。
+// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT のときだけ入る。
 type ErrorInfo struct {
 	Code         string
 	Reason       string
 	CurrentState *string
 	Names        []string
+	ProjectNames []string
 }
 
 var errorCodes = []struct {
@@ -63,6 +64,7 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidDescription, code: "REQUEST_INVALID_DESCRIPTION"},
 	{err: request.ErrInvalidAgent, code: "REQUEST_INVALID_AGENT"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
+	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
 
@@ -82,14 +84,18 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
 	}
 
-	var names []string
+	var names, projectNames []string
 	if placeholder, ok := errors.AsType[*template.PlaceholderError](err); ok {
 		names = placeholder.Names
 	}
 
+	if isDefault, ok := errors.AsType[*template.DefaultError](err); ok {
+		projectNames = isDefault.ProjectNames
+	}
+
 	for _, m := range errorCodes {
 		if errors.Is(err, m.err) {
-			return ErrorInfo{Code: m.code, Names: names}, true
+			return ErrorInfo{Code: m.code, Names: names, ProjectNames: projectNames}, true
 		}
 	}
 

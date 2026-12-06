@@ -329,6 +329,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
 | `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
+| `TEMPLATE_IS_DEFAULT` | そのまま（`projectNames` 付き） | domain の `ErrTemplateIsDefault` を包んだ `*template.DefaultError` |
 | `SAVE_FAILED` | `SAVE_FAILED` | 表にないエラー。境界の「エラーと終了値」に `SAVE_FAILED` があるとき |
 | — | `INTERNAL` | 表にないエラー。境界に `SAVE_FAILED` がないとき |
 

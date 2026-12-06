@@ -13,6 +13,7 @@ type templateUsecase interface {
 	Update(ctx context.Context, in usecase.UpdateTemplateInput) (*usecase.TemplateOutput, error)
 	UpdateDraft(ctx context.Context, in usecase.UpdateDraftTemplateInput) (*usecase.TemplateOutput, error)
 	Duplicate(ctx context.Context, in usecase.DuplicateTemplateInput) (*usecase.TemplateOutput, error)
+	Delete(ctx context.Context, in usecase.DeleteTemplateInput) error
 }
 
 // TemplateService は画面から呼ぶテンプレートの操作。
@@ -90,6 +91,15 @@ func (s *TemplateService) Duplicate(
 	res := DuplicateTemplateResponse(newCreateTemplateResponse(out))
 
 	return &res, nil
+}
+
+// Delete はテンプレートを削除する（設計書の「テンプレートを削除する」）。
+func (s *TemplateService) Delete(ctx context.Context, req DeleteTemplateRequest) error {
+	if err := s.uc.Delete(ctx, usecase.DeleteTemplateInput{TemplateID: req.TemplateID}); err != nil {
+		return toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return nil
 }
 
 // newCreateTemplateResponse は、作った下書きの ID と版と状態を応答に詰め替える。

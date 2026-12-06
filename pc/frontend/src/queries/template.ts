@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type { QueryClient } from "@tanstack/react-query";
 import type {
   CreateTemplateRequest,
+  DeleteTemplateRequest,
   DuplicateTemplateRequest,
   TemplateResponse,
   UpdateDraftTemplateRequest,
@@ -92,6 +93,23 @@ export function useDuplicateTemplateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: DuplicateTemplateRequest) => TemplateService.Duplicate(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: templateKeys.all });
+    },
+  });
+}
+
+// 消せたら、読み直しを待たずに一覧から外す。消したテンプレートを選んだままにせず、すぐに別のテンプレートを選ぶため。
+// 結果がどうであれ一覧を読み直す（ui.md の「保存の答えで一覧を読み直す」）
+export function useDeleteTemplateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: DeleteTemplateRequest) => TemplateService.Delete(request),
+    onSuccess: (_res, request) => {
+      queryClient.setQueryData<TemplateResponse[]>(templateKeys.list(), (prev) =>
+        prev?.filter((t) => t.id !== request.templateId),
+      );
+    },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: templateKeys.all });
     },
