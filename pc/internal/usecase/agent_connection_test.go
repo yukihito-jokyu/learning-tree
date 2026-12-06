@@ -24,7 +24,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 		// この回数だけ Connect を呼び、この形になるまで待つ
 		wantCalls int
 		want      AgentConnectionOutput
-		// 止めるまでに変わった Claude Code の状態
+		// 止めるまでに知らせた Claude Code の状態
 		wantStates []string
 		wantDelays []time.Duration
 	}{
@@ -165,7 +165,11 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 	tests := []struct {
 		name  string
 		input ReconnectAgentConnectionInput
-		// つなぎ直した後に Connect を呼んだ回数と、変わった状態
+		// つなぎ直しを頼む回数（100ms ずつあける）。0 は1回
+		times int
+		// ctx が止まってから部品が終わるまでの時間
+		stopDelay time.Duration
+		// つなぎ直した後に Connect を呼んだ回数と、知らせた状態
 		wantCalls  map[agentconnection.Agent]int
 		wantStates map[agentconnection.Agent][]string
 		wantErr    error
@@ -199,9 +203,11 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			connected := fakeConnectResult{stopDelay: tt.stopDelay}
+
 			run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
-				agentconnection.AgentClaudeCode: {{}, {}},
-				agentconnection.AgentCodex:      {{}, {}},
+				agentconnection.AgentClaudeCode: {connected, connected, connected},
+				agentconnection.AgentCodex:      {connected, connected, connected},
 			})
 			defer run.stop()
 
@@ -210,7 +216,7 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 					connectionOf(t, run.uc, agentconnection.AgentCodex).State == "connected"
 			})
 
-			if err := run.uc.Reconnect(t.Context(), tt.input); !errors.Is(err, tt.wantErr) {
+			if err := reconnectTimes(t, run.uc, tt.input, max(tt.times, 1)); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 
@@ -220,6 +226,15 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 
 			waitFor(t, "つなぎ直した形", func() bool { return reached(run, tt.wantCalls, tt.wantStates) })
 
+			// 重ねた頼みで、遅れてもう一度つなぎ直さない
+			time.Sleep(2 * tt.stopDelay)
+
+			if !reached(run, tt.wantCalls, tt.wantStates) {
+				t.Errorf("あとからもう一度つなぎ直した: Connect の回数 = %d, 知らせた状態 = %v",
+					run.client.callCount(agentconnection.AgentClaudeCode),
+					run.notifier.connectionStates(agentconnection.AgentClaudeCode))
+			}
+
 			// つなぎ直した作成の AI の、前の部品は終わっている
 			select {
 			case <-run.client.exited[agentconnection.Agent(tt.input.Agent)][0]:
@@ -228,6 +243,23 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			}
 		})
 	}
+}
+
+// reconnectTimes は、つなぎ直しを times 回、100ms ずつあけて頼む。失敗したら、その err を返す。
+func reconnectTimes(t *testing.T, uc *AgentConnectionUsecase, in ReconnectAgentConnectionInput, times int) error {
+	t.Helper()
+
+	for i := range times {
+		if i > 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
+
+		if err := uc.Reconnect(t.Context(), in); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func connectFailed(reason agentconnection.Reason) fakeConnectResult {
@@ -245,7 +277,7 @@ func closedChan() chan struct{} {
 type connectionsRun struct {
 	uc       *AgentConnectionUsecase
 	client   *fakeAgentClient
-	notifier *stateRecorder
+	notifier *fakeNotifier
 	after    *fakeAfter
 	stop     func()
 }
@@ -255,11 +287,10 @@ func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConn
 	t.Helper()
 
 	client := newFakeAgentClient(results)
-	notifier := &stateRecorder{}
+	notifier := &fakeNotifier{}
 	after := &fakeAfter{}
-	uc := NewAgentConnectionUsecase(client)
+	uc := NewAgentConnectionUsecase(client, notifier)
 	uc.after = after.after
-	uc.changed = notifier.record
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})

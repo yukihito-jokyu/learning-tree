@@ -161,6 +161,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	connections := usecase.NewAgentConnectionUsecase(
 		acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ),
+		wails.NewNotifier(app.Event),
 	)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projects := usecase.NewProjectUsecase(

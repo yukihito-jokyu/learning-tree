@@ -404,9 +404,11 @@ func reconstructTemplateCopy(t *template.Template) *template.Template {
 }
 
 // fakeConnectResult は、fakeAgentClient の Connect の1回分の結果。err が nil ならつながり、drop が閉じるか ctx が止まると部品が終わる。
+// stopDelay は、ctx が止まってから部品が終わるまでの時間（本物の部品は止めるのに時間がかかる）。
 type fakeConnectResult struct {
-	err  error
-	drop chan struct{}
+	err       error
+	drop      chan struct{}
+	stopDelay time.Duration
 }
 
 // fakeAgentClient は、作成の AI ごとに決めた結果を順に返す。結果が尽きたら、ctx が止まるまで待つ（取り込みが長いときと同じ）。
@@ -460,6 +462,7 @@ func (c *fakeAgentClient) Connect(ctx context.Context, agent agentconnection.Age
 	go func() {
 		select {
 		case <-ctx.Done():
+			time.Sleep(r.stopDelay)
 		case <-drop:
 		}
 
@@ -476,21 +479,21 @@ func (c *fakeAgentClient) callCount(agent agentconnection.Agent) int {
 	return c.calls[agent]
 }
 
-// stateRecorder は、つながりの状態が変わった順を残す。
-type stateRecorder struct {
+// fakeNotifier は、画面への知らせを受けた順に残す。
+type fakeNotifier struct {
 	mu                sync.Mutex
 	connectionChanged []string // "<agent> <state>" の形
 }
 
-func (n *stateRecorder) record(agent agentconnection.Agent, state agentconnection.State) {
+func (n *fakeNotifier) ConnectionChanged(_ context.Context, agent, state string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
-	n.connectionChanged = append(n.connectionChanged, string(agent)+" "+string(state))
+	n.connectionChanged = append(n.connectionChanged, agent+" "+state)
 }
 
-// connectionStates は、agent の変わった状態を順に返す。
-func (n *stateRecorder) connectionStates(agent agentconnection.Agent) []string {
+// connectionStates は、agent について知らせた状態を順に返す。
+func (n *fakeNotifier) connectionStates(agent agentconnection.Agent) []string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 

@@ -78,3 +78,9 @@ type AgentClient interface {
 	// つなげなかったときは、理由を持つ *agentconnection.ConnectError を返す。
 	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error)
 }
+
+// Notifier は、中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。中身は対象の ID だけにし、画面は受けたら取り直す。
+type Notifier interface {
+	// ConnectionChanged は、作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
+	ConnectionChanged(ctx context.Context, agent, state string)
+}

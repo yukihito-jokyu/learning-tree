@@ -35,12 +35,11 @@ type AgentConnectionListOutput struct {
 }
 
 // AgentConnectionUsecase は、作成の AI とのつながりを保ち、今の状態を返す。
-// 状態はメモリにだけ持ち、画面は List で読む（中核から画面への知らせは #28 で作る）。
+// 状態はメモリにだけ持つ。変わるたびに画面へ知らせ、画面は List で読み直す。
 type AgentConnectionUsecase struct {
-	agents AgentClient
-	after  func(d time.Duration) <-chan time.Time
-	// changed は、状態が変わるたびに呼ぶ。テストが変わった順を見るのに使う
-	changed func(agent agentconnection.Agent, state agentconnection.State)
+	agents   AgentClient
+	notifier Notifier
+	after    func(d time.Duration) <-chan time.Time
 
 	mu        sync.Mutex
 	conns     map[agentconnection.Agent]*agentconnection.AgentConnection
@@ -48,12 +47,12 @@ type AgentConnectionUsecase struct {
 }
 
 // NewAgentConnectionUsecase は AgentConnectionUsecase を作る。どの作成の AI もつながっていない状態で始まる。
-func NewAgentConnectionUsecase(agents AgentClient) *AgentConnectionUsecase {
+func NewAgentConnectionUsecase(agents AgentClient, notifier Notifier) *AgentConnectionUsecase {
 	conns := agentconnection.NewAll()
 	uc := &AgentConnectionUsecase{
 		agents:    agents,
+		notifier:  notifier,
 		after:     time.After,
-		changed:   func(agentconnection.Agent, agentconnection.State) {},
 		conns:     make(map[agentconnection.Agent]*agentconnection.AgentConnection, len(conns)),
 		reconnect: make(map[agentconnection.Agent]chan struct{}, len(conns)),
 	}
@@ -148,12 +147,12 @@ func (uc *AgentConnectionUsecase) keep(ctx context.Context, agent agentconnectio
 	for {
 		reason, connected := uc.connectOnce(ctx, agent)
 		if ctx.Err() != nil {
-			uc.disconnect(agent, agentconnection.ReasonNone)
+			uc.disconnect(ctx, agent, agentconnection.ReasonNone)
 
 			return
 		}
 
-		uc.disconnect(agent, reason)
+		uc.disconnect(ctx, agent, reason)
 
 		if connected {
 			delay = firstRetryDelay
@@ -181,7 +180,7 @@ func (uc *AgentConnectionUsecase) connectOnce(
 	ctx context.Context,
 	agent agentconnection.Agent,
 ) (agentconnection.Reason, bool) {
-	uc.change(agent, (*agentconnection.AgentConnection).Start)
+	uc.change(ctx, agent, (*agentconnection.AgentConnection).Start)
 
 	exited, err := uc.agents.Connect(ctx, agent)
 	if err != nil {
@@ -189,7 +188,7 @@ func (uc *AgentConnectionUsecase) connectOnce(
 	}
 
 	if ctx.Err() == nil {
-		uc.change(agent, (*agentconnection.AgentConnection).Succeed)
+		uc.change(ctx, agent, (*agentconnection.AgentConnection).Succeed)
 	}
 
 	<-exited
@@ -197,8 +196,10 @@ func (uc *AgentConnectionUsecase) connectOnce(
 	return agentconnection.ReasonExited, true
 }
 
-// change は、つながりを fn で変え、変わったら changed を呼ぶ。遷移の表にない変化は起きない順に呼ぶので、変えずに戻る。
+// change は、つながりを fn で変え、変わったら画面へ知らせる。遷移の表にない変化は起きない順に呼ぶので、変えずに戻る。
+// 止めるときの disconnected も知らせるので、ctx が止まっていても知らせる。
 func (uc *AgentConnectionUsecase) change(
+	ctx context.Context,
 	agent agentconnection.Agent,
 	fn func(c *agentconnection.AgentConnection) error,
 ) {
@@ -209,15 +210,16 @@ func (uc *AgentConnectionUsecase) change(
 	uc.mu.Unlock()
 
 	if err == nil {
-		uc.changed(agent, state)
+		uc.notifier.ConnectionChanged(context.WithoutCancel(ctx), string(agent), string(state))
 	}
 }
 
 func (uc *AgentConnectionUsecase) disconnect(
+	ctx context.Context,
 	agent agentconnection.Agent,
 	reason agentconnection.Reason,
 ) {
-	uc.change(agent, func(c *agentconnection.AgentConnection) error { return c.Disconnect(reason) })
+	uc.change(ctx, agent, func(c *agentconnection.AgentConnection) error { return c.Disconnect(reason) })
 }
 
 // reasonOf は、つなげなかったエラーの理由を返す。理由の無いエラーは、初めのやり取りの失敗とする。
