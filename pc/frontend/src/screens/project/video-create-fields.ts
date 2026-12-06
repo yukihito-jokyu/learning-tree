@@ -2,21 +2,14 @@ import type {
   AppSettingResponse,
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { isAgent } from "../../agents";
+import type { Agent } from "../../agents";
 import { errorCode, errorMessage } from "../../error-messages";
 
 // 動画を作るモーダルで使う、選択肢・初めの値・入力検査・誤りの振り分け・送られる文の例
 
-export type Agent = "claude_code" | "codex";
-
-// 作成の AI の選択肢（ui.md の「どちらも作成のAI（Claude Code・Codex）を選ぶ」）
-export const agents: ReadonlyArray<{ value: Agent; label: string }> = [
-  { value: "claude_code", label: "Claude Code" },
-  { value: "codex", label: "Codex" },
-];
-
-function isAgent(value: string | undefined): value is Agent {
-  return agents.some((agent) => agent.value === value);
-}
+// 作成の AI の型は agents.ts に置き、このモーダルの部品はここから使う
+export type { Agent } from "../../agents";
 
 // 作成の AI の初めの選択は設定の既定にする。保存していなければ Claude Code（data.md の app_settings.default_agent）
 export function initialAgent(settings: readonly AppSettingResponse[]): Agent {

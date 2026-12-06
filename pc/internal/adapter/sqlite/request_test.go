@@ -150,6 +150,65 @@ func TestRequestRepository_ListStatesByProject(t *testing.T) {
 	}
 }
 
+func TestRequestRepository_ListQueue(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	a := createRootRequest(t, db, "一", 3, now)
+	b := createRootRequestIn(t, db, a, "二", 1)
+	canceled := createRootRequestIn(t, db, a, "取り消した", 2)
+	c := createRootRequestIn(t, db, a, "動画を消した", 4)
+
+	setRequestState(t, db, canceled.request.ID(), "canceled")
+	execOrFatal(t, db, `UPDATE requests SET state = 'failed', error_summary = ? WHERE id = ?`,
+		"声を作れませんでした。", b.request.ID().String())
+	execOrFatal(t, db, `UPDATE requests SET video_id = NULL WHERE id = ?`, c.request.ID().String())
+
+	got, err := NewRequestRepository(db).ListQueue(t.Context())
+	if err != nil {
+		t.Fatalf("ListQueue() error = %v", err)
+	}
+
+	type row struct {
+		ID, Title, State, ErrorSummary, Instruction string
+		Position                                    int64
+		Agent                                       request.Agent
+		CreatedAt                                   time.Time
+	}
+
+	rows := make([]row, 0, len(got))
+	for _, q := range got {
+		r := q.Request
+		rows = append(rows, row{
+			ID: r.ID().String(), Title: q.Title, State: string(r.State()), ErrorSummary: r.ErrorSummary(),
+			Instruction: r.Instruction(), Position: r.QueuePosition(), Agent: r.Agent(), CreatedAt: r.CreatedAt(),
+		})
+	}
+
+	instruction := func(title string) string { return title + "を3分で" }
+	want := []row{
+		{
+			ID: b.request.ID().String(), Title: "二", State: "failed", ErrorSummary: "声を作れませんでした。",
+			Instruction: instruction("二"), Position: 1, Agent: request.AgentClaudeCode, CreatedAt: now,
+		},
+		{
+			ID: a.request.ID().String(), Title: "一", State: "waiting",
+			Instruction: instruction("一"), Position: 3, Agent: request.AgentClaudeCode, CreatedAt: now,
+		},
+		{
+			ID: c.request.ID().String(), State: "waiting",
+			Instruction: instruction("動画を消した"), Position: 4, Agent: request.AgentClaudeCode, CreatedAt: now,
+		},
+	}
+
+	if !slices.Equal(rows, want) {
+		t.Errorf("ListQueue() = %+v, want %+v", rows, want)
+	}
+}
+
 func TestVideoRepository_LatestRootTitleAndCount(t *testing.T) {
 	t.Parallel()
 

@@ -206,3 +206,72 @@ func TestState_IsActive(t *testing.T) {
 		})
 	}
 }
+
+func TestReconstruct(t *testing.T) {
+	t.Parallel()
+
+	createdAt := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+
+	tests := []struct {
+		name   string
+		record request.Record
+	}{
+		{
+			name: "失敗した元の動画の依頼は、失敗の要約まで保存した値のまま戻す",
+			record: request.Record{
+				ID:            request.NewID(),
+				ProjectID:     project.NewID(),
+				VideoID:       video.NewID(),
+				Kind:          request.KindRootCreate,
+				Origin:        request.OriginPC,
+				TemplateID:    template.NewID(),
+				Agent:         request.AgentCodex,
+				Instruction:   "行列の固有値を3分で",
+				State:         request.StateFailed,
+				QueuePosition: 3,
+				Revision:      2,
+				ErrorSummary:  "声を作れませんでした。",
+				CreatedAt:     createdAt,
+			},
+		},
+		{
+			name: "作成の AI・テンプレート・動画の無い依頼は、空のまま戻す",
+			record: request.Record{
+				ID:            request.NewID(),
+				ProjectID:     project.NewID(),
+				Kind:          request.Kind("export"),
+				Origin:        request.OriginPC,
+				State:         request.StateWaiting,
+				QueuePosition: 1,
+				CreatedAt:     createdAt,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := request.Reconstruct(tt.record)
+
+			got := request.Record{
+				ID:            r.ID(),
+				ProjectID:     r.ProjectID(),
+				VideoID:       r.VideoID(),
+				Kind:          r.Kind(),
+				Origin:        r.Origin(),
+				TemplateID:    r.TemplateID(),
+				Agent:         r.Agent(),
+				Instruction:   r.Instruction(),
+				State:         r.State(),
+				QueuePosition: r.QueuePosition(),
+				Revision:      r.Revision(),
+				ErrorSummary:  r.ErrorSummary(),
+				CreatedAt:     r.CreatedAt(),
+			}
+			if got != tt.record {
+				t.Errorf("Reconstruct() = %+v, want %+v", got, tt.record)
+			}
+		})
+	}
+}

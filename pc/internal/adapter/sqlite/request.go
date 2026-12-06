@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -118,4 +121,87 @@ func (r *RequestRepository) ListStatesByProject(ctx context.Context, projectID p
 
 		return request.State(state), nil
 	})
+}
+
+// ListQueue は、取り消し済みを除くすべての依頼を、待ちの並びの順で返す。題は作る動画の題で、動画が無ければ空にする。
+func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequest, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.instruction,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.state <> 'canceled'
+		ORDER BY
+			r.queue_position,
+			r.id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("select queue: %w", err)
+	}
+	defer rows.Close()
+
+	return scanAll(rows, scanQueuedRequest)
+}
+
+func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
+	var (
+		id, projectID, kind, origin, state                    string
+		videoID, templateID, agent, instruction, errorSummary sql.Null[string]
+		title                                                 sql.Null[string]
+		position, revision, createdAt                         int64
+	)
+
+	err := row.Scan(
+		&id,
+		&projectID,
+		&videoID,
+		&kind,
+		&origin,
+		&templateID,
+		&agent,
+		&instruction,
+		&state,
+		&position,
+		&revision,
+		&errorSummary,
+		&createdAt,
+		&title,
+	)
+	if err != nil {
+		return usecase.QueuedRequest{}, fmt.Errorf("scan queued request: %w", err)
+	}
+
+	return usecase.QueuedRequest{
+		Request: request.Reconstruct(request.Record{
+			ID:            request.ID(id),
+			ProjectID:     project.ID(projectID),
+			VideoID:       video.ID(videoID.V),
+			Kind:          request.Kind(kind),
+			Origin:        request.Origin(origin),
+			TemplateID:    template.ID(templateID.V),
+			Agent:         request.Agent(agent.V),
+			Instruction:   instruction.V,
+			State:         request.State(state),
+			QueuePosition: position,
+			Revision:      revision,
+			ErrorSummary:  errorSummary.V,
+			CreatedAt:     time.UnixMilli(createdAt).UTC(),
+		}),
+		Title: title.V,
+	}, nil
 }

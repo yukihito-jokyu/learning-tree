@@ -144,6 +144,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 | テンプレートを作る・保存する・複製する（`op=duplicate`） | `template` | `Duplicate` | `useDuplicateTemplateMutation` |
 | 作成キューに入れる依頼を作る（元の動画・派生・指示での手直し） | `request` | `Create` | `useCreateRequestMutation` |
+| 記録を読み取る（`op=queue`） | `request` | `List` | — |
 | テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |

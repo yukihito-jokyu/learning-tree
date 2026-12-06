@@ -94,6 +94,14 @@ type RequestRepository interface {
 	MaxQueuePosition(ctx context.Context) (int64, error)
 	// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
 	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
+	// ListQueue は、取り消し済みを除くすべての依頼を、待ちの並びの順で返す。
+	ListQueue(ctx context.Context) ([]QueuedRequest, error)
+}
+
+// QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
+type QueuedRequest struct {
+	Request *request.Request
+	Title   string
 }
 
 // AgentClient は、作成の AI（Claude Code・Codex）の接続の部品を起動してつなぐ。

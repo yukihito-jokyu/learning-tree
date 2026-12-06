@@ -34,6 +34,8 @@ export type {
     ProjectListResponse,
     ProjectResponse,
     ReconnectAgentConnectionRequest,
+    RequestListResponse,
+    RequestResponse,
     TemplateListResponse,
     TemplateResponse,
     UpdateAppSettingRequest,
