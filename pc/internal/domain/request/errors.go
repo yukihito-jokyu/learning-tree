@@ -8,4 +8,8 @@ var (
 	ErrInvalidTemplateID  = errors.New("request: invalid template id")
 	ErrInvalidDescription = errors.New("request: invalid description")
 	ErrInvalidAgent       = errors.New("request: invalid agent")
+	ErrInvalidRequestID   = errors.New("request: invalid request id")
+	ErrInvalidDirection   = errors.New("request: invalid direction")
+	ErrNotFound           = errors.New("request: not found")
+	ErrInvalidTransition  = errors.New("request: invalid transition")
 )

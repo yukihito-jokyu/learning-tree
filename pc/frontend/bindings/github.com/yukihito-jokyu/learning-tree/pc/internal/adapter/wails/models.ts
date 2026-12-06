@@ -168,6 +168,24 @@ export interface ReconnectAgentConnectionRequest {
 }
 
 /**
+ * ReorderRequestRequest は、待ちの依頼の順番を隣の待ちの依頼と入れ替えるときの入力
+ * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。ExpectedRevision は画面が持っている版、Direction は up か down。
+ */
+export interface ReorderRequestRequest {
+    "requestId": string;
+    "expectedRevision": number;
+    "direction": string;
+}
+
+/**
+ * ReorderRequestResponse は、並べ替えた依頼の版と新しい待ちの並び。
+ */
+export interface ReorderRequestResponse {
+    "revision": number;
+    "queuePosition": number;
+}
+
+/**
  * RequestListResponse は画面に返す作成キューの依頼の一覧。取り消し済みを除き、待ちの並びの順に並ぶ。
  */
 export interface RequestListResponse {

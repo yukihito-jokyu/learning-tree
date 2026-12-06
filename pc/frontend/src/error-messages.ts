@@ -66,6 +66,18 @@ const messages: Record<string, ErrorText> = {
     title: "作成のAIが正しくありません。",
     description: "Claude Code か Codex を選んでください。",
   },
+  REQUEST_INVALID_REQUEST_ID: {
+    title: "依頼が見つかりませんでした。",
+    description: "作成キューの一覧から選び直してください。",
+  },
+  REQUEST_NOT_FOUND: {
+    title: "依頼が見つかりませんでした。",
+    description: "作成キューの一覧から選び直してください。",
+  },
+  REQUEST_INVALID_DIRECTION: {
+    title: "順番を動かす向きが正しくありません。",
+    description: "アプリを新しい版にしてからお試しください。",
+  },
   REQUEST_INVALID_KIND: {
     title: "この種類の依頼はまだ作れません。",
     description: "アプリを新しい版にしてからお試しください。",

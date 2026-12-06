@@ -27,3 +27,10 @@ export function Create(req: $models.CreateRequestRequest): $CancellablePromise<$
 export function List(): $CancellablePromise<$models.RequestListResponse | null> {
     return $Call.ByID(2104857434);
 }
+
+/**
+ * Reorder は、待ちの依頼の順番を隣の待ちの依頼と入れ替える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。
+ */
+export function Reorder(req: $models.ReorderRequestRequest): $CancellablePromise<$models.ReorderRequestResponse | null> {
+    return $Call.ByID(600175525, req);
+}
