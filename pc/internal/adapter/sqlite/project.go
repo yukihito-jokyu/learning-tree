@@ -85,16 +85,7 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 		WHERE id = ?
 	`
 
-	p, err := scanProject(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, project.ErrNotFound
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	return p, nil
+	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanProject, project.ErrNotFound)
 }
 
 // Update は、保存した版が p.Revision() - 1 のときだけ、名前・説明・版・最後に変えた時刻を書き換える。
@@ -159,7 +150,7 @@ func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error
 		return nil, fmt.Errorf("select projects: %w", err)
 	}
 
-	projects, err := scanProjects(rows)
+	projects, err := scanAll(rows, scanProject)
 
 	return projects, errors.Join(err, closeRows(rows))
 }
@@ -188,11 +179,6 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 	return nil
 }
 
-// scanner は *sql.Row と *sql.Rows の共通の部分。
-type scanner interface {
-	Scan(dest ...any) error
-}
-
 // scanProject は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
 func scanProject(row scanner) (*project.Project, error) {
 	var (
@@ -216,23 +202,4 @@ func scanProject(row scanner) (*project.Project, error) {
 		UpdatedAt:   time.UnixMilli(updatedAt).UTC(),
 		OpenedAt:    time.UnixMilli(openedAt).UTC(),
 	}), nil
-}
-
-func scanProjects(rows *sql.Rows) ([]*project.Project, error) {
-	projects := []*project.Project{}
-
-	for rows.Next() {
-		p, err := scanProject(rows)
-		if err != nil {
-			return nil, err
-		}
-
-		projects = append(projects, p)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read projects: %w", err)
-	}
-
-	return projects, nil
 }
