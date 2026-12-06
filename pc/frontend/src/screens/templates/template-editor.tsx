@@ -50,7 +50,7 @@ export function TemplateEditor({
       return;
     }
     const outcome = await save({ templateId: template.id, ...content, expectedRevision: template.revision }, asDraft);
-    // 保存したら読み直した中身に、版が合わなければ読み直した新しい内容に、欄を作り直す
+    // 保存したら保存した中身（一覧に写した答えの版と中身）に、版が合わなければ読み直した新しい内容に、欄を作り直す
     if (outcome !== "failed") {
       onDiscard();
     }
