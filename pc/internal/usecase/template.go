@@ -41,6 +41,11 @@ type DuplicateTemplateInput struct {
 	TemplateID string
 }
 
+// DeleteTemplateInput は、テンプレートを削除するときの入力（設計書の「テンプレートを削除する」）。
+type DeleteTemplateInput struct {
+	TemplateID string
+}
+
 // TemplateOutput は、テンプレートの一覧と保存の答えに出す値と版。一覧の中身（説明・長さ・指示文）は、直す画面が欄を作るのに使う。
 type TemplateOutput struct {
 	ID          string
@@ -63,13 +68,14 @@ type TemplateListOutput struct {
 // TemplateUsecase はテンプレートの操作。
 type TemplateUsecase struct {
 	templates TemplateRepository
+	projects  ProjectRepository
 	tx        TxManager
 	now       func() time.Time
 }
 
-// NewTemplateUsecase は TemplateUsecase を作る。
-func NewTemplateUsecase(templates TemplateRepository, tx TxManager) *TemplateUsecase {
-	return &TemplateUsecase{templates: templates, tx: tx, now: time.Now}
+// NewTemplateUsecase は TemplateUsecase を作る。projects は、削除の前にどれかのプロジェクトの既定かを確かめるのに使う。
+func NewTemplateUsecase(templates TemplateRepository, projects ProjectRepository, tx TxManager) *TemplateUsecase {
+	return &TemplateUsecase{templates: templates, projects: projects, tx: tx, now: time.Now}
 }
 
 // Create は、種類だけを決めた空の下書きを作って保存する（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
@@ -151,6 +157,38 @@ func (uc *TemplateUsecase) List(ctx context.Context) (*TemplateListOutput, error
 	}
 
 	return &TemplateListOutput{Items: items}, nil
+}
+
+// Delete は、テンプレートの行を消す（設計書の「テンプレートを削除する」）。下書きも保存済みも消せる。
+// 設計書の検査順（ID の形 → テンプレートの有無 → どれかのプロジェクトの既定か）のとおりに確かめ、
+// 既定にしているプロジェクトがあれば、消さずにその名前を付けた *TemplateIsDefaultError を返す。
+// 依頼（requests）の template_id を空にするのは、表の参照の ON DELETE SET NULL に任せる。
+func (uc *TemplateUsecase) Delete(ctx context.Context, in DeleteTemplateInput) error {
+	id, parseErr := template.ParseID(in.TemplateID)
+	if parseErr != nil {
+		return parseErr
+	}
+
+	return uc.tx.Do(ctx, func(ctx context.Context) error {
+		if _, err := uc.templates.FindByID(ctx, id); err != nil {
+			return fmt.Errorf("find template: %w", err)
+		}
+
+		names, err := uc.projects.ListNamesByDefaultTemplate(ctx, id)
+		if err != nil {
+			return fmt.Errorf("list projects by default template: %w", err)
+		}
+
+		if len(names) > 0 {
+			return &TemplateIsDefaultError{ProjectNames: names}
+		}
+
+		if err := uc.templates.Delete(ctx, id); err != nil {
+			return fmt.Errorf("delete template: %w", err)
+		}
+
+		return nil
+	})
 }
 
 // save は、入力だけで決まる検査を先にし、その後に1つのトランザクションの中で、取る、版を比べる、

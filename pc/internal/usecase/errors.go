@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -25,13 +26,24 @@ type StateConflictError struct {
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
+// TemplateIsDefaultError は、テンプレートがどれかのプロジェクトの既定なので削除できないことを表す
+// （設計書の「テンプレートを削除する」の is_default）。ProjectNames は既定にしているプロジェクトの名前の一覧。
+type TemplateIsDefaultError struct {
+	ProjectNames []string
+}
+
+func (e *TemplateIsDefaultError) Error() string {
+	return "usecase: template is default: " + strings.Join(e.ProjectNames, ", ")
+}
+
 // ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
-// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER のときだけ入る。
+// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT のときだけ入る。
 type ErrorInfo struct {
 	Code         string
 	Reason       string
 	CurrentState *string
 	Names        []string
+	ProjectNames []string
 }
 
 var errorCodes = []struct {
@@ -66,6 +78,10 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 
 	if folder, ok := errors.AsType[*FolderError](err); ok {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
+	}
+
+	if isDefault, ok := errors.AsType[*TemplateIsDefaultError](err); ok {
+		return ErrorInfo{Code: "TEMPLATE_IS_DEFAULT", ProjectNames: isDefault.ProjectNames}, true
 	}
 
 	var names []string

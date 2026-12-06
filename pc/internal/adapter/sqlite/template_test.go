@@ -216,6 +216,65 @@ func TestTemplateRepository_List(t *testing.T) {
 	}
 }
 
+func TestTemplateRepository_Delete(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		target  func(created template.ID) template.ID
+		wantIDs func(created, other template.ID) []template.ID // 消した後に残る ID（id の順）
+		wantErr error
+	}{
+		{
+			name:    "その行だけを消す",
+			target:  func(id template.ID) template.ID { return id },
+			wantIDs: func(_, other template.ID) []template.ID { return []template.ID{other} },
+		},
+		{
+			name:   "無い ID なら ErrNotFound で、何も消さない",
+			target: func(template.ID) template.ID { return template.NewID() },
+			wantIDs: func(id, other template.ID) []template.ID {
+				return slices.Sorted(slices.Values([]template.ID{id, other}))
+			},
+			wantErr: template.ErrNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			created := createTemplate(t, repo, template.KindRoot, now)
+			other := createTemplate(t, repo, template.KindRoot, now)
+
+			err := repo.Delete(t.Context(), tt.target(created.ID()))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			got, err := repo.List(t.Context())
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+
+			gotIDs := make([]template.ID, 0, len(got))
+			for _, tp := range got {
+				gotIDs = append(gotIDs, tp.ID())
+			}
+
+			if want := tt.wantIDs(created.ID(), other.ID()); !slices.Equal(gotIDs, want) {
+				t.Errorf("残った行 = %v, want %v", gotIDs, want)
+			}
+		})
+	}
+}
+
 func TestMigrations_TemplatesCheck(t *testing.T) {
 	t.Parallel()
 

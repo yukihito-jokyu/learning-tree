@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -163,6 +164,13 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 	`
 
 	return deleteByID(ctx, r.db, q, id.String(), project.ErrNotFound)
+}
+
+// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を返す。
+// 既定のテンプレートの2列（default_root_template_id・default_derive_template_id）は、#26 の移行で projects に足す。
+// 列が無い間はどのプロジェクトも既定を持てないので、空を返す。列を足すときに、2列を読む問い合わせに替える。
+func (*ProjectRepository) ListNamesByDefaultTemplate(context.Context, template.ID) ([]string, error) {
+	return []string{}, nil
 }
 
 // scanProject は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
