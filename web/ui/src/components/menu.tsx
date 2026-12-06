@@ -111,8 +111,9 @@ export function Menu({ label, icon, children, className }: MenuProps) {
             openWith(event.key === "ArrowDown" ? "first" : "last");
           }
         }}
+        // フォーカスの輪は晴天の focus-ring（2px 離す）。離した隙間は、置く面（カード）の色にする
         className={cn(
-          "flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5",
+          "flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card [&_svg]:size-5",
           open && "bg-accent",
         )}
       >
