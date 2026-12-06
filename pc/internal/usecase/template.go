@@ -51,6 +51,8 @@ type TemplateOutput struct {
 	Body        string
 	State       string
 	Revision    int64
+	// UpdatedAt は最後に保存した日時（ui.md の一覧の「保存した日時」）
+	UpdatedAt time.Time
 }
 
 // TemplateListOutput は、テンプレートの一覧。
@@ -214,5 +216,6 @@ func newTemplateOutput(t *template.Template) TemplateOutput {
 		Body:        t.Body(),
 		State:       string(t.State()),
 		Revision:    t.Revision(),
+		UpdatedAt:   t.UpdatedAt(),
 	}
 }

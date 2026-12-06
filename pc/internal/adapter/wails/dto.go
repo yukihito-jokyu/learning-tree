@@ -175,6 +175,8 @@ type TemplateResponse struct {
 	Body        string `json:"body"`
 	State       string `json:"state"`
 	Revision    int64  `json:"revision"`
+	// UpdatedAt は最後に保存した日時（UTC のミリ秒）
+	UpdatedAt int64 `json:"updatedAt"`
 }
 
 // TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
@@ -196,6 +198,7 @@ func newTemplateListResponse(out *usecase.TemplateListOutput) TemplateListRespon
 				Body:        item.Body,
 				State:       item.State,
 				Revision:    item.Revision,
+				UpdatedAt:   item.UpdatedAt.UnixMilli(),
 			},
 		)
 	}
