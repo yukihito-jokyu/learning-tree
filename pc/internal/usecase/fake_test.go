@@ -554,6 +554,7 @@ func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64
 
 // fakeRequestRepository は、足した依頼を順に持つ記録。
 // MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
+// FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition は書いた依頼の ID を updated に順に残す。
 type fakeRequestRepository struct {
 	requests         []*request.Request
 	queued           []QueuedRequest
@@ -562,6 +563,9 @@ type fakeRequestRepository struct {
 	states           []request.State
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
+	updateErr        error // 設定すると UpdatePosition がこのエラーを返す
+	updated          []request.ID
+	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition を呼んだ回数
 }
 
 func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
@@ -604,6 +608,73 @@ func (r *fakeRequestRepository) ListQueue(context.Context) ([]QueuedRequest, err
 	}
 
 	return r.queued, nil
+}
+
+func (r *fakeRequestRepository) FindByID(_ context.Context, id request.ID) (*request.Request, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, req := range r.requests {
+		if req.ID() == id {
+			return req, nil
+		}
+	}
+
+	return nil, request.ErrNotFound
+}
+
+// FindAdjacentWaiting は、requests の待ちの依頼のうち、position のすぐ隣の並びのものを返す。
+func (r *fakeRequestRepository) FindAdjacentWaiting(
+	_ context.Context,
+	position int64,
+	direction request.Direction,
+) (*request.Request, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var found *request.Request
+
+	for _, req := range r.requests {
+		if req.State() != request.StateWaiting {
+			continue
+		}
+
+		p := req.QueuePosition()
+		if direction == request.DirectionUp && p < position && (found == nil || p > found.QueuePosition()) {
+			found = req
+		}
+
+		if direction == request.DirectionDown && p > position && (found == nil || p < found.QueuePosition()) {
+			found = req
+		}
+	}
+
+	if found == nil {
+		return nil, request.ErrNotFound
+	}
+
+	return found, nil
+}
+
+// UpdatePosition は、書いた依頼の ID を順に updated に残す。
+func (r *fakeRequestRepository) UpdatePosition(ctx context.Context, req *request.Request) error {
+	if !inTx(ctx) {
+		r.updatedOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	r.updated = append(r.updated, req.ID())
+
+	return nil
 }
 
 // fakeNotifier は、画面への知らせを受けた順に残す。

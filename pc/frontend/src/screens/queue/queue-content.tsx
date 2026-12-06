@@ -37,7 +37,7 @@ export function QueueContent({ requests }: QueueContentProps) {
           <section aria-label="依頼の一覧" className="min-w-0 grow-999 basis-140">
             <QueueTable rows={rows} selectedId={selected.request.id} onSelect={select} />
           </section>
-          <QueueDetail row={selected} />
+          <QueueDetail requests={requests} row={selected} />
         </div>
       )}
     </>
