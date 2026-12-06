@@ -201,3 +201,98 @@ describe("useVoiceSelection の保存", () => {
     });
   });
 });
+
+describe("useVoiceSelection の VOICEVOX へ戻すときの話者", () => {
+  it("VOICEVOX からほかのエンジンへ移って戻しても、選んでいた話者で保存する", async () => {
+    const { wrapper } = queryWrapper();
+    let current = voicePage({
+      selection: { engine: "voicevox", voice: "", speaker: currentSpeaker, voicevoxUrl: url },
+    });
+    const { result, rerender } = renderHook(() => useVoiceSelection(current), { wrapper });
+
+    // 話者を選ぶ → OmniVoice に移る（中核は話者を記録しないので、読み直すと既定の 3 になる） → VOICEVOX に戻す
+    act(() => {
+      result.current.pickSpeaker(otherSpeaker);
+    });
+    const voicevox8 = { engine: "voicevox", voice: "", speaker: otherSpeaker, voicevoxUrl: url };
+    await waitFor(() => {
+      expect(calls.at(-1)).toEqual({ op: "Save", request: { selection: voicevox8 } });
+    });
+    current = voicePage({ selection: voicevox8 });
+    rerender();
+    act(() => {
+      result.current.pickEngine("omnivoice");
+    });
+    await waitFor(() => {
+      expect(calls.at(-1)).toEqual({ op: "Save", request: { selection: { ...voicevox8, engine: "omnivoice" } } });
+    });
+    current = voicePage({ selection: { engine: "omnivoice", voice: "", speaker: currentSpeaker, voicevoxUrl: url } });
+    rerender();
+    act(() => {
+      result.current.pickEngine("voicevox");
+    });
+    await waitFor(() => {
+      expect(calls.at(-1)).toEqual({ op: "Save", request: { selection: voicevox8 } });
+    });
+  });
+
+  const backCases: Array<{ name: string; speakers: VoicePageResponse["voicevoxSpeakers"]; wantSpeaker: number }> = [
+    {
+      name: "覚えている話者が ENGINE に無ければ、一覧の先頭の話者で VOICEVOX に戻す",
+      speakers: [{ id: otherSpeaker, name: "春日部つむぎ", style: "ノーマル" }],
+      wantSpeaker: otherSpeaker,
+    },
+    {
+      name: "ENGINE が答えなければ、覚えている話者のまま VOICEVOX に戻す",
+      speakers: null,
+      wantSpeaker: currentSpeaker,
+    },
+  ];
+
+  for (const tt of backCases) {
+    it(tt.name, async () => {
+      const { wrapper } = queryWrapper();
+      const omnivoice = voicePage({ voicevoxSpeakers: tt.speakers });
+      const { result } = renderHook(() => useVoiceSelection(omnivoice), { wrapper });
+
+      act(() => {
+        result.current.pickEngine("voicevox");
+      });
+      await waitFor(() => {
+        expect(calls).toEqual([
+          {
+            op: "Save",
+            request: { selection: { engine: "voicevox", voice: "", speaker: tt.wantSpeaker, voicevoxUrl: url } },
+          },
+        ]);
+      });
+    });
+  }
+
+  it("開いたときの値が古くても、VOICEVOX から離れる前の話者に戻す", async () => {
+    const { wrapper } = queryWrapper();
+    // 前に開いたときの読み込み（話者 3）で描き、読み直して話者 8 になった
+    let current = voicePage({
+      selection: { engine: "voicevox", voice: "", speaker: currentSpeaker, voicevoxUrl: url },
+    });
+    const { result, rerender } = renderHook(() => useVoiceSelection(current), { wrapper });
+    const voicevox8 = { engine: "voicevox", voice: "", speaker: otherSpeaker, voicevoxUrl: url };
+    current = voicePage({ selection: voicevox8 });
+    rerender();
+
+    act(() => {
+      result.current.pickEngine("omnivoice");
+    });
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    current = voicePage({ selection: { engine: "omnivoice", voice: "", speaker: currentSpeaker, voicevoxUrl: url } });
+    rerender();
+    act(() => {
+      result.current.pickEngine("voicevox");
+    });
+    await waitFor(() => {
+      expect(calls.at(-1)).toEqual({ op: "Save", request: { selection: voicevox8 } });
+    });
+  });
+});

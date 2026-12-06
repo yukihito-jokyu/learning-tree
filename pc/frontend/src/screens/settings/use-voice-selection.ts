@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { formatDate } from "@learning-tree/ui/lib/format";
 import type {
@@ -49,6 +50,15 @@ function voiceMeta(seconds: number, createdAt: number): string {
   return createdAt === 0 ? length : `${length}・${formatDate(createdAt)}に登録`;
 }
 
+// VOICEVOX へ移るときに送る話者。覚えている話者が ENGINE に無ければ一覧の先頭にし、VOICEVOX へ戻せなくならないようにする。
+// ENGINE が答えないときは、覚えている話者のまま送る（中核は形だけを確かめて保存する）
+function speakerForVoicevox(remembered: number, speakers: VoicePageResponse["voicevoxSpeakers"]): number {
+  if (speakers === null || speakers.some((s) => s.id === remembered)) {
+    return remembered;
+  }
+  return speakers.at(0)?.id ?? remembered;
+}
+
 // 声の画面の、使うエンジンと既定の声を選ぶ判断。選んだらそのまま保存し（VoiceService.Save）、保存できたら Toast で知らせる。
 // 失敗したら記録の値に戻し、Banner に出す
 export function useVoiceSelection(page: VoicePageResponse) {
@@ -56,6 +66,9 @@ export function useVoiceSelection(page: VoicePageResponse) {
   // 保存の間は選んだ値を出す
   const selection: VoiceSelection = mutation.isPending ? mutation.variables.selection : page.selection;
   const speakers = page.voicevoxSpeakers;
+  // 選んだ話者。default_voice はエンジンが VOICEVOX のときしか話者を持たないので、ほかのエンジンへ移って戻っても
+  // 同じ話者に戻せるよう、画面を開いている間はここで覚えておく
+  const [rememberedSpeaker, setRememberedSpeaker] = useState(page.selection.speaker);
 
   const save = (next: VoiceSelection, message: string) => {
     mutation.reset();
@@ -73,15 +86,22 @@ export function useVoiceSelection(page: VoicePageResponse) {
     if (engine === selection.engine) {
       return;
     }
-    // 録音から作れるエンジンの間では声の名前を保ち、VOICEVOX との間を移るときは名前を外す（話者の ID は持ったままにする）
+    // 録音から作れるエンジンの間では声の名前を保ち、VOICEVOX との間を移るときは名前を外す。
+    // VOICEVOX へ移るときは覚えている話者を送る
     const voice = isCloneEngine(engine) && isCloneEngine(selection.engine) ? selection.voice : "";
+    // VOICEVOX から離れるときは、今の話者を覚え直す（開いたときの値が古い読み込みのものでも、今の話者に戻せるように）
+    if (selection.engine === "voicevox") {
+      setRememberedSpeaker(selection.speaker);
+    }
+    const speaker = engine === "voicevox" ? speakerForVoicevox(rememberedSpeaker, speakers) : selection.speaker;
     const label = engineTexts.find((e) => e.value === engine)?.label ?? engine;
-    save({ ...selection, engine, voice }, `使うエンジンを ${label} にしました`);
+    save({ ...selection, engine, voice, speaker }, `使うエンジンを ${label} にしました`);
   };
 
   const pickSpeaker = (id: number) => {
     const speaker = speakers?.find((s) => s.id === id);
     const label = speaker === undefined ? String(id) : `${speaker.name}(${speaker.style})`;
+    setRememberedSpeaker(id);
     save({ ...selection, speaker: id }, `話者を ${label} にしました`);
   };
 
