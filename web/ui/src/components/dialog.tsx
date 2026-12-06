@@ -80,7 +80,8 @@ export function Dialog({
         // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、dialog を閉じてしまう。
         // そのとき open がまだ true なら合わせ直す。実行している間は開き直す。閉じたことにすると、答えが失敗のとき
         // Banner が閉じた dialog の中に出て見えないため。実行していなければ、閉じたことを使う側に伝える
-        if (!open) {
+        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が effect を片付けて開き直したときなど）何もしない
+        if (!open || ref.current?.open === true) {
           return;
         }
         if (pending) {

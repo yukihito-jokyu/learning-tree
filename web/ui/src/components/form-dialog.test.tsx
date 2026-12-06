@@ -116,6 +116,14 @@ describe("FormDialog の操作", () => {
     expect(dialog.hasAttribute("open")).toBe(wantOpen);
   });
 
+  it("close が届いたときにもう開き直していれば onClose を呼ばない", () => {
+    const { onClose } = renderDialog();
+    const dialog = screen.getByRole("dialog");
+    fireEvent(dialog, new Event("close"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
   it("open を false にして閉じたときの close では onClose を呼ばない", () => {
     const { rerender, onClose } = renderDialog();
     rerender(

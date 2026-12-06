@@ -132,6 +132,14 @@ describe("Dialog の操作", () => {
     expect(dialog.hasAttribute("open")).toBe(wantOpen);
   });
 
+  it("close が届いたときにもう開き直していれば onCancel を呼ばない", () => {
+    const { handlers } = renderDialog();
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent(dialog, new Event("close"));
+    expect(handlers.onCancel).not.toHaveBeenCalled();
+    expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
   it("open を false にして閉じたときの close では onCancel を呼ばない", () => {
     const { rerender, handlers } = renderDialog();
     rerender(
