@@ -199,6 +199,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
 | `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
+| `PROJECT_INVALID_VOICE` | `project.ErrInvalidVoice`（声の参照の形が違うか、録音から作った声や VOICEVOX の話者が無い） | この声は選べません。 |
 | `FOLDER_FAILED` | 設計書の「プロジェクトを作る・直す」（`usecase.FolderError`） | プロジェクトのフォルダを作れませんでした。 |
 | `PROJECT_INVALID_PROJECT_ID` | `project.ErrInvalidProjectID` | プロジェクトが見つかりませんでした。 |
 | `PROJECT_NOT_FOUND` | `project.ErrNotFound` | プロジェクトが見つかりませんでした。 |
