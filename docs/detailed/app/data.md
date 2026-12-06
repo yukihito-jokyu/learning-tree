@@ -33,8 +33,8 @@
 | 一意キーの列構成 | folder_path |
 | キーの理由 | idで1件を識別する。folder_pathは2つのプロジェクトで同じフォルダを使わないために重複を許さない。 |
 | 制約 | 名前の重複は許す。 |
-| 索引 | idx_projects_opened(opened_at) |
-| 索引の採用理由 | 一覧の最近開いた順の並べ替えに使う。名前の部分一致は件数が少ないため全件を読む。 |
+| 索引 | idx_projects_opened(opened_at)<br>idx_projects_default_root_template(default_root_template_id)<br>idx_projects_default_derive_template(default_derive_template_id) |
+| 索引の採用理由 | 一覧の最近開いた順の並べ替えに使う。名前の部分一致は件数が少ないため全件を読む。既定のテンプレートの2つは、テンプレートを消すときに、どれかのプロジェクトの既定になっていないかを確かめるのに使う。 |
 | 更新の単位 | 1行ずつ更新する。 |
 | 削除の単位と順序 | 削除は子の行（videos・requests・publications など）とともに1つのトランザクションで消し、フォルダはfolder_deletionsで後から消す。 |
 | 移行手順 | アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。 |
