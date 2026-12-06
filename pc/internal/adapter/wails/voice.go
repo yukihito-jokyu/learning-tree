@@ -9,6 +9,7 @@ import (
 
 // voiceUsecase は VoiceService が使う声の画面の操作。
 type voiceUsecase interface {
+	CheckRecording(ctx context.Context, in usecase.CheckRecordingInput) (*usecase.CheckRecordingOutput, error)
 	Page(ctx context.Context) (*usecase.VoicePageOutput, error)
 	Save(ctx context.Context, in usecase.SaveVoiceInput) error
 }
@@ -53,4 +54,19 @@ func (s *VoiceService) Save(ctx context.Context, req SaveVoiceRequest) error {
 	}
 
 	return nil
+}
+
+// CheckRecording は録音を確かめる（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。画面にはコードと、長さの誤りなら
+// 測った長さだけを返し、誤りの中身（FFmpeg の出力の末尾・パス）はログにだけ残す。表にない誤りは toAppError がログに残す。
+func (s *VoiceService) CheckRecording(ctx context.Context, req CheckRecordingRequest) (*CheckRecordingResponse, error) {
+	out, err := s.uc.CheckRecording(ctx, usecase.CheckRecordingInput{Recording: req.Recording, Ext: req.Ext})
+	if err != nil {
+		if _, known := usecase.DescribeError(err, fallbackInternal); known {
+			slog.WarnContext(ctx, "voice check recording", "error", err)
+		}
+
+		return nil, toAppError(ctx, err, fallbackInternal)
+	}
+
+	return &CheckRecordingResponse{Seconds: out.Seconds}, nil
 }

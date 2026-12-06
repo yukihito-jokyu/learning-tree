@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * CheckRecording は録音を確かめる（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。画面にはコードと、長さの誤りなら
+ * 測った長さだけを返し、誤りの中身（FFmpeg の出力の末尾・パス）はログにだけ残す。表にない誤りは toAppError がログに残す。
+ */
+export function CheckRecording(req: $models.CheckRecordingRequest): $CancellablePromise<$models.CheckRecordingResponse | null> {
+    return $Call.ByID(1055392694, req);
+}
+
+/**
  * Page は声の画面の値を読む（設計書の「声の画面の値を読む（VoiceService.Page）」）。
  */
 export function Page(): $CancellablePromise<$models.VoicePageResponse | null> {

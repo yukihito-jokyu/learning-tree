@@ -40,10 +40,11 @@ type VoicePageOutput struct {
 
 // VoiceUsecase は声の画面の操作。
 type VoiceUsecase struct {
-	settings AppSettingRepository
-	tx       TxManager
-	tts      LocalTTSClient
-	voicevox VoicevoxClient
+	settings   AppSettingRepository
+	tx         TxManager
+	tts        LocalTTSClient
+	voicevox   VoicevoxClient
+	recordings RecordingConverter
 }
 
 // NewVoiceUsecase は VoiceUsecase を作る。
@@ -52,8 +53,9 @@ func NewVoiceUsecase(
 	tx TxManager,
 	tts LocalTTSClient,
 	voicevox VoicevoxClient,
+	recordings RecordingConverter,
 ) *VoiceUsecase {
-	return &VoiceUsecase{settings: settings, tx: tx, tts: tts, voicevox: voicevox}
+	return &VoiceUsecase{settings: settings, tx: tx, tts: tts, voicevox: voicevox, recordings: recordings}
 }
 
 // Page は、既定の声の参照と、local-tts のエンジンと登録した声、VOICEVOX の話者を読む（設計書の「声の画面の値を読む」）。

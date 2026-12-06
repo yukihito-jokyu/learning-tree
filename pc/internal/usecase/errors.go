@@ -32,6 +32,14 @@ type FolderError struct {
 
 func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Reason }
 
+// 録音を WAV にできない理由。RecordingConverter がこれで包んで返す。
+var (
+	// ErrFFmpegMissing は、学習者のシェルで FFmpeg が見つからないことを表す。
+	ErrFFmpegMissing = errors.New("usecase: ffmpeg missing")
+	// ErrRecordingUnreadable は、FFmpeg が録音を WAV にできなかった（音声でない・壊れている・60秒で終わらない）ことを表す。
+	ErrRecordingUnreadable = errors.New("usecase: recording unreadable")
+)
+
 // StateConflictError は、今の状態では操作できないことを表す。
 // CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {
@@ -41,13 +49,15 @@ type StateConflictError struct {
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
 // ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
-// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT のときだけ入る。
+// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT、
+// Seconds は VOICE_INVALID_RECORDING のうち長さが範囲の外のとき（測った長さ）だけ入る。
 type ErrorInfo struct {
 	Code         string
 	Reason       string
 	CurrentState *string
 	Names        []string
 	ProjectNames []string
+	Seconds      *float64
 }
 
 var errorCodes = []struct {
@@ -82,6 +92,9 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
+	{err: voice.ErrInvalidRecording, code: "VOICE_INVALID_RECORDING"},
+	{err: voice.ErrInvalidExt, code: "VOICE_INVALID_EXT"},
+	{err: ErrFFmpegMissing, code: "FFMPEG_NOT_READY"},
 	{err: voice.ErrInvalidSelectionEngine, code: "VOICE_INVALID_SELECTION_ENGINE"},
 	{err: voice.ErrInvalidSelectionVoice, code: "VOICE_INVALID_SELECTION_VOICE"},
 	{err: voice.ErrInvalidSelectionSpeaker, code: "VOICE_INVALID_SELECTION_SPEAKER"},
@@ -115,9 +128,14 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		projectNames = isDefault.ProjectNames
 	}
 
+	var seconds *float64
+	if secondsErr, ok := errors.AsType[*voice.SecondsError](err); ok {
+		seconds = &secondsErr.Seconds
+	}
+
 	for _, m := range errorCodes {
 		if errors.Is(err, m.err) {
-			return ErrorInfo{Code: m.code, Names: names, ProjectNames: projectNames}, true
+			return ErrorInfo{Code: m.code, Names: names, ProjectNames: projectNames, Seconds: seconds}, true
 		}
 	}
 

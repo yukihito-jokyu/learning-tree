@@ -209,6 +209,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		sqlite.NewTxManager(db),
 		tts,
 		voicevoxClient,
+		command.NewFFmpegClient(agentEnv.Shell, agentEnv.Environ, cfg.TmpDir),
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))

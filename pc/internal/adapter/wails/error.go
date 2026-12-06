@@ -18,7 +18,8 @@ const (
 
 // AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。Reason は FOLDER_FAILED の OS の理由、
 // CurrentState は STATE_CONFLICT の今の状態、Names は MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER の項目の名前の一覧、
-// ProjectNames は TEMPLATE_IS_DEFAULT の既定にしているプロジェクトの名前の一覧。
+// ProjectNames は TEMPLATE_IS_DEFAULT の既定にしているプロジェクトの名前の一覧、Seconds は VOICE_INVALID_RECORDING のうち
+// 長さが範囲の外のときの測った長さ（秒）。
 // currentState は STATE_CONFLICT で必須なので、対象が状態を持たないときも null で出す（MarshalJSON）。
 type AppError struct {
 	Code         string   `json:"code"`
@@ -26,6 +27,7 @@ type AppError struct {
 	CurrentState *string  `json:"currentState,omitempty"`
 	Names        []string `json:"names,omitempty"`
 	ProjectNames []string `json:"projectNames,omitempty"`
+	Seconds      *float64 `json:"seconds,omitempty"`
 }
 
 func (e AppError) Error() string { return e.Code }
@@ -64,5 +66,6 @@ func toAppError(ctx context.Context, err error, fallback string) error {
 		CurrentState: info.CurrentState,
 		Names:        info.Names,
 		ProjectNames: info.ProjectNames,
+		Seconds:      info.Seconds,
 	}
 }

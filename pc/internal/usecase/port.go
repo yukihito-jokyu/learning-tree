@@ -177,3 +177,10 @@ type VoicevoxSpeaker struct {
 	Name  string
 	Style string
 }
+
+// RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。
+type RecordingConverter interface {
+	// Measure は、録音を一時のフォルダで 24kHz・モノラル・16ビットの WAV にし、WAV の data の大きさから長さ（秒）を返す。
+	// 一時のフォルダは返す前に消す。FFmpeg が無ければ ErrFFmpegMissing を、変換できなければ ErrRecordingUnreadable を包んで返す。
+	Measure(ctx context.Context, data []byte, ext string) (float64, error)
+}

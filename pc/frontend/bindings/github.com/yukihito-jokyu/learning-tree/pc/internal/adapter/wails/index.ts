@@ -21,6 +21,8 @@ export type {
     AgentConnectionResponse,
     AppSettingListResponse,
     AppSettingResponse,
+    CheckRecordingRequest,
+    CheckRecordingResponse,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,
