@@ -78,7 +78,7 @@ func TestClient_Speakers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			url := serveSpeakers(t, tt.status, tt.body, tt.down)
+			url := serve(t, speakersPath, tt.status, tt.body, tt.down)
 
 			got, err := NewClient(&http.Client{Timeout: time.Second}).Speakers(t.Context(), url+"/")
 			if !errors.Is(err, tt.wantErr) {
@@ -96,13 +96,51 @@ func TestClient_Speakers(t *testing.T) {
 	}
 }
 
-// serveSpeakers は、/speakers に status と body で答える偽の VOICEVOX ENGINE を立て、その場所を返す。
+func TestClient_Version(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		down    bool
+		want    string
+		wantErr error
+	}{
+		{name: "版の文字列を返す", status: http.StatusOK, body: `"0.25.0"`, want: "0.25.0"},
+		{name: "200 でなければ失敗にする", status: http.StatusNotFound, body: `{}`, wantErr: errStatus},
+		{name: "起動していなければ失敗にする", down: true, wantErr: syscall.ECONNREFUSED},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			url := serve(t, versionPath, tt.status, tt.body, tt.down)
+
+			got, err := NewClient(&http.Client{Timeout: time.Second}).Version(t.Context(), url+"/")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Version() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if got != tt.want {
+				t.Errorf("Version() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// serve は、path に status と body で答える偽の VOICEVOX ENGINE を立て、その場所を返す。
 // down なら立てた後すぐ止め、つながらない場所を返す。
-func serveSpeakers(t *testing.T, status int, body string, down bool) string {
+func serve(t *testing.T, path string, status int, body string, down bool) string {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/speakers" {
+		if r.URL.Path != path {
 			http.NotFound(w, r)
 
 			return

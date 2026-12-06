@@ -169,6 +169,8 @@ type TTSVoice struct {
 type VoicevoxClient interface {
 	// Speakers は、baseURL の VOICEVOX ENGINE の話し声の話者を返す。答えないときはエラーを返す。
 	Speakers(ctx context.Context, baseURL string) ([]VoicevoxSpeaker, error)
+	// Version は、baseURL の VOICEVOX ENGINE の版の文字列を返す。答えないときはエラーを返す。
+	Version(ctx context.Context, baseURL string) (string, error)
 }
 
 // VoicevoxSpeaker は、VOICEVOX の話者の1つの声の型（キャラクターとスタイルの組）。ID は合成に使う話者の ID。

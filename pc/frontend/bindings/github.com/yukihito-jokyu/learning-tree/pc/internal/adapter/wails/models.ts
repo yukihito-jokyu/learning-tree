@@ -373,6 +373,7 @@ export interface VoicePageResponse {
     "selection": VoiceSelection;
     "engines": VoiceEngineResponse[] | null;
     "voices": VoiceResponse[] | null;
+    "voicevoxVersion": string;
     "voicevoxSpeakers": VoicevoxSpeakerResponse[] | null;
     "error": string;
 }
@@ -398,10 +399,13 @@ export interface VoiceSelection {
 }
 
 /**
- * VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。
+ * VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。Credit は YouTube の説明に入れる表記、
+ * NonCommercial は非営利の目的だけで使えるキャラクターか。
  */
 export interface VoicevoxSpeakerResponse {
     "id": number;
     "name": string;
     "style": string;
+    "credit": string;
+    "nonCommercial": boolean;
 }

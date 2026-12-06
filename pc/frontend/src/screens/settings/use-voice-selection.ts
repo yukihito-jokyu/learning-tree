@@ -4,6 +4,7 @@ import { formatDate } from "@learning-tree/ui/lib/format";
 import type {
   VoicePageResponse,
   VoiceSelection,
+  VoicevoxSpeakerResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { errorMessage } from "../../error-messages";
 import { useSaveVoiceMutation } from "../../queries/voice";
@@ -48,6 +49,14 @@ function voiceMeta(seconds: number, createdAt: number): string {
   // 長さは小数1桁までにする（10.08 は 10.1秒、10.0 は 10秒）
   const length = `${Number(seconds.toFixed(1))}秒`;
   return createdAt === 0 ? length : `${length}・${formatDate(createdAt)}に登録`;
+}
+
+// 選んでいる話者の、YouTube の説明に入れる表記と、非営利の目的だけで使えるキャラクターか。表記は中核が表記の表から作る
+// （設計書の「VOICEVOX ENGINEの版と話者を読む」）。話者が VOICEVOX に無ければ表記を出さない
+function creditOf(speaker: VoicevoxSpeakerResponse | undefined): { credit: string | null; nonCommercial: boolean } {
+  return speaker === undefined
+    ? { credit: null, nonCommercial: false }
+    : { credit: speaker.credit, nonCommercial: speaker.nonCommercial };
 }
 
 // VOICEVOX へ移るときに送る話者。覚えている話者が ENGINE に無ければ一覧の先頭にし、VOICEVOX へ戻せなくならないようにする。
@@ -126,8 +135,7 @@ export function useVoiceSelection(page: VoicePageResponse) {
     pickEngine,
     speakerOptions,
     pickSpeaker,
-    // YouTube の説明に入れる表記（設計書の判断「VOICEVOXは…」）。話者が VOICEVOX に無ければ出さない
-    credit: chosenSpeaker === undefined ? null : `VOICEVOX:${chosenSpeaker.name}`,
+    ...creditOf(chosenSpeaker),
     voices:
       page.voices === null
         ? null
