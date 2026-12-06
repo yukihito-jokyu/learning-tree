@@ -175,6 +175,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		notifier,
 	)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
+	tts := command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir)
+	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
+	voicevoxClient := voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}})
 	projects := usecase.NewProjectUsecase(
 		usecase.ProjectRecords{
 			Projects:        projectRepo,
@@ -185,6 +188,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 			Requests:        requestRepo,
 		},
 		folders,
+		tts,
+		voicevoxClient,
 		sqlite.NewTxManager(db),
 	)
 	requests := usecase.NewRequestUsecase(
@@ -202,9 +207,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	voices := usecase.NewVoiceUsecase(
 		settingRepo,
 		sqlite.NewTxManager(db),
-		command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir),
-		// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
-		voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}}),
+		tts,
+		voicevoxClient,
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))

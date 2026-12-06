@@ -29,6 +29,10 @@ const messages: Record<string, ErrorText> = {
     title: "このテンプレートは派生の既定にできません。",
     description: "保存した派生用のテンプレートを選び直してください。",
   },
+  PROJECT_INVALID_VOICE: {
+    title: "この声は選べません。",
+    description: "登録した声か、VOICEVOX にある話者を選び直してください。",
+  },
   PROJECT_INVALID_PROJECT_ID: {
     title: "プロジェクトが見つかりませんでした。",
     description: "プロジェクトの一覧から選び直してください。",

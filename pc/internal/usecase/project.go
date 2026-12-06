@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // reasonNoProjectsRoot は、作業フォルダが決まっていないときに FOLDER_FAILED に入れる理由。
@@ -19,11 +21,13 @@ const reasonNoProjectsRoot = "projects_root is not set"
 
 // CreateProjectInput は、プロジェクトを作るときの入力。
 // DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、nil は選んでいない。
+// Voice は選んだ声の参照で、nil は選んでいない（既定の声にする）。
 type CreateProjectInput struct {
 	Name                    string
 	Description             string
 	DefaultRootTemplateID   *string
 	DefaultDeriveTemplateID *string
+	Voice                   *string
 }
 
 // UpdateProjectInput は、プロジェクトの名前・説明・既定のテンプレートを直すときの入力。ExpectedRevision は画面が持っている版。
@@ -77,6 +81,8 @@ type ProjectUsecase struct {
 	templates       TemplateRepository
 	settings        AppSettingRepository
 	folders         FolderClient
+	tts             LocalTTSClient
+	voicevox        VoicevoxClient
 	folderDeletions FolderDeletionRepository
 	videos          VideoRepository
 	requests        RequestRepository
@@ -95,13 +101,21 @@ type ProjectRecords struct {
 	Requests        RequestRepository
 }
 
-// NewProjectUsecase は ProjectUsecase を作る。
-func NewProjectUsecase(records ProjectRecords, folders FolderClient, tx TxManager) *ProjectUsecase {
+// NewProjectUsecase は ProjectUsecase を作る。tts と voicevox は、作るときに選んだ声があるかを聞く相手。
+func NewProjectUsecase(
+	records ProjectRecords,
+	folders FolderClient,
+	tts LocalTTSClient,
+	voicevox VoicevoxClient,
+	tx TxManager,
+) *ProjectUsecase {
 	return &ProjectUsecase{
 		projects:        records.Projects,
 		templates:       records.Templates,
 		settings:        records.Settings,
 		folders:         folders,
+		tts:             tts,
+		voicevox:        voicevox,
 		folderDeletions: records.FolderDeletions,
 		videos:          records.Videos,
 		requests:        records.Requests,
@@ -111,7 +125,8 @@ func NewProjectUsecase(records ProjectRecords, folders FolderClient, tx TxManage
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
-// 検査は、文字数、既定のテンプレートが保存済みで種類が合うか、フォルダの作成、の順に行う。
+// 検査は、文字数、既定のテンプレートが保存済みで種類が合うか、声の参照、フォルダの作成、の順に行う。
+// 声があるかは local-tts と VOICEVOX ENGINE に聞くので、トランザクションの外で先に確かめ、誤りは検査順のとおり既定のテンプレートの後に返す。
 // 既定のテンプレートを確かめてから行を足すまでを1つのトランザクションにし、確かめた後にテンプレートが消されて行を足せない、を起こさない。
 // その中で、作業フォルダの下に ID のフォルダを作ってから行を足す。行を足せなかったとき（確定に失敗したときも含む）は、
 // トランザクションを終えた後に作ったフォルダを消し、それも消せなければ、後で消すフォルダ（folder_deletions）に入れて次の起動で消す。
@@ -122,15 +137,31 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 		return nil, err
 	}
 
+	settings, listErr := uc.settings.List(ctx)
+	if listErr != nil {
+		return nil, fmt.Errorf("list app settings: %w", listErr)
+	}
+
+	v, voiceErr := uc.chooseVoice(ctx, in.Voice, settings)
+
 	var (
 		p             *project.Project
 		folderCreated bool
 	)
 
 	err := uc.tx.Do(ctx, func(ctx context.Context) error {
-		var err error
+		defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
+		if err != nil {
+			return err
+		}
 
-		p, err = uc.newProject(ctx, in)
+		if voiceErr != nil {
+			return voiceErr
+		}
+
+		c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
+
+		p, err = uc.newProject(c, findSetting(settings, appsetting.KeyProjectsRoot), v)
 		if err != nil {
 			return err
 		}
@@ -303,30 +334,14 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 	return nil
 }
 
-// newProject は、既定のテンプレートを確かめ、設定の作業フォルダと既定の声でプロジェクトを作る（まだ保存しない）。
+// newProject は、設定の作業フォルダ projectsRoot と声 v でプロジェクトを作る（まだ保存しない）。
 // 作業フォルダが決まっていなければ FolderError を返す。
-func (uc *ProjectUsecase) newProject(ctx context.Context, in CreateProjectInput) (*project.Project, error) {
-	defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
-	if err != nil {
-		return nil, err
-	}
-
-	settings, err := uc.settings.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list app settings: %w", err)
-	}
-
-	projectsRoot, defaultVoice := findSetting(
-		settings,
-		appsetting.KeyProjectsRoot,
-	), findSetting(
-		settings,
-		appsetting.KeyDefaultVoice,
-	)
-
-	c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
-
-	p, err := project.New(c, projectsRoot, defaultVoice, uc.now())
+func (uc *ProjectUsecase) newProject(
+	c project.Content,
+	projectsRoot string,
+	v voice.Selection,
+) (*project.Project, error) {
+	p, err := project.New(c, projectsRoot, v, uc.now())
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +351,50 @@ func (uc *ProjectUsecase) newProject(ctx context.Context, in CreateProjectInput)
 	}
 
 	return p, nil
+}
+
+// chooseVoice は、作るプロジェクトの声を決める。選んでいなければ既定の声（default_voice。無いか形が違えば voice.FallbackRef）にする。
+// 選んだ声は「設定を保存する」の default_voice と同じく、形を確かめ、録音から作った声なら local-tts の登録した声に、
+// VOICEVOX の話者なら ENGINE の話者にあるかを確かめる。相手が答えないときは形だけを確かめる。誤りは project.ErrInvalidVoice にする。
+func (uc *ProjectUsecase) chooseVoice(
+	ctx context.Context,
+	chosen *string,
+	settings []*appsetting.AppSetting,
+) (voice.Selection, error) {
+	def := voice.FromSettings(
+		findSetting(settings, appsetting.KeyDefaultVoice),
+		findSetting(settings, appsetting.KeyVoicevoxURL),
+	)
+	if chosen == nil {
+		return def, nil
+	}
+
+	sel, err := voice.NewSelectionFromRef(*chosen, def.VoicevoxURL())
+	if err != nil || !voiceExists(ctx, uc.tts, uc.voicevox, sel) {
+		return voice.Selection{}, project.ErrInvalidVoice
+	}
+
+	return sel, nil
+}
+
+// voiceExists は、選んだ声が今あるかを確かめる。録音から作った声は local-tts の登録した声に、VOICEVOX の話者は ENGINE の話者に
+// あるかを見て、相手が答えないときは有るとみなす（VoiceUsecase の Save と同じ検査。usecase は他の usecase を呼ばないので、ここにも置く）。
+func voiceExists(ctx context.Context, tts LocalTTSClient, vv VoicevoxClient, sel voice.Selection) bool {
+	if sel.Engine() == voice.EngineVoicevox {
+		speakers, err := vv.Speakers(ctx, sel.VoicevoxURL())
+
+		return err != nil ||
+			slices.ContainsFunc(speakers, func(s VoicevoxSpeaker) bool { return s.ID == sel.Speaker() })
+	}
+
+	// 名前が空ならモデルの声で、登録は要らない
+	if sel.Voice() == "" {
+		return true
+	}
+
+	status, err := tts.Status(ctx)
+
+	return err != nil || slices.ContainsFunc(status.Voices, func(v TTSVoice) bool { return v.Name == sel.Voice() })
 }
 
 // checkNoActiveRequest は、プロジェクトに待ち・作成中・取り消し中の依頼があれば StateConflictError を返す。

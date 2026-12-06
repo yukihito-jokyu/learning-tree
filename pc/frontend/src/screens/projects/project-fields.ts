@@ -8,21 +8,38 @@ const fieldCodes = {
   PROJECT_INVALID_DESCRIPTION: "description",
   PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID: "defaultRootTemplate",
   PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID: "defaultDeriveTemplate",
+  PROJECT_INVALID_VOICE: "voice",
 } as const;
 
 export type ProjectField = (typeof fieldCodes)[keyof typeof fieldCodes];
 
-// ProjectFormValues は、作る・直すのモーダルで送る値。既定のテンプレートの空は選んでいない
+// ProjectFormValues は、作る・直すのモーダルで送る値。既定のテンプレートの空は選んでいない。
+// voice は作るときだけ選ぶ声の参照で、空は既定の声（直すときは使わない）
 export type ProjectFormValues = {
   name: string;
   description: string;
   defaultRootTemplateId: string;
   defaultDeriveTemplateId: string;
+  voice: string;
+};
+
+// emptyFormValues は、作るモーダルを開いたときの欄の値
+export const emptyFormValues: ProjectFormValues = {
+  name: "",
+  description: "",
+  defaultRootTemplateId: "",
+  defaultDeriveTemplateId: "",
+  voice: "",
 };
 
 // templateIdOrNull は、選んでいない（空の）既定のテンプレートを、中核に送る null にする
 export function templateIdOrNull(id: string): string | null {
   return id === "" ? null : id;
+}
+
+// voiceOrNull は、既定の声（空）を、中核に送る null にする。中核は null なら既定の声で作る
+export function voiceOrNull(voice: string): string | null {
+  return voice === "" ? null : voice;
 }
 const maxNameLength = 100;
 // 送る前の検査に落ちたときに名前の欄の下に出す文
