@@ -30,7 +30,9 @@ export function ThemeField({ theme }: ThemeFieldProps) {
       { key: themeKey, value },
       {
         onSuccess: () => {
-          showToast({ message: "保存しました" });
+          // 文はデザインの前半に合わせる。後半の「開き直すと…」は付けない（保存の後に根元がすぐ全ての画面に当てるため）
+          const label = themeOptions.find((option) => option.value === toTheme(value))?.label ?? value;
+          showToast({ message: `表示を「${label}」にしました` });
         },
       },
     );
