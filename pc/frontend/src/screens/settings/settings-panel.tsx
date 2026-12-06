@@ -12,7 +12,7 @@ export function SettingsPanel({ headingId, title, children }: SettingsPanelProps
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-3.5 rounded-lg border border-border bg-card px-6 py-5"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-card px-6 py-5"
     >
       <h2 id={headingId} className="text-subheading">
         {title}
