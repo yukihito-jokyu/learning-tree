@@ -1,10 +1,11 @@
 import { Banner } from "@learning-tree/ui/components/banner";
-import { Radio } from "@learning-tree/ui/components/radio";
+import { SegmentedControl } from "@learning-tree/ui/components/segmented-control";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorMessage } from "../../error-messages";
 import { useUpdateAppSettingMutation } from "../../queries/app-setting";
 import type { Theme } from "../../theme";
 import { themeKey, toTheme } from "../../theme";
+import { SettingsPanel } from "./settings-panel";
 
 const themeOptions: ReadonlyArray<{ value: Theme; label: string }> = [
   { value: "system", label: "端末に合わせる" },
@@ -17,7 +18,7 @@ type ThemeFieldProps = {
   theme: Theme;
 };
 
-// 設定の表示の欄。選んだら、そのまま保存する。保存できたら、根元が記録を読み直して全ての画面に当てる
+// 設定の表示の区画。デザインどおり「明るさ」の横に SegmentedControl を置く。選んだら、そのまま保存する。保存できたら、根元が記録を読み直して全ての画面に当てる
 export function ThemeField({ theme }: ThemeFieldProps) {
   const mutation = useUpdateAppSettingMutation();
   // 保存の間は選んだ値を出す。失敗したら記録の値に戻す
@@ -38,18 +39,23 @@ export function ThemeField({ theme }: ThemeFieldProps) {
   const bannerText = mutation.error === null ? null : errorMessage(mutation.error);
 
   return (
-    <div className="flex flex-col gap-3">
-      <Radio
-        legend="表示"
-        legendClassName="mb-3 text-subheading"
-        name="theme"
-        options={themeOptions}
-        value={selected}
-        onValueChange={save}
-      />
+    <SettingsPanel headingId="theme-heading" title="表示">
+      <div className="flex flex-wrap items-center gap-4">
+        <span aria-hidden="true" className="flex-1 text-body">
+          明るさ
+        </span>
+        <SegmentedControl
+          legend="明るさ"
+          name="theme"
+          options={themeOptions}
+          value={selected}
+          onValueChange={save}
+          className="w-85 max-w-full"
+        />
+      </div>
       {bannerText === null ? null : (
         <Banner kind="destructive" title={bannerText.title} description={bannerText.description} />
       )}
-    </div>
+    </SettingsPanel>
   );
 }
