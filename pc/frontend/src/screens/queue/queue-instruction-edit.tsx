@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
@@ -10,6 +11,7 @@ import { emptyNoteText, useQueueInstructionEdit } from "./use-queue-instruction-
 // 欄が空のときは「保存する」を押せなくし、押せない理由の文を aria-describedby で結ぶ（テンプレートの編集と同じ形）。
 // モーダルは外側を押しても閉じない（Esc と「やめる」で閉じる）。判断は use-queue-instruction-edit.ts
 export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
+  const reloadedHeadingId = useId();
   const {
     editable,
     open,
@@ -66,10 +68,18 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
             {error === null ? null : <Banner kind="destructive" title={error.title} description={error.description} />}
             {reloaded === null ? null : (
               <div className="flex flex-col gap-1.5">
-                <h3 className="text-caption font-bold">別の画面で直された指示文</h3>
-                <p className="rounded-lg border border-border bg-background p-3 text-caption whitespace-pre-wrap">
+                <h3 id={reloadedHeadingId} className="text-caption font-bold">
+                  別の画面で直された指示文
+                </h3>
+                {/* 長い文でも Banner と見出しを押し出さないよう高さを抑えて中で送る。キーボードでも送れるようフォーカスできる */}
+                <section
+                  aria-labelledby={reloadedHeadingId}
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 高さを抑えて中で送る枠。WKWebView はスクロールする要素を自動で Tab の止まり先にしないので、キーボードで止まり矢印で送れるようにする（app-shell の main と同じ）
+                  tabIndex={0}
+                  className="max-h-24 overflow-y-auto rounded-lg border border-border bg-background p-3 text-caption whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   {reloaded}
-                </p>
+                </section>
               </div>
             )}
             <div className="flex flex-col gap-2">
