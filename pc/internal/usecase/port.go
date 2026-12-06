@@ -204,6 +204,9 @@ type AgentPrompt struct {
 	Agent agentconnection.Agent
 	// Cwd は作業の場所の絶対パス。
 	Cwd string
+	// OutputFolder は出力先のフォルダの絶対パス。許可の要求では、この中の読み取り・検索・書き込みだけを許す
+	// （設計書の「作成のAIの許可の要求に答える」）。
+	OutputFolder string
 	// Text は指示文の写しと、出力先のフォルダを書いた決まった文をつなげたもの。
 	Text string
 }
@@ -227,7 +230,7 @@ type AgentUpdate struct {
 	Text string
 }
 
-// AgentResult は、session/prompt の答え。Rejected は、許可の要求を断ったときの理由で、断っていなければ空。
+// AgentResult は、session/prompt の答え。Rejected は、許可の要求を断ったときの、求められた操作と断った理由で、断っていなければ空。
 type AgentResult struct {
 	StopReason string
 	Rejected   string

@@ -93,17 +93,18 @@ func (*handler) WriteTextFile(context.Context, sdk.WriteTextFileRequest) (sdk.Wr
 	return sdk.WriteTextFileResponse{}, errNotSupported
 }
 
-// RequestPermission は、許可の要求を断る。許す範囲の判定（設計書の「作成のAIの許可の要求に答える」）は #32 で足す。
-// それまでは、判定に要る情報が無いときと同じく許さず、セッションを止めて依頼を失敗にする。開いているセッションでなければ断る。
+// RequestPermission は、開いているセッションの許可の要求に、許す範囲に入るかを判定して答える
+// （設計書の「作成のAIの許可の要求に答える」）。開いているセッションでなければ（依頼が作成中でない）断る。
 func (h *handler) RequestPermission(
 	_ context.Context,
 	req sdk.RequestPermissionRequest,
 ) (sdk.RequestPermissionResponse, error) {
-	if s := h.session.Load(); s != nil && s.id == req.SessionId {
-		s.reject(describeToolCall(req.ToolCall))
+	s := h.session.Load()
+	if s == nil || s.id != req.SessionId {
+		return sdk.RequestPermissionResponse{Outcome: rejectOutcome(req.Options)}, nil
 	}
 
-	return sdk.RequestPermissionResponse{Outcome: rejectOutcome(req.Options)}, nil
+	return sdk.RequestPermissionResponse{Outcome: respondPermission(s, req)}, nil
 }
 
 // SessionUpdate は、開いているセッションの進み具合の知らせを、作成の AI の文の行と道具の呼出しにして渡す。
