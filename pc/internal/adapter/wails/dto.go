@@ -225,6 +225,20 @@ type ReorderRequestResponse struct {
 	QueuePosition int64 `json:"queuePosition"`
 }
 
+// UpdateRequestRequest は、待ちの依頼の指示文の写しを置き換えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。ExpectedRevision は画面が持っている版。
+type UpdateRequestRequest struct {
+	RequestID        string `json:"requestId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Instruction      string `json:"instruction"`
+}
+
+// UpdateRequestResponse は、指示文を直した依頼の版と待ちの並び。
+type UpdateRequestResponse struct {
+	Revision      int64 `json:"revision"`
+	QueuePosition int64 `json:"queuePosition"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

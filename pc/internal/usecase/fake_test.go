@@ -958,6 +958,7 @@ func (c *fakeCommandRunner) stopCount() int {
 // fakeRequestRepository は、足した依頼を順に持つ記録。
 // MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
 // FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition は書いた依頼の ID を updated に順に残す。
+// UpdateInstruction は書いた指示文を、依頼の ID ごとに savedInstructions に写す（並びの書き込みとは別に残す）。
 type fakeRequestRepository struct {
 	requests         []*request.Request
 	queued           []QueuedRequest
@@ -966,9 +967,11 @@ type fakeRequestRepository struct {
 	states           []request.State
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
-	updateErr        error // 設定すると UpdatePosition がこのエラーを返す
+	updateErr        error // 設定すると UpdatePosition と UpdateInstruction がこのエラーを返す
 	updated          []request.ID
-	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition を呼んだ回数
+	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition か UpdateInstruction を呼んだ回数
+	// savedInstructions は UpdateInstruction で書いた指示文。依頼の ID ごとに最後に書いたもの
+	savedInstructions map[request.ID]string
 }
 
 func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
@@ -1076,6 +1079,29 @@ func (r *fakeRequestRepository) UpdatePosition(ctx context.Context, req *request
 	}
 
 	r.updated = append(r.updated, req.ID())
+
+	return nil
+}
+
+// UpdateInstruction は、書いた指示文を savedInstructions に写す。
+func (r *fakeRequestRepository) UpdateInstruction(ctx context.Context, req *request.Request) error {
+	if !inTx(ctx) {
+		r.updatedOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	if r.savedInstructions == nil {
+		r.savedInstructions = map[request.ID]string{}
+	}
+
+	r.savedInstructions[req.ID()] = req.Instruction()
 
 	return nil
 }

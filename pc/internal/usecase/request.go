@@ -72,6 +72,20 @@ type ReorderRequestOutput struct {
 	QueuePosition int64
 }
 
+// UpdateRequestInput は、待ちの依頼の指示文の写しを置き換えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。ExpectedRevision は画面が持っている版。
+type UpdateRequestInput struct {
+	RequestID        string
+	ExpectedRevision int64
+	Instruction      string
+}
+
+// UpdateRequestOutput は、指示文を直した依頼の版と待ちの並び。
+type UpdateRequestOutput struct {
+	Revision      int64
+	QueuePosition int64
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -271,6 +285,40 @@ func (uc *RequestUsecase) Reorder(ctx context.Context, in ReorderRequestInput) (
 	return out, nil
 }
 
+// Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
+// 入力だけで決まる検査（ID の形・指示文の文字数）を先にし、1つのトランザクションの中で、依頼の有無、待ちか、版の一致の順に確かめて書く。
+// 待ちでないときは今の状態を付けた *StateConflictError、版が違うときは ErrRevisionConflict を返す。
+// 処理役が同時に取り出したときは、先にコミットした方の状態から判定する。書き込みは待ちのままのときだけ行うので、
+// 読んだ後に取り出されても、作成中の依頼の指示文は変わらない。
+// 確定の後に、作成キューが変わったことを知らせる。スマホから直したときも PC の画面が取り直せるようにするため。
+func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*UpdateRequestOutput, error) {
+	id, err := request.ParseID(in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = request.ValidateInstruction(in.Instruction); err != nil {
+		return nil, err
+	}
+
+	var out *UpdateRequestOutput
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		var txErr error
+
+		out, txErr = uc.editInstruction(ctx, id, in.ExpectedRevision, in.Instruction)
+
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	uc.notifier.QueueChanged(ctx, id.String())
+
+	return out, nil
+}
+
 // swapWithNeighbor は、トランザクションの中で、依頼を取って確かめ、隣の待ちの依頼と待ちの並びを入れ替えて保存する。
 func (uc *RequestUsecase) swapWithNeighbor(
 	ctx context.Context,
@@ -316,6 +364,37 @@ func (uc *RequestUsecase) swapWithNeighbor(
 	}
 
 	return &ReorderRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
+}
+
+// editInstruction は、トランザクションの中で、依頼を取って確かめ、指示文を置き換えて保存する。
+func (uc *RequestUsecase) editInstruction(
+	ctx context.Context,
+	id request.ID,
+	expectedRevision int64,
+	instruction string,
+) (*UpdateRequestOutput, error) {
+	r, err := uc.requests.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("find request: %w", err)
+	}
+
+	if err = r.CheckInstructionEditable(); err != nil {
+		return nil, &StateConflictError{CurrentState: string(r.State())}
+	}
+
+	if r.Revision() != expectedRevision {
+		return nil, ErrRevisionConflict
+	}
+
+	if err = r.EditInstruction(instruction); err != nil {
+		return nil, err
+	}
+
+	if err = uc.requests.UpdateInstruction(ctx, r); err != nil {
+		return nil, fmt.Errorf("update request instruction: %w", err)
+	}
+
+	return &UpdateRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
 }
 
 // newRootCreate は、記録を読んで、作成中の元の動画と待ちの依頼を作る（まだ保存しない）。
