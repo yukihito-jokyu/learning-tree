@@ -160,9 +160,11 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		folderDeletionRepo,
 		sqlite.NewTxManager(db),
 	)
+	templates := usecase.NewTemplateUsecase(sqlite.NewTemplateRepository(db), sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
+	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 
 	return nil
 }

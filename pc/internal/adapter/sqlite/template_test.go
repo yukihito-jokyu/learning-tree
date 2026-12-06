@@ -1,0 +1,297 @@
+// adapter 同士の import を止める lint（depguard）があるので、同じパッケージからテストする。
+package sqlite
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
+)
+
+// savedRootBody は、元の動画用の必ず入れる項目がそろった指示文。
+const savedRootBody = "{動画の題}について{解説する内容}を話す"
+
+func TestTemplateRepository_CreateAndFindByID(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		kind    template.Kind
+		find    func(created template.ID) template.ID
+		wantErr error
+	}{
+		{name: "足した空の下書きをそのまま読み直せる", kind: template.KindRoot, find: func(id template.ID) template.ID { return id }},
+		{name: "派生用も読み直せる", kind: template.KindDerive, find: func(id template.ID) template.ID { return id }},
+		{
+			name:    "無い ID なら ErrNotFound",
+			kind:    template.KindRoot,
+			find:    func(template.ID) template.ID { return template.NewID() },
+			wantErr: template.ErrNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			created := template.New(tt.kind, now)
+
+			if err := repo.Create(t.Context(), created); err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+
+			got, err := repo.FindByID(t.Context(), tt.find(created.ID()))
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("FindByID() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if want := snapshot(created); snapshot(got) != want {
+				t.Errorf("FindByID() = %+v, want %+v", snapshot(got), want)
+			}
+		})
+	}
+}
+
+func TestTemplateRepository_Update(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := created.Add(time.Hour)
+
+	tests := []struct {
+		name    string
+		stale   bool // 先に別の保存を入れて、保存した版を進めておく
+		wantErr error
+	}{
+		{name: "版が合えば中身と状態と版と時刻を書き換える"},
+		{name: "保存した版が進んでいれば ErrRevisionConflict を返し、書き換えない", stale: true, wantErr: usecase.ErrRevisionConflict},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			saved := createTemplate(t, repo, template.KindRoot, created)
+
+			if tt.stale {
+				saveOtherDraft(t, repo, saved, now)
+			}
+
+			before := readTemplate(t, repo, saved.ID())
+
+			saveContent(t, saved, now)
+
+			err := repo.Update(t.Context(), saved)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			// 版が合わなかったときは、行が前のまま残る
+			want := snapshot(saved)
+			if tt.wantErr != nil {
+				want = before
+			}
+
+			if got := readTemplate(t, repo, saved.ID()); got != want {
+				t.Errorf("行 = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestTemplateRepository_List(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		updated []time.Duration                       // 作るテンプレートごとの、base からの最後に保存した時刻
+		want    func(ids []template.ID) []template.ID // 作った順の ID から、返す順を作る
+	}{
+		{name: "1つも無ければ空", want: func([]template.ID) []template.ID { return []template.ID{} }},
+		{
+			name:    "最後に保存した時刻が新しいものから並べる",
+			updated: []time.Duration{0, 2 * time.Hour, time.Hour},
+			want:    func(ids []template.ID) []template.ID { return []template.ID{ids[1], ids[2], ids[0]} },
+		},
+		{
+			name:    "時刻が同じなら id の順に並べる",
+			updated: []time.Duration{0, 0, 0},
+			want:    func(ids []template.ID) []template.ID { return slices.Sorted(slices.Values(ids)) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			ids := make([]template.ID, 0, len(tt.updated))
+
+			for _, d := range tt.updated {
+				ids = append(ids, createTemplate(t, repo, template.KindDerive, base.Add(d)).ID())
+			}
+
+			got, err := repo.List(t.Context())
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+
+			gotIDs := make([]template.ID, 0, len(got))
+			for _, tp := range got {
+				gotIDs = append(gotIDs, tp.ID())
+			}
+
+			if want := tt.want(ids); !slices.Equal(gotIDs, want) {
+				t.Errorf("List() = %v, want %v", gotIDs, want)
+			}
+		})
+	}
+}
+
+func TestMigrations_TemplatesCheck(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		kind        string
+		templName   string
+		lengthLabel string
+		body        string
+		state       string
+		wantFail    bool
+	}{
+		{name: "名前が空の下書きは入る", kind: "root", state: "draft"},
+		{name: "名前のある保存済みは入る", kind: "derive", templName: "a", state: "saved"},
+		{name: "名前が空の保存済みは入らない", kind: "root", state: "saved", wantFail: true},
+		{name: "種類が root・derive でなければ入らない", kind: "x", state: "draft", wantFail: true},
+		{name: "状態が draft・saved でなければ入らない", kind: "root", state: "x", wantFail: true},
+		{name: "名前が101文字なら入らない", kind: "root", templName: strings.Repeat("あ", 101), state: "draft", wantFail: true},
+		{name: "長さがちょうど100文字なら入る", kind: "root", lengthLabel: strings.Repeat("あ", 100), state: "draft"},
+		{name: "長さが101文字なら入らない", kind: "root", lengthLabel: strings.Repeat("あ", 101), state: "draft", wantFail: true},
+		{name: "指示文がちょうど4000文字なら入る", kind: "root", body: strings.Repeat("あ", 4000), state: "draft"},
+		{name: "指示文が4001文字なら入らない", kind: "root", body: strings.Repeat("あ", 4001), state: "draft", wantFail: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			const q = `
+				INSERT INTO templates (
+					id,
+					kind,
+					name,
+					length_label,
+					body,
+					state,
+					created_at,
+					updated_at
+				)
+				VALUES (?, ?, ?, ?, ?, ?, 0, 0)
+			`
+
+			_, err := db.ExecContext(t.Context(), q,
+				template.NewID().String(), tt.kind, tt.templName, tt.lengthLabel, tt.body, tt.state)
+			if (err != nil) != tt.wantFail {
+				t.Errorf("INSERT error = %v, wantFail %v", err, tt.wantFail)
+			}
+		})
+	}
+}
+
+// templateSnapshot は、テンプレートのすべての値。
+type templateSnapshot struct {
+	record template.Record
+}
+
+func snapshot(tp *template.Template) templateSnapshot {
+	return templateSnapshot{record: template.Record{
+		ID:          tp.ID(),
+		Kind:        tp.Kind(),
+		Name:        tp.Name(),
+		Description: tp.Description(),
+		LengthLabel: tp.LengthLabel(),
+		Body:        tp.Body(),
+		State:       tp.State(),
+		Revision:    tp.Revision(),
+		CreatedAt:   tp.CreatedAt(),
+		UpdatedAt:   tp.UpdatedAt(),
+	}}
+}
+
+func reconstructTemplateRow(tp *template.Template) *template.Template {
+	return template.Reconstruct(snapshot(tp).record)
+}
+
+// createTemplate は、空の下書きを作って足す。
+func createTemplate(t *testing.T, repo *TemplateRepository, kind template.Kind, now time.Time) *template.Template {
+	t.Helper()
+
+	tp := template.New(kind, now)
+	if err := repo.Create(t.Context(), tp); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	return tp
+}
+
+// saveOtherDraft は、別の画面から saved と同じ下書きを保存して、保存した版を進める。
+func saveOtherDraft(t *testing.T, repo *TemplateRepository, saved *template.Template, now time.Time) {
+	t.Helper()
+
+	other := reconstructTemplateRow(saved)
+	if err := other.UpdateDraft(template.Content{Name: "別の画面"}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.Update(t.Context(), other); err != nil {
+		t.Fatalf("先の Update() error = %v", err)
+	}
+}
+
+// saveContent は、必ず入れる項目のそろった中身で saved を保存済みにする（記録にはまだ書かない）。
+func saveContent(t *testing.T, saved *template.Template, now time.Time) {
+	t.Helper()
+
+	content := template.Content{Name: "入門", Description: "説明", LengthLabel: "3分", Body: savedRootBody}
+	if err := saved.Update(content, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readTemplate(t *testing.T, repo *TemplateRepository, id template.ID) templateSnapshot {
+	t.Helper()
+
+	got, err := repo.FindByID(t.Context(), id)
+	if err != nil {
+		t.Fatalf("FindByID() error = %v", err)
+	}
+
+	return snapshot(got)
+}

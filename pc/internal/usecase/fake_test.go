@@ -8,6 +8,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // errFake は、fake が返す失敗。
@@ -268,5 +269,85 @@ func reconstructCopy(p *project.Project) *project.Project {
 		CreatedAt:   p.CreatedAt(),
 		UpdatedAt:   p.UpdatedAt(),
 		OpenedAt:    p.OpenedAt(),
+	})
+}
+
+// fakeTemplateRepository は、足したテンプレートを順に持つ記録。List はこの順のまま返す。
+type fakeTemplateRepository struct {
+	templates []*template.Template
+	updated   int   // Update で書き換えた回数
+	err       error // 設定すると全メソッドがこのエラーを返す
+	updateErr error // 設定すると Update がこのエラーを返す
+}
+
+func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	r.templates = append(r.templates, t)
+
+	return nil
+}
+
+func (r *fakeTemplateRepository) FindByID(_ context.Context, id template.ID) (*template.Template, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, t := range r.templates {
+		if t.ID() == id {
+			// 記録から読むたびに別の値になるよう、写しを返す
+			return reconstructTemplateCopy(t), nil
+		}
+	}
+
+	return nil, template.ErrNotFound
+}
+
+func (r *fakeTemplateRepository) Update(_ context.Context, t *template.Template) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	for i, saved := range r.templates {
+		if saved.ID() != t.ID() {
+			continue
+		}
+
+		if saved.Revision() != t.Revision()-1 {
+			return ErrRevisionConflict
+		}
+
+		r.templates[i] = reconstructTemplateCopy(t)
+		r.updated++
+
+		return nil
+	}
+
+	return template.ErrNotFound
+}
+
+func (r *fakeTemplateRepository) List(context.Context) ([]*template.Template, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.templates, nil
+}
+
+// reconstructTemplateCopy は、t と同じ値の別のテンプレートを作る。
+func reconstructTemplateCopy(t *template.Template) *template.Template {
+	return template.Reconstruct(template.Record{
+		ID:          t.ID(),
+		Kind:        t.Kind(),
+		Name:        t.Name(),
+		Description: t.Description(),
+		LengthLabel: t.LengthLabel(),
+		Body:        t.Body(),
+		State:       t.State(),
+		Revision:    t.Revision(),
+		CreatedAt:   t.CreatedAt(),
+		UpdatedAt:   t.UpdatedAt(),
 	})
 }

@@ -1,0 +1,175 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+)
+
+// CreateTemplateInput は、テンプレートの空の下書きを作るときの入力（設計書の op=create）。Kind は root か derive。
+type CreateTemplateInput struct {
+	Kind string
+}
+
+// UpdateTemplateInput は、テンプレートを検査して保存済みにするときの入力（設計書の op=save）。
+// ExpectedRevision は画面が持っている版。
+type UpdateTemplateInput struct {
+	TemplateID       string
+	Name             string
+	Description      string
+	LengthLabel      string
+	Body             string
+	ExpectedRevision int64
+}
+
+// UpdateDraftTemplateInput は、テンプレートの下書きを差し込む項目の検査なしで保存するときの入力（設計書の op=save_draft）。
+// ExpectedRevision は画面が持っている版。
+type UpdateDraftTemplateInput struct {
+	TemplateID       string
+	Name             string
+	Description      string
+	LengthLabel      string
+	Body             string
+	ExpectedRevision int64
+}
+
+// TemplateOutput は、テンプレートの一覧と保存の答えに出す値と版。
+type TemplateOutput struct {
+	ID       string
+	Kind     string
+	Name     string
+	State    string
+	Revision int64
+}
+
+// TemplateListOutput は、テンプレートの一覧。
+type TemplateListOutput struct {
+	Items []TemplateOutput
+}
+
+// TemplateUsecase はテンプレートの操作。
+type TemplateUsecase struct {
+	templates TemplateRepository
+	tx        TxManager
+	now       func() time.Time
+}
+
+// NewTemplateUsecase は TemplateUsecase を作る。
+func NewTemplateUsecase(templates TemplateRepository, tx TxManager) *TemplateUsecase {
+	return &TemplateUsecase{templates: templates, tx: tx, now: time.Now}
+}
+
+// Create は、種類だけを決めた空の下書きを作って保存する（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
+func (uc *TemplateUsecase) Create(ctx context.Context, in CreateTemplateInput) (*TemplateOutput, error) {
+	kind, err := template.ParseKind(in.Kind)
+	if err != nil {
+		return nil, err
+	}
+
+	t := template.New(kind, uc.now())
+	if err := uc.templates.Create(ctx, t); err != nil {
+		return nil, fmt.Errorf("create template: %w", err)
+	}
+
+	out := newTemplateOutput(t)
+
+	return &out, nil
+}
+
+// Update は、中身を検査してテンプレートを保存済みにする（設計書の op=save）。
+// 設計書の検査順（ID の形・文字数 → テンプレートの有無 → revision → 差し込む項目）のとおりに確かめる。
+func (uc *TemplateUsecase) Update(ctx context.Context, in UpdateTemplateInput) (*TemplateOutput, error) {
+	return uc.save(ctx, in.TemplateID, in.ExpectedRevision, template.Content{
+		Name: in.Name, Description: in.Description, LengthLabel: in.LengthLabel, Body: in.Body,
+	}, (*template.Template).Update)
+}
+
+// UpdateDraft は、下書きの中身を差し込む項目の検査なしで保存する（設計書の op=save_draft）。
+// 保存済みのテンプレートには許さず、今の状態を付けた *StateConflictError を返す。
+func (uc *TemplateUsecase) UpdateDraft(ctx context.Context, in UpdateDraftTemplateInput) (*TemplateOutput, error) {
+	return uc.save(ctx, in.TemplateID, in.ExpectedRevision, template.Content{
+		Name: in.Name, Description: in.Description, LengthLabel: in.LengthLabel, Body: in.Body,
+	}, (*template.Template).UpdateDraft)
+}
+
+// List は、すべてのテンプレートを最後に保存した順に返す（設計書の「記録を読み取る」の op=templates）。
+// 種類ごとに分けるのは画面が行う。
+func (uc *TemplateUsecase) List(ctx context.Context) (*TemplateListOutput, error) {
+	templates, err := uc.templates.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list templates: %w", err)
+	}
+
+	items := make([]TemplateOutput, len(templates))
+	for i, t := range templates {
+		items[i] = newTemplateOutput(t)
+	}
+
+	return &TemplateListOutput{Items: items}, nil
+}
+
+// save は、入力だけで決まる検査を先にし、その後に1つのトランザクションの中で、取る、版を比べる、
+// apply で変える、保存する、の順に行う。
+func (uc *TemplateUsecase) save(
+	ctx context.Context,
+	templateID string,
+	expectedRevision int64,
+	content template.Content,
+	apply func(t *template.Template, c template.Content, now time.Time) error,
+) (*TemplateOutput, error) {
+	id, parseErr := template.ParseID(templateID)
+	if parseErr != nil {
+		return nil, parseErr
+	}
+
+	if err := template.ValidateContent(content); err != nil {
+		return nil, err
+	}
+
+	var out TemplateOutput
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		t, err := uc.templates.FindByID(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find template: %w", err)
+		}
+
+		if t.Revision() != expectedRevision {
+			return ErrRevisionConflict
+		}
+
+		if err := apply(t, content, uc.now()); err != nil {
+			if errors.Is(err, template.ErrInvalidTransition) {
+				return &StateConflictError{CurrentState: string(t.State())}
+			}
+
+			return err
+		}
+
+		if err := uc.templates.Update(ctx, t); err != nil {
+			return fmt.Errorf("update template: %w", err)
+		}
+
+		out = newTemplateOutput(t)
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &out, nil
+}
+
+func newTemplateOutput(t *template.Template) TemplateOutput {
+	return TemplateOutput{
+		ID:       t.ID().String(),
+		Kind:     string(t.Kind()),
+		Name:     t.Name(),
+		State:    string(t.State()),
+		Revision: t.Revision(),
+	}
+}

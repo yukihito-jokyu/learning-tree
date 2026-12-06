@@ -103,3 +103,76 @@ func newProjectListResponse(out *usecase.ProjectListOutput) ProjectListResponse 
 
 	return res
 }
+
+// CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
+type CreateTemplateRequest struct {
+	Kind string `json:"kind"`
+}
+
+// CreateTemplateResponse は画面に返す、作った下書きの ID と版と状態（設計書の success の項目）。
+type CreateTemplateResponse struct {
+	TemplateID string `json:"templateId"`
+	Revision   int64  `json:"revision"`
+	State      string `json:"state"`
+}
+
+// UpdateTemplateRequest はテンプレートを検査して保存済みにするときの入力（設計書の op=save）。
+// ExpectedRevision は画面が持っている版。
+type UpdateTemplateRequest struct {
+	TemplateID       string  `json:"templateId"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	LengthLabel      *string `json:"lengthLabel"`
+	Body             string  `json:"body"`
+	ExpectedRevision int64   `json:"expectedRevision"`
+}
+
+// UpdateTemplateResponse は画面に返す、保存したテンプレートの ID と保存後の版と状態（設計書の success の項目）。
+type UpdateTemplateResponse struct {
+	TemplateID string `json:"templateId"`
+	Revision   int64  `json:"revision"`
+	State      string `json:"state"`
+}
+
+// UpdateDraftTemplateRequest はテンプレートの下書きを差し込む項目の検査なしで保存するときの入力（設計書の op=save_draft）。
+// ExpectedRevision は画面が持っている版。
+type UpdateDraftTemplateRequest struct {
+	TemplateID       string  `json:"templateId"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	LengthLabel      *string `json:"lengthLabel"`
+	Body             string  `json:"body"`
+	ExpectedRevision int64   `json:"expectedRevision"`
+}
+
+// UpdateDraftTemplateResponse は画面に返す、保存した下書きの ID と保存後の版と状態（設計書の success の項目）。
+type UpdateDraftTemplateResponse struct {
+	TemplateID string `json:"templateId"`
+	Revision   int64  `json:"revision"`
+	State      string `json:"state"`
+}
+
+// TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
+type TemplateResponse struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
+type TemplateListResponse struct {
+	Items []TemplateResponse `json:"items"`
+}
+
+func newTemplateListResponse(out *usecase.TemplateListOutput) TemplateListResponse {
+	res := TemplateListResponse{Items: make([]TemplateResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(
+			res.Items,
+			TemplateResponse{ID: item.ID, Kind: item.Kind, Name: item.Name, State: item.State},
+		)
+	}
+
+	return res
+}
