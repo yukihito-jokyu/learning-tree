@@ -1,3 +1,4 @@
+import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { isTemplateKind } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 
@@ -9,4 +10,13 @@ export function parseTemplatesSearch(search: Record<string, unknown>): Templates
     ...(typeof search.templateId === "string" ? { templateId: search.templateId } : {}),
     ...(isTemplateKind(search.kind) ? { kind: search.kind } : {}),
   };
+}
+
+// 住所の検索の部分から、出す種類と選ぶテンプレートを決める。テンプレートを選んでいればその種類、無ければ種類の最初の1つ
+export function pickTemplate(templates: readonly TemplateResponse[], search: TemplatesSearch) {
+  const picked = templates.find((t) => t.id === search.templateId);
+  const kind: TemplateKind =
+    picked !== undefined && isTemplateKind(picked.kind) ? picked.kind : (search.kind ?? "root");
+  const list = templates.filter((t) => t.kind === kind);
+  return { kind, list, selected: picked?.kind === kind ? picked : list[0] };
 }

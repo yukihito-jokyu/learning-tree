@@ -1,15 +1,23 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { buttonVariants } from "@learning-tree/ui/components/button";
+import { useSearch } from "@tanstack/react-router";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
-import { PlusIcon } from "@learning-tree/ui/icons/plus";
 import { templateListQueryOptions } from "../../queries/template";
+import { TemplateCreateDialog } from "./template-create-dialog";
+import { TemplatesHeader } from "./templates-header";
 import { RefetchErrorBanner, TemplatesLoadError } from "./templates-load-error";
+import { pickTemplate } from "./templates-search";
 import { TemplateWorkspace } from "./template-workspace";
 
-// テンプレートの画面。左に種類の切り替えと一覧、中に選んだテンプレートの編集、右に差し込める項目を出す
+// テンプレートの画面。左に種類の切り替えと一覧、中に選んだテンプレートの編集、右に差し込める項目を出す。
+// 「テンプレートを作る」は、今出している種類を選んだ作るモーダルを開く（デザインの TemplateCreate.dc.html）
 export function TemplatesScreen() {
   const { data, error, isPending, refetch } = useQuery(templateListQueryOptions());
+  const search = useSearch({ from: "/templates/" });
+  const [creating, setCreating] = useState(false);
+  const openCreate = () => {
+    setCreating(true);
+  };
 
   const body = () => {
     if (isPending) {
@@ -27,26 +35,23 @@ export function TemplatesScreen() {
     return (
       <>
         {error !== null && <RefetchErrorBanner error={error} onRetry={() => void refetch()} />}
-        <TemplateWorkspace templates={data} />
+        <TemplateWorkspace templates={data} onCreate={openCreate} />
       </>
     );
   };
 
   return (
     <div className="flex max-w-300 flex-col gap-6 p-8">
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="mr-auto flex flex-col gap-0.5">
-          <h1 className="text-title">テンプレート</h1>
-          <p className="text-label text-muted-foreground">
-            AI への指示文のひな形です。すべてのプロジェクトで共有し、プロジェクトごとに既定を選べます。
-          </p>
-        </div>
-        <Link to="/templates/new" className={buttonVariants()}>
-          <PlusIcon className="size-5" />
-          テンプレートを作る
-        </Link>
-      </div>
+      <TemplatesHeader onCreate={openCreate} />
       {body()}
+      {creating ? (
+        <TemplateCreateDialog
+          initialKind={pickTemplate(data ?? [], search).kind}
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
