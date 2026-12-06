@@ -10,6 +10,7 @@ var (
 	ErrInvalidAgent       = errors.New("request: invalid agent")
 	ErrInvalidRequestID   = errors.New("request: invalid request id")
 	ErrInvalidDirection   = errors.New("request: invalid direction")
+	ErrInvalidInstruction = errors.New("request: invalid instruction")
 	ErrNotFound           = errors.New("request: not found")
 	ErrInvalidTransition  = errors.New("request: invalid transition")
 )

@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type {
   CreateRequestRequest,
   ReorderRequestRequest,
+  UpdateRequestRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { RequestService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
@@ -38,6 +39,18 @@ export function useReorderRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: ReorderRequestRequest) => RequestService.Reorder(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: requestKeys.all });
+    },
+  });
+}
+
+// 待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
+// 並べ替えと同じく、失敗のときも読み直す。STATE_CONFLICT と REVISION_CONFLICT は、画面の一覧が古いことを表すため
+export function useUpdateRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: UpdateRequestRequest) => RequestService.Update(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });
     },

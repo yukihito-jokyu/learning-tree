@@ -8,12 +8,16 @@ import type { RequestResponse } from "../../../bindings/github.com/yukihito-joky
 
 // 中核へ送った並べ替えの中身の記録
 export const reorderCalls: unknown[] = [];
+// 中核へ送った指示文の直しの中身の記録
+export const updateCalls: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 
 // 次の並べ替えの答え。Error なら失敗として返す。Promise なら、それが決まるまで待たせる
 let reorderAnswer: unknown = null;
-// 一覧の答え。並べ替えを送った後は listAfterReorder に替える（中核の側で状態が変わった場面）
+// 次の指示文の直しの答え。Error なら失敗として返す
+let updateAnswer: unknown = null;
+// 一覧の答え。並べ替えか指示文の直しを送った後は listAfterReorder に替える（中核の側で状態が変わった場面）
 let listItems: readonly RequestResponse[] = [];
 let listAfterReorder: readonly RequestResponse[] | null = null;
 
@@ -28,6 +32,16 @@ export const fakeRequestService = {
     }
     return Promise.resolve(reorderAnswer);
   },
+  Update: (request: unknown): Promise<unknown> => {
+    updateCalls.push(request);
+    if (listAfterReorder !== null) {
+      listItems = listAfterReorder;
+    }
+    if (updateAnswer instanceof Error) {
+      return Promise.reject(updateAnswer);
+    }
+    return Promise.resolve(updateAnswer);
+  },
   List: (): Promise<unknown> => Promise.resolve({ items: listItems }),
 };
 
@@ -39,7 +53,27 @@ export function answerReorder(value: unknown) {
   reorderAnswer = value;
 }
 
-// 一覧の答えを決める。after を渡すと、並べ替えを送った後の読み直しからは after を返す
+export function answerUpdate(value: unknown) {
+  updateAnswer = value;
+}
+
+// 次の指示文の直しの答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
+export function holdUpdate(value: unknown): () => void {
+  const handlers: { resolve?: (answer: unknown) => void; reject?: (error: unknown) => void } = {};
+  updateAnswer = new Promise((resolve, reject) => {
+    handlers.resolve = resolve;
+    handlers.reject = reject;
+  });
+  return () => {
+    if (value instanceof Error) {
+      handlers.reject?.(value);
+    } else {
+      handlers.resolve?.(value);
+    }
+  };
+}
+
+// 一覧の答えを決める。after を渡すと、並べ替えか指示文の直しを送った後の読み直しからは after を返す
 export function answerList(items: readonly RequestResponse[], after: readonly RequestResponse[] | null = null) {
   listItems = items;
   listAfterReorder = after;
@@ -47,8 +81,10 @@ export function answerList(items: readonly RequestResponse[], after: readonly Re
 
 export function resetFakes() {
   reorderCalls.length = 0;
+  updateCalls.length = 0;
   shownToasts.length = 0;
   reorderAnswer = null;
+  updateAnswer = null;
   listItems = [];
   listAfterReorder = null;
 }

@@ -104,6 +104,9 @@ type RequestRepository interface {
 	// UpdatePosition は、待ちのままで保存した版が r.Revision() - 1 のときだけ、待ちの並びと版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdatePosition(ctx context.Context, r *request.Request) error
+	// UpdateInstruction は、待ちのままで保存した版が r.Revision() - 1 のときだけ、指示文と版を書き換える。
+	// 待ちでないか版が違えば ErrRevisionConflict を返す。
+	UpdateInstruction(ctx context.Context, r *request.Request) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。

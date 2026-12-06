@@ -67,6 +67,7 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidAgent, code: "REQUEST_INVALID_AGENT"},
 	{err: request.ErrInvalidRequestID, code: "REQUEST_INVALID_REQUEST_ID"},
 	{err: request.ErrInvalidDirection, code: "REQUEST_INVALID_DIRECTION"},
+	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
