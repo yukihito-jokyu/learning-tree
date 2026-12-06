@@ -33,6 +33,7 @@ func TestProjectUsecase_Create(t *testing.T) {
 		repoErr        error
 		removeErr      error
 		scheduleErr    error // 後で消すフォルダに入れるときの失敗
+		commitErr      error // トランザクションの確定の失敗
 		input          CreateProjectInput
 		wantVoice      string
 		wantDefaults   [2]string // 保存した既定のテンプレートの ID（元の動画用・派生用）。空は選んでいない
@@ -195,6 +196,23 @@ func TestProjectUsecase_Create(t *testing.T) {
 			input:       CreateProjectInput{Name: "線形代数"},
 			wantErr:     errFake,
 		},
+		{
+			name:           "トランザクションを確定できなければ、作ったフォルダを消し、エラーを返す",
+			saved:          map[string]string{"projects_root": folderA},
+			commitErr:      errFake,
+			input:          CreateProjectInput{Name: "線形代数", DefaultRootTemplateID: new(tpl.root.ID().String())},
+			wantFolderGone: true,
+			wantErr:        errFake,
+		},
+		{
+			name:          "確定できず、フォルダも消せなければ、トランザクションの外で後で消すフォルダに入れる",
+			saved:         map[string]string{"projects_root": folderA},
+			commitErr:     errFake,
+			removeErr:     errRemove,
+			input:         CreateProjectInput{Name: "線形代数"},
+			wantScheduled: true,
+			wantErr:       errRemove,
+		},
 	}
 
 	for _, tt := range tests {
@@ -214,7 +232,7 @@ func TestProjectUsecase_Create(t *testing.T) {
 					FolderDeletions: deletions,
 				},
 				folders,
-				fakeTxManager{},
+				recordingTxManager{commitErr: tt.commitErr},
 			)
 			uc.now = func() time.Time { return now }
 
@@ -223,16 +241,17 @@ func TestProjectUsecase_Create(t *testing.T) {
 				t.Fatalf("Create() error = %v, wantErr %v (reason %q)", err, tt.wantErr, tt.wantReason)
 			}
 
+			checkCreateTx(t, templates, projects, deletions)
+
 			if tt.wantFolderGone && len(folders.created) != 0 {
 				t.Errorf("作ったフォルダが残った: %v", folders.created)
 			}
 
 			checkScheduled(t, deletions, folders.created, tt.wantScheduled, now)
 
+			// 確定の失敗は記録が取り消すので、フェイクに残った行は見ない
 			if tt.wantErr != nil {
-				if len(projects.projects) != 0 {
-					t.Errorf("失敗したのに行を足した: %d", len(projects.projects))
-				}
+				checkNoProject(t, projects, tt.commitErr != nil)
 
 				return
 			}
@@ -820,6 +839,33 @@ func checkScheduled(
 	d := deletions.deletions[0]
 	if d.Path() != created[0] || !d.CreatedAt().Equal(now) || d.Attempts() != 0 {
 		t.Errorf("後で消すフォルダ = (%q, %v, %d), want (%q, %v, 0)", d.Path(), d.CreatedAt(), d.Attempts(), created[0], now)
+	}
+}
+
+// checkCreateTx は、既定のテンプレートの確かめと行の追加を1つのトランザクションの中で行い、
+// 後で消すフォルダの行はその外で足したことを確かめる。
+func checkCreateTx(
+	t *testing.T,
+	templates *fakeTemplateRepository,
+	projects *fakeProjectRepository,
+	deletions *fakeFolderDeletionRepository,
+) {
+	t.Helper()
+
+	if templates.foundOutsideTx != 0 || projects.createdOutsideTx != 0 || deletions.createdInTx != 0 {
+		t.Errorf(
+			"トランザクションの外で読んだテンプレート = %d, 外で足した行 = %d, 中で足した後で消すフォルダ = %d, want 0",
+			templates.foundOutsideTx, projects.createdOutsideTx, deletions.createdInTx,
+		)
+	}
+}
+
+// checkNoProject は、失敗したときに行を足していないことを確かめる。rolledBack なら、記録が取り消すので見ない。
+func checkNoProject(t *testing.T, projects *fakeProjectRepository, rolledBack bool) {
+	t.Helper()
+
+	if !rolledBack && len(projects.projects) != 0 {
+		t.Errorf("失敗したのに行を足した: %d", len(projects.projects))
 	}
 }
 

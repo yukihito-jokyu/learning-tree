@@ -105,58 +105,45 @@ func NewProjectUsecase(records ProjectRecords, folders FolderClient, tx TxManage
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
-// 検査は、文字数、既定のテンプレートが保存済みで種類が合うか、フォルダの作成、の順に行う。作業フォルダの下に ID のフォルダを作ってから行を足し、
-// 行を足せなかったら作ったフォルダを消し、それも消せなければ、後で消すフォルダ（folder_deletions）に入れて次の起動で消す。
+// 検査は、文字数、既定のテンプレートが保存済みで種類が合うか、フォルダの作成、の順に行う。
+// 既定のテンプレートを確かめてから行を足すまでを1つのトランザクションにし、確かめた後にテンプレートが消されて行を足せない、を起こさない。
+// その中で、作業フォルダの下に ID のフォルダを作ってから行を足す。行を足せなかったとき（確定に失敗したときも含む）は、
+// トランザクションを終えた後に作ったフォルダを消し、それも消せなければ、後で消すフォルダ（folder_deletions）に入れて次の起動で消す。
+// 後で消すフォルダの行は、取り消したトランザクションと一緒に消えないよう、トランザクションの外で足す。
 // ただし、中身があって消せなかったとき（fs.ErrExist）は、利用者のファイルを消さないよう、後で消すフォルダにも入れない。
 func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*ProjectOutput, error) {
 	if err := project.ValidateNameAndDescription(in.Name, in.Description); err != nil {
 		return nil, err
 	}
 
-	defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
-	if err != nil {
-		return nil, err
-	}
-
-	settings, err := uc.settings.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list app settings: %w", err)
-	}
-
-	projectsRoot, defaultVoice := findSetting(
-		settings,
-		appsetting.KeyProjectsRoot,
-	), findSetting(
-		settings,
-		appsetting.KeyDefaultVoice,
+	var (
+		p             *project.Project
+		folderCreated bool
 	)
 
-	c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
 
-	p, err := project.New(c, projectsRoot, defaultVoice, uc.now())
+		p, err = uc.newProject(ctx, in)
+		if err != nil {
+			return err
+		}
+
+		if err := uc.folders.Create(ctx, p.FolderPath()); err != nil {
+			return &FolderError{Reason: osReason(err)}
+		}
+
+		folderCreated = true
+
+		if err := uc.projects.Create(ctx, p); err != nil {
+			return fmt.Errorf("create project: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return nil, err
-	}
-
-	if projectsRoot == "" {
-		return nil, &FolderError{Reason: reasonNoProjectsRoot}
-	}
-
-	if err := uc.folders.Create(ctx, p.FolderPath()); err != nil {
-		return nil, &FolderError{Reason: osReason(err)}
-	}
-
-	if err := uc.projects.Create(ctx, p); err != nil {
-		err = fmt.Errorf("create project: %w", err)
-		if rmErr := uc.folders.Remove(ctx, p.FolderPath()); rmErr != nil {
-			rmErr = fmt.Errorf("remove project folder: %w", rmErr)
-
-			// 中身があって消せなかったときは、利用者のファイルかもしれないので、後で中身ごと消す印も付けない
-			if errors.Is(rmErr, fs.ErrExist) {
-				return nil, errors.Join(err, rmErr)
-			}
-
-			return nil, errors.Join(err, rmErr, uc.scheduleFolderDeletion(ctx, p.FolderPath()))
+		if folderCreated {
+			return nil, uc.cleanUpCreatedFolder(ctx, p.FolderPath(), err)
 		}
 
 		return nil, err
@@ -298,6 +285,59 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 	_ = removeFolder(ctx, uc.folders, uc.folderDeletions, deletion) //nolint:errcheck // 確定の後の片付けで、失敗は次の起動で消し直すため
 
 	return nil
+}
+
+// newProject は、既定のテンプレートを確かめ、設定の作業フォルダと既定の声でプロジェクトを作る（まだ保存しない）。
+// 作業フォルダが決まっていなければ FolderError を返す。
+func (uc *ProjectUsecase) newProject(ctx context.Context, in CreateProjectInput) (*project.Project, error) {
+	defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
+	if err != nil {
+		return nil, err
+	}
+
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list app settings: %w", err)
+	}
+
+	projectsRoot, defaultVoice := findSetting(
+		settings,
+		appsetting.KeyProjectsRoot,
+	), findSetting(
+		settings,
+		appsetting.KeyDefaultVoice,
+	)
+
+	c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
+
+	p, err := project.New(c, projectsRoot, defaultVoice, uc.now())
+	if err != nil {
+		return nil, err
+	}
+
+	if projectsRoot == "" {
+		return nil, &FolderError{Reason: reasonNoProjectsRoot}
+	}
+
+	return p, nil
+}
+
+// cleanUpCreatedFolder は、行を足せなかったときに、Create で作ったフォルダを消し、err と片付けの失敗をまとめて返す。
+// 消せなければ後で消すフォルダに入れる。ただし、中身があって消せなかったとき（fs.ErrExist）は入れない。
+func (uc *ProjectUsecase) cleanUpCreatedFolder(ctx context.Context, path string, err error) error {
+	rmErr := uc.folders.Remove(ctx, path)
+	if rmErr == nil {
+		return err
+	}
+
+	rmErr = fmt.Errorf("remove project folder: %w", rmErr)
+
+	// 中身があって消せなかったときは、利用者のファイルかもしれないので、後で中身ごと消す印も付けない
+	if errors.Is(rmErr, fs.ErrExist) {
+		return errors.Join(err, rmErr)
+	}
+
+	return errors.Join(err, rmErr, uc.scheduleFolderDeletion(ctx, path))
 }
 
 // findDefaultTemplates は、既定に選んだテンプレートを取り、保存済みで種類が合うかを確かめる。nil は選んでいない。
