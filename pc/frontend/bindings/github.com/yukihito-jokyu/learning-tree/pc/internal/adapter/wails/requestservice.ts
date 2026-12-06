@@ -34,3 +34,10 @@ export function List(): $CancellablePromise<$models.RequestListResponse | null> 
 export function Reorder(req: $models.ReorderRequestRequest): $CancellablePromise<$models.ReorderRequestResponse | null> {
     return $Call.ByID(600175525, req);
 }
+
+/**
+ * Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
+ */
+export function Update(req: $models.UpdateRequestRequest): $CancellablePromise<$models.UpdateRequestResponse | null> {
+    return $Call.ByID(484047479, req);
+}
