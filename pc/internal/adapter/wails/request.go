@@ -11,6 +11,7 @@ type requestUsecase interface {
 	Create(ctx context.Context, in usecase.CreateRequestInput) (*usecase.CreateRequestOutput, error)
 	List(ctx context.Context) (*usecase.RequestListOutput, error)
 	Reorder(ctx context.Context, in usecase.ReorderRequestInput) (*usecase.ReorderRequestOutput, error)
+	Update(ctx context.Context, in usecase.UpdateRequestInput) (*usecase.UpdateRequestOutput, error)
 }
 
 // RequestService は画面から呼ぶ作成の依頼の操作。
@@ -64,4 +65,20 @@ func (s *RequestService) Reorder(ctx context.Context, req ReorderRequestRequest)
 	}
 
 	return &ReorderRequestResponse{Revision: out.Revision, QueuePosition: out.QueuePosition}, nil
+}
+
+// Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
+func (s *RequestService) Update(ctx context.Context, req UpdateRequestRequest) (*UpdateRequestResponse, error) {
+	out, err := s.uc.Update(ctx, usecase.UpdateRequestInput{
+		RequestID:        req.RequestID,
+		ExpectedRevision: req.ExpectedRevision,
+		Instruction:      req.Instruction,
+	})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	res := UpdateRequestResponse(*out)
+
+	return &res, nil
 }

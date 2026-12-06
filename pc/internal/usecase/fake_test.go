@@ -554,7 +554,7 @@ func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64
 
 // fakeRequestRepository は、足した依頼を順に持つ記録。
 // MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
-// FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition は書いた依頼の ID を updated に順に残す。
+// FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition と UpdateInstruction は書いた依頼の ID を updated に順に残す。
 type fakeRequestRepository struct {
 	requests         []*request.Request
 	queued           []QueuedRequest
@@ -563,9 +563,9 @@ type fakeRequestRepository struct {
 	states           []request.State
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
-	updateErr        error // 設定すると UpdatePosition がこのエラーを返す
+	updateErr        error // 設定すると UpdatePosition と UpdateInstruction がこのエラーを返す
 	updated          []request.ID
-	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition を呼んだ回数
+	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition か UpdateInstruction を呼んだ回数
 }
 
 func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
@@ -675,6 +675,11 @@ func (r *fakeRequestRepository) UpdatePosition(ctx context.Context, req *request
 	r.updated = append(r.updated, req.ID())
 
 	return nil
+}
+
+// UpdateInstruction は、書いた依頼の ID を順に updated に残す。
+func (r *fakeRequestRepository) UpdateInstruction(ctx context.Context, req *request.Request) error {
+	return r.UpdatePosition(ctx, req)
 }
 
 // fakeNotifier は、画面への知らせを受けた順に残す。
