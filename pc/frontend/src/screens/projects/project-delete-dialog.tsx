@@ -14,7 +14,7 @@ type ProjectDeleteDialogProps = {
   onDeleted: () => void;
 };
 
-// 削除の確かめ。先に一緒に消える本数を数え、フォルダの中のファイルが消えることと元に戻せないことを示す（ui.md）。
+// 削除の確かめ（デザインの ProjectList.dc.html の削除の確認）。先に一緒に消える本数を数え、フォルダの中のファイルが消えることと元に戻せないことを示す（ui.md）。
 // 「削除する」で同じ ID のプロジェクトを削除し、消せたら閉じて知らせる。失敗は閉じずに Banner で出す
 export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDeleteDialogProps) {
   const preview = useQuery(projectDeletePreviewQueryOptions(project.id));
@@ -32,9 +32,7 @@ export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDele
     const { rootCount, derivedCount } = preview.data;
     return (
       <p>
-        元の動画{rootCount}本と派生{derivedCount}
-        本も一緒に消えます。プロジェクトのフォルダの中のファイルもすべて消えます。
-        <span className="font-bold">元に戻せません。</span>
+        元の動画{rootCount}本と派生{derivedCount}本、フォルダの中のファイルがすべて消えます。元に戻せません。
       </p>
     );
   };
@@ -42,7 +40,7 @@ export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDele
   return (
     <Dialog
       open
-      title={`「${project.name}」を削除しますか？`}
+      title={`「${project.name}」を削除しますか`}
       confirmLabel="削除する"
       confirmVariant="destructive"
       pending={mutation.isPending}
@@ -52,7 +50,7 @@ export function ProjectDeleteDialog({ project, onClose, onDeleted }: ProjectDele
           { projectId: project.id },
           {
             onSuccess: () => {
-              showToast({ message: "削除しました" });
+              showToast({ message: `「${project.name}」を削除しました` });
               onDeleted();
             },
           },

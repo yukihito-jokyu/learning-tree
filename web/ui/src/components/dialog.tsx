@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@learning-tree/ui/components/button";
 
@@ -41,7 +41,9 @@ export function Dialog({
   const titleId = useId();
   const bodyId = useId();
 
-  useEffect(() => {
+  // showModal と close は layout effect で呼ぶ（FormDialog と同じ）。閉じてすぐ open を true に戻したとき、
+  // 前の close の知らせが届くより先に開いておき、onClose の「もう開いている」で抜けさせるため
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog === null) {
       return;
@@ -76,6 +78,20 @@ export function Dialog({
         // Esc で閉じるのはブラウザに任せず、使う側の open に合わせる
         event.preventDefault();
         if (!pending) {
+          onCancel();
+        }
+      }}
+      onClose={() => {
+        // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、dialog を閉じてしまう。
+        // そのとき open がまだ true なら合わせ直す。実行している間は開き直す。閉じたことにすると、答えが失敗のとき
+        // Banner が閉じた dialog の中に出て見えないため。実行していなければ、閉じたことを使う側に伝える
+        // close の知らせは後から届く。届いたときにもう開いているなら（StrictMode が effect を片付けて開き直したときなど）何もしない
+        if (!open || ref.current?.open === true) {
+          return;
+        }
+        if (pending) {
+          ref.current?.showModal();
+        } else {
           onCancel();
         }
       }}

@@ -1,26 +1,32 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { buttonVariants } from "@learning-tree/ui/components/button";
 import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { projectListQueryOptions } from "../../queries/project";
+import { ProjectCreateDialog } from "./project-create-dialog";
 import { ProjectList } from "./project-list";
+import { ProjectsHeader } from "./projects-header";
 
-// プロジェクトの画面。作ったプロジェクトの一覧を出し、1つを選ぶとそのプロジェクトの画面を開く
+// プロジェクトの画面。見出しの行に題・名前の検索・「プロジェクトを作る」を並べ（デザインの ProjectList.dc.html）、
+// 下に作ったプロジェクトのカードを出す。1つを選ぶとそのプロジェクトの画面を開く。「プロジェクトを作る」は一覧の上にモーダルを開く
 export function ProjectsScreen() {
   const { data, error, isPending, refetch } = useQuery(projectListQueryOptions());
-  const createLinkRef = useRef<HTMLAnchorElement>(null);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const body = () => {
     if (isPending) {
       return (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-11 w-80" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-13 w-80" />
+          <div className="grid grid-cols-2 gap-6">
+            <Skeleton className="h-28 rounded-xl" />
+            <Skeleton className="h-28 rounded-xl" />
+          </div>
         </div>
       );
     }
@@ -37,18 +43,29 @@ export function ProjectsScreen() {
         />
       );
     }
-    return <ProjectList projects={data} createLinkRef={createLinkRef} />;
+    return <ProjectList projects={data} query={query} searchRef={searchRef} createButtonRef={createButtonRef} />;
   };
 
   return (
-    <div className="flex max-w-300 flex-col gap-6 p-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-title">プロジェクト</h1>
-        <Link ref={createLinkRef} to="/projects/new" className={buttonVariants()}>
-          プロジェクトを作る
-        </Link>
-      </div>
+    <div className="flex max-w-300 flex-col gap-5 p-8">
+      <ProjectsHeader
+        searchable={data !== undefined && data.length > 0}
+        query={query}
+        onQueryChange={setQuery}
+        onCreate={() => {
+          setCreating(true);
+        }}
+        searchRef={searchRef}
+        createButtonRef={createButtonRef}
+      />
       {body()}
+      {creating ? (
+        <ProjectCreateDialog
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
