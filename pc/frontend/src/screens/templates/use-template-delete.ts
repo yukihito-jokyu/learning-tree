@@ -4,6 +4,7 @@ import { showToast } from "@learning-tree/ui/components/toast";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { codeMessage, errorCode, errorMessage, errorProjectNames } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
+import type { TemplateKind } from "./template-fields";
 import { useDeleteTemplateMutation } from "../../queries/template";
 
 // 名前が空の下書きは、一覧の行（template-list）と同じく「（名前なし）」と呼ぶ
@@ -27,10 +28,13 @@ function failureBanner(error: unknown): ErrorText | null {
 }
 
 type TemplateDeleteOptions = {
-  // テンプレートの一覧。消した後に選ばれる行（同じ種類の一覧の最初の1つ）を決める
+  // テンプレートの一覧。消した後に選ばれる行（画面に出している種類の一覧の最初の1つ）を決める
   templates: readonly TemplateResponse[];
+  // 画面に出している種類（pickTemplate の答え）。使う側はこの種類で選び直すので、フォーカスの行き先もこの種類から探す。
+  // もう無かったときは、一覧の読み直しで種類が替わっていることがある（派生用を開いていても、住所の ID が無くなり元の動画用に戻る）
+  kind: TemplateKind;
   // 消せたときと、もう無かったと分かった後に閉じたときに、消したテンプレートで呼ぶ。使う側が保存していない変更を捨て、
-  // 同じ種類の一覧の最初の1つを選び直す
+  // 画面に出している種類の一覧の最初の1つを選び直す
   onDeleted: (template: TemplateResponse) => void;
 };
 
@@ -40,7 +44,7 @@ type TemplateDeleteOptions = {
 // 同じ答えにしかならないので、閉じずに Banner で示して「やめる」だけにし、閉じたら消せたときと同じ所へ選び直す。
 // ほかの失敗は閉じずに Banner で出し、もう一度押せるようにする。消した後は、押した「削除する」が欄ごと無くなるので、
 // 枠（rootRef）の中の次に選ばれる行へ、無ければ種類の切り替えへフォーカスを移す
-export function useTemplateDelete({ templates, onDeleted }: TemplateDeleteOptions) {
+export function useTemplateDelete({ templates, kind, onDeleted }: TemplateDeleteOptions) {
   // 削除の確かめを開いているテンプレート（開いたときの内容）と、開いたときの名前（保存していない変更があれば直している名前）
   const [target, setTarget] = useState<{ template: TemplateResponse; name: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -61,7 +65,7 @@ export function useTemplateDelete({ templates, onDeleted }: TemplateDeleteOption
   // 閉じたのを描いてから移す。次に選ばれる行は、選び直す前からある同じ行なので、選び直した後もフォーカスは残る
   const finish = (template: TemplateResponse) => {
     flushSync(close);
-    const next = templates.find((t) => t.kind === template.kind && t.id !== template.id);
+    const next = templates.find((t) => t.kind === kind && t.id !== template.id);
     const root = rootRef.current;
     const focusTarget =
       next === undefined

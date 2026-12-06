@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { answer, appError, queryWrapper, resetFakes, serviceCalls, shownToasts, template } from "./template-fakes";
+import type { TemplateKind } from "./template-fields";
 import { useTemplateDelete } from "./use-template-delete";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -16,13 +17,14 @@ afterEach(cleanup);
 
 type Delete = ReturnType<typeof useTemplateDelete>;
 
-// 種類の切り替えと一覧の行（フォーカスの行き先）と、開いている間の確かめ（最初のボタンが「やめる」）だけを置く
-function renderDelete(templates: readonly TemplateResponse[]) {
+// 種類の切り替えと、画面に出している種類の一覧の行（フォーカスの行き先）と、開いている間の確かめ（最初のボタンが「やめる」）だけを置く
+function renderDelete(templates: readonly TemplateResponse[], initialKind: TemplateKind = "root") {
   const deleted: string[] = [];
   const latest: { current: Delete | null } = { current: null };
-  function Harness() {
+  function Harness({ kind }: { kind: TemplateKind }) {
     latest.current = useTemplateDelete({
       templates,
+      kind,
       onDeleted: (t) => {
         deleted.push(t.id);
       },
@@ -30,10 +32,10 @@ function renderDelete(templates: readonly TemplateResponse[]) {
     const { rootRef, deleting } = latest.current;
     return (
       <div ref={rootRef}>
-        <input type="radio" name="template-kind" aria-label="元の動画用" defaultChecked />
-        <input type="radio" name="template-kind" aria-label="派生用" />
+        <input type="radio" name="template-kind" aria-label="元の動画用" checked={kind === "root"} readOnly />
+        <input type="radio" name="template-kind" aria-label="派生用" checked={kind === "derive"} readOnly />
         {templates
-          .filter((t) => t.kind === "root")
+          .filter((t) => t.kind === kind)
           .map((t) => (
             <button key={t.id} type="button" data-template-id={t.id}>
               行{t.id}
@@ -50,7 +52,11 @@ function renderDelete(templates: readonly TemplateResponse[]) {
       </div>
     );
   }
-  render(<Harness />, { wrapper: queryWrapper().wrapper });
+  const view = render(<Harness kind={initialKind} />, { wrapper: queryWrapper().wrapper });
+  // 一覧の読み直しなどで、画面に出している種類が替わる
+  const showKind = (kind: TemplateKind) => {
+    view.rerender(<Harness kind={kind} />);
+  };
   const hook = () => {
     if (latest.current === null) {
       throw new Error("フックが動いていない");
@@ -77,7 +83,7 @@ function renderDelete(templates: readonly TemplateResponse[]) {
       });
     });
   };
-  return { hook, deleting, deleted, openAndConfirm };
+  return { hook, deleting, deleted, openAndConfirm, showKind };
 }
 
 const first = template({ id: "a", name: "解説", state: "saved" });
@@ -190,6 +196,22 @@ describe("useTemplateDelete の消せなかったとき", () => {
     expect(hook().deleting).toBeNull();
     expect(deleted).toEqual(["a"]);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "行b" }));
+  });
+
+  it("派生用でもう無かった後に閉じると、一覧の読み直しで替わった種類の、選び直した行へ移る", async () => {
+    answer("Delete", appError("TEMPLATE_NOT_FOUND"));
+    const derive2 = template({ id: "d", kind: "derive", name: "派生の問い", state: "saved" });
+    const { deleting, deleted, openAndConfirm, showKind } = renderDelete([first, second, derive, derive2], "derive");
+    await openAndConfirm(derive, "派生");
+    // 消えたテンプレートの ID が住所に残り、pickTemplate が元の動画用に戻す
+    showKind("root");
+
+    act(() => {
+      deleting().cancel();
+    });
+
+    expect(deleted).toEqual(["c"]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "行a" }));
   });
 
   it("既定で断られた後に閉じても選び直さない", async () => {

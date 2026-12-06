@@ -28,6 +28,7 @@ export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorksp
   const editor = useTemplateEditSave(selected?.id);
   const { rootRef, openDelete, deleting } = useTemplateDelete({
     templates,
+    kind,
     onDeleted: (deleted) => {
       edits.discard(deleted.id);
       editor.clearError();
