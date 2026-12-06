@@ -145,6 +145,18 @@ func TestVoiceUsecase_Page(t *testing.T) {
 			wantAsked: []string{defaultVoicevoxURL},
 		},
 		{
+			name:     "VOICEVOX ENGINE が版を答えても話者を答えなければ、版を空文字に、話者を nil にする",
+			saved:    map[string]string{"default_voice": "voicevox:8"},
+			tts:      &fakeLocalTTSClient{status: ttsStatus},
+			voicevox: &fakeVoicevoxClient{version: voicevoxVersion, err: errFake},
+			want: VoicePageOutput{
+				Selection: VoiceSelectionOutput{Engine: "voicevox", Speaker: 8, VoicevoxURL: defaultVoicevoxURL},
+				Engines:   ttsStatus.Engines,
+				Voices:    ttsStatus.Voices,
+			},
+			wantAsked: []string{defaultVoicevoxURL},
+		},
+		{
 			name:     "VOICEVOX ENGINE が版を答えなければ、話者を聞かずに nil にする",
 			saved:    map[string]string{"default_voice": "voicevox:8"},
 			tts:      &fakeLocalTTSClient{status: ttsStatus},
