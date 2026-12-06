@@ -17,6 +17,10 @@ const restWaitMs = 26_800;
 // 中核が測った長さ。5秒に足りないものと、30秒を超えるもの
 const shortSeconds = 3.24;
 const longSeconds = 42;
+// 境目のすぐ外の長さ（5秒のすぐ下・30秒のすぐ上）と、小数1桁ちょうどの30秒超え
+const justUnderMin = 4.97;
+const justOverMax = 30.03;
+const tenthOverMax = 30.1;
 
 beforeEach(stubRecording);
 afterEach(unstubRecording);
@@ -142,6 +146,24 @@ describe("useVoiceRecording の断られたとき", () => {
       error: recordingError("VOICE_INVALID_RECORDING", longSeconds),
       byFile: true,
       want: { title: "録音が 42.0 秒でした。", description: "5 秒以上 30 秒以下の録音にしてください。" },
+    },
+    {
+      name: "5秒のすぐ下は切り捨て、範囲の中の 5.0 に見せない",
+      error: recordingError("VOICE_INVALID_RECORDING", justUnderMin),
+      byFile: false,
+      want: { title: "録音が 4.9 秒でした。", description: "5 秒以上話してから止めてください。" },
+    },
+    {
+      name: "30秒のすぐ上は切り上げ、範囲の中の 30.0 に見せない",
+      error: recordingError("VOICE_INVALID_RECORDING", justOverMax),
+      byFile: true,
+      want: { title: "録音が 30.1 秒でした。", description: "5 秒以上 30 秒以下の録音にしてください。" },
+    },
+    {
+      name: "小数1桁ちょうどの長さは、誤差で隣の数にしない",
+      error: recordingError("VOICE_INVALID_RECORDING", tenthOverMax),
+      byFile: true,
+      want: { title: "録音が 30.1 秒でした。", description: "5 秒以上 30 秒以下の録音にしてください。" },
     },
     {
       name: "変換できなかった録音は、録音を使えないことを示す",

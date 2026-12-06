@@ -13,6 +13,11 @@ const recordingExts = ["webm", "mp4", "m4a", "wav", "mp3", "ogg", "aac"] as cons
 const maxRecordingBytes = 20_971_520;
 // 受ける録音の長さの下限（秒）
 const minRecordingSeconds = 5;
+// 受ける録音の長さの上限（秒）
+const maxRecordingSeconds = 30;
+// 断った長さを示す桁（小数1桁）と、丸める前にそろえる桁（浮動小数の誤差で隣の数へ切り上げ・切り捨てないため）
+const tenthsPerSecond = 10;
+const tidyScale = 1_000_000;
 // 1分の秒
 const secondsPerMinute = 60;
 // 時計の秒の桁
@@ -56,13 +61,26 @@ function precheck(audio: Blob, ext: string): ErrorText | null {
   return null;
 }
 
+// 断った長さを小数1桁の文にする。範囲の中の数に見えないよう、5秒に足りないものは切り捨て、30秒を超えるものは切り上げる
+// （4.97 → 4.9、30.03 → 30.1）
+function rejectedSecondsText(seconds: number): string {
+  const tenths = Math.round(seconds * tidyScale) / (tidyScale / tenthsPerSecond);
+  let rounded = Math.round(tenths);
+  if (seconds < minRecordingSeconds) {
+    rounded = Math.floor(tenths);
+  } else if (seconds > maxRecordingSeconds) {
+    rounded = Math.ceil(tenths);
+  }
+  return (rounded / tenthsPerSecond).toFixed(1);
+}
+
 // 確かめられなかったときの文。長さの誤りは測った長さを入れる（設計書の「録音を確かめる」）
 function rejectedText(error: unknown, source: "mic" | "file"): ErrorText {
   const code = errorCode(error);
   const seconds = errorSeconds(error);
   if (code === "VOICE_INVALID_RECORDING" && seconds !== undefined) {
     return {
-      title: `録音が ${seconds.toFixed(1)} 秒でした。`,
+      title: `録音が ${rejectedSecondsText(seconds)} 秒でした。`,
       description:
         source === "mic" && seconds < minRecordingSeconds
           ? "5 秒以上話してから止めてください。"
@@ -93,32 +111,20 @@ function toBase64(audio: Blob): Promise<string> {
 // 答えの後にフォーカスを移すボタンと、「ファイルを選ぶ」が開く欄
 function useRecordingTargets() {
   return {
-    recordButton: useRef<HTMLButtonElement>(null),
-    playButton: useRef<HTMLButtonElement>(null),
-    retryButton: useRef<HTMLButtonElement>(null),
-    fileInput: useRef<HTMLInputElement>(null),
+    recordButtonRef: useRef<HTMLButtonElement>(null),
+    stopButtonRef: useRef<HTMLButtonElement>(null),
+    playButtonRef: useRef<HTMLButtonElement>(null),
+    retryButtonRef: useRef<HTMLButtonElement>(null),
+    fileInputRef: useRef<HTMLInputElement>(null),
   };
 }
 
-// 声の画面の「録音から声を作る」の録音の判断。「録音する」はマイクで録り（30秒で自動で止める）、「ファイルを選ぶ」は音声のファイルを受け、
-// どちらも中核の「録音を確かめる（VoiceService.CheckRecording）」で WAV にした長さを確かめる。確かめている間は押したボタンを残し
-// （押しても何もしない）、フォーカスを body に落とさない。確かめたら「聞く」へ、断られたら「録り直す」へ、録り直すなら「録音する」へ移す。
-// 画面を閉じたら録音を止め、確かめた答えは捨てる（設計書の「録音を確かめる」の切断後の扱い）
-export function useVoiceRecording() {
-  const mutation = useCheckRecordingMutation();
+// 区画の状態と、フォーカスを移す先。mounted は区画が画面にある間だけ true
+function useRecordingView(mounted: RefObject<boolean>) {
   const [state, setState] = useState<RecordingState>({ kind: "idle" });
-  const mic = useMicCapture();
-  const { dispose } = mic;
-  const { play, stop: stopPlayer } = useRecordingPlayer();
-  // マイクの許可を待っている間か、録っている間か、確かめている間。重ねて始めない
-  const busy = useRef(false);
-  // 区画が画面にある間だけ true。閉じた後に届いた答えは捨てる
-  const mounted = useRef(false);
-  const { recordButton, playButton, retryButton, fileInput } = useRecordingTargets();
-
-  // 答えを描き終えてから、次に押すボタンへフォーカスを移す
-  const settle = (next: RecordingState, focus: RefObject<HTMLButtonElement | null>) => {
-    busy.current = false;
+  const targets = useRecordingTargets();
+  // 描き終えてから、次に押すボタンへフォーカスを移す。押したボタンが描き替えで消えても body に落とさない
+  const show = (next: RecordingState, focus: RefObject<HTMLButtonElement | null>) => {
     if (!mounted.current) {
       return;
     }
@@ -126,6 +132,36 @@ export function useVoiceRecording() {
       setState(next);
     });
     focus.current?.focus();
+  };
+  return { state, setState, show, targets };
+}
+
+// 声の画面の「録音から声を作る」の録音の判断。「録音する」はマイクで録り（30秒で自動で止める）、「ファイルを選ぶ」は音声のファイルを受け、
+// どちらも中核の「録音を確かめる（VoiceService.CheckRecording）」で WAV にした長さを確かめる。確かめている間は押したボタンを残し
+// （押しても何もしない）、フォーカスを body に落とさない。録り始めたら「止める」へ、確かめたら「聞く」へ、断られたら「録り直す」へ、録り直すなら「録音する」へ移す。
+// 画面を閉じたら録音を止め、確かめた答えは捨てる（設計書の「録音を確かめる」の切断後の扱い）
+export function useVoiceRecording() {
+  const mutation = useCheckRecordingMutation();
+  const mic = useMicCapture();
+  const { dispose } = mic;
+  const { play, stop: stopPlayer } = useRecordingPlayer();
+  // マイクの許可を待っている間か、録っている間か、確かめている間。重ねて始めない
+  const busy = useRef(false);
+  // 区画が画面にある間だけ true。閉じた後に届いた答えは捨てる
+  const mounted = useRef(false);
+  const { state, setState, show, targets } = useRecordingView(mounted);
+  const {
+    recordButtonRef: recordButton,
+    stopButtonRef: stopButton,
+    playButtonRef: playButton,
+    retryButtonRef: retryButton,
+    fileInputRef: fileInput,
+  } = targets;
+
+  // 答えを示し、次に押すボタンへフォーカスを移す
+  const settle = (next: RecordingState, focus: RefObject<HTMLButtonElement | null>) => {
+    busy.current = false;
+    show(next, focus);
   };
 
   const check = async (audio: Blob, ext: string, source: "mic" | "file", elapsed: number) => {
@@ -178,7 +214,8 @@ export function useVoiceRecording() {
         }
       },
     });
-    setState({ kind: "recording", elapsed: 0 });
+    // 押した「録音する」は描き替えで消えるので、「止める」へフォーカスを移す
+    show({ kind: "recording", elapsed: 0 }, stopButton);
   };
 
   // 区画に付ける。画面を閉じて外れたら、録音を止めてマイクを放し、鳴らしている録音を止める（React 19 の ref のコールバックの後片付け）
@@ -229,15 +266,9 @@ export function useVoiceRecording() {
     reset: () => {
       stopPlayer();
       busy.current = false;
-      flushSync(() => {
-        setState({ kind: "idle" });
-      });
-      recordButton.current?.focus();
+      show({ kind: "idle" }, recordButton);
     },
     sectionRef,
-    recordButtonRef: recordButton,
-    playButtonRef: playButton,
-    retryButtonRef: retryButton,
-    fileInputRef: fileInput,
+    ...targets,
   };
 }

@@ -4,6 +4,7 @@ import { Button } from "@learning-tree/ui/components/button";
 import { CheckIcon } from "@learning-tree/ui/icons/check";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { FileTextIcon } from "@learning-tree/ui/icons/file-text";
+import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { MicIcon } from "@learning-tree/ui/icons/mic";
 import { SettingsPanel } from "./settings-panel";
 import type { RecordingState } from "./use-voice-recording";
@@ -14,6 +15,10 @@ const acceptedFiles = ".wav,.mp3,.m4a,.aac,.ogg,.webm,.mp4,audio/*";
 // 録音の時計に示す上限（秒）
 const limitSeconds = 30;
 const rejectedId = "voice-recording-rejected";
+// 確かめている間に押せないボタンの見た目（queue-reorder と同じ）。フォーカスを残すため disabled にせず aria-disabled にする
+const waitingClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+// 押したボタンに出す回転の印（rules 10.7。web/ui の Button の pending と同じ）
+const spinnerClass = "size-5 animate-spin";
 
 type RecordingBodyProps = {
   state: RecordingState;
@@ -23,28 +28,37 @@ type RecordingBodyProps = {
   onPlay: () => void;
   onReset: () => void;
   recordButtonRef: Ref<HTMLButtonElement>;
+  stopButtonRef: Ref<HTMLButtonElement>;
   playButtonRef: Ref<HTMLButtonElement>;
   retryButtonRef: Ref<HTMLButtonElement>;
 };
 
 type IdleRowProps = Pick<RecordingBodyProps, "onStart" | "onPickFile" | "recordButtonRef"> & { checking: boolean };
 
-// 録る前と、ファイルを確かめている間。確かめている間は押したボタンを残し、押せないことを aria-disabled で示す
+// 録る前と、ファイルを確かめている間。確かめている間は押したボタンを残し、押せないことを aria-disabled で示し、
+// 押した「ファイルを選ぶ」に回転の印を出す
 function IdleRow({ onStart, onPickFile, recordButtonRef, checking }: IdleRowProps) {
   return (
     <>
       <div className="flex flex-wrap gap-2.5">
-        <Button ref={recordButtonRef} variant="outline" aria-disabled={checking ? true : undefined} onClick={onStart}>
+        <Button
+          ref={recordButtonRef}
+          variant="outline"
+          className={waitingClass}
+          aria-disabled={checking ? true : undefined}
+          onClick={onStart}
+        >
           <MicIcon />
           録音する
         </Button>
         <Button
           variant="outline"
+          className={waitingClass}
           aria-disabled={checking ? true : undefined}
           aria-busy={checking ? true : undefined}
           onClick={onPickFile}
         >
-          <FileTextIcon />
+          {checking ? <LoaderCircleIcon className={spinnerClass} /> : <FileTextIcon />}
           ファイルを選ぶ
         </Button>
       </div>
@@ -59,10 +73,10 @@ function IdleRow({ onStart, onPickFile, recordButtonRef, checking }: IdleRowProp
   );
 }
 
-type RecordingRowProps = { onStop: () => void; elapsed: number; checking: boolean };
+type RecordingRowProps = Pick<RecordingBodyProps, "onStop" | "stopButtonRef"> & { elapsed: number; checking: boolean };
 
-// 録っている間と、止めた録音を確かめている間。確かめている間は「止める」を残す
-function RecordingRow({ onStop, elapsed, checking }: RecordingRowProps) {
+// 録っている間と、止めた録音を確かめている間。確かめている間は「止める」を残し、回転の印を出す
+function RecordingRow({ onStop, stopButtonRef, elapsed, checking }: RecordingRowProps) {
   return (
     <div className="flex flex-wrap items-center gap-3.5 rounded-lg border border-border px-3.5 py-2.5">
       <span aria-hidden="true" className="size-2.5 rounded-full bg-destructive" />
@@ -72,11 +86,14 @@ function RecordingRow({ onStop, elapsed, checking }: RecordingRowProps) {
       </span>
       <span className="flex-1 text-caption text-muted-foreground">30 秒で自動で止まります</span>
       <Button
+        ref={stopButtonRef}
         variant="outline"
+        className={waitingClass}
         aria-disabled={checking ? true : undefined}
         aria-busy={checking ? true : undefined}
         onClick={onStop}
       >
+        {checking ? <LoaderCircleIcon className={spinnerClass} /> : null}
         止める
       </Button>
     </div>
@@ -85,19 +102,19 @@ function RecordingRow({ onStop, elapsed, checking }: RecordingRowProps) {
 
 // 録音の今の状態に合わせた行
 function RecordingBody(props: RecordingBodyProps) {
-  const { state, onStop, onPlay, onReset, playButtonRef, retryButtonRef } = props;
+  const { state, onStop, onPlay, onReset, stopButtonRef, playButtonRef, retryButtonRef } = props;
   switch (state.kind) {
     case "idle": {
       return <IdleRow {...props} checking={false} />;
     }
     case "recording": {
-      return <RecordingRow onStop={onStop} elapsed={state.elapsed} checking={false} />;
+      return <RecordingRow onStop={onStop} stopButtonRef={stopButtonRef} elapsed={state.elapsed} checking={false} />;
     }
     case "checking": {
       return state.source === "file" ? (
         <IdleRow {...props} checking />
       ) : (
-        <RecordingRow onStop={onStop} elapsed={state.elapsed} checking />
+        <RecordingRow onStop={onStop} stopButtonRef={stopButtonRef} elapsed={state.elapsed} checking />
       );
     }
     case "ready": {
@@ -156,6 +173,7 @@ export function VoiceRecordingPanel() {
     reset,
     sectionRef,
     recordButtonRef,
+    stopButtonRef,
     playButtonRef,
     retryButtonRef,
     fileInputRef,
@@ -177,6 +195,7 @@ export function VoiceRecordingPanel() {
             onPlay={play}
             onReset={reset}
             recordButtonRef={recordButtonRef}
+            stopButtonRef={stopButtonRef}
             playButtonRef={playButtonRef}
             retryButtonRef={retryButtonRef}
           />

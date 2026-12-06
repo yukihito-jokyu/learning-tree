@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createElement } from "react";
 import { RecordingProbe } from "./voice-recording-probe";
+import { VoiceRecordingPanel } from "./voice-recording-panel";
 import { FakeMediaRecorder } from "./media-recorder-fake";
 import { FakeAudio, fakeMediaDevices, fakeUrl, resetRecordingFakes } from "./voice-recording-fakes";
 
@@ -28,6 +29,12 @@ export function unstubRecording() {
 export function renderProbe() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(createElement(QueryClientProvider, { client }, createElement(RecordingProbe)));
+}
+
+// 画面と同じ部品を描く。状態ごとに描くボタンが替わるので、フォーカスが body に落ちないかを確かめられる
+export function renderPanel() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(createElement(QueryClientProvider, { client }, createElement(VoiceRecordingPanel)));
 }
 
 export function shown(): unknown {
