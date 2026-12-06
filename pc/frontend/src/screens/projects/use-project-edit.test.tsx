@@ -19,6 +19,7 @@ const values: ProjectFormValues = {
   description: "サイコロから",
   defaultRootTemplateId: "t1",
   defaultDeriveTemplateId: "",
+  voice: "",
 };
 
 function renderEdit(closed: string[]) {

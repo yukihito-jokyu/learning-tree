@@ -11,5 +11,7 @@ var (
 	ErrInvalidDefaultRootTemplateID = errors.New("project: invalid default root template id")
 	// ErrInvalidDefaultDeriveTemplateID は、派生用の既定に derive 種類の保存済みのテンプレートでないものを選んだことを表す
 	ErrInvalidDefaultDeriveTemplateID = errors.New("project: invalid default derive template id")
-	ErrNotFound                       = errors.New("project: not found")
+	// ErrInvalidVoice は、声の参照の形が違うか、録音から作った声や VOICEVOX の話者が無いことを表す
+	ErrInvalidVoice = errors.New("project: invalid voice")
+	ErrNotFound     = errors.New("project: not found")
 )
