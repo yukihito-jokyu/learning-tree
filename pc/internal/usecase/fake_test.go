@@ -278,11 +278,16 @@ type fakeTemplateRepository struct {
 	updated   int   // Update で書き換えた回数
 	err       error // 設定すると全メソッドがこのエラーを返す
 	updateErr error // 設定すると Update がこのエラーを返す
+	createErr error // 設定すると Create がこのエラーを返す
 }
 
 func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template) error {
 	if r.err != nil {
 		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
 	}
 
 	r.templates = append(r.templates, t)
