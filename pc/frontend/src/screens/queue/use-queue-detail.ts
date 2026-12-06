@@ -75,7 +75,8 @@ export function runningView(request: RequestResponse, now: number): RunningView 
   };
 }
 
-// 待ちの依頼が、依頼の AI の上限か、つながっていないことで進まないときの知らせ。上限を先に見る（上限の間もつながっているため）
+// 待ちの依頼が、依頼の AI の上限か、つながっていないことで進まないときの知らせ。上限を先に見る（上限の間もつながっているため）。
+// 戻る時刻を過ぎた上限は、一覧を読み直す前でも上限とせず、その時点の理由（つながっていないなど）を示す
 export function waitingNotice(
   agent: string | null,
   resetAt: number | null,
@@ -86,7 +87,7 @@ export function waitingNotice(
     return undefined;
   }
   const name = agentLabel(agent);
-  if (resetAt !== null) {
+  if (resetAt !== null && resetAt > now) {
     return {
       title: `${name}の利用の上限に達しています`,
       description: `${formatResetAt(resetAt, now)}ごろに戻ります。戻ると、順番どおりに作り始めます。`,
@@ -161,8 +162,10 @@ export function useQueueDetail(row: QueueRow) {
   const { data: connections } = useQuery(agentConnectionListQueryOptions());
   const log = useRequestLog(request.id);
 
-  // 作成中の依頼を見ているあいだだけ、1秒ごとに経過時間を数え直す
-  const ticking = request.state === "running" && request.startedAt !== null;
+  // 作成中の依頼と、上限の戻る時刻のある待ちの依頼を見ているあいだだけ、1秒ごとに数え直す
+  const ticking =
+    (request.state === "running" && request.startedAt !== null) ||
+    (request.state === "waiting" && request.resetAt !== null);
   const now = useSyncExternalStore(ticking ? subscribeClock : subscribeNothing, getClock);
   const running = runningView(request, now);
 

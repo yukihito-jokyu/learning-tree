@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type {
   CreateRequestRequest,
   ReorderRequestRequest,
+  RequestResponse,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import {
   RequestLogService,
@@ -19,6 +20,22 @@ export const requestLogKeys = {
   list: (requestId: string) => [...requestLogKeys.all, "list", requestId] as const,
 };
 
+// 上限が戻る時刻を過ぎてから読み直すまでの余裕。中核は戻る時刻ちょうどでは上限を外さないため、少し後に読む
+const resetMarginMs = 1000;
+
+// 一覧を次に読み直すまでの時間。待ちの依頼に、まだ来ていない上限の戻る時刻があれば、いちばん早いものの少し後に読み直す。
+// 戻る時刻に処理役が依頼を取り出せない（つながっていないなど）と queue_changed が出ないので、そのときも上限の表示を外すため。
+// 戻る時刻が無ければ読み直さない（false）
+export function untilReset(items: readonly RequestResponse[] | undefined, now: number): number | false {
+  const upcoming = (items ?? [])
+    .map((item) => item.resetAt)
+    .filter((resetAt): resetAt is number => resetAt !== null && resetAt > now);
+  if (upcoming.length === 0) {
+    return false;
+  }
+  return Math.min(...upcoming) - now + resetMarginMs;
+}
+
 // 作成キューの依頼（設計書の「記録を読み取る」の op=queue）。取り消し済みを除き、待ちの並びの順に並ぶ。作成中の依頼には段階・
 // 始めた時刻・作成の AI の最後の1行が、上限の作成の AI の待ちの依頼には戻る時刻が入る。処理役は段階が変わるときと、
 // 最後の1行が変わってから1秒ごとに queue_changed を送る。queue_changed を受けると requestKeys.all ごと読み直す（notifications.ts）
@@ -29,6 +46,7 @@ export function requestListQueryOptions() {
       const res = await RequestService.List();
       return res?.items ?? [];
     },
+    refetchInterval: (query) => untilReset(query.state.data, Date.now()),
   });
 }
 

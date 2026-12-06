@@ -9,6 +9,7 @@ import type { QueueRow } from "./use-queue";
 import { queueRows } from "./use-queue";
 import type { LogLine } from "./use-queue-detail";
 import { formatElapsed, useQueueDetail, waitingNotice } from "./use-queue-detail";
+import { untilReset } from "../../queries/request";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => {
   const fakes = await import("./queue-fakes");
@@ -20,6 +21,7 @@ vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/a
 
 const sixtyFiveSeconds = 65_000;
 const oneHour = 3_600_000;
+const msPerSecond = 1000;
 const logAt = Date.parse("2026-01-01T00:00:00Z");
 const baseFacts = ["依頼元", "作成のAI", "依頼した時刻"];
 
@@ -95,6 +97,20 @@ describe("waitingNotice", () => {
       want: { title: "Codexの利用の上限に達しています", description: /^1月2日\(金\) 1:00ごろに戻ります/u },
     },
     {
+      name: "戻る時刻を過ぎた上限は示さず、その時点の理由（つながっていない）を示す",
+      agent: "claude_code",
+      resetAt: Date.parse("2026-01-01T08:59"),
+      connection: "disconnected",
+      want: { title: "Claude Codeとつながっていません", description: /つながると/u },
+    },
+    {
+      name: "戻る時刻ちょうどの上限は示さない",
+      agent: "claude_code",
+      resetAt: now,
+      connection: "connected",
+      want: undefined,
+    },
+    {
       name: "つながっていなければその旨を示す",
       agent: "claude_code",
       resetAt: null,
@@ -138,6 +154,28 @@ describe("waitingNotice", () => {
     }
     expect(got?.title).toBe(want.title);
     expect(got?.description).toMatch(want.description);
+  });
+});
+
+// 戻る時刻が 2026-01-01 の time の待ちの依頼
+function resetAtOf(time: string): RequestResponse {
+  return queuedRequest({ id: time, resetAt: Date.parse(`2026-01-01T${time}`) });
+}
+
+describe("untilReset", () => {
+  const now = Date.parse("2026-01-01T09:00");
+  const cases: Array<{ name: string; items: RequestResponse[] | undefined; want: number | false }> = [
+    { name: "まだ読んでいなければ読み直さない", items: undefined, want: false },
+    { name: "戻る時刻のある依頼が無ければ読み直さない", items: [queuedRequest({ id: "a" })], want: false },
+    {
+      name: "いちばん早い戻る時刻の1秒後に読み直す",
+      items: [resetAtOf("11:00"), resetAtOf("10:00")],
+      want: oneHour + msPerSecond,
+    },
+    { name: "過ぎた戻る時刻は数えない", items: [resetAtOf("08:00")], want: false },
+  ];
+  it.each(cases)("$name", ({ items, want }) => {
+    expect(untilReset(items, now)).toBe(want);
   });
 });
 
@@ -186,6 +224,13 @@ describe("useQueueDetail", () => {
     {
       name: "待ちの依頼の AI とつながっていなければ、その旨を示す",
       request: { state: "waiting" },
+      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited" }],
+      want: { stage: undefined, lastLine: undefined, facts: baseFacts, waiting: "Claude Codeとつながっていません" },
+      elapsed: /^$/u,
+    },
+    {
+      name: "上限の戻る時刻を過ぎても待ちのままなら、上限ではなくつながっていないことを示す",
+      request: { state: "waiting", resetAt: Date.now() - oneHour },
       connections: [{ agent: "claude_code", state: "disconnected", reason: "exited" }],
       want: { stage: undefined, lastLine: undefined, facts: baseFacts, waiting: "Claude Codeとつながっていません" },
       elapsed: /^$/u,
