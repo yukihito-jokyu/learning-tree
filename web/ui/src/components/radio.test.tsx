@@ -156,3 +156,36 @@ describe("Radio の card", () => {
     expect(onValueChange).toHaveBeenCalledWith("derive");
   });
 });
+
+describe("Radio の説明と状態を添えた list の行", () => {
+  const engines = [
+    { value: "voxcpm2", label: "VoxCPM2", description: "声がよく似ます", aside: <span>準備できています</span> },
+    { value: "voicevox", label: "VOICEVOX", description: "キャラクターの声です", aside: <span>起動していません</span> },
+  ];
+
+  it("名前は名前だけにし、説明と状態を説明として読ませる", () => {
+    render(
+      <Radio
+        legend="エンジン"
+        name="engine"
+        options={engines}
+        value="voxcpm2"
+        onValueChange={vi.fn<(value: string) => void>()}
+      />,
+    );
+    const radio = screen.getByRole("radio", { name: "VOICEVOX" });
+    const ids = (radio.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(ids.map((id) => document.querySelector(`[id="${id}"]`)?.textContent)).toEqual([
+      "キャラクターの声です",
+      "起動していません",
+    ]);
+  });
+
+  it("説明の文を押すと、その値で onValueChange を呼ぶ", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn<(value: string) => void>();
+    render(<Radio legend="エンジン" name="engine" options={engines} value="voxcpm2" onValueChange={onValueChange} />);
+    await user.click(screen.getByText("キャラクターの声です"));
+    expect(onValueChange).toHaveBeenCalledWith("voicevox");
+  });
+});

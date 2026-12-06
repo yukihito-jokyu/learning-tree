@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 func TestNew(t *testing.T) {
@@ -67,6 +68,18 @@ func TestNew(t *testing.T) {
 			wantErr: appsetting.ErrInvalidValue,
 		},
 		{
+			name:    "default_voice は声の画面の保存だけで書くので ErrInvalidKey",
+			key:     "default_voice",
+			value:   "omnivoice:my-voice",
+			wantErr: appsetting.ErrInvalidKey,
+		},
+		{
+			name:    "voicevox_url は声の画面の保存だけで書くので ErrInvalidKey",
+			key:     "voicevox_url",
+			value:   "http://localhost:50021",
+			wantErr: appsetting.ErrInvalidKey,
+		},
+		{
 			// flow:#13/E16
 			name:    "名前が relay_url（設計書にはあるが、まだ受けない名前）なら ErrInvalidKey",
 			key:     "relay_url",
@@ -121,6 +134,46 @@ func TestAutoAdvanceQueue(t *testing.T) {
 
 			if got := appsetting.AutoAdvanceQueue(tt.input); got != tt.want {
 				t.Errorf("AutoAdvanceQueue(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewVoiceSettings(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		engine    string
+		voiceName string
+		speaker   int64
+		wantVoice string
+	}{
+		{name: "録音から作った声なら、その参照と場所の2つを作る", engine: "omnivoice", voiceName: "my-voice", wantVoice: "omnivoice:my-voice"},
+		{name: "VOICEVOX なら、話者の参照と場所の2つを作る", engine: "voicevox", speaker: 8, wantVoice: "voicevox:8"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sel, err := voice.NewSelection(tt.engine, tt.voiceName, tt.speaker, "http://localhost:50022")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defaultVoice, voicevoxURL := appsetting.NewVoiceSettings(sel)
+			if defaultVoice.Key() != appsetting.KeyDefaultVoice || defaultVoice.Value() != tt.wantVoice {
+				t.Errorf(
+					"default_voice = (%s, %s), want (default_voice, %s)",
+					defaultVoice.Key(),
+					defaultVoice.Value(),
+					tt.wantVoice,
+				)
+			}
+
+			if voicevoxURL.Key() != appsetting.KeyVoicevoxURL || voicevoxURL.Value() != "http://localhost:50022" {
+				t.Errorf("voicevox_url = (%s, %s)", voicevoxURL.Key(), voicevoxURL.Value())
 			}
 		})
 	}

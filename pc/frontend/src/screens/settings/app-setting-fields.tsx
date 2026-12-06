@@ -1,16 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { ErrorState } from "@learning-tree/ui/components/error-state";
+import type { ReactNode } from "react";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
-import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
-import { errorMessage } from "../../error-messages";
 import { projectsRootKey } from "../../projects-root";
 import { appSettingListQueryOptions } from "../../queries/app-setting";
 import { themeKey, toTheme } from "../../theme";
+import { SettingsLoadError } from "./settings-load-error";
 import { ProjectsRootField } from "./projects-root-field";
 import { ThemeField } from "./theme-field";
 
-// 設定の画面のうち、アプリの設定（表 app_settings）を読む区画。今は作業フォルダと表示だけを出す。並びはデザインどおり表示を最後にする
-export function AppSettingFields() {
+// 設定の画面のうち、アプリの設定（表 app_settings）を読む区画。今は作業フォルダと表示を出し、間に既定の値の区画を差し込む。並びはデザインどおり表示を最後にする
+type AppSettingFieldsProps = {
+  // 作業フォルダと表示の間に置く区画（既定の値）。デザインどおり表示を最後にするため、間に差し込む
+  children?: ReactNode;
+};
+
+export function AppSettingFields({ children }: AppSettingFieldsProps) {
   const { data, error, isPending, refetch } = useQuery(appSettingListQueryOptions());
 
   if (isPending) {
@@ -22,12 +26,9 @@ export function AppSettingFields() {
     );
   }
   if (error !== null) {
-    const text = errorMessage(error);
     return (
-      <ErrorState
-        icon={<CircleAlertIcon className="size-8" />}
-        title={text.title}
-        description={text.description}
+      <SettingsLoadError
+        error={error}
         onRetry={() => {
           void refetch();
         }}
@@ -40,6 +41,7 @@ export function AppSettingFields() {
   return (
     <>
       <ProjectsRootField projectsRoot={projectsRoot} />
+      {children}
       <ThemeField theme={theme} />
     </>
   );

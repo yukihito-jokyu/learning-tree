@@ -72,6 +72,8 @@
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
+| （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
+| （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -127,6 +129,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成のAIとのつながり（状態「PCアプリから外へのつながりの状態」のうち Claude Code と Codex の2つ） | なし（中核のメモリの状態で保存しない） | `agent_connection` | pc |
 | 依頼のログ | `request_logs` | `request_log` | pc |
 | 作成キューの運転と実行枠 | `queue_control` | `queue_control` | pc |
+| 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
 
 ### 2.2 機能
 
@@ -154,6 +157,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
+| 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
+| 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
 
 ### 2.3 画面
 
@@ -172,6 +177,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
 | 動画を作る（ui.md の「動画を作る・ここから切り出す」の動画を作る） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCreateDialog`） | `screens/project/` | なし（`/projects/$projectId` の「動画を作る」） |
+| 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -197,6 +203,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
 | `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
+| `PROJECT_INVALID_VOICE` | `project.ErrInvalidVoice`（声の参照の形が違うか、録音から作った声や VOICEVOX の話者が無い） | この声は選べません。 |
 | `FOLDER_FAILED` | 設計書の「プロジェクトを作る・直す」（`usecase.FolderError`） | プロジェクトのフォルダを作れませんでした。 |
 | `PROJECT_INVALID_PROJECT_ID` | `project.ErrInvalidProjectID` | プロジェクトが見つかりませんでした。 |
 | `PROJECT_NOT_FOUND` | `project.ErrNotFound` | プロジェクトが見つかりませんでした。 |
@@ -221,3 +228,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `REQUEST_INVALID_INSTRUCTION` | `request.ErrInvalidInstruction` | 指示文が正しくありません。 |
 | `REQUEST_NOT_FOUND` | `request.ErrNotFound` | 依頼が見つかりませんでした。 |
 | `TEMPLATE_IS_DEFAULT` | 設計書の「テンプレートを削除する」（`template.ErrTemplateIsDefault`。既定にしているプロジェクトの名前を `*template.DefaultError` から `projectNames` に付ける） | 既定のテンプレートは削除できません。 |
+| `VOICE_INVALID_SELECTION_ENGINE` | `voice.ErrInvalidSelectionEngine` | このエンジンは選べません。 |
+| `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice`（名前の形が違うか、local-tts が答えて登録した声に無い） | 登録した声ではありません。 |
+| `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
+| `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |

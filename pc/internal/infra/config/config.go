@@ -31,10 +31,12 @@ type Config struct {
 	TmpDir       string
 	// AgentsDir は、作成の AI の接続の部品を取り込み、起動に使う場所。
 	AgentsDir string
-	// MotionDeckDir と LocalTTSDir は、アプリに同梱した motion-deck と local-tts を展開して使う場所
+	// MotionDeckDir は、アプリに同梱した motion-deck を展開して使う場所
 	// （設計書の判断「書き出しと声の作り直しは、作成のAIを通さず…」）。同梱と展開はまだ作っていない。
 	MotionDeckDir string
-	LocalTTSDir   string
+	// LocalTTSDir は、アプリに同梱した local-tts を展開して使う場所（設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。
+	// 同梱と展開はまだ作っていない。
+	LocalTTSDir string
 }
 
 // AgentEnv は、作成の AI の接続の部品を起動するのに要る、学習者の環境。

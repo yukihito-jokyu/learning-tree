@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { useCreateProjectMutation } from "../../queries/project";
-import { splitProjectError, templateIdOrNull } from "./project-fields";
+import { splitProjectError, templateIdOrNull, voiceOrNull } from "./project-fields";
 import type { ProjectField, ProjectFormValues } from "./project-fields";
 
 // プロジェクトを作るモーダルの判断。作ったら知らせて、そのプロジェクトの画面（マップ）を開く（ui.md）。
@@ -18,6 +18,7 @@ export function useProjectCreate() {
     description,
     defaultRootTemplateId,
     defaultDeriveTemplateId,
+    voice,
   }: ProjectFormValues): Promise<ProjectField | undefined> => {
     setError(null);
     try {
@@ -26,6 +27,7 @@ export function useProjectCreate() {
         description,
         defaultRootTemplateId: templateIdOrNull(defaultRootTemplateId),
         defaultDeriveTemplateId: templateIdOrNull(defaultDeriveTemplateId),
+        voice: voiceOrNull(voice),
       });
       if (res !== null) {
         showToast({ message: `「${name.trim()}」を作りました` });

@@ -23,12 +23,14 @@ export function useProjectForm({ initial, error, onSubmit, onInvalid }: ProjectF
   const descriptionRef = useRef<HTMLInputElement>(null);
   const rootTemplateRef = useRef<HTMLSelectElement>(null);
   const deriveTemplateRef = useRef<HTMLSelectElement>(null);
+  const voiceRef = useRef<HTMLSelectElement>(null);
   // 誤りの欄ごとの、フォーカスを移す先
   const fieldRefs = {
     name: nameInput,
     description: descriptionRef,
     defaultRootTemplate: rootTemplateRef,
     defaultDeriveTemplate: deriveTemplateRef,
+    voice: voiceRef,
   };
 
   const { field, fieldText, bannerText } = splitProjectError(error);
@@ -82,11 +84,13 @@ export function useProjectForm({ initial, error, onSubmit, onInvalid }: ProjectF
     descriptionRef,
     rootTemplateRef,
     deriveTemplateRef,
+    voiceRef,
     // 送る前の検査に落ちたときは、中核の答えより先に名前の欄の下に出す
     nameError: nameChecked && !nameIsValid(values.name) ? nameRuleText : savedError("name"),
     descriptionError: savedError("description"),
     rootTemplateError: savedError("defaultRootTemplate"),
     deriveTemplateError: savedError("defaultDeriveTemplate"),
+    voiceError: savedError("voice"),
     bannerText,
     submit,
   };

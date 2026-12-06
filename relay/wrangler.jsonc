@@ -3,6 +3,11 @@
   "name": "learning-tree-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-05",
+  // 公開の住所（routes の custom domain）はここに書かず、配備のときに足す。
+  // workers.dev と版の住所では住所の振り分けが働かないので、配らない
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
   "assets": {
     "directory": "../web/public/dist",
     "binding": "ASSETS",

@@ -1,17 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import type { ReactNode } from "react";
+import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// 設定の画面のフックのテストで使う、手書きの差し替え。bindings の AppSettingService・@wailsio/runtime の Dialogs・showToast の
-// 代わりに置き、呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
+// 設定の画面と設定 › 声の画面のフックのテストで使う、手書きの差し替え。bindings の AppSettingService・VoiceService・
+// @wailsio/runtime の Dialogs・showToast の代わりに置き、呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核と OS の窓へ送った順の記録（設定の一覧の読み直しは残さない）
 export const calls: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 
-// 保存の答え。Error なら失敗として返す
+// 保存の答え（設定の Update と声の Save で共通）。Error なら失敗として返す
 let updateAnswer: unknown = null;
+// 声の画面の値の答え（VoiceService.Page）
+let voicePageAnswer: unknown = null;
 // 窓で選ぶフォルダの列。"" は閉じた（macOS の形）、Error は窓の失敗
 const picks: unknown[] = [];
 
@@ -23,6 +26,14 @@ export const fakeAppSettingService = {
   List: () => Promise.resolve(null),
   Update: (request: unknown) => {
     calls.push({ op: "Update", request });
+    return settle(updateAnswer);
+  },
+};
+
+export const fakeVoiceService = {
+  Page: () => Promise.resolve(voicePageAnswer),
+  Save: (request: unknown) => {
+    calls.push({ op: "Save", request });
     return settle(updateAnswer);
   },
 };
@@ -42,6 +53,26 @@ export function answerUpdate(value: unknown) {
   updateAnswer = value;
 }
 
+export function answerVoicePage(value: unknown) {
+  voicePageAnswer = value;
+}
+
+// 次の保存の答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
+export function holdUpdate(value: unknown): () => void {
+  const handlers: { resolve?: (answer: unknown) => void; reject?: (error: unknown) => void } = {};
+  updateAnswer = new Promise((resolve, reject) => {
+    handlers.resolve = resolve;
+    handlers.reject = reject;
+  });
+  return () => {
+    if (value instanceof Error) {
+      handlers.reject?.(value);
+    } else {
+      handlers.resolve?.(value);
+    }
+  };
+}
+
 export function answerPicks(...values: unknown[]) {
   picks.push(...values);
 }
@@ -51,6 +82,7 @@ export function resetFakes() {
   shownToasts.length = 0;
   picks.length = 0;
   updateAnswer = null;
+  voicePageAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）
@@ -64,5 +96,48 @@ export function queryWrapper(queryClient = new QueryClient({ defaultOptions: { q
     queryClient,
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: queryClient }, children),
+  };
+}
+
+export const url = "http://127.0.0.1:50021";
+// 2026年11月8日 10:00（日本の時刻）を UTC のミリ秒で
+const createdAt = Date.parse("2026-11-08T01:00:00Z");
+// VOICEVOX の話者の ID。今の話者・ほかの話者・VOICEVOX に無い話者
+export const currentSpeaker = 3;
+export const otherSpeaker = 8;
+export const missingSpeaker = 99;
+
+// 声の画面の値の見本。overrides で一部を差し替える
+export function voicePage(overrides: Partial<VoicePageResponse> = {}): VoicePageResponse {
+  return {
+    selection: { engine: "omnivoice", voice: "my-voice", speaker: currentSpeaker, voicevoxUrl: url },
+    engines: [
+      { engine: "voxcpm2", label: "VoxCPM2", installed: true, model: true, listening: false },
+      { engine: "omnivoice", label: "OmniVoice", installed: true, model: false, listening: false },
+      { engine: "voicevox", label: "VOICEVOX ENGINE", installed: false, model: false, listening: true },
+    ],
+    voices: [
+      { name: "my-voice", seconds: 10.08, createdAt, transcript: "今日は新しいプロジェクトの進め方について" },
+      { name: "calm", seconds: 9.9, createdAt: 0, transcript: "みなさん、こんにちは" },
+    ],
+    voicevoxVersion: "0.25.0",
+    voicevoxSpeakers: [
+      {
+        id: currentSpeaker,
+        name: "ずんだもん",
+        style: "ノーマル",
+        credit: "VOICEVOX:ずんだもん",
+        nonCommercial: false,
+      },
+      {
+        id: otherSpeaker,
+        name: "春日部つむぎ",
+        style: "ノーマル",
+        credit: "VOICEVOX:春日部つむぎ",
+        nonCommercial: false,
+      },
+    ],
+    error: "",
+    ...overrides,
   };
 }
