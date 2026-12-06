@@ -6,6 +6,7 @@ import type { TemplateKind } from "./template-fields";
 import { TemplateKindEmpty } from "./template-kind-empty";
 import { TemplateLeaveDialog } from "./template-leave-dialog";
 import { TemplateList } from "./template-list";
+import { useTemplateDelete } from "./use-template-delete";
 import { useTemplateEditSave } from "./use-template-edit-save";
 import { useTemplateEdits } from "./use-template-edits";
 
@@ -25,7 +26,8 @@ function pick(
   return { kind, list, selected: picked?.kind === kind ? picked : list[0] };
 }
 
-// テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ
+// テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ。
+// 削除できたら、保存していない変更を捨て、同じ種類の一覧の最初の1つを選ぶ（無ければ空の区画）
 export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
   const search = useSearch({ from: "/templates/" });
   const navigate = useNavigate({ from: "/templates/" });
@@ -33,6 +35,11 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
   // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ
   const editor = useTemplateEditSave();
   const { kind, list, selected } = pick(templates, search.templateId, search.kind);
+  const { rootRef, openDelete, deleteDialog } = useTemplateDelete(templates, (deleted) => {
+    edits.discard(deleted.id);
+    editor.clearError();
+    void navigate({ search: { kind } });
+  });
 
   const select = (templateId: string) => {
     editor.clearError();
@@ -40,7 +47,7 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
   };
 
   return (
-    <div className="flex flex-wrap items-start gap-6">
+    <div ref={rootRef} className="flex flex-wrap items-start gap-6">
       <TemplateList
         kind={kind}
         templates={list}
@@ -70,8 +77,12 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
             edits.discard(selected.id);
           }}
           onDuplicated={select}
+          onDelete={() => {
+            openDelete(selected);
+          }}
         />
       )}
+      {deleteDialog}
       <TemplateLeaveDialog editedNames={edits.editedNames} />
     </div>
   );

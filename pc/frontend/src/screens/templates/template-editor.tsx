@@ -23,6 +23,8 @@ type TemplateEditorProps = {
   // 保存していない変更を捨てて、保存してある中身に戻す
   onDiscard: () => void;
   onDuplicated: (templateId: string) => void;
+  // 削除の確かめを開く
+  onDelete: () => void;
 };
 
 // 中と右の区画。選んだテンプレートの欄と下の操作と、差し込める項目。「保存する」は検査して保存済みにする。必ず入れる項目が
@@ -38,6 +40,7 @@ export function TemplateEditor({
   onChange,
   onDiscard,
   onDuplicated,
+  onDelete,
 }: TemplateEditorProps) {
   const { save, duplicate, errors, clearError, pending, duplicating } = editor;
   const form = useTemplateForm({ kind, content, onChange, errors, clearError, autoFocus: false });
@@ -94,6 +97,7 @@ export function TemplateEditor({
             onDuplicate={() => {
               void runDuplicate();
             }}
+            onDelete={onDelete}
             onDiscard={() => {
               clearError();
               onDiscard();
