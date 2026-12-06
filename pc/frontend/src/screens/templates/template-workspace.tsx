@@ -4,6 +4,7 @@ import { TemplateEditor } from "./template-editor";
 import { isTemplateKind, templateKinds } from "./template-fields";
 import type { TemplateKind } from "./template-fields";
 import { TemplateKindEmpty } from "./template-kind-empty";
+import { TemplateLeaveDialog } from "./template-leave-dialog";
 import { TemplateList } from "./template-list";
 import { useTemplateEditSave } from "./use-template-edit-save";
 import { useTemplateEdits } from "./use-template-edits";
@@ -71,6 +72,7 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
           onDuplicated={select}
         />
       )}
+      <TemplateLeaveDialog editedNames={edits.editedNames} />
     </div>
   );
 }
