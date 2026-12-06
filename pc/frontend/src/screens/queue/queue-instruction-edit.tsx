@@ -6,7 +6,8 @@ import { TextArea } from "@learning-tree/ui/components/text-area";
 import type { QueueInstructionEditOptions } from "./use-queue-instruction-edit";
 import { emptyNoteText, useQueueInstructionEdit } from "./use-queue-instruction-edit";
 
-// 待ちの依頼の「指示文を直す」のボタンとモーダル。並びはデザインの Queue.dc.html の右の枠のボタンと、
+// 待ちの依頼の「指示文を直す」のボタンとモーダル。右の枠の下の操作の区画で「ログを見る」と同じ行に並ぶ（flex-wrap の行）。
+// 閉じたときの誤りは、ボタンの行の下に回して全幅で出す。並びはデザインの Queue.dc.html の右の枠のボタンと、
 // 「指示文を直す」のモーダル（説明・「AIへの指示文」の欄・テンプレートは変わらないことの注記・やめると保存する）。
 // 欄が空のときは「保存する」を押せなくし、押せない理由の文を aria-describedby で結ぶ（テンプレートの編集と同じ形）。
 // モーダルは外側を押しても閉じない（Esc と「やめる」で閉じる）。判断は use-queue-instruction-edit.ts
@@ -34,7 +35,7 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
   return (
     <>
       {editable ? (
-        <Button variant="outline" onClick={open}>
+        <Button variant="outline" className="flex-1" onClick={open}>
           指示文を直す
         </Button>
       ) : null}
@@ -43,7 +44,7 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
         <div
           ref={bannerRef}
           tabIndex={-1}
-          className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="order-last basis-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Banner kind="destructive" title={closedError.title} description={closedError.description} />
         </div>

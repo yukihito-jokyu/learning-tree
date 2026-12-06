@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type {
+  AgentConnectionResponse,
+  RequestLogResponse,
+  RequestResponse,
+} from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// 作成キューの画面のフックのテストで使う、手書きの差し替え。bindings の RequestService と showToast の代わりに置き、
-// 送った中身と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
+// 作成キューの画面のフックのテストで使う、手書きの差し替え。bindings の RequestService・AgentConnectionService・
+// RequestLogService と showToast の代わりに置き、送った中身と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核へ送った並べ替えの中身の記録
 export const reorderCalls: unknown[] = [];
@@ -44,6 +48,31 @@ export const fakeRequestService = {
   },
   List: (): Promise<unknown> => Promise.resolve({ items: listItems }),
 };
+
+// 作成の AI のつながりの答え
+let connectionItems: readonly AgentConnectionResponse[] = [];
+// ログの答えと、ログを読んだ依頼の ID の記録
+let logItems: readonly RequestLogResponse[] = [];
+export const logCalls: string[] = [];
+
+export const fakeAgentConnectionService = {
+  List: (): Promise<unknown> => Promise.resolve({ items: connectionItems }),
+};
+
+export const fakeRequestLogService = {
+  List: ({ requestId }: { requestId: string }): Promise<unknown> => {
+    logCalls.push(requestId);
+    return Promise.resolve({ items: logItems });
+  },
+};
+
+export function answerConnections(items: readonly AgentConnectionResponse[]) {
+  connectionItems = items;
+}
+
+export function answerLogs(items: readonly RequestLogResponse[]) {
+  logItems = items;
+}
 
 export function fakeShowToast({ message }: { message: string }) {
   shownToasts.push(message);
@@ -87,6 +116,9 @@ export function resetFakes() {
   updateAnswer = null;
   listItems = [];
   listAfterReorder = null;
+  connectionItems = [];
+  logItems = [];
+  logCalls.length = 0;
 }
 
 // 中核が返す AppError の形（error.cause.code・currentState）
@@ -106,6 +138,10 @@ export function queuedRequest(fields: Partial<RequestResponse> & Pick<RequestRes
     instruction: "指示文",
     errorSummary: null,
     createdAt: 0,
+    stage: null,
+    startedAt: null,
+    lastLine: null,
+    resetAt: null,
     ...fields,
   };
 }

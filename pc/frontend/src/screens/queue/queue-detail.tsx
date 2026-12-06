@@ -1,10 +1,12 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
-import { formatDate, formatTime } from "@learning-tree/ui/lib/format";
+import { Button } from "@learning-tree/ui/components/button";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { QueueInstructionEdit } from "./queue-instruction-edit";
 import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
+import { QueueLog } from "./queue-log";
+import { useQueueDetail } from "./use-queue-detail";
 
 type QueueDetailProps = {
   // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
@@ -12,16 +14,13 @@ type QueueDetailProps = {
   row: QueueRow;
 };
 
-// 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を示す（ui.md の「表示状態」）。
-// 待ちの依頼には「順番を変える」と「指示文を直す」を出す。ほかの操作（取り消す・もう一度試す）は、それぞれの issue で足す。ログと作成中の段階・経過時間・
-// AI の最後の1行と、AI とつながっていないときと上限のときの表示は #31 で足す
+// 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
+// 作成の AI の最後の1行を、待ちで AI とつながっていないときと上限のときはその旨と戻る時刻を示す（ui.md の「表示状態」）。
+// 待ちの依頼には「順番を変える」と「指示文を直す」を出す。ほかの操作（取り消す・もう一度試す）は、それぞれの issue で足す。
+// 下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べる
 export function QueueDetail({ requests, row }: QueueDetailProps) {
   const { request } = row;
-  const facts = [
-    { label: "依頼元", value: row.origin },
-    { label: "作成のAI", value: row.agent },
-    { label: "依頼した時刻", value: `${formatDate(request.createdAt)} ${formatTime(request.createdAt)}` },
-  ].filter((fact) => fact.value !== "");
+  const { facts, running, waiting, log } = useQueueDetail(row);
   return (
     <aside
       aria-label="選んだ依頼"
@@ -37,6 +36,7 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
       {request.state === "failed" && request.errorSummary !== null ? (
         <Banner kind="destructive" title="作成に失敗しました" description={request.errorSummary} />
       ) : null}
+      {waiting === undefined ? null : <Banner kind="warning" title={waiting.title} description={waiting.description} />}
       <dl className="flex flex-col gap-2 text-label">
         {facts.map((fact) => (
           <div key={fact.label} className="flex gap-2">
@@ -45,6 +45,15 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
           </div>
         ))}
       </dl>
+      {running === undefined || running.lastLine === "" ? null : (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-caption font-bold">作成のAIの最後の1行</h3>
+          {/* 1秒ごとに変わるので、読み上げの割り込みにはしない */}
+          <p className="rounded-lg border border-border bg-background p-3 text-caption break-words">
+            {running.lastLine}
+          </p>
+        </div>
+      )}
       {request.instruction === null ? null : (
         <div className="flex flex-col gap-1.5">
           <h3 className="text-caption font-bold">AIへの指示文</h3>
@@ -55,7 +64,21 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
       )}
       {/* 待ちでなくなっても誤りを示せるよう、状態にかかわらず置く。選び直したら、前の依頼の誤りを残さないよう作り直す */}
       <QueueReorder key={request.id} requests={requests} request={request} />
-      <QueueInstructionEdit key={`instruction-${request.id}`} request={request} />
+      <div className="mt-auto flex flex-col gap-2.5">
+        <div className="flex flex-wrap gap-2.5">
+          <QueueInstructionEdit key={`instruction-${request.id}`} request={request} />
+          <Button
+            variant="outline"
+            className="flex-1"
+            aria-expanded={log.open}
+            aria-controls="queue-log"
+            onClick={log.toggle}
+          >
+            {log.open ? "ログを閉じる" : "ログを見る"}
+          </Button>
+        </div>
+        {log.open ? <QueueLog id="queue-log" log={log} /> : null}
+      </div>
     </aside>
   );
 }

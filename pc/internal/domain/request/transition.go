@@ -1,0 +1,120 @@
+package request
+
+import (
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// maxErrorSummaryLength は、失敗の要約（一覧に出す1行）の文字数の上限。長い理由はログに残し、要約は切り詰める。
+const maxErrorSummaryLength = 200
+
+// transitions は、処理役が使う設計書の遷移の表（「作成の依頼の状態」）。状態ごとに、次に移れる状態を持つ。
+// 画面の操作の遷移（並べ替え・取り消し・もう一度）は、それを作る issue で足す。
+var transitions = map[State][]State{
+	// 処理役が取り出す
+	StateWaiting: {StateRunning},
+	// 実行が終わる・作成できなかった・作成の AI が利用の上限に当たった
+	StateRunning: {StateDone, StateFailed, StateWaiting},
+	// 取り消し中から取り消し済みへの遷移は、取り消しの issue（#37）で足す
+	StateCanceling: {},
+	StateDone:      {},
+	// もう一度試す遷移は、それを作る issue で足す
+	StateFailed:   {},
+	StateCanceled: {},
+}
+
+// Start は、処理役が取り出した依頼を作成中にする（遷移「waiting → running（処理役が取り出す）」）。
+// 始めた時刻を now にし、版を1つ上げる。待ちでなければ ErrInvalidTransition を返す。
+func (r *Request) Start(now time.Time) error {
+	if err := r.moveTo(StateRunning); err != nil {
+		return err
+	}
+
+	r.startedAt = now
+	r.finishedAt = time.Time{}
+	r.errorSummary = ""
+
+	return nil
+}
+
+// Complete は、作り終えた依頼を完了にする（遷移「running → done（実行が終わる）」）。
+// 作成中でなければ ErrInvalidTransition を返す。
+func (r *Request) Complete(now time.Time) error {
+	if err := r.moveTo(StateDone); err != nil {
+		return err
+	}
+
+	r.finishedAt = now
+
+	return nil
+}
+
+// Fail は、作れなかった依頼を失敗にする（遷移「running → failed（作成できなかった、接続が切れた、許可しない操作を…）」）。
+// summary は一覧に出す1行にし、最初の行の前後の空白を除いて 200 文字までに切り詰める。空なら ErrInvalidErrorSummary、
+// 作成中でなければ ErrInvalidTransition を返す。
+func (r *Request) Fail(summary string, now time.Time) error {
+	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return ErrInvalidErrorSummary
+	}
+
+	if err := r.moveTo(StateFailed); err != nil {
+		return err
+	}
+
+	if utf8.RuneCountInString(line) > maxErrorSummaryLength {
+		line = string([]rune(line)[:maxErrorSummaryLength])
+	}
+
+	r.errorSummary = line
+	r.finishedAt = now
+
+	return nil
+}
+
+// Postpone は、作成の AI が利用の上限に当たった依頼を待ちに戻す（遷移「running → waiting（作成のAIが利用の上限に当たった）」）。
+// 同じ順番で再開するので、待ちの並びは変えない。作成中でなければ ErrInvalidTransition を返す。
+func (r *Request) Postpone() error {
+	if err := r.moveTo(StateWaiting); err != nil {
+		return err
+	}
+
+	r.startedAt = time.Time{}
+
+	return nil
+}
+
+// Prompt は、作成の AI に送る文を返す。指示文の写しの後に、出力先のフォルダと使う声と作り方を書いた決まった文を付ける
+// （設計書の「作成の処理役が依頼を1本ずつ処理する」の7）。folder は出力先のフォルダの絶対パス、voice はプロジェクトの声。
+func (r *Request) Prompt(folder, voice string) string {
+	return r.instruction + "\n\n---\n" +
+		"出力先のフォルダ: " + folder + "\n" +
+		"使う声: " + voice + "\n" +
+		"作り方は、アプリの道具（learning-tree）の guide で workflow・style・authoring・narration の節を読んでから始めてください。\n" +
+		"雛形・検査・静止画・声はアプリの道具で行い、命令は実行しないでください。\n"
+}
+
+// StartedAt は、処理役が取り出した時刻を返す。作成中になっていなければゼロの値。
+func (r *Request) StartedAt() time.Time { return r.startedAt }
+
+// FinishedAt は、完了か失敗になった時刻を返す。終わっていなければゼロの値。
+func (r *Request) FinishedAt() time.Time { return r.finishedAt }
+
+// NeedsAgent は、作成の AI が要る依頼かを返す（元の動画・派生の作成と指示での手直し）。
+func (r *Request) NeedsAgent() bool { return r.agent != "" }
+
+// moveTo は、遷移の表にある変化だけを行い、版を1つ上げる。
+func (r *Request) moveTo(next State) error {
+	if !slices.Contains(transitions[r.state], next) {
+		return ErrInvalidTransition
+	}
+
+	r.state = next
+	r.revision++
+
+	return nil
+}

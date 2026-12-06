@@ -9,7 +9,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
@@ -82,6 +84,11 @@ type TemplateRepository interface {
 // VideoRepository は動画の記録。
 type VideoRepository interface {
 	Create(ctx context.Context, v *video.Video) error
+	// FindByID は ID で動画を取る。なければ video.ErrNotFound を返す。
+	FindByID(ctx context.Context, id video.ID) (*video.Video, error)
+	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	MarkReady(ctx context.Context, v *video.Video) error
 	// LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
 	LatestRootTitle(ctx context.Context, projectID project.ID) (string, error)
 	// CountByProject は、プロジェクトの削除していない元の動画と派生の本数を、この順に返す。
@@ -119,9 +126,10 @@ type QueuedRequest struct {
 // AgentClient は、作成の AI（Claude Code・Codex）の接続の部品を起動してつなぐ。
 type AgentClient interface {
 	// Connect は、agent の接続の部品を起動し、初めのやり取りとログインの確かめをする。
-	// つながったら、部品のプロセスが終わると閉じるチャネルを返す。ctx を止めると部品を止める。
+	// つながったら、部品のプロセスが終わると、つながらなくなった理由を1つ送るチャネルを返す（ふつうは ReasonExited、
+	// セッションでログインが要ると分かったときは ReasonLoginRequired）。ctx を止めると部品を止める。
 	// つなげなかったときは、理由を持つ *agentconnection.ConnectError を返す。
-	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error)
+	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan agentconnection.Reason, error)
 }
 
 // Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。中身は対象の ID だけにし、画面は受けたら取り直す。
@@ -133,6 +141,120 @@ type Notifier interface {
 	MapChanged(ctx context.Context, projectID string)
 	// ConnectionChanged は、作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
 	ConnectionChanged(ctx context.Context, agent, state string)
+	// Notice は、学習者に伝える1文を知らせる（足りない道具と入れ方など）。cause は知らせのもとになった誤りで、無ければ nil。
+	// 学習者には message だけを見せ、cause はログにだけ残す。
+	Notice(ctx context.Context, message string, cause error)
+}
+
+// QueueProgress は、作成の処理役がメモリにだけ持つ様子。作成中の依頼が無ければ RequestID は空。
+// Limits は、いま利用の上限に当たっている作成の AI と、上限が戻る時刻。
+type QueueProgress struct {
+	RequestID request.ID
+	Stage     request.Stage
+	LastLine  string
+	Limits    map[agentconnection.Agent]time.Time
+}
+
+// QueueProgressReader は、作成の処理役の様子を読む。依頼の一覧（設計書の op=queue）の stage と、PC の画面の作成の AI の最後の1行・
+// 上限の戻る時刻に使う。
+type QueueProgressReader interface {
+	Progress() QueueProgress
+}
+
+// QueueWaker は、作成の処理役を起こす（依頼の追加・作成の AI とのつながりの変化のとき）。処理役を直接持たずにこれで呼ぶ。
+type QueueWaker interface {
+	Wake()
+}
+
+// RequestQueueRepository は、作成の処理役が依頼を取り出し、終えるのに使う依頼の記録。
+type RequestQueueRepository interface {
+	// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
+	FindByID(ctx context.Context, id request.ID) (*request.Request, error)
+	// ListByState は、state の依頼を待ちの並びの順で返す。
+	ListByState(ctx context.Context, state request.State) ([]*request.Request, error)
+	// CountActive は、待ち・作成中・取り消し中の依頼の数を返す。
+	CountActive(ctx context.Context) (int64, error)
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・版を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	UpdateState(ctx context.Context, r *request.Request) error
+}
+
+// QueueControlRepository は、作成キューの運転の状態と実行枠の記録。
+type QueueControlRepository interface {
+	// Find は1行を取る。
+	Find(ctx context.Context) (*queuecontrol.QueueControl, error)
+	// Claim は、記録の実行枠が空で動いているときだけ、q の実行枠と運転の状態を書く。
+	// 書けなかった（同時に別の取り出しが勝った）ときは queuecontrol.ErrSlotTaken を返す。
+	Claim(ctx context.Context, q *queuecontrol.QueueControl) error
+	// Release は、記録の実行枠が released の依頼のときだけ、q の実行枠と運転の状態を書く。
+	// 実行枠が別の依頼なら queuecontrol.ErrSlotEmpty を返す。
+	Release(ctx context.Context, q *queuecontrol.QueueControl, released request.ID) error
+}
+
+// RequestLogRepository は依頼ごとのログの記録。追記だけを行う。
+type RequestLogRepository interface {
+	// Append は、依頼の次の順番でログの1行を足す。
+	Append(ctx context.Context, l *requestlog.RequestLog) error
+	// ListByRequest は、依頼のログを順番に返す。
+	ListByRequest(ctx context.Context, id request.ID) ([]*requestlog.RequestLog, error)
+}
+
+// AgentPrompt は、作成の AI のセッションで送る指示文（設計書の「作成のAIのセッションで指示文を送る」の要求）。
+type AgentPrompt struct {
+	Agent agentconnection.Agent
+	// Cwd は作業の場所の絶対パス。
+	Cwd string
+	// Text は指示文の写しと、出力先のフォルダを書いた決まった文をつなげたもの。
+	Text string
+}
+
+// AgentUpdateKind は、セッションの進み具合の知らせの種類。
+type AgentUpdateKind string
+
+// セッションの進み具合の知らせの種類。
+const (
+	// AgentUpdateMessage は、作成の AI の文の1行。
+	AgentUpdateMessage AgentUpdateKind = "message"
+	// AgentUpdateTool は、作成の AI が道具を呼んだ。Text は道具の名前か題。
+	AgentUpdateTool AgentUpdateKind = "tool"
+	// AgentUpdatePermission は、許可の要求に答えた。Text は求められた操作と答え。
+	AgentUpdatePermission AgentUpdateKind = "permission"
+)
+
+// AgentUpdate は、セッションの進み具合の知らせ1つ。
+type AgentUpdate struct {
+	Kind AgentUpdateKind
+	Text string
+}
+
+// AgentResult は、session/prompt の答え。Rejected は、許可の要求を断ったときの理由で、断っていなければ空。
+type AgentResult struct {
+	StopReason string
+	Rejected   string
+}
+
+// AgentSessionClient は、作成の AI とつながった接続の上で、依頼ごとのセッションを開いて指示文を送る。
+type AgentSessionClient interface {
+	// Connected は、agent の接続がつながっていて、セッションを開けるかを返す。
+	Connected(agent agentconnection.Agent) bool
+	// Prompt は、新しいセッションを開いてモードを決め、指示文を送り、答えが返るまで待つ。進み具合は onUpdate で渡す。
+	// ctx を止めると session/cancel を送り、待ってから部品を止める。答えを返せなかったときは *agentconnection.SessionError を返す。
+	Prompt(ctx context.Context, in AgentPrompt, onUpdate func(AgentUpdate)) (*AgentResult, error)
+}
+
+// VideoInspection は、作り終えた動画のフォルダを motion-deck で確かめた結果。デッキの題は、派生の作成（#53）で足す。
+type VideoInspection struct {
+	DurationMs int64
+}
+
+// CommandRunner は、motion-deck・local-tts の命令を実行し、このPCに要る道具を確かめる。
+type CommandRunner interface {
+	// MissingTools は、このPCに足りない道具の名前と入れ方を返す。足りていれば空を返す。
+	MissingTools(ctx context.Context) ([]string, error)
+	// InspectVideo は、folder に motion-deck の動画がそろっているかを確かめ、長さを返す。
+	InspectVideo(ctx context.Context, folder string) (*VideoInspection, error)
+	// StopVoiceServer は、local-tts の音声のサーバーを止める。動いていなければ何もしない。
+	StopVoiceServer(ctx context.Context) error
 }
 
 // LocalTTSClient は、同梱した local-tts の状態と、学習者が登録した声を読む。

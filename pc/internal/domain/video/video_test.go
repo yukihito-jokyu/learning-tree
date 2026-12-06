@@ -80,3 +80,60 @@ func TestValidateTitle(t *testing.T) {
 		})
 	}
 }
+
+func TestVideo_MarkReady(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		state    video.State
+		duration int64
+		wantErr  error
+	}{
+		{name: "作成中を完了にし、長さを持つ", state: video.StateMaking, duration: 183000},
+		{name: "長さ 1 ミリ秒は受ける", state: video.StateMaking, duration: 1},
+		{name: "長さ 24 時間ちょうどは受ける", state: video.StateMaking, duration: 86_400_000},
+		{
+			name:     "長さ 0 は ErrInvalidDurationMs",
+			state:    video.StateMaking,
+			duration: 0,
+			wantErr:  video.ErrInvalidDurationMs,
+		},
+		{
+			name:     "長さ 24 時間 + 1 ミリ秒は ErrInvalidDurationMs",
+			state:    video.StateMaking,
+			duration: 86_400_001,
+			wantErr:  video.ErrInvalidDurationMs,
+		},
+		{
+			name:     "完了は ErrInvalidTransition",
+			state:    video.StateReady,
+			duration: 1000,
+			wantErr:  video.ErrInvalidTransition,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{ID: video.NewID(), Title: "行列", State: tt.state, Revision: 2})
+
+			err := v.MarkReady(tt.duration, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("MarkReady() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if v.State() != video.StateReady || v.DurationMs() != tt.duration || v.Revision() != 3 ||
+				!v.UpdatedAt().Equal(now) {
+				t.Errorf("MarkReady() の後 = %s %d 版 %d %v", v.State(), v.DurationMs(), v.Revision(), v.UpdatedAt())
+			}
+		})
+	}
+}

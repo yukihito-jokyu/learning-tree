@@ -32,7 +32,10 @@ const (
 	authKindNone = "none"
 )
 
-var _ usecase.AgentClient = (*Client)(nil)
+var (
+	_ usecase.AgentClient        = (*Client)(nil)
+	_ usecase.AgentSessionClient = (*Client)(nil)
+)
 
 // partsDir は、取り込む場所の中の、接続の部品のフォルダ。
 var partsDir = filepath.Join("node_modules", "@agentclientprotocol")
@@ -46,6 +49,8 @@ var entries = map[agentconnection.Agent]string{
 var (
 	errNotLoggedIn = errors.New("acp: not logged in")
 	errAgentExited = errors.New("acp: agent exited")
+	// errUsageLimited は、作成の AI が利用の上限に当たったと言って止まったこと。
+	errUsageLimited = errors.New("acp: usage limit reached")
 )
 
 // Client は、作成の AI の接続の部品を取り込み、起動してつなぐ。
@@ -57,17 +62,28 @@ type Client struct {
 
 	// installMu は、2つの作成の AI が同時に取り込まないようにする。
 	installMu sync.Mutex
+
+	// liveMu は live を守る。live は、つながっている作成の AI ごとの接続。セッションはこの上で開く。
+	liveMu sync.Mutex
+	live   map[agentconnection.Agent]*liveConn
 }
 
 // NewClient は Client を作る。dir は部品を取り込む場所、shell は node を探す学習者のログインシェル、
 // homeDir は学習者のホームのフォルダ、environ は部品に渡す環境変数の元。
 func NewClient(dir, shell, homeDir string, environ []string) *Client {
-	return &Client{dir: dir, shell: shell, homeDir: homeDir, environ: environ}
+	return &Client{
+		dir:     dir,
+		shell:   shell,
+		homeDir: homeDir,
+		environ: environ,
+		live:    make(map[agentconnection.Agent]*liveConn, len(entries)),
+	}
 }
 
 // Connect は、agent の接続の部品を起動し、初めのやり取りとログインの確かめをする。
 // 部品は、学習者のログインシェルで見つけた node で、取り込んだ場所から起動する。初めて使うときは npm ci で取り込む。
-func (c *Client) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error) {
+// つながったら、部品が終わるまでセッションを開ける接続として持つ。
+func (c *Client) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan agentconnection.Reason, error) {
 	node, path, err := c.findNode(ctx)
 	if err != nil {
 		return nil, &agentconnection.ConnectError{Reason: agentconnection.ReasonNodeNotFound, Err: err}
@@ -100,13 +116,35 @@ func (c *Client) Connect(ctx context.Context, agent agentconnection.Agent) (<-ch
 		return nil, err
 	}
 
-	// 部品が終わったら、もう止めるものは無い
+	return c.keepLive(agent, newLiveConn(agent, cmd, proc, conn, stop)), nil
+}
+
+// keepLive は、つながった接続を持ち、部品が終わったら外して、つながらなくなった理由を送る。
+func (c *Client) keepLive(agent agentconnection.Agent, lc *liveConn) <-chan agentconnection.Reason {
+	c.liveMu.Lock()
+	c.live[agent] = lc
+	c.liveMu.Unlock()
+
+	reasons := make(chan agentconnection.Reason, 1)
+
 	go func() {
-		<-proc.exited
-		stop()
+		<-lc.proc.exited
+
+		c.liveMu.Lock()
+		if c.live[agent] == lc {
+			delete(c.live, agent)
+		}
+		c.liveMu.Unlock()
+
+		// 部品が終わったら、もう止めるものは無い
+		lc.stop()
+
+		reasons <- lc.exitReason()
+
+		close(reasons)
 	}()
 
-	return proc.exited, nil
+	return reasons
 }
 
 // process は、起動した部品のプロセス。exited は終わると閉じ、閉じた後は err に終わり方が入る。

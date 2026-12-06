@@ -124,6 +124,13 @@ export interface DuplicateTemplateResponse {
 }
 
 /**
+ * ListRequestLogRequest は、ログを読む依頼の ID。
+ */
+export interface ListRequestLogRequest {
+    "requestId": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */
@@ -195,9 +202,32 @@ export interface RequestListResponse {
 }
 
 /**
+ * RequestLogListResponse は画面に返す依頼のログ。書いた順に並ぶ。
+ */
+export interface RequestLogListResponse {
+    "items": RequestLogResponse[] | null;
+}
+
+/**
+ * RequestLogResponse は画面に返す依頼のログの1行。Level は info・warn・error のどれか。
+ */
+export interface RequestLogResponse {
+    "seq": number;
+
+    /**
+     * At は書いた日時（UTC のミリ秒）
+     */
+    "at": number;
+    "level": string;
+    "message": string;
+}
+
+/**
  * RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
  * 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
  * device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+ * stage（script・voice・export のどれか）・startedAt・lastLine は作成中の依頼だけに、resetAt は待ちの依頼の作成の AI が
+ * 利用の上限に当たっているときだけに入れ、ほかは null（設計書の op=queue の stage・started_at と、PC の画面の最後の1行と戻る時刻）。
  */
 export interface RequestResponse {
     "id": string;
@@ -211,6 +241,18 @@ export interface RequestResponse {
     "instruction": string | null;
     "errorSummary": string | null;
     "createdAt": number;
+    "stage": string | null;
+
+    /**
+     * StartedAt は処理役が取り出した日時（UTC のミリ秒）
+     */
+    "startedAt": number | null;
+    "lastLine": string | null;
+
+    /**
+     * ResetAt は上限が戻る日時（UTC のミリ秒）
+     */
+    "resetAt": number | null;
 }
 
 /**
