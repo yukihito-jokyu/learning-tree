@@ -1017,15 +1017,27 @@ const { kind, changeKind, name, changeName, nameRef, nameError, banner, submit, 
 | DOM の命令（dialog の `showModal`、フォーカスなど） | ref のコールバックや HTML の属性（dialog の中の最初のフォーカスは `autofocus`）で代える。代えられないときだけ `useEffect` にする |
 
 - `useEffect` を使うときは、その行の上に、上の表のどれで書けないかの理由をコメントで書く
+- dialog の中の最初のフォーカスは、JSX の `autoFocus` では効かない。React は属性を書かずに描いた直後に自分で `focus()` を呼び、その時点の dialog はまだ閉じているので欄へ移らない。ref のコールバックで `autofocus` の属性を付け、`showModal` に移させる
+- 誤りの欄へフォーカスを移すときは、`flushSync` で誤りを描いてから移す。`setState` のすぐ後に `focus()` を呼ぶと、移った時点の欄にまだ `aria-invalid` と `aria-describedby` が無く、スクリーンリーダーが誤りの文を読まない。誤りを持つフックと移るフックが別なら、誤りを持つほうが `flushSync` で描いてから返す
 
 ```ts
-// use-template-create.ts（抜き出し）。開いたときのフォーカスは showModal に任せ、中核の誤りの欄へは送った手当ての中で移す
+// use-template-create.ts（抜き出し）。開いたときのフォーカスは showModal に任せる（autoFocus ではなく autofocus の属性）
 const nameRef = (element: HTMLInputElement | null) => {
   nameInput.current = element;
   if (element !== null) {
     element.setAttribute("autofocus", "");
   }
 };
+
+// 中核の誤りの欄へは送った手当ての中で、誤りを描いてから移す
+} catch (error_) {
+  flushSync(() => {
+    setError(error_);
+  });
+  if (splitTemplateError(error_).name !== undefined) {
+    nameInput.current?.focus();
+  }
+}
 ```
 
 ---
