@@ -325,7 +325,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 |---|---|---|
 | `INVALID_INPUT`（`field` が `<項目>`） | `<集約>_INVALID_<項目の大文字のスネークケース>` | domain の `ErrInvalid<項目>` |
 | `NOT_FOUND` | `<集約>_NOT_FOUND` | domain の `ErrNotFound` |
-| `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む） |
+| `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き。対象が状態を持たないときは null） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む。プロジェクトの削除のように対象が状態を持たないときは、今の状態を空にする） |
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
 | `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
@@ -380,6 +380,9 @@ var errorCodes = []struct {
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
 func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 	if conflict, ok := errors.AsType[*StateConflictError](err); ok {
+		if conflict.CurrentState == "" {
+			return ErrorInfo{Code: "STATE_CONFLICT"}, true // 状態を持たない対象は null
+		}
 		state := conflict.CurrentState
 		return ErrorInfo{Code: "STATE_CONFLICT", CurrentState: &state}, true
 	}
