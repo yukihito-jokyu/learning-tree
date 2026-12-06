@@ -1,7 +1,7 @@
 package usecase
 
 import (
-	"slices"
+	"maps"
 	"strings"
 	"testing"
 
@@ -117,6 +117,10 @@ func TestRequestUsecase_Update(t *testing.T) {
 			if tt.wantErr != nil {
 				checkNothingReordered(t, requests, notifier)
 
+				if len(requests.savedInstructions) != 0 {
+					t.Errorf("書いた指示文 = %v, want 無し", requests.savedInstructions)
+				}
+
 				return
 			}
 
@@ -127,7 +131,7 @@ func TestRequestUsecase_Update(t *testing.T) {
 	}
 }
 
-// checkInstructionUpdated は、直した依頼の答えと指示文、トランザクションの中でその依頼だけを1回書いたことを確かめる。
+// checkInstructionUpdated は、直した依頼の答えと、記録に UpdateInstruction で指示文を書いた（並びは書いていない）ことを確かめる。
 func checkInstructionUpdated(
 	t *testing.T,
 	requests *fakeRequestRepository,
@@ -141,12 +145,9 @@ func checkInstructionUpdated(
 		t.Errorf("Update() = %+v, want %+v", *got, want)
 	}
 
-	if target.Instruction() != wantInstruction {
-		t.Errorf("指示文 = %q, want %q", target.Instruction(), wantInstruction)
-	}
-
-	if !slices.Equal(requests.updated, []request.ID{target.ID()}) || requests.updatedOutsideTx != 0 {
-		t.Errorf("書いた依頼 = %v（トランザクションの外で %d 回）, want %s をトランザクションの中で1回",
-			requests.updated, requests.updatedOutsideTx, target.ID())
+	want := map[request.ID]string{target.ID(): wantInstruction}
+	if !maps.Equal(requests.savedInstructions, want) || len(requests.updated) != 0 || requests.updatedOutsideTx != 0 {
+		t.Errorf("書いた指示文 = %v, 書いた並び = %v（トランザクションの外で %d 回）, want %v だけをトランザクションの中で",
+			requests.savedInstructions, requests.updated, requests.updatedOutsideTx, want)
 	}
 }
