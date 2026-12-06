@@ -88,6 +88,7 @@ describe("Menu の閉じ方", () => {
   it.each([
     { name: "Esc で閉じて開くボタンへ戻る", keys: "{Escape}", wantTriggerFocused: true },
     { name: "Tab で外へ出ると閉じる", keys: "{Tab}", wantTriggerFocused: false },
+    { name: "Shift+Tab で開くボタンへ戻ると閉じる", keys: "{Shift>}{Tab}{/Shift}", wantTriggerFocused: true },
   ])("$name", async ({ keys, wantTriggerFocused }) => {
     const user = userEvent.setup();
     const { trigger } = renderMenu();

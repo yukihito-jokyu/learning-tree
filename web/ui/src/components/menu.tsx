@@ -33,7 +33,7 @@ function menuItems(menu: HTMLElement | null): HTMLElement[] {
 // 晴天の Menu（rules 3.1）。アイコンだけのボタンで、操作の一覧を開く。PC だけで使う。
 // shadcn の dropdown-menu は radix-ui などの外の部品が増えるので使わず、WAI-ARIA のメニューボタンの形を HTML で作る。
 // 開くと最初の項目へフォーカスが移り、上下の矢印・Home・End で項目を移る。Esc で閉じて開くボタンへ戻り、
-// Tab やほかの場所を押してフォーカスが外へ出ると閉じる。項目を選ぶと閉じて開くボタンへ戻ってから項目の操作が続く
+// Tab・Shift+Tab を押すか、ほかの場所を押してフォーカスが外へ出ると閉じる。項目を選ぶと閉じて開くボタンへ戻ってから項目の操作が続く
 // （項目が開いた Dialog が、閉じたときにフォーカスを開くボタンへ戻せるようにするため）
 export function Menu({ label, icon, children, className }: MenuProps) {
   const [open, setOpen] = useState(false);
@@ -78,7 +78,7 @@ export function Menu({ label, icon, children, className }: MenuProps) {
       data-slot="menu"
       className={cn("relative", className)}
       onBlur={(event) => {
-        // フォーカスが外へ出たら閉じる（Tab・ほかの場所を押したとき）
+        // フォーカスが外へ出たら閉じる（ほかの場所を押したとき）
         if (open && !event.currentTarget.contains(event.relatedTarget)) {
           setOpen(false);
         }
@@ -128,6 +128,14 @@ export function Menu({ label, icon, children, className }: MenuProps) {
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
+              closeToTrigger();
+            } else if (event.key === "Tab") {
+              // Tab・Shift+Tab でも閉じる（Shift+Tab で開くボタンへ戻ると、フォーカスが Menu の中に残り onBlur では閉じない）。
+              // React は既定の移動より先に閉じるのを描き、今の項目が外れるので、先に開くボタンへフォーカスを置く。
+              // Shift+Tab は開くボタンで止め、Tab は既定どおり開くボタンの次へ移す
+              if (event.shiftKey) {
+                event.preventDefault();
+              }
               closeToTrigger();
             } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
               event.preventDefault();
