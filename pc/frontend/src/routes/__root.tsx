@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createRootRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { Toast } from "@learning-tree/ui/components/toast";
+import { useNotifications } from "../notifications";
 import { appSettingListQueryOptions } from "../queries/app-setting";
 import { AppShell } from "../screens/app-shell/app-shell";
 import { FolderSetupGate } from "../screens/folder-setup/folder-setup-gate";
@@ -18,6 +19,7 @@ function RootLayout() {
   const theme = toTheme(startupError ? undefined : data?.find((setting) => setting.key === themeKey)?.value);
 
   useEffect(() => applyTheme(theme), [theme]);
+  useNotifications();
 
   return (
     <>
