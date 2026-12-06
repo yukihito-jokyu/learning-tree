@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -327,18 +328,10 @@ func TestQueueWorker_progress(t *testing.T) {
 
 	<-started
 
-	got, err := run.w.Get(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := QueueWorkerOutput{
-		RequestID: waiting[0].request.ID().String(), Stage: "voice", StartedAt: workerNow, LastLine: "声を作っています",
-		Limits: []AgentLimitOutput{},
-	}
-	if got.RequestID != want.RequestID || got.Stage != want.Stage || !got.StartedAt.Equal(want.StartedAt) ||
-		got.LastLine != want.LastLine || len(got.Limits) != 0 {
-		t.Errorf("Get() = %+v, want %+v", got, want)
+	got := run.w.Progress()
+	if got.RequestID != waiting[0].request.ID() || got.Stage != request.StageVoice ||
+		got.LastLine != "声を作っています" || len(got.Limits) != 0 {
+		t.Errorf("Progress() = %+v, want 作成中・声・最後の1行「声を作っています」・上限なし", got)
 	}
 
 	cancel()
@@ -444,7 +437,7 @@ func TestQueueWorker_runOnce_concurrent(t *testing.T) {
 	wg.Wait()
 }
 
-func TestQueueWorker_Recover(t *testing.T) {
+func TestQueueWorker_Run_recover(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -456,7 +449,7 @@ func TestQueueWorker_Recover(t *testing.T) {
 	}{
 		{name: "作成中の依頼を失敗にし、中断の理由をログに書いて実行枠を空ける", running: true, wantState: request.StateFailed},
 		{name: "作成中の依頼が無ければ何もしない", wantState: request.StateWaiting},
-		{name: "記録を読めなければエラーを包んで返す", running: true, recordErr: errFake, wantErr: errFake},
+		{name: "記録を読めなければ、依頼を取り出さずにエラーを包んで返す", running: true, recordErr: errFake, wantErr: errFake},
 	}
 
 	for _, tt := range tests {
@@ -472,12 +465,20 @@ func TestQueueWorker_Recover(t *testing.T) {
 
 			run.requests.err = tt.recordErr
 
-			err := run.w.Recover(t.Context())
+			// 止めた ctx で回すと、回復処理だけをして、依頼を取り出さずに戻る
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+
+			err := run.w.Run(ctx)
 			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Recover() error = %v, want %v", err, tt.wantErr)
+				t.Fatalf("Run() error = %v, want %v", err, tt.wantErr)
 			}
 
 			if tt.wantErr != nil {
+				if n := len(run.agents.promptsSent()); n != 0 {
+					t.Errorf("指示文を送った回数 = %d, want 0", n)
+				}
+
 				return
 			}
 
@@ -619,18 +620,14 @@ func (tt drainCase) checkSignals(t *testing.T, run *workerRun) {
 		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, tt.wantNotice)
 	}
 
-	progress, err := run.w.Get(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	wantLimits := []AgentLimitOutput{}
+	wantLimits := make(map[agentconnection.Agent]time.Time, 1)
 	if !tt.wantResetAt.IsZero() {
-		wantLimits = []AgentLimitOutput{{Agent: "claude_code", ResetAt: tt.wantResetAt}}
+		wantLimits[agentconnection.AgentClaudeCode] = tt.wantResetAt
 	}
 
-	if progress.RequestID != "" || !slices.Equal(progress.Limits, wantLimits) {
-		t.Errorf("Get() = %+v, want 作成中なし・上限 %v", progress, wantLimits)
+	progress := run.w.Progress()
+	if progress.RequestID != "" || !maps.Equal(progress.Limits, wantLimits) {
+		t.Errorf("Progress() = %+v, want 作成中なし・上限 %v", progress, wantLimits)
 	}
 }
 

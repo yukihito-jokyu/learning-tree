@@ -4,7 +4,6 @@ import type {
   ReorderRequestRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import {
-  QueueWorkerService,
   RequestLogService,
   RequestService,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -14,19 +13,15 @@ export const requestKeys = {
   list: () => [...requestKeys.all, "list"] as const,
 };
 
-// 作成の処理役の様子と依頼のログは、記録の依頼とは別の集約（queue_worker・request_log）のキーに置く。
-// どちらも queue_changed で読み直す（notifications.ts）
-export const queueWorkerKeys = {
-  all: ["queue-worker"] as const,
-};
-
+// 依頼のログは、記録の依頼とは別の集約（request_log）のキーに置く。queue_changed で読み直す（notifications.ts）
 export const requestLogKeys = {
   all: ["request-log"] as const,
   list: (requestId: string) => [...requestLogKeys.all, "list", requestId] as const,
 };
 
-// 作成キューの依頼（設計書の「記録を読み取る」の op=queue）。取り消し済みを除き、待ちの並びの順に並ぶ。
-// queue_changed を受けると requestKeys.all ごと読み直す（notifications.ts）
+// 作成キューの依頼（設計書の「記録を読み取る」の op=queue）。取り消し済みを除き、待ちの並びの順に並ぶ。作成中の依頼には段階・
+// 始めた時刻・作成の AI の最後の1行が、上限の作成の AI の待ちの依頼には戻る時刻が入る。処理役は段階が変わるときと、
+// 最後の1行が変わってから1秒ごとに queue_changed を送る。queue_changed を受けると requestKeys.all ごと読み直す（notifications.ts）
 export function requestListQueryOptions() {
   return queryOptions({
     queryKey: requestKeys.list(),
@@ -43,18 +38,6 @@ export function useCreateRequestMutation() {
     mutationFn: (request: CreateRequestRequest) => RequestService.Create(request),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });
-    },
-  });
-}
-
-// 作成中の依頼の段階・始めた時刻・作成の AI の最後の1行と、利用の上限に当たっている作成の AI（設計書の op=queue の stage・started_at）。
-// 処理役は段階が変わるときと、最後の1行が変わってから1秒ごとに queue_changed を送る
-export function queueWorkerQueryOptions() {
-  return queryOptions({
-    queryKey: queueWorkerKeys.all,
-    queryFn: async () => {
-      const res = await QueueWorkerService.Get();
-      return res ?? { requestId: "", stage: "", startedAt: 0, lastLine: "", limits: [] };
     },
   });
 }

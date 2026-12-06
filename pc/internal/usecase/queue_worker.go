@@ -43,22 +43,6 @@ const (
 	noticeWorkerFailed  = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
 )
 
-// QueueWorkerOutput は、作成キューの今の様子（設計書の op=queue の stage・started_at と、PC の画面の作成の AI の最後の1行）。
-// 作成中の依頼が無ければ RequestID は空。Limits は利用の上限に当たっている作成の AI と、戻る時刻。
-type QueueWorkerOutput struct {
-	RequestID string
-	Stage     string
-	StartedAt time.Time
-	LastLine  string
-	Limits    []AgentLimitOutput
-}
-
-// AgentLimitOutput は、利用の上限に当たっている作成の AI と、上限が戻る時刻。
-type AgentLimitOutput struct {
-	Agent   string
-	ResetAt time.Time
-}
-
 // QueueWorkerRecords は、QueueWorker が読み書きする記録。
 type QueueWorkerRecords struct {
 	Requests     RequestQueueRepository
@@ -97,7 +81,6 @@ type QueueWorker struct {
 type runProgress struct {
 	requestID  request.ID
 	stage      request.Stage
-	startedAt  time.Time
 	lastLine   string
 	notifiedAt time.Time
 }
@@ -145,37 +128,14 @@ func (w *QueueWorker) Wake() {
 	}
 }
 
-// Recover は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」）を行う。Run の前に1回呼ぶ。
-// 作成中の依頼を失敗にしてログに中断の理由を書き、実行枠を空ける。
-func (w *QueueWorker) Recover(ctx context.Context) error {
-	var ids []string
-
-	err := w.tx.Do(ctx, func(ctx context.Context) error {
-		now := w.now()
-
-		failedIDs, err := w.failInterrupted(ctx, now)
-		if err != nil {
-			return err
-		}
-
-		ids = failedIDs
-
-		return w.releaseHeldSlot(ctx, now)
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, id := range ids {
-		w.notifier.QueueChanged(ctx, id)
-	}
-
-	return nil
-}
-
-// Run は、起こされるたびに取り出せる依頼を1本ずつ作る。待ちが無ければ、Wake か上限が戻る時刻か ctx の停止まで待つ。
+// Run は、初めに起動の回復処理で前に止まったときの作成中の依頼を失敗にし、それから起こされるたびに取り出せる依頼を1本ずつ作る。
+// 待ちが無ければ、Wake か上限が戻る時刻か ctx の停止まで待つ。回復処理ができなければ、依頼を取り出さずに戻る。
 // ctx が止まったら新しい依頼を取り出さず、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）。
 func (w *QueueWorker) Run(ctx context.Context) error {
+	if err := w.failLeftRunning(ctx); err != nil {
+		return fmt.Errorf("recover queue: %w", err)
+	}
+
 	for {
 		w.drain(ctx)
 
@@ -201,29 +161,56 @@ func (w *QueueWorker) Run(ctx context.Context) error {
 	return nil
 }
 
-// Get は、作成中の依頼の段階・始めた時刻・作成の AI の最後の1行と、利用の上限に当たっている作成の AI を返す。
-func (w *QueueWorker) Get(_ context.Context) (*QueueWorkerOutput, error) {
+// Progress は、作成中の依頼の段階と作成の AI の最後の1行と、いま利用の上限に当たっている作成の AI と戻る時刻を返す。
+func (w *QueueWorker) Progress() QueueProgress {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	out := &QueueWorkerOutput{Limits: []AgentLimitOutput{}}
+	out := QueueProgress{Limits: make(map[agentconnection.Agent]time.Time, len(w.limits))}
 
 	if p := w.running; p != nil {
-		out.RequestID = p.requestID.String()
-		out.Stage = string(p.stage)
-		out.StartedAt = p.startedAt
+		out.RequestID = p.requestID
+		out.Stage = p.stage
 		out.LastLine = p.lastLine
 	}
 
 	now := w.now()
 
-	for _, a := range agentconnection.Agents() {
-		if reset, ok := w.limits[a]; ok && now.Before(reset) {
-			out.Limits = append(out.Limits, AgentLimitOutput{Agent: string(a), ResetAt: reset})
+	for a, reset := range w.limits {
+		if now.Before(reset) {
+			out.Limits[a] = reset
 		}
 	}
 
-	return out, nil
+	return out
+}
+
+// failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」）を行う。Run の初めに1回だけ行う。
+// 作成中の依頼を失敗にしてログに中断の理由を書き、実行枠を空ける。
+func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
+	var ids []string
+
+	err := w.tx.Do(ctx, func(ctx context.Context) error {
+		now := w.now()
+
+		failedIDs, err := w.failInterrupted(ctx, now)
+		if err != nil {
+			return err
+		}
+
+		ids = failedIDs
+
+		return w.releaseHeldSlot(ctx, now)
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, id := range ids {
+		w.notifier.QueueChanged(ctx, id)
+	}
+
+	return nil
 }
 
 // drain は、取り出せる依頼が無くなるか ctx が止まるまで、1本ずつ作る。道具を確かめられないか記録を読み書きできなければ、
@@ -451,7 +438,7 @@ func (w *QueueWorker) claim(ctx context.Context, id request.ID, autoAdvance bool
 // execute は、取り出した依頼を種類に応じて実行し、結果を保存する。保存は ctx が止まっていても行う。
 func (w *QueueWorker) execute(ctx context.Context, r *request.Request) {
 	w.mu.Lock()
-	w.running = &runProgress{requestID: r.ID(), stage: request.StageScript, startedAt: r.StartedAt()}
+	w.running = &runProgress{requestID: r.ID(), stage: request.StageScript}
 	w.mu.Unlock()
 
 	var o outcome

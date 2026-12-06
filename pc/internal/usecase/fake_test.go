@@ -1162,10 +1162,18 @@ func (f *fakeAfter) after(d time.Duration) <-chan time.Time {
 	return ch
 }
 
-// fakeQueueWaker は、処理役を起こした回数を数える。
+// fakeQueueWaker は、処理役を起こした回数を数え、決めた処理役の様子を返す。
 type fakeQueueWaker struct {
-	mu    sync.Mutex
-	woken int
+	mu       sync.Mutex
+	woken    int
+	progress QueueProgress
+}
+
+func (w *fakeQueueWaker) Progress() QueueProgress {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return w.progress
 }
 
 func (w *fakeQueueWaker) Wake() {

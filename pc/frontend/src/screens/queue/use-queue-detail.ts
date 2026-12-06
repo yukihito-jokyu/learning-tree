@@ -3,14 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDate, formatTime } from "@learning-tree/ui/lib/format";
 import type {
   AgentConnectionResponse,
-  AgentLimitResponse,
-  QueueWorkerResponse,
   RequestLogResponse,
+  RequestResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { agentLabel, toConnectionState } from "../../agent-connection";
 import { getClock, subscribeClock, subscribeNothing } from "../../clock";
 import { agentConnectionListQueryOptions } from "../../queries/agent-connection";
-import { queueWorkerQueryOptions, requestLogQueryOptions } from "../../queries/request";
+import { requestLogQueryOptions } from "../../queries/request";
 import type { QueueRow } from "./use-queue";
 
 // 選んだ依頼の中身の判断。作成中の段階・経過時間・AI の最後の1行、待ちの依頼の AI がつながっていないときと上限のときの知らせ、
@@ -64,18 +63,22 @@ function formatResetAt(resetAt: number, now: number): string {
   return formatDate(resetAt) === formatDate(now) ? time : `${formatDate(resetAt)} ${time}`;
 }
 
-export function runningView(progress: QueueWorkerResponse, now: number): RunningView {
+// 作成中の依頼の段階・経過時間・最後の1行。作成中でない（始めた時刻が無い）ときは無し
+export function runningView(request: RequestResponse, now: number): RunningView | undefined {
+  if (request.state !== "running" || request.startedAt === null) {
+    return undefined;
+  }
   return {
-    stage: stageLabels[progress.stage] ?? "台本",
-    elapsed: formatElapsed(now - progress.startedAt),
-    lastLine: progress.lastLine,
+    stage: stageLabels[request.stage ?? ""] ?? "台本",
+    elapsed: formatElapsed(now - request.startedAt),
+    lastLine: request.lastLine ?? "",
   };
 }
 
 // 待ちの依頼が、依頼の AI の上限か、つながっていないことで進まないときの知らせ。上限を先に見る（上限の間もつながっているため）
 export function waitingNotice(
   agent: string | null,
-  limits: readonly AgentLimitResponse[],
+  resetAt: number | null,
   connectionState: string | undefined,
   now: number,
 ): WaitingNotice | undefined {
@@ -83,11 +86,10 @@ export function waitingNotice(
     return undefined;
   }
   const name = agentLabel(agent);
-  const limit = limits.find((l) => l.agent === agent);
-  if (limit !== undefined) {
+  if (resetAt !== null) {
     return {
       title: `${name}の利用の上限に達しています`,
-      description: `${formatResetAt(limit.resetAt, now)}ごろに戻ります。戻ると、順番どおりに作り始めます。`,
+      description: `${formatResetAt(resetAt, now)}ごろに戻ります。戻ると、順番どおりに作り始めます。`,
     };
   }
   if (connectionState !== undefined && toConnectionState(connectionState) !== "connected") {
@@ -122,18 +124,9 @@ export function logLines(logs: readonly RequestLogResponse[]): LogLine[] {
   }));
 }
 
-// 作成中のこの依頼の進み具合。処理役が作っているのが別の依頼なら無し
-function currentProgress(
-  request: QueueRow["request"],
-  progress: QueueWorkerResponse | undefined,
-): QueueWorkerResponse | undefined {
-  return request.state === "running" && progress?.requestId === request.id ? progress : undefined;
-}
-
 // 待ちの依頼の知らせ。待ちでなければ無し
 function waitingOf(
-  request: QueueRow["request"],
-  progress: QueueWorkerResponse | undefined,
+  request: RequestResponse,
   connections: readonly AgentConnectionResponse[] | undefined,
   now: number,
 ): WaitingNotice | undefined {
@@ -141,7 +134,7 @@ function waitingOf(
     return undefined;
   }
   const connectionState = connections?.find((c) => c.agent === request.agent)?.state;
-  return waitingNotice(request.agent, progress?.limits ?? [], connectionState, now);
+  return waitingNotice(request.agent, request.resetAt, connectionState, now);
 }
 
 // 依頼のログの開け閉めと行。ほかの依頼を選ぶと閉じる
@@ -165,19 +158,18 @@ function useRequestLog(requestId: string) {
 
 export function useQueueDetail(row: QueueRow) {
   const { request } = row;
-  const { data: progress } = useQuery(queueWorkerQueryOptions());
   const { data: connections } = useQuery(agentConnectionListQueryOptions());
   const log = useRequestLog(request.id);
 
-  const current = currentProgress(request, progress);
   // 作成中の依頼を見ているあいだだけ、1秒ごとに経過時間を数え直す
-  const now = useSyncExternalStore(current === undefined ? subscribeNothing : subscribeClock, getClock);
-  const running = current === undefined ? undefined : runningView(current, now);
+  const ticking = request.state === "running" && request.startedAt !== null;
+  const now = useSyncExternalStore(ticking ? subscribeClock : subscribeNothing, getClock);
+  const running = runningView(request, now);
 
   return {
     facts: detailFacts(row, running),
     running,
-    waiting: waitingOf(request, progress, connections, now),
+    waiting: waitingOf(request, connections, now),
     log,
   };
 }

@@ -19,14 +19,6 @@ export interface AgentConnectionResponse {
 }
 
 /**
- * AgentLimitResponse は、利用の上限に当たっている作成の AI（claude_code か codex）と、上限が戻る日時（UTC のミリ秒）。
- */
-export interface AgentLimitResponse {
-    "agent": string;
-    "resetAt": number;
-}
-
-/**
  * AppSettingListResponse は画面に返す設定の一覧。
  */
 export interface AppSettingListResponse {
@@ -176,23 +168,6 @@ export interface ProjectResponse {
 }
 
 /**
- * QueueWorkerResponse は画面に返す作成キューの今の様子（設計書の op=queue の stage・started_at と、作成の AI の最後の1行）。
- * 作成中の依頼が無ければ RequestID は空。Stage は script・voice・export のどれか。
- * Limits は利用の上限に当たっている作成の AI と、戻る時刻。
- */
-export interface QueueWorkerResponse {
-    "requestId": string;
-    "stage": string;
-
-    /**
-     * StartedAt は処理役が取り出した日時（UTC のミリ秒）。作成中の依頼が無ければ 0
-     */
-    "startedAt": number;
-    "lastLine": string;
-    "limits": AgentLimitResponse[] | null;
-}
-
-/**
  * ReconnectAgentConnectionRequest は、つなぎ直す作成の AI（claude_code か codex）。
  */
 export interface ReconnectAgentConnectionRequest {
@@ -249,6 +224,8 @@ export interface RequestLogResponse {
  * RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
  * 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
  * device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+ * stage（script・voice・export のどれか）・startedAt・lastLine は作成中の依頼だけに、resetAt は待ちの依頼の作成の AI が
+ * 利用の上限に当たっているときだけに入れ、ほかは null（設計書の op=queue の stage・started_at と、PC の画面の最後の1行と戻る時刻）。
  */
 export interface RequestResponse {
     "id": string;
@@ -262,6 +239,18 @@ export interface RequestResponse {
     "instruction": string | null;
     "errorSummary": string | null;
     "createdAt": number;
+    "stage": string | null;
+
+    /**
+     * StartedAt は処理役が取り出した日時（UTC のミリ秒）
+     */
+    "startedAt": number | null;
+    "lastLine": string | null;
+
+    /**
+     * ResetAt は上限が戻る日時（UTC のミリ秒）
+     */
+    "resetAt": number | null;
 }
 
 /**

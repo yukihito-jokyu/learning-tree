@@ -127,7 +127,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成のAIとのつながり（状態「PCアプリから外へのつながりの状態」のうち Claude Code と Codex の2つ） | なし（中核のメモリの状態で保存しない） | `agent_connection` | pc |
 | 依頼のログ | `request_logs` | `request_log` | pc |
 | 作成キューの運転と実行枠 | `queue_control` | `queue_control` | pc |
-| 作成の処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」。作成中の段階・最後の1行・上限は中核のメモリにだけ持つ）。人の確認待ち（#31 で付けた） | なし | `queue_worker` | pc |
 
 ### 2.2 機能
 
@@ -153,9 +152,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
-| 作成の処理役が依頼を1本ずつ処理する | `queue_worker` | `Run` | —（`main.go` が起動のときに起こし、終了の手順8で止める） |
-| 起動時の回復（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」） | `queue_worker` | `Recover`（人の確認待ち。1.3 の表に無い動詞） | —（`main.go` が `Run` の前に呼ぶ） |
-| 記録を読み取る（`op=queue` の作成中の stage・started_at と、PC の画面の作成の AI の最後の1行。利用の上限の作成の AI と戻る時刻） | `queue_worker` | `Get` | —（`queueWorkerQueryOptions` で読む） |
 | 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
 
 ### 2.3 画面
@@ -185,7 +181,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 中身（`data`） | 画面が取り直すキー |
 |---|---|---|
-| `queue_changed` | `request_id` | `["request"]`・`["queue-worker"]`・`["request-log"]` |
+| `queue_changed` | `request_id` | `["request"]`・`["request-log"]` |
 | `map_changed` | `project_id` | `["video"]` |
 | `connection_changed` | `agent`・`state` | `["agent-connection"]` |
 | `publication_changed` | `project_id` | `["publication"]` |

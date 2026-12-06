@@ -122,6 +122,7 @@ func TestRequestUsecase_Reorder(t *testing.T) {
 				recordingTxManager{},
 				notifier,
 				&fakeQueueWaker{},
+				&fakeQueueWaker{},
 			)
 
 			got, err := uc.Reorder(t.Context(), ReorderRequestInput{

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -44,6 +45,12 @@ type RequestOutput struct {
 	Instruction   string
 	ErrorSummary  string
 	CreatedAt     time.Time
+	// Stage・StartedAt・LastLine は作成中の依頼だけに入れる（設計書の op=queue の stage・started_at と、PC の画面の作成の AI の最後の1行）。
+	Stage     string
+	StartedAt time.Time
+	LastLine  string
+	// ResetAt は、待ちの依頼の作成の AI が利用の上限に当たっているときの、上限が戻る時刻。当たっていなければゼロの値。
+	ResetAt time.Time
 }
 
 // RequestListOutput は、作成キューの依頼の一覧。
@@ -75,6 +82,7 @@ type RequestUsecase struct {
 	tx        TxManager
 	notifier  Notifier
 	waker     QueueWaker
+	progress  QueueProgressReader
 	now       func() time.Time
 }
 
@@ -88,8 +96,15 @@ type RequestRecords struct {
 	Settings  AppSettingRepository
 }
 
-// NewRequestUsecase は RequestUsecase を作る。waker は、依頼を足した後に作成の処理役を起こす。
-func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier, waker QueueWaker) *RequestUsecase {
+// NewRequestUsecase は RequestUsecase を作る。waker は、依頼を足した後に作成の処理役を起こす。progress は、一覧に入れる
+// 作成の処理役の様子を読む。
+func NewRequestUsecase(
+	records RequestRecords,
+	tx TxManager,
+	notifier Notifier,
+	waker QueueWaker,
+	progress QueueProgressReader,
+) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
 		videos:    records.Videos,
@@ -99,6 +114,7 @@ func NewRequestUsecase(records RequestRecords, tx TxManager, notifier Notifier, 
 		tx:        tx,
 		notifier:  notifier,
 		waker:     waker,
+		progress:  progress,
 		now:       time.Now,
 	}
 }
@@ -176,10 +192,12 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 		return nil, fmt.Errorf("list queue: %w", err)
 	}
 
+	progress := uc.progress.Progress()
+
 	out := RequestListOutput{Items: make([]RequestOutput, 0, len(queued))}
 	for _, q := range queued {
 		r := q.Request
-		out.Items = append(out.Items, RequestOutput{
+		out.Items = append(out.Items, withProgress(RequestOutput{
 			ID:            r.ID().String(),
 			Kind:          string(r.Kind()),
 			State:         string(r.State()),
@@ -191,10 +209,31 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 			Instruction:   r.Instruction(),
 			ErrorSummary:  r.ErrorSummary(),
 			CreatedAt:     r.CreatedAt(),
-		})
+		}, r, progress))
 	}
 
 	return &out, nil
+}
+
+// withProgress は、一覧の1件に作成の処理役の様子を入れる。作成中なら段階・始めた時刻・最後の1行を、待ちで作成の AI が
+// 上限に当たっていれば戻る時刻を入れる。処理役がまだその依頼を始めていなければ、段階は台本にする。
+func withProgress(out RequestOutput, r *request.Request, p QueueProgress) RequestOutput {
+	switch r.State() {
+	case request.StateRunning:
+		out.Stage = string(request.StageScript)
+		out.StartedAt = r.StartedAt()
+
+		if p.RequestID == r.ID() {
+			out.Stage = string(p.Stage)
+			out.LastLine = p.LastLine
+		}
+
+	case request.StateWaiting:
+		out.ResetAt = p.Limits[agentconnection.Agent(r.Agent())]
+	case request.StateCanceling, request.StateDone, request.StateFailed, request.StateCanceled:
+	}
+
+	return out
 }
 
 // Reorder は、待ちの依頼の順番を、隣の待ちの依頼と入れ替える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。

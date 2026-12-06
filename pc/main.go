@@ -190,11 +190,6 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		notifier,
 	)
 
-	// 起動の回復として、処理役を始める前に、前に止まったときの作成中の依頼を失敗にする
-	if err := worker.Recover(ctx); err != nil {
-		return fmt.Errorf("recover queue: %w", err)
-	}
-
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
 	projects := usecase.NewProjectUsecase(
@@ -220,13 +215,13 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		sqlite.NewTxManager(db),
 		notifier,
 		worker,
+		worker,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
-	app.RegisterService(application.NewService(wails.NewQueueWorkerService(worker)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(
 		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
@@ -235,7 +230,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
-	// 作成の処理役を始める。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
+	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
 	return nil

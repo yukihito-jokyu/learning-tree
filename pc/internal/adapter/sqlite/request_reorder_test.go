@@ -336,7 +336,7 @@ func createReorderQueue(t *testing.T) (*sql.DB, map[string]*request.Request, roo
 	return db, byName, running
 }
 
-// nopNotifier は、知らせと処理役を起こす合図を捨てる。記録とトランザクションだけを確かめるテストで使う。
+// nopNotifier は、知らせと処理役を起こす合図を捨て、処理役の様子は空を返す。記録とトランザクションだけを確かめるテストで使う。
 type nopNotifier struct{}
 
 func (nopNotifier) QueueChanged(context.Context, string)              {}
@@ -344,12 +344,14 @@ func (nopNotifier) MapChanged(context.Context, string)                {}
 func (nopNotifier) ConnectionChanged(context.Context, string, string) {}
 func (nopNotifier) Notice(context.Context, string, error)             {}
 func (nopNotifier) Wake()                                             {}
+func (nopNotifier) Progress() usecase.QueueProgress                   { return usecase.QueueProgress{} }
 
 // newReorderUsecase は、本物の記録とトランザクションで並べ替えを行う RequestUsecase を作る。
 func newReorderUsecase(db *sql.DB) *usecase.RequestUsecase {
 	return usecase.NewRequestUsecase(
 		usecase.RequestRecords{Requests: NewRequestRepository(db)},
 		NewTxManager(db),
+		nopNotifier{},
 		nopNotifier{},
 		nopNotifier{},
 	)

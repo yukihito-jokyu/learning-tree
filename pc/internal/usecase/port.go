@@ -3,6 +3,7 @@ package usecase
 
 import (
 	"context"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -140,6 +141,21 @@ type Notifier interface {
 	// Notice は、学習者に伝える1文を知らせる（足りない道具と入れ方など）。cause は知らせのもとになった誤りで、無ければ nil。
 	// 学習者には message だけを見せ、cause はログにだけ残す。
 	Notice(ctx context.Context, message string, cause error)
+}
+
+// QueueProgress は、作成の処理役がメモリにだけ持つ様子。作成中の依頼が無ければ RequestID は空。
+// Limits は、いま利用の上限に当たっている作成の AI と、上限が戻る時刻。
+type QueueProgress struct {
+	RequestID request.ID
+	Stage     request.Stage
+	LastLine  string
+	Limits    map[agentconnection.Agent]time.Time
+}
+
+// QueueProgressReader は、作成の処理役の様子を読む。依頼の一覧（設計書の op=queue）の stage と、PC の画面の作成の AI の最後の1行・
+// 上限の戻る時刻に使う。
+type QueueProgressReader interface {
+	Progress() QueueProgress
 }
 
 // QueueWaker は、作成の処理役を起こす（依頼の追加・作成の AI とのつながりの変化のとき）。処理役を直接持たずにこれで呼ぶ。
