@@ -216,8 +216,8 @@ export function formatTime(ms: number): string {
 ### 3.4 EmptyState と ErrorState
 
 - 形：中央に、アイコン、題、説明、ボタン
-- EmptyState のアイコンは台に乗せず、`text-muted-foreground` にする（晴天の icons.md）。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
-- ErrorState はアイコンを `rounded-xl` の台に乗せる（この部品だけの例外）。台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
+- EmptyState のアイコンは台に乗せず、`text-muted-foreground` にする。晴天 3.5 は EmptyState も台に乗せる例外にしているが、学習ツリーのデザイン（`ProjectList.dc.html` の空の表示）に合わせてこの例外から外した。晴天を写し直すときもこの行は残す。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
+- ErrorState はアイコンを `rounded-xl` の台に乗せる（この部品だけの例外。デザインに見本が無いので晴天 3.5 のまま）。台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
 - 一部だけ失敗したときは ErrorState ではなく Banner を使う
 
 ```tsx
