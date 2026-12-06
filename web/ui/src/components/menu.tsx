@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 type MenuProps = {
@@ -39,16 +39,16 @@ export function Menu({ label, icon, children, className }: MenuProps) {
   const [open, setOpen] = useState(false);
   const focusTarget = useRef<FocusTarget>("first");
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const items = menuItems(menuRef.current);
+  // 一覧は開いたときだけ描くので、一覧が付いたときに項目へフォーカスを移す。同じ関数のままにして、開いている間に
+  // 描き直してもフォーカスを奪わない
+  const attachMenu = useCallback((menu: HTMLDivElement | null) => {
+    menuRef.current = menu;
+    const items = menuItems(menu);
     (focusTarget.current === "first" ? items.at(0) : items.at(-1))?.focus();
-  }, [open]);
+  }, []);
 
   const openWith = (target: FocusTarget) => {
     focusTarget.current = target;
@@ -121,7 +121,7 @@ export function Menu({ label, icon, children, className }: MenuProps) {
       </button>
       {open ? (
         <div
-          ref={menuRef}
+          ref={attachMenu}
           id={menuId}
           role="menu"
           aria-label={label}

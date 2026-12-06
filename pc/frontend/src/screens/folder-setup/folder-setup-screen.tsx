@@ -1,62 +1,15 @@
-import { useEffect, useRef, useState } from "react";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FieldError } from "@learning-tree/ui/components/field-error";
-import { showToast } from "@learning-tree/ui/components/toast";
 import { cn } from "@learning-tree/ui/lib/utils";
-import { errorCode, errorMessage } from "../../error-messages";
-import { useUpdateAppSettingMutation } from "../../queries/app-setting";
-import { pickProjectsRoot, projectsRootKey } from "../../projects-root";
+import { useFolderSetup } from "./use-folder-setup";
 
 const folderFieldId = "projects-root";
 const folderErrorId = "projects-root-error";
-const invalidFolderCode = "APP_SETTING_INVALID_VALUE";
 
-// 作業フォルダを選ぶ画面。フォルダは OS のフォルダを選ぶ窓だけで選び、文字では打ち込ませない
+// 作業フォルダを選ぶ画面。フォルダは OS のフォルダを選ぶ窓だけで選び、文字では打ち込ませない。判断は use-folder-setup.ts
 export function FolderSetupScreen() {
-  const [folder, setFolder] = useState("");
-  const [pickError, setPickError] = useState<unknown>(null);
-  const mutation = useUpdateAppSettingMutation();
-  const pickButtonRef = useRef<HTMLButtonElement>(null);
-  const wasPending = useRef(false);
-
-  // 保存の間はボタンが押せなくなり、フォーカスが外れる。失敗して画面に残ったら、選び直せるように「フォルダを選ぶ」へ戻す
-  useEffect(() => {
-    if (wasPending.current && !mutation.isPending) {
-      pickButtonRef.current?.focus();
-    }
-    wasPending.current = mutation.isPending;
-  }, [mutation.isPending]);
-
-  const pickFolder = async () => {
-    setPickError(null);
-    try {
-      const picked = await pickProjectsRoot();
-      // 窓を閉じただけのときは、選び直しにせず前の選択を残す
-      if (picked !== null) {
-        setFolder(picked);
-        mutation.reset();
-      }
-    } catch (error) {
-      setPickError(error);
-    }
-  };
-
-  const save = () => {
-    mutation.mutate(
-      { key: projectsRootKey, value: folder },
-      {
-        onSuccess: () => {
-          showToast({ message: "保存しました" });
-        },
-      },
-    );
-  };
-
-  const invalidFolder = errorCode(mutation.error) === invalidFolderCode;
-  const bannerError = invalidFolder ? pickError : (mutation.error ?? pickError);
-  const fieldText = invalidFolder ? errorMessage(mutation.error) : null;
-  const bannerText = bannerError === null ? null : errorMessage(bannerError);
+  const { folder, pick, save, saving, pickButtonRef, invalidFolder, fieldText, bannerText } = useFolderSetup();
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background p-8 text-foreground">
@@ -98,14 +51,20 @@ export function FolderSetupScreen() {
           <Button
             ref={pickButtonRef}
             variant="outline"
-            disabled={mutation.isPending}
+            disabled={saving}
             onClick={() => {
-              void pickFolder();
+              void pick();
             }}
           >
             フォルダを選ぶ
           </Button>
-          <Button pending={mutation.isPending} disabled={folder === ""} onClick={save}>
+          <Button
+            pending={saving}
+            disabled={folder === ""}
+            onClick={() => {
+              void save();
+            }}
+          >
             保存して始める
           </Button>
         </div>

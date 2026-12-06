@@ -1,0 +1,103 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import type { ReactNode } from "react";
+import type {
+  ProjectResponse,
+  TemplateResponse,
+} from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+
+// プロジェクトの画面（動画を作るモーダル）のフックのテストで使う、手書きの差し替え。bindings の RequestService・showToast・
+// useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
+
+// 中核へ送った依頼（一覧の読み直しは残さない）
+export const createdRequests: unknown[] = [];
+// 出した知らせ（文と、付けた操作の名前）。操作は actions に残す
+export const shownToasts: Array<{ message: string; action?: string }> = [];
+export const toastActions: Array<() => void> = [];
+// useNavigate で移った先
+export const navigations: unknown[] = [];
+
+// 依頼の答え。Error なら失敗として返す
+let createAnswer: unknown = null;
+
+export const fakeRequestService = {
+  List: () => Promise.resolve(null),
+  Create: (request: unknown) => {
+    createdRequests.push(request);
+    return createAnswer instanceof Error ? Promise.reject(createAnswer) : Promise.resolve(createAnswer);
+  },
+};
+
+export function fakeShowToast({
+  message,
+  action,
+}: {
+  message: string;
+  action?: { label: string; onClick: () => void };
+}) {
+  shownToasts.push(action === undefined ? { message } : { message, action: action.label });
+  if (action !== undefined) {
+    toastActions.push(action.onClick);
+  }
+}
+
+export function fakeUseNavigate() {
+  return (options: unknown) => {
+    navigations.push(options);
+    return Promise.resolve();
+  };
+}
+
+export function answerCreate(value: unknown) {
+  createAnswer = value;
+}
+
+export function resetFakes() {
+  createdRequests.length = 0;
+  shownToasts.length = 0;
+  toastActions.length = 0;
+  navigations.length = 0;
+  createAnswer = null;
+}
+
+// 中核が返す AppError の形（error.cause.code）
+export function appError(code: string): Error {
+  return new Error(code, { cause: { code } });
+}
+
+export function project(fields: Partial<ProjectResponse> = {}): ProjectResponse {
+  return {
+    id: "p1",
+    name: "Go の標準ライブラリ",
+    description: "",
+    defaultRootTemplateId: null,
+    defaultDeriveTemplateId: null,
+    revision: 1,
+    createdAt: 0,
+    openedAt: 0,
+    ...fields,
+  };
+}
+
+export function template(fields: Partial<TemplateResponse> & Pick<TemplateResponse, "id">): TemplateResponse {
+  return {
+    kind: "root",
+    name: "3分の解説",
+    description: "",
+    lengthLabel: "3分",
+    body: "",
+    state: "saved",
+    revision: 1,
+    updatedAt: 0,
+    ...fields,
+  };
+}
+
+// フックを TanStack Query の中で動かす
+export function queryWrapper(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  return {
+    queryClient,
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children),
+  };
+}
