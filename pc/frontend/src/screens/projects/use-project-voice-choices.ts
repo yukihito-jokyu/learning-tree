@@ -55,30 +55,49 @@ function otherChoices(page: VoicePageResponse): VoiceChoice[] {
   return [...clones, ...speakers];
 }
 
-function choicesOf(page: ReturnType<typeof useQuery<VoicePageResponse>>): VoiceChoice[] {
+export type VoiceChoices = {
+  choices: VoiceChoice[];
+  // ほかの声を読み込んでいる間に、欄の下に出す文。読み込んだ後は undefined
+  loadingText: string | undefined;
+  // ほかの声を読み込めなかったときに、欄の下に誤りとして出す文。読み込めたら undefined
+  loadError: string | undefined;
+};
+
+const defaultOnly: VoiceChoice[] = [{ value: "", label: "既定の声" }];
+
+function choicesOf(page: ReturnType<typeof useQuery<VoicePageResponse>>): VoiceChoices {
   if (page.isPending) {
-    return [{ value: "", label: "既定の声（ほかの声を読み込んでいます）" }];
+    return { choices: [...defaultOnly], loadingText: "ほかの声を読み込んでいます。", loadError: undefined };
   }
   if (page.isError) {
-    return [{ value: "", label: "既定の声（ほかの声を読み込めませんでした）" }];
+    return {
+      choices: [...defaultOnly],
+      loadingText: undefined,
+      loadError: "ほかの声を読み込めませんでした。既定の声で作れます。開き直すと読み直します。",
+    };
   }
   const defaultRef = selectionRef(page.data.selection);
-  return [
-    { value: "", label: `既定の声（${selectionLabel(page.data.selection, page.data)}）` },
-    ...otherChoices(page.data).filter((c) => c.value !== defaultRef),
-  ];
+  return {
+    choices: [
+      { value: "", label: `既定の声（${selectionLabel(page.data.selection, page.data)}）` },
+      ...otherChoices(page.data).filter((c) => c.value !== defaultRef),
+    ],
+    loadingText: undefined,
+    loadError: undefined,
+  };
 }
 
 // プロジェクトを作るモーダルの声の選択肢（ui.md「声（初めは既定の声）を選ぶ」）。声の画面の値（VoiceService.Page）から作る。
 // 先頭は既定の声で、値は空（中核へは null を送り、中核が既定の声で作る）。読み込んでいる間と読み込めないときも、
-// 既定の声だけは選べるようにして、作るのを止めない。既定の声と同じ参照は、ほかの声の中に重ねて出さない。
+// 既定の声だけは選べるようにして、作るのを止めない。そのときの様子は選択肢の文に混ぜず、欄の下の文で示す（テンプレートの欄と同じ）。
+// 既定の声と同じ参照は、ほかの声の中に重ねて出さない。
 // 選んでいる声 value が一覧に無いとき（読み直した一覧から消えたとき）も、選んでいる値を消さないよう選択肢に残す
-export function useProjectVoiceChoices(value: string): VoiceChoice[] {
+export function useProjectVoiceChoices(value: string): VoiceChoices {
   const page = useQuery(voicePageQueryOptions());
 
-  const choices = choicesOf(page);
-  if (value !== "" && !choices.some((c) => c.value === value)) {
-    choices.push({ value, label: "選んでいる声" });
+  const result = choicesOf(page);
+  if (value !== "" && !result.choices.some((c) => c.value === value)) {
+    result.choices.push({ value, label: "選んでいる声" });
   }
-  return choices;
+  return result;
 }
