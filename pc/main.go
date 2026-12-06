@@ -8,15 +8,19 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/acp"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/command"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/folder"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/voicevox"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/config"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/database"
@@ -38,6 +42,9 @@ const (
 
 	// startupErrorURL は、起動に失敗したときに開く画面の住所。理由は reason に入れる。
 	startupErrorURL = "/#/startup-error?reason="
+
+	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
+	voicevoxTimeout = 3 * time.Second
 )
 
 //go:embed all:frontend/dist
@@ -192,12 +199,20 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		notifier,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
+	voices := usecase.NewVoiceUsecase(
+		settingRepo,
+		sqlite.NewTxManager(db),
+		command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir),
+		// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
+		voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}}),
+	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
+	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
