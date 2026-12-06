@@ -119,7 +119,7 @@ func TestVoiceUsecase_Page(t *testing.T) {
 			t.Parallel()
 
 			repo := &fakeAppSettingRepository{settings: tt.saved, err: tt.repoErr}
-			uc := NewVoiceUsecase(repo, fakeTxManager{}, tt.tts, tt.voicevox)
+			uc := NewVoiceUsecase(repo, fakeTxManager{}, tt.tts, tt.voicevox, &fakeMachineClient{err: errFake})
 
 			got, err := uc.Page(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -169,6 +169,7 @@ func TestVoiceUsecase_Page_ttsReason(t *testing.T) {
 				fakeTxManager{},
 				&fakeLocalTTSClient{err: tt.err},
 				&fakeVoicevoxClient{err: errFake},
+				&fakeMachineClient{err: errFake},
 			)
 
 			got, err := uc.Page(t.Context())
@@ -282,7 +283,7 @@ func TestVoiceUsecase_Save(t *testing.T) {
 			}
 
 			repo := &fakeAppSettingRepository{settings: maps.Clone(saved), err: tt.repoErr}
-			uc := NewVoiceUsecase(repo, fakeTxManager{}, tts, tt.voicevox)
+			uc := NewVoiceUsecase(repo, fakeTxManager{}, tts, tt.voicevox, &fakeMachineClient{err: errFake})
 
 			err := uc.Save(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {

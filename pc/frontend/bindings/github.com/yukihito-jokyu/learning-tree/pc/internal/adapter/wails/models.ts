@@ -351,14 +351,25 @@ export interface VoiceEngineResponse {
 
 /**
  * VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
- * 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
  */
 export interface VoicePageResponse {
+    "spec": VoiceSpecResponse;
+    "recommended": VoiceRecommendationResponse;
     "selection": VoiceSelection;
     "engines": VoiceEngineResponse[] | null;
     "voices": VoiceResponse[] | null;
     "voicevoxSpeakers": VoicevoxSpeakerResponse[] | null;
     "error": string;
+}
+
+/**
+ * VoiceRecommendationResponse は、勧めるエンジン（設計書の「声の画面の値を読む」の recommended）。
+ * Clone は録音から声を作れる PC か、Reason は学習者に見せる理由の文。
+ */
+export interface VoiceRecommendationResponse {
+    "engine": string;
+    "clone": boolean;
+    "reason": string;
 }
 
 /**
@@ -379,6 +390,19 @@ export interface VoiceSelection {
     "voice": string;
     "speaker": number;
     "voicevoxUrl": string;
+}
+
+/**
+ * VoiceSpecResponse は、PC の性能（設計書の「声の画面の値を読む」の spec）。MemoryGiB と VRAMGiB は小数1桁の GiB で、
+ * 読めなかったか無いときは 0。
+ */
+export interface VoiceSpecResponse {
+    "os": string;
+    "arch": string;
+    "cpu": string;
+    "memoryGiB": number;
+    "gpu": string;
+    "vramGiB": number;
 }
 
 /**

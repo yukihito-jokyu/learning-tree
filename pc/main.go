@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 
@@ -45,6 +46,12 @@ const (
 
 	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
 	voicevoxTimeout = 3 * time.Second
+
+	// specTimeout は、PC の性能を読む命令の答えを待つ上限（設計書の「PCの性能を調べてエンジンを勧める」の1）。
+	specTimeout = 5 * time.Second
+	// sysctlPath と nvidiaSMIName は、性能を読む命令。nvidia-smi は NVIDIA のドライバーが PATH に入れる。
+	sysctlPath    = "/usr/sbin/sysctl"
+	nvidiaSMIName = "nvidia-smi"
 )
 
 //go:embed all:frontend/dist
@@ -209,6 +216,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		sqlite.NewTxManager(db),
 		tts,
 		voicevoxClient,
+		command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
@@ -220,6 +228,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
+	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
+	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
 
 	return nil
 }
@@ -267,6 +277,8 @@ type resources struct {
 	db         io.Closer
 	log        io.Closer
 	stopAgents func()
+	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
+	stopInspect func()
 }
 
 // close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
@@ -277,6 +289,10 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	if r.stopInspect != nil {
+		r.stopInspect()
 	}
 
 	if r.db != nil {

@@ -802,3 +802,20 @@ func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]Voic
 
 	return c.speakers, nil
 }
+
+// fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。
+type fakeMachineClient struct {
+	spec  *MachineSpec
+	err   error
+	calls int
+}
+
+func (c *fakeMachineClient) Spec(context.Context) (*MachineSpec, error) {
+	c.calls++
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.spec, nil
+}

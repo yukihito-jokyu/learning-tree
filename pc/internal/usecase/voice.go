@@ -29,7 +29,11 @@ type VoiceSelectionOutput struct {
 // VoicePageOutput は、声の画面の値（設計書の「声の画面の値を読む」）。
 // Engines と Voices は local-tts を使えなければ nil にし、学習者に見せる理由を Error に入れる。
 // 誤りの中身（パスや英語の文）は画面に出さず、Cause に入れてログにだけ残す。VoicevoxSpeakers は VOICEVOX ENGINE が答えなければ nil にする。
+// Spec と Recommended は起動のときに読んだ性能と勧めるエンジンで、性能を読めなかった誤りは SpecCause に入れてログにだけ残す。
 type VoicePageOutput struct {
+	Spec             VoiceSpecOutput
+	Recommended      VoiceRecommendationOutput
+	SpecCause        error
 	Selection        VoiceSelectionOutput
 	Engines          []TTSEngine
 	Voices           []TTSVoice
@@ -44,6 +48,8 @@ type VoiceUsecase struct {
 	tx       TxManager
 	tts      LocalTTSClient
 	voicevox VoicevoxClient
+	machine  MachineClient
+	spec     *voiceSpec
 }
 
 // NewVoiceUsecase は VoiceUsecase を作る。
@@ -52,29 +58,36 @@ func NewVoiceUsecase(
 	tx TxManager,
 	tts LocalTTSClient,
 	voicevox VoicevoxClient,
+	machine MachineClient,
 ) *VoiceUsecase {
-	return &VoiceUsecase{settings: settings, tx: tx, tts: tts, voicevox: voicevox}
+	return &VoiceUsecase{settings: settings, tx: tx, tts: tts, voicevox: voicevox, machine: machine, spec: &voiceSpec{}}
 }
 
-// Page は、既定の声の参照と、local-tts のエンジンと登録した声、VOICEVOX の話者を読む（設計書の「声の画面の値を読む」）。
+// Page は、性能と勧めるエンジン、既定の声の参照と、local-tts のエンジンと登録した声、VOICEVOX の話者を読む（設計書の「声の画面の値を読む」）。
 // アプリの記録を読めないときだけエラーにし、local-tts と VOICEVOX ENGINE が使えないときは値を空にして返す。
+// 起動のときの性能の読み取りが終わっていなければ待つ。既定の声をまだ保存していなければ、勧めたエンジンの初めの値を示す。
 func (uc *VoiceUsecase) Page(ctx context.Context) (*VoicePageOutput, error) {
 	settings, err := uc.settings.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list app settings: %w", err)
 	}
 
-	sel := voice.FromSettings(
-		findSetting(settings, appsetting.KeyDefaultVoice),
-		findSetting(settings, appsetting.KeyVoicevoxURL),
-	)
+	spec := uc.readSpec(ctx)
 
-	out := &VoicePageOutput{Selection: VoiceSelectionOutput{
+	ref := findSetting(settings, appsetting.KeyDefaultVoice)
+	if ref == "" {
+		ref = spec.rec.DefaultRef()
+	}
+
+	sel := voice.FromSettings(ref, findSetting(settings, appsetting.KeyVoicevoxURL))
+
+	out := &VoicePageOutput{SpecCause: spec.cause, Selection: VoiceSelectionOutput{
 		Engine:      string(sel.Engine()),
 		Voice:       sel.Voice(),
 		Speaker:     sel.Speaker(),
 		VoicevoxURL: sel.VoicevoxURL(),
 	}}
+	out.Spec, out.Recommended = newVoiceSpecOutput(spec)
 
 	if status, err := uc.tts.Status(ctx); err != nil {
 		out.Error = ttsReason(err)
@@ -94,8 +107,13 @@ func (uc *VoiceUsecase) Page(ctx context.Context) (*VoicePageOutput, error) {
 // Save は、使うエンジンと既定の声を検査し、声の参照を default_voice に、場所を voicevox_url に1つのトランザクションで保存する
 // （設計書の「使うエンジンと既定の声を保存する」）。録音から作った声なら local-tts が答えれば登録した声かを、
 // VOICEVOX なら ENGINE が答えれば話者があるかを確かめ、答えなければ形だけで保存する。
-// 声を作れない PC かの検査は、性能を調べる #47 で足す（性能をまだ読めていないときは断らない）。
+// 声を作れない PC で voxcpm2 か omnivoice を選んだら ErrInvalidSelectionEngine にする（性能をまだ読めていないときは断らない）。
 func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
+	// 検査順はエンジン → 声を作れる PC か → 声の名前…。選べないエンジンの名前は allows が通し、NewSelection が断る
+	if !uc.allows(in.Engine) {
+		return voice.ErrInvalidSelectionEngine
+	}
+
 	sel, err := voice.NewSelection(in.Engine, in.Voice, in.Speaker, in.VoicevoxURL)
 	if err != nil {
 		return err
