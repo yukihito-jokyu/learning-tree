@@ -16,6 +16,7 @@ type VoiceEnginePanelProps = {
   speakerOptions: SpeakerOption[] | null;
   onPickSpeaker: (id: number) => void;
   credit: string | null;
+  nonCommercial: boolean;
   onRecheck: () => void;
 };
 
@@ -44,6 +45,7 @@ export function VoiceEnginePanel({
   speakerOptions,
   onPickSpeaker,
   credit,
+  nonCommercial,
   onRecheck,
 }: VoiceEnginePanelProps) {
   return (
@@ -85,6 +87,12 @@ export function VoiceEnginePanel({
                   ))}
                 </Select>
               </div>
+              {nonCommercial ? (
+                <Badge kind="warning" className="self-start">
+                  <TriangleAlertIcon />
+                  この話者は、営利の目的では使えません
+                </Badge>
+              ) : null}
               {credit === null ? null : (
                 <p className="text-caption text-muted-foreground">
                   この話者で作った動画には、YouTube の説明の最後に「{credit}
