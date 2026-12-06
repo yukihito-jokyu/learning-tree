@@ -17,11 +17,12 @@
 
 ## 2 画面を足す
 
-1. 住所を決め、`routes/<住所>/index.tsx` を作る（pc rules 10.2。住所の形は rules 6）。初めてなら rules 8 の用意を先に行う
-2. `screens/<画面>/<画面>-screen.tsx` に `export function XxxScreen()` を書く
-3. 読み込み中・失敗・空・中身の4つの表示を書く（pc rules 10.3 の順）
-4. 「見るだけ」の文を示す（rules 2）
-5. 狭い幅で縦に積み、戻る操作を置く（rules 7）
+1. pc rules 10.8 の表の「公開ページ（web/public）」の行でデザインのファイルを読み、配置・部品・モーダルか画面かを決める。項目と機能は設計書の ui.md から取る
+2. 住所を決め、`routes/<住所>/index.tsx` を作る（pc rules 10.2。住所の形は rules 6）。初めてなら rules 8 の用意を先に行う
+3. `screens/<画面>/<画面>-screen.tsx` に `export function XxxScreen()` を書く
+4. 読み込み中・失敗・空・中身の4つの表示を書く（pc rules 10.3 の順）
+5. 「見るだけ」の文を示す（rules 2）
+6. 狭い幅で縦に積み、戻る操作を置く（rules 7）
 
 ```tsx
 // screens/projects/projects-screen.tsx
