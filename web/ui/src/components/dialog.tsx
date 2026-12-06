@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@learning-tree/ui/components/button";
 
@@ -38,7 +38,9 @@ export function Dialog({
   const titleId = useId();
   const bodyId = useId();
 
-  useEffect(() => {
+  // showModal と close は layout effect で呼ぶ（FormDialog と同じ）。閉じてすぐ open を true に戻したとき、
+  // 前の close の知らせが届くより先に開いておき、onClose の「もう開いている」で抜けさせるため
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog === null) {
       return;

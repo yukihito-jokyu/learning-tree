@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Dialog } from "@learning-tree/ui/components/dialog";
 
@@ -53,6 +54,16 @@ function renderDialog(props: { open?: boolean; pending?: boolean; confirmDisable
     </Dialog>,
   );
   return { ...view, handlers };
+}
+
+// when が true になった描画の layout effect で、前にある dialog へ close を送る
+function CloseArrives({ when }: { when: boolean }) {
+  useLayoutEffect(() => {
+    if (when) {
+      document.querySelector("dialog")?.dispatchEvent(new Event("close"));
+    }
+  }, [when]);
+  return null;
 }
 
 describe("Dialog の見た目", () => {
@@ -138,6 +149,26 @@ describe("Dialog の操作", () => {
     fireEvent(dialog, new Event("close"));
     expect(handlers.onCancel).not.toHaveBeenCalled();
     expect(dialog.hasAttribute("open")).toBe(true);
+  });
+
+  // 閉じた後の close の知らせが、開き直して描き終わった後、effect より先に届く場面。後ろの部品の layout effect で送る
+  it("閉じてすぐ open を true に戻し、前の close の知らせが後から届いても、開いたままで onCancel を呼ばない", () => {
+    const onCancel = vi.fn<() => void>();
+    function Reopen({ open, closeArrives }: { open: boolean; closeArrives: boolean }) {
+      return (
+        <>
+          <Dialog open={open} title="題" confirmLabel="削除する" onConfirm={vi.fn<() => void>()} onCancel={onCancel}>
+            本文
+          </Dialog>
+          <CloseArrives when={closeArrives} />
+        </>
+      );
+    }
+    const { rerender } = render(<Reopen open closeArrives={false} />);
+    rerender(<Reopen open={false} closeArrives={false} />);
+    rerender(<Reopen open closeArrives />);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog").hasAttribute("open")).toBe(true);
   });
 
   it("open を false にして閉じたときの close では onCancel を呼ばない", () => {
