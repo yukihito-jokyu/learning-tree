@@ -115,6 +115,15 @@ func run() error {
 		MinWidth:  windowMinWidth,
 		MinHeight: windowMinHeight,
 		URL:       start,
+		// 声の画面の「録音する」でマイクを使う。WebKit の許可の問いは出さず、OS（macOS の TCC）の許可の問いだけにする
+		// （設計書の「録音から声を登録する」の試作の結果）
+		Permissions: map[application.PermissionType]application.Permission{
+			application.PermissionMicrophone:    application.PermissionAllow,
+			application.PermissionCamera:        application.PermissionDefault,
+			application.PermissionGeolocation:   application.PermissionDefault,
+			application.PermissionNotifications: application.PermissionDefault,
+			application.PermissionClipboardRead: application.PermissionDefault,
+		},
 	})
 
 	runErr := app.Run()
