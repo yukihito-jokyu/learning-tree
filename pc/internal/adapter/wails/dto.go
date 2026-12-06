@@ -212,6 +212,21 @@ type UpdateRequestResponse struct {
 	QueuePosition int64 `json:"queuePosition"`
 }
 
+// SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
+// ExpectedRevision は画面が持っている版。
+type SwitchAgentRequestRequest struct {
+	RequestID        string `json:"requestId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Agent            string `json:"agent"`
+}
+
+// SwitchAgentRequestResponse は、作成の AI を変えた依頼の版と待ちの並び。
+type SwitchAgentRequestResponse struct {
+	Revision      int64 `json:"revision"`
+	QueuePosition int64 `json:"queuePosition"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

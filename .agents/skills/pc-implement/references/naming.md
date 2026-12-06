@@ -72,6 +72,7 @@
 | 登録する | `Register` | `RegisterPush` |
 | 答える | `Respond` | `RespondPermission` |
 | 接続し直す・つなぎ直す | `Reconnect` | `ReconnectAgentConnection` |
+| （作成の）AIを変える | `SwitchAgent` | `SwitchAgentRequest` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -147,6 +148,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 記録を読み取る（`op=queue`） | `request` | `List` | — |
 | 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=move`） | `request` | `Reorder` | `useReorderRequestMutation` |
 | 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=edit_instruction`） | `request` | `Update` | `useUpdateRequestMutation` |
+| 待ちの依頼を並べ替える・指示文を直す・AIを変える（`op=set_agent`） | `request` | `SwitchAgent` | `useSwitchAgentRequestMutation` |
 | テンプレートを削除する | `template` | `Delete` | `useDeleteTemplateMutation` |
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
