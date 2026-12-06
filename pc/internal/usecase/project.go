@@ -10,6 +10,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // reasonNoProjectsRoot は、作業フォルダが決まっていないときに FOLDER_FAILED に入れる理由。
@@ -17,17 +18,23 @@ import (
 const reasonNoProjectsRoot = "projects_root is not set"
 
 // CreateProjectInput は、プロジェクトを作るときの入力。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、nil は選んでいない。
 type CreateProjectInput struct {
-	Name        string
-	Description string
+	Name                    string
+	Description             string
+	DefaultRootTemplateID   *string
+	DefaultDeriveTemplateID *string
 }
 
-// UpdateProjectInput は、プロジェクトの名前と説明を直すときの入力。ExpectedRevision は画面が持っている版。
+// UpdateProjectInput は、プロジェクトの名前・説明・既定のテンプレートを直すときの入力。ExpectedRevision は画面が持っている版。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、nil は選んでいない。
 type UpdateProjectInput struct {
-	ProjectID        string
-	Name             string
-	Description      string
-	ExpectedRevision int64
+	ProjectID               string
+	Name                    string
+	Description             string
+	DefaultRootTemplateID   *string
+	DefaultDeriveTemplateID *string
+	ExpectedRevision        int64
 }
 
 // PreviewDeleteProjectInput は、削除の前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
@@ -47,13 +54,16 @@ type PreviewDeleteProjectOutput struct {
 }
 
 // ProjectOutput は、プロジェクトの一覧と画面に出す値と版。
+// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、空は選んでいない（直すモーダルの初めの値）。
 type ProjectOutput struct {
-	ID          string
-	Name        string
-	Description string
-	Revision    int64
-	CreatedAt   time.Time
-	OpenedAt    time.Time
+	ID                      string
+	Name                    string
+	Description             string
+	DefaultRootTemplateID   string
+	DefaultDeriveTemplateID string
+	Revision                int64
+	CreatedAt               time.Time
+	OpenedAt                time.Time
 }
 
 // ProjectListOutput は、プロジェクトの一覧。
@@ -64,6 +74,7 @@ type ProjectListOutput struct {
 // ProjectUsecase はプロジェクトの操作。
 type ProjectUsecase struct {
 	projects        ProjectRepository
+	templates       TemplateRepository
 	settings        AppSettingRepository
 	folders         FolderClient
 	folderDeletions FolderDeletionRepository
@@ -71,29 +82,42 @@ type ProjectUsecase struct {
 	now             func() time.Time
 }
 
+// ProjectRecords は、ProjectUsecase が読み書きする記録。
+// プロジェクトの操作は、既定のテンプレート・設定・後で消すフォルダの記録も使うので、引数を1つにまとめる。
+type ProjectRecords struct {
+	Projects        ProjectRepository
+	Templates       TemplateRepository
+	Settings        AppSettingRepository
+	FolderDeletions FolderDeletionRepository
+}
+
 // NewProjectUsecase は ProjectUsecase を作る。
-func NewProjectUsecase(
-	projects ProjectRepository,
-	settings AppSettingRepository,
-	folders FolderClient,
-	folderDeletions FolderDeletionRepository,
-	tx TxManager,
-) *ProjectUsecase {
+func NewProjectUsecase(records ProjectRecords, folders FolderClient, tx TxManager) *ProjectUsecase {
 	return &ProjectUsecase{
-		projects:        projects,
-		settings:        settings,
+		projects:        records.Projects,
+		templates:       records.Templates,
+		settings:        records.Settings,
 		folders:         folders,
-		folderDeletions: folderDeletions,
+		folderDeletions: records.FolderDeletions,
 		tx:              tx,
 		now:             time.Now,
 	}
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。
-// 検査は、文字数、フォルダの作成、の順に行う。作業フォルダの下に ID のフォルダを作ってから行を足し、
+// 検査は、文字数、既定のテンプレートが保存済みで種類が合うか、フォルダの作成、の順に行う。作業フォルダの下に ID のフォルダを作ってから行を足し、
 // 行を足せなかったら作ったフォルダを消し、それも消せなければ、後で消すフォルダ（folder_deletions）に入れて次の起動で消す。
 // ただし、中身があって消せなかったとき（fs.ErrExist）は、利用者のファイルを消さないよう、後で消すフォルダにも入れない。
 func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*ProjectOutput, error) {
+	if err := project.ValidateNameAndDescription(in.Name, in.Description); err != nil {
+		return nil, err
+	}
+
+	defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
+	if err != nil {
+		return nil, err
+	}
+
 	settings, err := uc.settings.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list app settings: %w", err)
@@ -107,7 +131,9 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 		appsetting.KeyDefaultVoice,
 	)
 
-	p, err := project.New(in.Name, in.Description, projectsRoot, defaultVoice, uc.now())
+	c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
+
+	p, err := project.New(c, projectsRoot, defaultVoice, uc.now())
 	if err != nil {
 		return nil, err
 	}
@@ -141,9 +167,9 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 	return &out, nil
 }
 
-// Update は、プロジェクトの名前と説明を直して保存する（設計書の「プロジェクトを作る・直す」の op=update）。
-// 設計書の検査順（ID の形・文字数 → revision）のとおり、入力だけで決まる検査を先にし、
-// その後に1つのトランザクションの中で、取る、版を比べる、直す、保存する、の順に行う。
+// Update は、プロジェクトの名前・説明・既定のテンプレートを直して保存する（設計書の「プロジェクトを作る・直す」の op=update）。
+// 設計書の検査順（ID の形・文字数 → 既定のテンプレート → revision）のとおり、入力だけで決まる検査を先にし、
+// その後に1つのトランザクションの中で、既定のテンプレートを確かめる、取る、版を比べる、直す、保存する、の順に行う。
 // 画面が持っている版と保存した版が違えば、直さずに ErrRevisionConflict を返す。
 func (uc *ProjectUsecase) Update(ctx context.Context, in UpdateProjectInput) (*ProjectOutput, error) {
 	id, parseErr := project.ParseID(in.ProjectID)
@@ -158,6 +184,11 @@ func (uc *ProjectUsecase) Update(ctx context.Context, in UpdateProjectInput) (*P
 	var out ProjectOutput
 
 	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		defaults, err := uc.findDefaultTemplates(ctx, in.DefaultRootTemplateID, in.DefaultDeriveTemplateID)
+		if err != nil {
+			return err
+		}
+
 		p, err := uc.projects.FindByID(ctx, id)
 		if err != nil {
 			return fmt.Errorf("find project: %w", err)
@@ -167,7 +198,8 @@ func (uc *ProjectUsecase) Update(ctx context.Context, in UpdateProjectInput) (*P
 			return ErrRevisionConflict
 		}
 
-		if err := p.Update(in.Name, in.Description, uc.now()); err != nil {
+		c := project.Content{Name: in.Name, Description: in.Description, DefaultTemplates: defaults}
+		if err := p.Update(c, uc.now()); err != nil {
 			return err
 		}
 
@@ -268,6 +300,59 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) err
 	return nil
 }
 
+// findDefaultTemplates は、既定に選んだテンプレートを取り、保存済みで種類が合うかを確かめる。nil は選んでいない。
+// ID の形が違うときと、テンプレートが無いときも、選べないものを選んだとして、その種類の ErrInvalidDefault<種類>TemplateID を返す
+// （設計書の検査順の「既定のテンプレートが保存済みで種類が合うか」の INVALID_INPUT）。
+func (uc *ProjectUsecase) findDefaultTemplates(
+	ctx context.Context,
+	rootID, deriveID *string,
+) (project.DefaultTemplates, error) {
+	var root, derive *template.Template
+
+	if rootID != nil {
+		t, err := uc.findDefaultTemplate(ctx, *rootID, project.ErrInvalidDefaultRootTemplateID)
+		if err != nil {
+			return project.DefaultTemplates{}, err
+		}
+
+		root = t
+	}
+
+	if deriveID != nil {
+		t, err := uc.findDefaultTemplate(ctx, *deriveID, project.ErrInvalidDefaultDeriveTemplateID)
+		if err != nil {
+			return project.DefaultTemplates{}, err
+		}
+
+		derive = t
+	}
+
+	return project.NewDefaultTemplates(root, derive)
+}
+
+// findDefaultTemplate は、id のテンプレートを取る。ID の形が違うときとテンプレートが無いときは invalid を返す。
+func (uc *ProjectUsecase) findDefaultTemplate(
+	ctx context.Context,
+	id string,
+	invalid error,
+) (*template.Template, error) {
+	tid, err := template.ParseID(id)
+	if err != nil {
+		return nil, invalid
+	}
+
+	t, err := uc.templates.FindByID(ctx, tid)
+	if errors.Is(err, template.ErrNotFound) {
+		return nil, invalid
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("find template: %w", err)
+	}
+
+	return t, nil
+}
+
 // scheduleFolderDeletion は、path のフォルダを後で消すフォルダ（folder_deletions）に入れる。
 func (uc *ProjectUsecase) scheduleFolderDeletion(ctx context.Context, path string) error {
 	d, err := folderdeletion.New(path, uc.now())
@@ -283,13 +368,17 @@ func (uc *ProjectUsecase) scheduleFolderDeletion(ctx context.Context, path strin
 }
 
 func newProjectOutput(p *project.Project) ProjectOutput {
+	defaults := p.DefaultTemplates()
+
 	return ProjectOutput{
-		ID:          p.ID().String(),
-		Name:        p.Name(),
-		Description: p.Description(),
-		Revision:    p.Revision(),
-		CreatedAt:   p.CreatedAt(),
-		OpenedAt:    p.OpenedAt(),
+		ID:                      p.ID().String(),
+		Name:                    p.Name(),
+		Description:             p.Description(),
+		DefaultRootTemplateID:   defaults.Root().String(),
+		DefaultDeriveTemplateID: defaults.Derive().String(),
+		Revision:                p.Revision(),
+		CreatedAt:               p.CreatedAt(),
+		OpenedAt:                p.OpenedAt(),
 	}
 }
 

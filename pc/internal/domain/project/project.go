@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 const (
@@ -23,6 +25,7 @@ type Project struct {
 	name        string
 	description string
 	folderPath  string
+	defaults    DefaultTemplates
 	voice       string
 	revision    int64
 	createdAt   time.Time
@@ -36,11 +39,22 @@ type Record struct {
 	Name        string
 	Description string
 	FolderPath  string
-	Voice       string
-	Revision    int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	OpenedAt    time.Time
+	// DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレート。空は選んでいない
+	DefaultRootTemplateID   template.ID
+	DefaultDeriveTemplateID template.ID
+	Voice                   string
+	Revision                int64
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	OpenedAt                time.Time
+}
+
+// Content は、利用者が作る・直すのモーダルで書くプロジェクトの中身。
+// DefaultTemplates は NewDefaultTemplates で確かめたもので、ゼロの値はどちらも選んでいないことを表す。
+type Content struct {
+	Name             string
+	Description      string
+	DefaultTemplates DefaultTemplates
 }
 
 // New は不変条件を検証してプロジェクトを作る。
@@ -48,8 +62,8 @@ type Record struct {
 // フォルダは projectsRoot（検証済みの作業フォルダの絶対パス）の下の ID の名前にする。
 // 声は defaultVoice（保存済みの既定の声）にし、空なら fallbackVoice にする。
 // 作ったときは開いたことにする（作るとそのままマップを開くため）。
-func New(name, description, projectsRoot, defaultVoice string, now time.Time) (*Project, error) {
-	name, description, err := normalizeNameAndDescription(name, description)
+func New(c Content, projectsRoot, defaultVoice string, now time.Time) (*Project, error) {
+	name, description, err := normalizeNameAndDescription(c.Name, c.Description)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +80,7 @@ func New(name, description, projectsRoot, defaultVoice string, now time.Time) (*
 		name:        name,
 		description: description,
 		folderPath:  filepath.Join(projectsRoot, id.String()),
+		defaults:    c.DefaultTemplates,
 		voice:       voice,
 		createdAt:   now,
 		updatedAt:   now,
@@ -80,6 +95,7 @@ func Reconstruct(r Record) *Project {
 		name:        r.Name,
 		description: r.Description,
 		folderPath:  r.FolderPath,
+		defaults:    DefaultTemplates{root: r.DefaultRootTemplateID, derive: r.DefaultDeriveTemplateID},
 		voice:       r.Voice,
 		revision:    r.Revision,
 		createdAt:   r.CreatedAt,
@@ -88,16 +104,17 @@ func Reconstruct(r Record) *Project {
 	}
 }
 
-// Update は名前と説明を直す。New と同じ規則で検証し、通ったら最後に変えた時刻を now にして版を1つ進める。
+// Update は名前・説明・既定のテンプレートを直す。New と同じ規則で検証し、通ったら最後に変えた時刻を now にして版を1つ進める。
 // 検証に落ちたときは何も変えない。
-func (p *Project) Update(name, description string, now time.Time) error {
-	name, description, err := normalizeNameAndDescription(name, description)
+func (p *Project) Update(c Content, now time.Time) error {
+	name, description, err := normalizeNameAndDescription(c.Name, c.Description)
 	if err != nil {
 		return err
 	}
 
 	p.name = name
 	p.description = description
+	p.defaults = c.DefaultTemplates
 	p.updatedAt = now
 	p.revision++
 
@@ -115,6 +132,9 @@ func (p *Project) Description() string { return p.description }
 
 // FolderPath はプロジェクトのフォルダの絶対パスを返す。
 func (p *Project) FolderPath() string { return p.folderPath }
+
+// DefaultTemplates は種類ごとの既定のテンプレートを返す。
+func (p *Project) DefaultTemplates() DefaultTemplates { return p.defaults }
 
 // Voice は声の参照を返す。
 func (p *Project) Voice() string { return p.voice }

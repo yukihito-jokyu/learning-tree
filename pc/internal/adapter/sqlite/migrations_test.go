@@ -18,13 +18,15 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 4 {
-		t.Errorf("user_version = %d, want 4", got)
+	if got := userVersion(t, db); got != 5 {
+		t.Errorf("user_version = %d, want 5", got)
 	}
 
 	want := []string{
 		"app_settings",
 		"folder_deletions",
+		"idx_projects_default_derive_template",
+		"idx_projects_default_root_template",
 		"idx_projects_opened",
 		"idx_templates_kind_state",
 		"projects",
