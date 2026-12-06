@@ -18,7 +18,8 @@ relay/
   worker-configuration.d.ts    wrangler types が作る（手で直さない）
   vitest.config.ts             テストの設定（初めてのテストで作る。11 章）
   src/
-    index.ts                   入口。経路の先頭で api・pc・pub に振り分けるだけ
+    index.ts                   入口。route.ts の答え（窓口の範囲）で api・pc・pub に振り分けるだけ
+    route.ts                   住所・経路・方法から窓口を決める純粋な関数と、窓口の表（経路と許す方法）
     api.ts                     /api/ の窓口（スマホアプリ）
     pc.ts                      /pc/ の窓口（PC）
     pub.ts                     /pub/ の窓口（公開ページ）
