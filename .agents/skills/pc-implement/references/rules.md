@@ -709,7 +709,7 @@ app.RegisterService(application.NewService(projectService))
 
 ### 9.1 何をテストするか
 
-- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter と画面のテストは、決まりができるまで足さない
+- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter のテストは、決まりができるまで足さない。画面は、判断を持つフック（10.9）に 9.3 の形でテストを書く
 - infra/config・infra/logger・adapter/folder は、`t.TempDir()` に作った本物のフォルダとファイルで確かめる
 - テストは対象と同じフォルダに `xxx_test.go` として置く。テーブル駆動で、`t.Parallel()` を呼ぶ。ケース名は日本語
 - domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite と adapter/folder は、adapter 同士の import を止める lint（depguard）があるので `package sqlite`・`package folder` から、infra/database・infra/config・infra/logger は `package database_test`・`config_test`・`logger_test` からテストする
@@ -757,6 +757,28 @@ type fakeTxManager struct{}
 func (fakeTxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error { return fn(ctx) }
 ```
 
+### 9.3 画面のフックのテスト
+
+- 判断を持つフック（10.9）は、同じフォルダに `use-<名前>.test.ts`（JSX を書くなら `.test.tsx`）を置き、Vitest と Testing Library で確かめる。`task check`（`pnpm --filter @learning-tree/pc-frontend test`）の中で回る
+- 使う側から見えることを確かめる：返す値、中核へ送った中身と順、出した知らせの文、フォーカスの行き先、呼び手に返した ID。フックの中の `useState` は見ない
+- テーブル駆動で書く（`const cases: Array<{ name: string; …; want…: … }> = [...]` を `for (const tt of cases) { it(tt.name, …) }` で回す）。ケース名は日本語
+- bindings と `showToast` は、画面のフォルダの手書きの差し替え（`<画面>-fakes.ts`。例：`screens/templates/template-fakes.ts`）を `vi.mock` で読み込んで差し替える。差し替えは送った中身を順に残し、テストが決めた答え（値か Error）を返す。`vi.fn` で振る舞いを作らない
+- 中核を呼ぶフックは `QueryClientProvider` の中で動かす。取得は `retry: false` にする
+- フォーカスや ref を見るときは、フックを呼んで欄を置くだけの小さな部品をテストの中に書いて `render` する。それ以外は `renderHook` で動かす
+- jest-dom は入れない。フォーカスは `document.activeElement` と比べる
+
+```ts
+// use-template-create.test.tsx（抜き出し）
+vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
+  TemplateService: (await import("./template-fakes")).fakeTemplateService,
+}));
+vi.mock("@learning-tree/ui/components/toast", async () => ({
+  showToast: (await import("./template-fakes")).fakeShowToast,
+}));
+
+beforeEach(resetFakes);
+```
+
 ---
 
 ## 10 画面（`frontend/`）
@@ -775,6 +797,7 @@ frontend/src/
   screens/<画面>/
     <画面>-screen.tsx              画面の本体（XxxScreen を書き出す）
     <名詞>-<役割>.tsx               この画面だけの部品（`project-table.tsx` の `ProjectTable`）。1ファイルに1部品
+    use-<名前>.ts                  部品の判断を持つフック（10.9）。テストは同じフォルダの use-<名前>.test.ts(x)（9.3）
   queries/<集約>.ts                 中核からの取得と変更（10.3）
   error-messages.ts                エラーのコード → 利用者に見せる文
   <名詞>.ts                         いくつかの画面で使う、画面の部品でも bindings の取得でもない処理（`projects-root.ts`）
@@ -922,7 +945,7 @@ createRoot(root).render(
 
 ### 10.7 入力と変更の結果
 
-- 入力の値は、画面の部品の `useState` で持つ。フォームの部品（ライブラリ）を足さない
+- 入力の値は `useState` で持つ。送る前の確かめや中核の呼び出しがある入力は、その判断と一緒にフック（10.9）の中で持つ。フォームの部品（ライブラリ）を足さない
 - 画面での検査は、設計書の画面の「入力検査」にあるものだけにする。ほかの検査は中核に任せる
 - 送っている間（`mutation.isPending`）は主ボタンを押せなくし、ボタンの中に回転の印を出す（設計書の「ボタンの無効化で防ぐ」）
 - 失敗したとき
@@ -958,6 +981,52 @@ createRoot(root).render(
 | Web 公開の管理 | `Publish.dc.html` |
 | スマホアプリ（mobile） | `PhoneRequest2.dc.html`（`project/canvas.json` の「そのほかの画面」の区画にある「スマホアプリ」。暗は `DarkPhoneApp`）。`PhoneRequest.dc.html`（暗は `DarkPhoneOld`）は「晴天で3案」の区画にある、初めに比べた古い案なので作らない |
 | 公開ページ（web/public） | `WebHome.dc.html`・`WebPhone.dc.html`・`WebViewer.dc.html` |
+
+### 10.9 フック（`use-<名前>.ts`）
+
+2026-12-06 に利用者が決めた（#157）。
+
+- 部品が、状態・中核の呼び出し・フォーカスの移動などの判断を持つときは、その処理を `use-<名前>.ts` のフック `use<名前>` に分け、部品は見せることだけにする。部品はフックの答えを、部品の props と JSX へ渡すだけにする
+- 置き場所は使う画面のフォルダ（`screens/<画面>/`）。中核を読み書きするもの（キー・取得・変更）は今どおり `queries/<集約>.ts`（10.3）に置く。フックは queries の変更を呼び、その前後の判断（送る前の確かめ、Toast、誤りを欄の下と Banner に分けること、続けて呼ぶか）を持つ
+- 開く・閉じるだけのような小さな `useState` は部品に残してよい
+- 判断を持つフックにはテストを書く（9.3）
+- フォーカスを移す欄の ref はフックが持ち、部品はそれを欄へ渡す。部品ではフックの答えを分割代入で受けてから渡す（`ref={create.nameRef}` の形は lint の `react/refs` で止まる）
+- 部品の props とフックの引数が同じになるときは、フックの引数の型（`<名前>Options`）を書き出して部品の props に使い、型を2つ書かない
+
+```tsx
+// template-create-dialog.tsx（抜き出し）。判断は use-template-create.ts にあり、部品は見せるだけ
+const { kind, changeKind, name, changeName, nameRef, nameError, banner, submit, pending } = useTemplateCreate({
+  initialKind,
+  templates,
+  editedNames,
+  onCreated,
+});
+```
+
+### 10.10 useEffect をできるだけ使わない
+
+2026-12-06 に利用者が決めた（#157）。`useEffect`（`useLayoutEffect` も同じ）は、下のどれでも書けないときだけ使う。
+
+| したいこと | 書き方 |
+|---|---|
+| 状態や props から決まる値 | 描画の中で計算する。`useState` に写して `useEffect` で合わせない |
+| 操作で起きること（送る・保存する・誤りの欄へ移る） | その操作のイベントの手当て（`onClick`・`onSubmit`、フックの `submit` など）に書く |
+| 入力が替わったら初めからにする | 部品に `key` を付けて作り直す（`<TemplateEditor key={selected.id} …>`） |
+| 中核の読み書き | TanStack Query（10.3） |
+| 外の仕組みへの購読（Wails の `Events.On` など） | `useSyncExternalStore`。値を読まない購読などでそれができないときだけ `useEffect` にする |
+| DOM の命令（dialog の `showModal`、フォーカスなど） | ref のコールバックや HTML の属性（dialog の中の最初のフォーカスは `autofocus`）で代える。代えられないときだけ `useEffect` にする |
+
+- `useEffect` を使うときは、その行の上に、上の表のどれで書けないかの理由をコメントで書く
+
+```ts
+// use-template-create.ts（抜き出し）。開いたときのフォーカスは showModal に任せ、中核の誤りの欄へは送った手当ての中で移す
+const nameRef = (element: HTMLInputElement | null) => {
+  nameInput.current = element;
+  if (element !== null) {
+    element.setAttribute("autofocus", "");
+  }
+};
+```
 
 ---
 

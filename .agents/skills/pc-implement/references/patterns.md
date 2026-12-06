@@ -332,6 +332,7 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 
 ```tsx
 // routes/__root.tsx の中
+// useEffect の理由：値を読まず、知らせで読み直すだけの購読なので useSyncExternalStore で書けない（rules 10.10）
 useEffect(() => {
   const off = Events.On("queue_changed", () => {
     void queryClient.invalidateQueries({ queryKey: requestKeys.all });
