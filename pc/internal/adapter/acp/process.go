@@ -17,12 +17,14 @@ import (
 )
 
 const (
-	// nodeBegin と nodeEnd は、シェルの答えの node の場所を囲む印。シェルの初期化が出す文字に混ざっても取り出せるようにする。
+	// nodeBegin・pathBegin と markEnd は、シェルの答えの node の場所と PATH を囲む印。シェルの初期化が出す文字に混ざっても取り出せるようにする。
 	nodeBegin = "__LT_NODE__"
-	nodeEnd   = "__LT_END__"
-	// findNodeCommand は、学習者のシェルで node の場所を聞く命令。GUI から起動したアプリの PATH には
-	// Homebrew や nvm の場所が入っていないので、ターミナルと同じ PATH で探す。
-	findNodeCommand = `printf '\n` + nodeBegin + `%s` + nodeEnd + `\n' "$(command -v node)"`
+	pathBegin = "__LT_PATH__"
+	markEnd   = "__LT_END__"
+	// findNodeCommand は、学習者のシェルで node の場所と PATH を聞く命令。GUI から起動したアプリの PATH には
+	// Homebrew や nvm の場所が入っていないので、ターミナルと同じ PATH で探し、その PATH を npm と部品にも渡す。
+	findNodeCommand = `printf '\n` + nodeBegin + `%s` + markEnd + `\n` + pathBegin + `%s` + markEnd + `\n'` +
+		` "$(command -v node)" "$PATH"`
 	// findNodeTimeout は、シェルの答えを待つ上限。過ぎたらシェルとその子を止める。
 	findNodeTimeout = 15 * time.Second
 	// installTimeout は、npm ci の取り込み（約800MB）を待つ上限。過ぎたら npm とその子を止める。
@@ -48,24 +50,25 @@ var agentFiles embed.FS
 var (
 	errNodeNotFound = errors.New("node not found in login shell")
 	errNoNodeMark   = errors.New("no node mark in shell output")
+	errNoPathMark   = errors.New("no PATH mark in shell output")
 )
 
-// markedNode は、シェルの出力から印で囲んだ node の場所を取り出す。印が無ければ ok は false。
-func markedNode(out []byte) (string, bool) {
-	_, rest, ok := strings.Cut(string(out), nodeBegin)
+// marked は、シェルの出力から begin と markEnd の印で囲んだ値を取り出す。印が無ければ ok は false。
+func marked(out []byte, begin string) (string, bool) {
+	_, rest, ok := strings.Cut(string(out), begin)
 	if !ok {
 		return "", false
 	}
 
-	node, _, ok := strings.Cut(rest, nodeEnd)
+	value, _, ok := strings.Cut(rest, markEnd)
 
-	return node, ok
+	return value, ok
 }
 
-// findNode は、学習者のシェルを対話のログインシェル（-ilc）で起こし、node の絶対パスを聞く。
+// findNode は、学習者のシェルを対話のログインシェル（-ilc）で起こし、node の絶対パスと、そのシェルの PATH を聞く。
 // nvm などは PATH を ~/.zshrc に書くので、対話のシェルにして ~/.zshrc も読ませる。
 // シェルとその子は findNodeTimeout か ctx の終わりで止め、初期化が後ろに残したものが出力を閉じなくても waitDelay で戻る。
-func (c *Client) findNode(ctx context.Context) (string, error) {
+func (c *Client) findNode(ctx context.Context) (string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, findNodeTimeout)
 	defer cancel()
 
@@ -77,27 +80,33 @@ func (c *Client) findNode(ctx context.Context) (string, error) {
 	// 初期化が後ろに残したものが出力を閉じないときは、答えを出した後でも err が入る。答えが読めれば使う
 	out, runErr := cmd.Output()
 
-	node, ok := markedNode(out)
+	node, ok := marked(out, nodeBegin)
 	if !ok {
-		return "", fmt.Errorf("%w: %s -ilc: %w", errNodeNotFound, c.shell, errors.Join(errNoNodeMark, runErr))
+		return "", "", fmt.Errorf("%w: %s -ilc: %w", errNodeNotFound, c.shell, errors.Join(errNoNodeMark, runErr))
+	}
+
+	path, ok := marked(out, pathBegin)
+	if !ok || path == "" {
+		return "", "", fmt.Errorf("%w: %s -ilc: %w", errNodeNotFound, c.shell, errors.Join(errNoPathMark, runErr))
 	}
 
 	if !filepath.IsAbs(node) {
-		return "", fmt.Errorf("%w: %q", errNodeNotFound, node)
+		return "", "", fmt.Errorf("%w: %q", errNodeNotFound, node)
 	}
 
 	if info, err := os.Stat(node); err != nil || info.IsDir() {
-		return "", fmt.Errorf("%w: %s", errNodeNotFound, node)
+		return "", "", fmt.Errorf("%w: %s", errNodeNotFound, node)
 	}
 
-	return node, nil
+	return node, path, nil
 }
 
 // install は、アプリに入れた版の部品がまだ取り込まれていなければ、npm ci で取り込む。npm は node と同じフォルダのものを直に起動する
-// （asdf・mise・Volta では npm が台本や実行ファイルなので、node の引数にしない）。PATH の先頭には node のフォルダを入れる。
+// （asdf・mise・Volta では npm が台本や実行ファイルなので、node の引数にしない）。PATH には、node を見つけたシェルの path を渡す
+// （asdf の shim は asdf の本体を PATH で探すので、GUI の PATH では動かない）。
 // 取り込みのスクリプトは動かさない（部品の実行ファイルは OS ごとの optionalDependencies で入る）。
 // npm とその子は installTimeout か ctx の終わりで止める。
-func (c *Client) install(ctx context.Context, node string) error {
+func (c *Client) install(ctx context.Context, node, path string) error {
 	c.installMu.Lock()
 	defer c.installMu.Unlock()
 
@@ -137,7 +146,7 @@ func (c *Client) install(ctx context.Context, node string) error {
 
 	cmd := exec.CommandContext(ctx, npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
 	cmd.Dir = c.dir
-	cmd.Env = withNodePath(c.environ, node)
+	cmd.Env = setEnv(c.environ, "PATH", path)
 	cmd.WaitDelay = waitDelay
 	stopWithChildren(cmd)
 
@@ -152,15 +161,15 @@ func (c *Client) install(ctx context.Context, node string) error {
 	return nil
 }
 
-// command は、agent の部品を起動する命令を作る。部品は学習者の設定から分けて起動する
-// （設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
-func (c *Client) command(ctx context.Context, agent agentconnection.Agent, node string) (*exec.Cmd, error) {
+// command は、agent の部品を起動する命令を作る。PATH には node を見つけたシェルの path を渡し、部品が node を子のプロセスで呼べるようにする。
+// 部品は学習者の設定から分けて起動する（設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
+func (c *Client) command(ctx context.Context, agent agentconnection.Agent, node, path string) (*exec.Cmd, error) {
 	entry, ok := entries[agent]
 	if !ok {
 		return nil, agentconnection.ErrInvalidAgent
 	}
 
-	env := withNodePath(c.environ, node)
+	env := setEnv(c.environ, "PATH", path)
 
 	switch agent {
 	case agentconnection.AgentClaudeCode:
@@ -212,26 +221,6 @@ func (c *Client) prepareCodexHome() (string, string, error) {
 	}
 
 	return codexHome, emptyHome, nil
-}
-
-// withNodePath は、environ の PATH の先頭に node のフォルダを足す。部品が node を子のプロセスで呼べるようにする。
-func withNodePath(environ []string, node string) []string {
-	path := filepath.Dir(node)
-	if current := getEnv(environ, "PATH"); current != "" {
-		path += string(os.PathListSeparator) + current
-	}
-
-	return setEnv(environ, "PATH", path)
-}
-
-func getEnv(environ []string, key string) string {
-	for _, kv := range environ {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == key {
-			return v
-		}
-	}
-
-	return ""
 }
 
 // setEnv は、environ の key を value にした写しを返す。元の environ は変えない。

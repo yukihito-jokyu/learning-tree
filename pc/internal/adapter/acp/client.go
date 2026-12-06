@@ -68,18 +68,18 @@ func NewClient(dir, shell, homeDir string, environ []string) *Client {
 // Connect は、agent の接続の部品を起動し、初めのやり取りとログインの確かめをする。
 // 部品は、学習者のログインシェルで見つけた node で、取り込んだ場所から起動する。初めて使うときは npm ci で取り込む。
 func (c *Client) Connect(ctx context.Context, agent agentconnection.Agent) (<-chan struct{}, error) {
-	node, err := c.findNode(ctx)
+	node, path, err := c.findNode(ctx)
 	if err != nil {
 		return nil, &agentconnection.ConnectError{Reason: agentconnection.ReasonNodeNotFound, Err: err}
 	}
 
-	if installErr := c.install(ctx, node); installErr != nil {
+	if installErr := c.install(ctx, node, path); installErr != nil {
 		return nil, &agentconnection.ConnectError{Reason: agentconnection.ReasonInstallFailed, Err: installErr}
 	}
 
 	procCtx, stop := context.WithCancel(ctx)
 
-	cmd, err := c.command(procCtx, agent, node)
+	cmd, err := c.command(procCtx, agent, node, path)
 	if err != nil {
 		stop()
 

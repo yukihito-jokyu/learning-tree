@@ -12,8 +12,11 @@ import (
 	"time"
 )
 
-// basePath は、GUI から起動したアプリの PATH。ここには node が無い。
-const basePath = "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
+// guiPath は、GUI から起動したアプリの PATH。ここには node も asdf の本体も無い。
+const guiPath = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+// basePath は、GUI から起動したアプリの環境変数の PATH。
+const basePath = "PATH=" + guiPath
 
 // stopMargin は、止めてから戻るまでに許す時間の余り。台本は30秒眠るので、止められなければこれを超える。
 // 全部のテストを並べて回すと起動だけで2秒ほどかかるので、余りを大きく取る。
@@ -32,8 +35,9 @@ func TestClient_findNode(t *testing.T) {
 		nodeOnPath bool
 		// stopAfter が 0 でなければ、その時間で ctx を止める（終了の手順8）
 		stopAfter time.Duration
-		wantNode  bool
-		wantErr   error
+		// wantNode なら、node の場所と、node のフォルダから始まるシェルの PATH を返す
+		wantNode bool
+		wantErr  error
 		// within は、呼んでから戻るまでの上限
 		within time.Duration
 	}{
@@ -88,7 +92,7 @@ func TestClient_findNode(t *testing.T) {
 
 			environ := []string{"HOME=" + home, basePath}
 			if tt.nodeOnPath {
-				environ = withNodePath(environ, node)
+				environ = []string{"HOME=" + home, "PATH=" + filepath.Dir(node) + ":" + guiPath}
 			}
 
 			ctx := stoppingContext(t, tt.stopAfter)
@@ -96,7 +100,7 @@ func TestClient_findNode(t *testing.T) {
 			c := NewClient(filepath.Join(home, "agents"), shell, home, environ)
 
 			start := time.Now()
-			got, err := c.findNode(ctx)
+			got, path, err := c.findNode(ctx)
 
 			assertWithin(t, start, tt.within)
 
@@ -104,8 +108,8 @@ func TestClient_findNode(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 
-			if tt.wantNode && got != node {
-				t.Errorf("node = %q, want %q", got, node)
+			if tt.wantNode {
+				assertFoundNode(t, got, path, node)
 			}
 		})
 	}
@@ -116,30 +120,37 @@ func TestClient_install(t *testing.T) {
 
 	tests := []struct {
 		name string
-		// npm は、node と同じフォルダに置く npm の台本の中身。{{out}} は npm が受けたものを書くファイルに変える
+		// npm は、node と同じフォルダに置く npm の中身（#! の行から）。{{out}} は受けたものを書くファイルに変える
 		npm string
 		// stopAfter が 0 でなければ、その時間で ctx を止める（終了の手順8）
 		stopAfter time.Duration
 		wantErr   bool
-		// wantOut は、npm が受けた引数と PATH の先頭（成功のときだけ見る）
+		// wantOut は、npm（か asdf の本体）が受けた引数と PATH（成功のときだけ見る）。{{path}} は渡した PATH に変える
 		wantOut string
 		within  time.Duration
 	}{
 		{
-			name:    "node と同じ場所の npm を直に起動し、PATH の先頭に node のフォルダを入れる",
-			npm:     "echo \"$* ${PATH%%:*}\" > '{{out}}'\n",
-			wantOut: "ci --ignore-scripts --no-audit --no-fund {{nodeDir}}\n",
+			name:    "node と同じ場所の npm を直に起動し、node を見つけたシェルの PATH を渡す",
+			npm:     "#!/bin/sh\necho \"$* $PATH\" > '{{out}}'\n",
+			wantOut: "ci --ignore-scripts --no-audit --no-fund {{path}}\n",
+			within:  stopMargin,
+		},
+		{
+			// asdf 0.16 以降の shim の形。asdf の本体は、シェルの PATH にあり GUI の PATH には無い場所に置く
+			name:    "asdf の shim（exec asdf exec）の npm でも、シェルの PATH で asdf を見つけて npm ci が通る",
+			npm:     "#!/usr/bin/env bash\n# asdf-plugin: nodejs 22.12.0\nexec asdf exec \"npm\" \"$@\"\n",
+			wantOut: "exec npm ci --ignore-scripts --no-audit --no-fund\n",
 			within:  stopMargin,
 		},
 		{
 			name:    "npm ci が失敗すると、エラーを返して取り込んだ印を書かない",
-			npm:     "echo 'network error' >&2\nexit 1\n",
+			npm:     "#!/bin/sh\necho 'network error' >&2\nexit 1\n",
 			wantErr: true,
 			within:  stopMargin,
 		},
 		{
 			name:      "npm ci が終わらなくても、ctx を止めると npm とその子を止めて戻る",
-			npm:       "sleep 30 &\nsleep 30\n",
+			npm:       "#!/bin/sh\nsleep 30 &\nsleep 30\n",
 			stopAfter: 200 * time.Millisecond,
 			wantErr:   true,
 			within:    stopMargin,
@@ -153,7 +164,13 @@ func TestClient_install(t *testing.T) {
 			home := t.TempDir()
 			out := filepath.Join(home, "npm-out")
 			node := writeScript(t, filepath.Join(home, "nvm", "bin", "node"), "exit 0\n")
-			writeScript(t, filepath.Join(home, "nvm", "bin", "npm"), strings.ReplaceAll(tt.npm, "{{out}}", out))
+			writeExecutable(t, filepath.Join(home, "nvm", "bin", "npm"), strings.ReplaceAll(tt.npm, "{{out}}", out))
+			// asdf の本体の代わり。受けた引数を書いて成功する
+			brew := filepath.Join(home, "brew", "bin")
+			writeScript(t, filepath.Join(brew, "asdf"), "echo \"$*\" > '"+out+"'\n")
+
+			// node を見つけたシェルの PATH。GUI の PATH には無い asdf の場所を含む
+			path := filepath.Dir(node) + ":" + brew + ":" + guiPath
 
 			ctx := stoppingContext(t, tt.stopAfter)
 
@@ -161,7 +178,7 @@ func TestClient_install(t *testing.T) {
 			c := NewClient(dir, "/bin/sh", home, []string{"HOME=" + home, basePath})
 
 			start := time.Now()
-			err := c.install(ctx, node)
+			err := c.install(ctx, node, path)
 
 			assertWithin(t, start, tt.within)
 
@@ -175,7 +192,7 @@ func TestClient_install(t *testing.T) {
 			}
 
 			if !tt.wantErr {
-				assertFile(t, out, strings.ReplaceAll(tt.wantOut, "{{nodeDir}}", filepath.Dir(node)))
+				assertFile(t, out, strings.ReplaceAll(tt.wantOut, "{{path}}", path))
 			}
 		})
 	}
@@ -243,13 +260,33 @@ func assertFile(t *testing.T, path, want string) {
 func writeScript(t *testing.T, path, body string) string {
 	t.Helper()
 
-	writeFile(t, path, "#!/bin/sh\n"+body)
+	return writeExecutable(t, path, "#!/bin/sh\n"+body)
+}
+
+// writeExecutable は、path に content（#! の行から）を書いて、実行できるようにする。
+func writeExecutable(t *testing.T, path, content string) string {
+	t.Helper()
+
+	writeFile(t, path, content)
 
 	if err := os.Chmod(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
 	return path
+}
+
+// assertFoundNode は、findNode が node の場所と、node のフォルダから始まるシェルの PATH を返したかを確かめる。
+func assertFoundNode(t *testing.T, got, path, node string) {
+	t.Helper()
+
+	if got != node {
+		t.Errorf("node = %q, want %q", got, node)
+	}
+
+	if want := filepath.Dir(node) + ":"; !strings.HasPrefix(path, want) {
+		t.Errorf("PATH = %q, want %q から始まる", path, want)
+	}
 }
 
 func writeFile(t *testing.T, path, body string) {
