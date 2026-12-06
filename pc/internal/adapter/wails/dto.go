@@ -369,11 +369,14 @@ type VoiceResponse struct {
 	Transcript string  `json:"transcript"`
 }
 
-// VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。
+// VoicevoxSpeakerResponse は、VOICEVOX の話者の1つの声の型。Credit は YouTube の説明に入れる表記、
+// NonCommercial は非営利の目的だけで使えるキャラクターか。
 type VoicevoxSpeakerResponse struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Style string `json:"style"`
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Style         string `json:"style"`
+	Credit        string `json:"credit"`
+	NonCommercial bool   `json:"nonCommercial"`
 }
 
 // VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
@@ -382,6 +385,7 @@ type VoicePageResponse struct {
 	Selection        VoiceSelection             `json:"selection"`
 	Engines          *[]VoiceEngineResponse     `json:"engines"`
 	Voices           *[]VoiceResponse           `json:"voices"`
+	VoicevoxVersion  string                     `json:"voicevoxVersion"`
 	VoicevoxSpeakers *[]VoicevoxSpeakerResponse `json:"voicevoxSpeakers"`
 	Error            string                     `json:"error"`
 }
@@ -394,7 +398,8 @@ func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 			Speaker:     out.Selection.Speaker,
 			VoicevoxURL: out.Selection.VoicevoxURL,
 		},
-		Error: out.Error,
+		VoicevoxVersion: out.VoicevoxVersion,
+		Error:           out.Error,
 	}
 
 	if out.Engines != nil {
@@ -428,7 +433,9 @@ func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 	if out.VoicevoxSpeakers != nil {
 		speakers := make([]VoicevoxSpeakerResponse, 0, len(out.VoicevoxSpeakers))
 		for _, s := range out.VoicevoxSpeakers {
-			speakers = append(speakers, VoicevoxSpeakerResponse{ID: s.ID, Name: s.Name, Style: s.Style})
+			speakers = append(speakers, VoicevoxSpeakerResponse{
+				ID: s.ID, Name: s.Name, Style: s.Style, Credit: s.Credit, NonCommercial: s.NonCommercial,
+			})
 		}
 
 		res.VoicevoxSpeakers = &speakers

@@ -18,6 +18,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
     speakerOptions,
     pickSpeaker,
     credit,
+    nonCommercial,
     voices,
     makeDefault,
     sendingDefault,
@@ -45,6 +46,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
         speakerOptions={speakerOptions}
         onPickSpeaker={pickSpeaker}
         credit={credit}
+        nonCommercial={nonCommercial}
         onRecheck={onRecheck}
       />
       <VoiceListPanel voices={voices} onMakeDefault={makeDefault} sending={sendingDefault} listRef={listRef} />
