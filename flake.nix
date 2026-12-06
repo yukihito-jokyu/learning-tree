@@ -67,7 +67,14 @@
               DRAWIO_BIN = "${pkgs.drawio}/bin/drawio";
             }
           );
-          ci = pkgs.mkShellNoCC (checkEnv // { packages = checkTools; });
+          # go test -race は Linux では cgo と C のコンパイラが要る（macOS では要らない）
+          # mkShell にすると macOS で xcrun が入れ替わり git が動かなくなるので、Linux にだけ C のコンパイラを足す
+          ci = pkgs.mkShellNoCC (
+            checkEnv
+            // {
+              packages = checkTools ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.stdenv.cc;
+            }
+          );
         }
       );
 
