@@ -155,7 +155,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | なし（`/projects` の上のモーダル。`ProjectCreateDialog`） | `screens/projects/` | なし（`/projects` の「プロジェクトを作る」） |
 | プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
-| テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | `/templates/new` | `screens/templates/`（テンプレートの画面と欄・差し込む項目を共有する） | なし（`/templates` の「テンプレートを作る」） |
+| テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
 
 ### 2.4 取り次ぎ役との1通
 

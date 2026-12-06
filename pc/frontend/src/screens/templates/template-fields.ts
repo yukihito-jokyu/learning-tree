@@ -1,6 +1,6 @@
 import { codeMessage } from "../../error-messages";
 
-// テンプレートの画面と作る画面で使う、種類・差し込む項目・送られる文の例・送る前の確かめ
+// テンプレートの画面と作るモーダルで使う、種類・差し込む項目・送られる文の例・送る前の確かめ
 
 export type TemplateKind = "root" | "derive";
 

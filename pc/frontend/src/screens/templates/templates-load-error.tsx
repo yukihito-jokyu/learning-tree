@@ -2,7 +2,18 @@ import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
+import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { errorMessage } from "../../error-messages";
+
+// 一覧を読んでいる間。区画の代わりに出す
+export function TemplatesLoading() {
+  return (
+    <div className="flex gap-6">
+      <Skeleton className="h-80 w-72" />
+      <Skeleton className="h-80 flex-1" />
+    </div>
+  );
+}
 
 // 一覧の読み直しの失敗。区画の上に出し、保存した中身も保存していない変更も画面に残したことを添える
 export function RefetchErrorBanner({ error, onRetry }: { error: unknown; onRetry: () => void }) {

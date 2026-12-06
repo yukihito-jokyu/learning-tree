@@ -52,3 +52,5 @@ export function useTemplateEdits(templates: readonly TemplateResponse[]) {
     },
   };
 }
+
+export type TemplateEdits = ReturnType<typeof useTemplateEdits>;
