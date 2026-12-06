@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@learning-tree/ui/components/button";
-import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
-import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { PlusIcon } from "@learning-tree/ui/icons/plus";
-import { errorMessage } from "../../error-messages";
 import { templateListQueryOptions } from "../../queries/template";
+import { RefetchErrorBanner, TemplatesLoadError } from "./templates-load-error";
 import { TemplateWorkspace } from "./template-workspace";
 
 // テンプレートの画面。左に種類の切り替えと一覧、中に選んだテンプレートの編集、右に差し込める項目を出す
@@ -22,20 +20,16 @@ export function TemplatesScreen() {
         </div>
       );
     }
-    if (error !== null) {
-      const text = errorMessage(error);
-      return (
-        <ErrorState
-          icon={<CircleAlertIcon className="size-8" />}
-          title={text.title}
-          description={text.description}
-          onRetry={() => {
-            void refetch();
-          }}
-        />
-      );
+    // 読み直しに失敗しても、読めた一覧があれば区画を残す（保存していない変更を消さない）
+    if (data === undefined) {
+      return <TemplatesLoadError error={error} onRetry={() => void refetch()} />;
     }
-    return <TemplateWorkspace templates={data} />;
+    return (
+      <>
+        {error !== null && <RefetchErrorBanner error={error} onRetry={() => void refetch()} />}
+        <TemplateWorkspace templates={data} />
+      </>
+    );
   };
 
   return (
