@@ -13,7 +13,7 @@ pre-commit:
       run: golangci-lint fmt --diff {staged_files}
     lint-ts:
       glob: "**/*.{ts,tsx}"
-      run: pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error {staged_files}
+      run: pnpm exec oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error --no-error-on-unmatched-pattern {staged_files}
     lint-go:
       glob: "{pc,mobile}/**/*.go"
       run: task lint:go
