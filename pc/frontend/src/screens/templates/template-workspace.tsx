@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { TemplateDeleteDialog } from "./template-delete-dialog";
 import { TemplateEditor } from "./template-editor";
 import { TemplateKindEmpty } from "./template-kind-empty";
 import { TemplateLeaveDialog } from "./template-leave-dialog";
@@ -10,7 +10,8 @@ import { useTemplateEditSave } from "./use-template-edit-save";
 import type { TemplateEdits } from "./use-template-edits";
 
 type TemplateWorkspaceProps = {
-  templates: readonly TemplateResponse[];
+  // テンプレートの一覧（pickTemplate が選ぶ元）
+  templates: Parameters<typeof pickTemplate>[0];
   // 保存していない変更。作るモーダルも見るので TemplatesScreen で持つ
   edits: TemplateEdits;
   // 種類のテンプレートが無いときの「テンプレートを作る」で呼ぶ。作るモーダルを開く
@@ -25,10 +26,14 @@ export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorksp
   const { kind, list, selected } = pickTemplate(templates, search);
   // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ。選び直したら前のテンプレートの誤りを消す
   const editor = useTemplateEditSave(selected?.id);
-  const { rootRef, openDelete, deleteDialog } = useTemplateDelete(templates, (deleted) => {
-    edits.discard(deleted.id);
-    editor.clearError();
-    void navigate({ search: { kind } });
+  const { rootRef, openDelete, deleting } = useTemplateDelete({
+    templates,
+    kind,
+    onDeleted: (deleted) => {
+      edits.discard(deleted.id);
+      editor.clearError();
+      void navigate({ search: { kind } });
+    },
   });
 
   const select = (templateId: string) => {
@@ -71,7 +76,10 @@ export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorksp
           }}
         />
       )}
-      {deleteDialog}
+      {deleting === null ? null : (
+        // 欄（TemplateEditor）と同じ親に並ぶので、欄のキー（テンプレートの ID）と重ならないキーにする
+        <TemplateDeleteDialog key={`delete-${deleting.template.id}`} deleting={deleting} />
+      )}
       <TemplateLeaveDialog editedNames={edits.editedNames} />
     </div>
   );

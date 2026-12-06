@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type {
   TemplateResponse,
@@ -12,14 +13,18 @@ import {
   useUpdateDraftTemplateMutation,
   useUpdateTemplateMutation,
 } from "../../queries/template";
-import { splitTemplateError } from "./template-errors";
+import { errorField, splitTemplateError } from "./template-errors";
+import type { TemplateField } from "./template-fields";
 
 // 保存の結果。draft と saved は保存後の状態。conflict は版が合わなかった（読み直した新しい内容で欄を作り直す）
 export type TemplateSaveOutcome = "draft" | "saved" | "conflict" | "failed";
 
+// 保存の結果と、誤りを出した欄（呼び手がその欄へ移る）。欄の誤りでなければ field は undefined
+export type TemplateSaveResult = { outcome: TemplateSaveOutcome; field: TemplateField | undefined };
+
 // テンプレートの画面の保存と複製。asDraft なら検査なしで下書きのまま保存し（op=save_draft）、そうでなければ検査して保存済みにする
-// （op=save）。成功したら Toast を出す。保存の答えで一覧を読み直す。誤りは選び直すまで画面の側で持つ
-// selectedId は選んでいるテンプレート。変わったら（一覧で選び直す・種類を変える・作る・複製する・削除する）、前のテンプレートの誤りを消す
+// （op=save）。成功したら Toast を出す。保存の答えで一覧を読み直す。誤りは選んでいるテンプレートが変わるまで持つ
+// （一覧で選び直す・種類を変える・作る・複製する・削除する）
 export function useTemplateEditSave(selectedId: string | undefined) {
   const [error, setError] = useState<unknown>(null);
   const [shownId, setShownId] = useState(selectedId);
@@ -32,21 +37,27 @@ export function useTemplateEditSave(selectedId: string | undefined) {
   const updateDraft = useUpdateDraftTemplateMutation();
   const copy = useDuplicateTemplateMutation();
 
-  const save = async (request: UpdateTemplateRequest, asDraft: boolean): Promise<TemplateSaveOutcome> => {
+  const save = async (request: UpdateTemplateRequest, asDraft: boolean): Promise<TemplateSaveResult> => {
     setError(null);
     try {
       const res = asDraft ? await updateDraft.mutateAsync(request) : await update.mutateAsync(request);
       if (res === null) {
-        return "failed";
+        return { outcome: "failed", field: undefined };
       }
       // 文はデザインの「「<名前>」を保存しました」。下書きはデザインに文が無いので設計書の動詞の過去の形
       showToast({
         message: res.state === "draft" ? "下書きを保存しました" : `「${request.name.trim()}」を保存しました`,
       });
-      return res.state === "draft" ? "draft" : "saved";
+      return { outcome: res.state === "draft" ? "draft" : "saved", field: undefined };
     } catch (error_) {
-      setError(error_);
-      return errorCode(error_) === "REVISION_CONFLICT" ? "conflict" : "failed";
+      // 呼び手が誤りの欄へ移ったときに欄へ誤りの文が結ばれているよう、返す前に誤りを描く
+      flushSync(() => {
+        setError(error_);
+      });
+      return {
+        outcome: errorCode(error_) === "REVISION_CONFLICT" ? "conflict" : "failed",
+        field: errorField(splitTemplateError(error_)),
+      };
     }
   };
 

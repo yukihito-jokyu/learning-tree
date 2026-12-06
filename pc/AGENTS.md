@@ -21,7 +21,7 @@ pc/
     adapter/folder/             OS のフォルダを調べる（既存か・書き込めるか）
     infra/                      設定・ログ・保存先
   frontend/                     画面（React・Vite・Tailwind CSS v4）
-    src/screens/<画面>/          画面ごとに1つのフォルダ。その画面だけの部品もここに置く
+    src/screens/<画面>/          画面ごとに1つのフォルダ。その画面だけの部品とフック（use-<名前>.ts）もここに置く
     bindings/                   Wails が作る（手で直さない）
   build/                        Wails の設定。macOS と Windows のものだけを置く
 ```
@@ -62,6 +62,9 @@ pc/
 - 部品は `@learning-tree/ui` から使う。shadcn の部品をこの画面の中に入れない
 - PC の部品を使う（NavItem・Menu・Tooltip）。すべての操作をキーボードだけでできるようにする。窓の最小は 960×600
 - `@wailsio/runtime` は、bindings を使い始めるときに入れる（Vite 用の部品が bindings を要るため）
+- 部品が状態・中核の呼び出し・フォーカスの移動などの判断を持つときは、その処理を `use-<名前>.ts` に分け、部品は見せることだけにする。置き場所は使う画面のフォルダ（`screens/<画面>/`）。中核を読み書きするものは今どおり `src/queries/` に置く。開く・閉じるだけのような小さな `useState` は部品に残してよい（pc-implement の rules 10.9）
+- `useEffect` はできるだけ使わない。状態から決まる値は描画中に計算し、操作で起きることはイベントの手当てに書き、入力が替わったら初めからにするのは `key` で行う。中核の読み書きは TanStack Query、外の仕組みへの購読（Wails の `Events.On` など）は `useSyncExternalStore` にする。それらで書けない購読と DOM の命令（ref のコールバックや属性で代えられないもの）だけ `useEffect` にし、その行に理由のコメントを書く（rules 10.10）
+- 判断を持つフックにはテストを書く。同じフォルダの `use-<名前>.test.ts(x)` に Vitest と Testing Library で書き、bindings は手書きの差し替えにする（rules 9.3）
 
 ## アイコン
 
@@ -76,7 +79,8 @@ cd build && wails3 generate icons -input appicon.png -macfilename darwin/icons.i
 
 ## コマンド
 
-| 目的         | コマンド（`pc/` で） |
-| ------------ | -------------------- |
-| 開発の起動   | `wails3 dev`         |
-| アプリを作る | `wails3 build`       |
+| 目的         | コマンド（`pc/` で）                            |
+| ------------ | ----------------------------------------------- |
+| 開発の起動   | `wails3 dev`                                    |
+| アプリを作る | `wails3 build`                                  |
+| 画面のテスト | `pnpm --filter @learning-tree/pc-frontend test` |

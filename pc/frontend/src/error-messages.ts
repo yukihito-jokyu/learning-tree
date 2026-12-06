@@ -1,4 +1,4 @@
-type ErrorText = { title: string; description: string };
+export type ErrorText = { title: string; description: string };
 
 const messages: Record<string, ErrorText> = {
   AGENT_CONNECTION_INVALID_AGENT: {

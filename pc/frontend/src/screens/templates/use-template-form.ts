@@ -1,22 +1,43 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { editorStatus } from "./editor-status";
 import { checkPlaceholders, checkTemplateFields, templateFields } from "./template-fields";
 import type { TemplateField, TemplateKind } from "./template-fields";
-import type { TemplateErrors } from "./template-errors";
+import type { TemplateEditSave } from "./use-template-edit-save";
 
 export type TemplateContent = Record<TemplateField, string>;
 
-type TemplateFormOptions = {
+export type TemplateFormOptions = {
+  template: TemplateResponse;
   kind: TemplateKind;
+  // 今の欄の値（保存していない変更があればそれ）
   content: TemplateContent;
+  dirty: boolean;
+  // 保存と複製。誤りは欄を作り直しても残るよう、呼び手が欄の外で持つ
+  editor: TemplateEditSave;
   onChange: (content: TemplateContent) => void;
-  errors: TemplateErrors;
-  clearError: () => void;
+  // 保存していない変更を捨てて、保存してある中身に戻す
+  onDiscard: () => void;
+  onDuplicated: (templateId: string) => void;
 };
 
-// テンプレートの画面の、名前・説明・長さ・指示文の欄の誤りと送る前の確かめと「差し込む」。値は呼び手が持つ。
-// 中核の答えの誤りはその欄へ戻す
-export function useTemplateForm({ kind, content, onChange, errors, clearError }: TemplateFormOptions) {
+// テンプレートの画面の編集の区画の判断。名前・説明・長さ・指示文の欄の誤りと送る前の確かめと「差し込む」、保存・下書きの保存・
+// 複製・変更の取り消し。値は呼び手が持つ。中核の答えの誤りはその欄へ戻す。
+// 「保存する」は検査して保存済みにする。必ず入れる項目がそろわない・差し込めない名前がある・名前が空・直すことが無いときは
+// 押せない。「下書きを保存する」は検査なしで保存する（設計書の op=save_draft は draft だけ）。保存したら保存した中身に、
+// 版が合わなければ読み直した新しい内容に、欄を作り直す。「複製する」は保存してある中身を写した下書きを作って写しを選ぶ
+export function useTemplateForm({
+  template,
+  kind,
+  content,
+  dirty,
+  editor,
+  onChange,
+  onDiscard,
+  onDuplicated,
+}: TemplateFormOptions) {
+  const { errors, clearError } = editor;
   // 送る前の確かめで誤りが見つかったか。見つかった後は、入力に合わせて誤りを出し直す
   const [checked, setChecked] = useState(false);
   // 指示文の欄の書いている位置。まだ触っていなければ文の最後
@@ -31,24 +52,19 @@ export function useTemplateForm({ kind, content, onChange, errors, clearError }:
   // 差し込む項目の確かめ（必ず入れる項目の印・「入っています」・保存できるか）
   const placeholderCheck = checkPlaceholders(kind, content.body);
   const shown: Partial<Record<TemplateField, string>> = { ...errors, ...(checked ? fieldErrors : {}) };
-
-  // 誤りは該当の欄へ戻す
-  useEffect(() => {
-    const pairs = [
-      [errors.name, nameRef],
-      [errors.description, descriptionRef],
-      [errors.lengthLabel, lengthLabelRef],
-      [errors.body, bodyRef],
-    ] as const;
-    pairs.find(([fieldError]) => fieldError !== undefined)?.[1].current?.focus();
-  }, [errors.name, errors.description, errors.lengthLabel, errors.body]);
+  const status = editorStatus(template, content, dirty, placeholderCheck);
+  const isDraft = template.state === "draft";
+  const canSave = (dirty || isDraft) && status.tone !== "error";
 
   // 送ってよいかを返す。誤りがあれば欄の下に出し、最初の誤りの欄へ移る
   const check = (): boolean => {
     const invalid = templateFields.find((field) => fieldErrors[field] !== undefined);
     if (invalid !== undefined) {
-      setChecked(true);
-      clearError();
+      // 移った時点の欄に誤りの文が結ばれているよう、誤りを描いてから移す
+      flushSync(() => {
+        setChecked(true);
+        clearError();
+      });
       refs[invalid].current?.focus();
       return false;
     }
@@ -81,6 +97,30 @@ export function useTemplateForm({ kind, content, onChange, errors, clearError }:
     setCaret(bodyRef.current?.selectionStart ?? null);
   };
 
+  const save = async (asDraft: boolean) => {
+    if (!check()) {
+      return;
+    }
+    const { outcome, field } = await editor.save(
+      { templateId: template.id, ...content, expectedRevision: template.revision },
+      asDraft,
+    );
+    if (outcome !== "failed") {
+      onDiscard();
+    }
+    // 中核の答えの誤りは該当の欄へ戻す（誤りは editor.save が描いてから返す）
+    if (field !== undefined) {
+      refs[field].current?.focus();
+    }
+  };
+
+  const duplicate = async () => {
+    const id = await editor.duplicate(template.id);
+    if (id !== null) {
+      onDuplicated(id);
+    }
+  };
+
   return {
     kind,
     content,
@@ -93,8 +133,29 @@ export function useTemplateForm({ kind, content, onChange, errors, clearError }:
     lengthLabelRef,
     bodyRef,
     shown,
-    check,
     placeholderCheck,
+    status,
+    isDraft,
+    canSave,
+    banner: errors.banner,
+    pending: editor.pending,
+    duplicating: editor.duplicating,
+    // 「保存する」（フォームの送信）。押せないときは何もしない
+    submit: () => {
+      if (canSave) {
+        void save(false);
+      }
+    },
+    saveDraft: () => {
+      void save(true);
+    },
+    duplicate: () => {
+      void duplicate();
+    },
+    discard: () => {
+      clearError();
+      onDiscard();
+    },
   };
 }
 
