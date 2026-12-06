@@ -37,13 +37,10 @@ var sessionModes = map[agentconnection.Agent]sdk.SessionModeId{
 	agentconnection.AgentCodex:      "workspace-write",
 }
 
-// usageLimitPattern は、作成の AI が利用の上限に当たったと読む文。ACP でどう返るかは確かめていない
-// （設計書の未決「作成のAIが利用の上限に当たったとき、ACPの答えで上限と戻る時…」）。Claude Code の CLI の
-// 「Claude AI usage limit reached|<戻る時刻の UNIX 秒>」と、両方の AI の「usage limit」「rate limit」の文を上限とみなす。
-var (
-	usageLimitPattern = regexp.MustCompile(`(?i)usage limit|rate limit|limit reached|hit your limit`)
-	resetAtPattern    = regexp.MustCompile(`limit reached\|(\d{10})`)
-)
+// usageLimitLine は、作成の AI が利用の上限に当たったと読む1行。設計書 IF020 の「U033 が決まるまでの暫定の見分け方」で、
+// 行全体が Claude Code の「Claude AI usage limit reached|<戻る時刻の UNIX 秒（10けた）>」のときだけ上限とみなす。
+// 見るのは JSON-RPC のエラーと end_turn 以外の答えだけで、end_turn で作り終えた答えは上限とみなさない。
+var usageLimitLine = regexp.MustCompile(`^Claude AI usage limit reached\|(\d{10})$`)
 
 var errNotConnected = errors.New("acp: not connected")
 
@@ -214,17 +211,22 @@ func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt) (sdk
 	return sess.SessionId, nil
 }
 
-// answerOf は、session/prompt の答えを、処理役に返す結果にする。end_turn でも、最後の文が上限の知らせなら上限とする。
+// answerOf は、session/prompt の答えを、処理役に返す結果にする。end_turn 以外で終わり、最後の行が上限の1行なら上限とする。
+// end_turn で作り終えた答えは、最後の行にかかわらず上限とみなさない。
 func answerOf(lc *liveConn, s *activeSession, resp sdk.PromptResponse, err error) (*usecase.AgentResult, error) {
 	if err != nil {
 		return nil, sessionErrorOf(lc, fmt.Errorf("session/prompt: %w", err), s.last())
 	}
 
-	if usageLimitPattern.MatchString(s.last()) {
+	if resp.StopReason == sdk.StopReasonEndTurn {
+		return &usecase.AgentResult{StopReason: string(resp.StopReason)}, nil
+	}
+
+	if reset, ok := usageLimitOf(s.last()); ok {
 		return nil, &agentconnection.SessionError{
 			Failure: agentconnection.FailureUsageLimited,
-			ResetAt: resetAtOf(s.last()),
-			Err:     fmt.Errorf("%w: %s", errUsageLimited, s.last()),
+			ResetAt: reset,
+			Err:     fmt.Errorf("%w: stop reason %s", errUsageLimited, resp.StopReason),
 		}
 	}
 
@@ -250,10 +252,10 @@ func sessionErrorOf(lc *liveConn, err error, lastLine string) error {
 		return &agentconnection.SessionError{Failure: agentconnection.FailureLoginRequired, Err: err}
 	}
 
-	if text := reqErr.Message + " " + string(reqErr.Data) + " " + lastLine; usageLimitPattern.MatchString(text) {
+	if reset, ok := usageLimitOf(reqErr.Message, dataText(reqErr.Data), lastLine); ok {
 		return &agentconnection.SessionError{
 			Failure: agentconnection.FailureUsageLimited,
-			ResetAt: resetAtOf(text),
+			ResetAt: reset,
 			Err:     err,
 		}
 	}
@@ -265,19 +267,33 @@ func disconnected(lc *liveConn) error {
 	return &agentconnection.SessionError{Failure: agentconnection.FailureDisconnected, Err: lc.proc.exitError()}
 }
 
-// resetAtOf は、上限の文から戻る時刻を読む。読めなければゼロの値。
-func resetAtOf(text string) time.Time {
-	m := resetAtPattern.FindStringSubmatch(text)
-	if m == nil {
-		return time.Time{}
+// usageLimitOf は、texts のどれかの行全体が上限の1行（usageLimitLine）なら、そこに載った UNIX 秒を戻る時刻にして返す。
+func usageLimitOf(texts ...string) (time.Time, bool) {
+	for _, text := range texts {
+		m := usageLimitLine.FindStringSubmatch(strings.TrimSpace(text))
+		if m == nil {
+			continue
+		}
+
+		sec, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil {
+			continue
+		}
+
+		return time.Unix(sec, 0).UTC(), true
 	}
 
-	sec, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil {
-		return time.Time{}
+	return time.Time{}, false
+}
+
+// dataText は、JSON-RPC のエラーの data を文にする。JSON の文字列なら中身を、ほかはそのままの文を返す。
+func dataText(data json.RawMessage) string {
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		return text
 	}
 
-	return time.Unix(sec, 0).UTC()
+	return string(data)
 }
 
 // activeSession は、開いているセッション。作成の AI の文のかけらを行にまとめ、許可の要求を断ったことを覚える。

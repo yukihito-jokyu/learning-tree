@@ -52,11 +52,40 @@ func TestRunSession(t *testing.T) {
 			},
 		},
 		{
-			name:        "最後の文が上限の知らせなら、上限と戻る時刻を返す",
+			name:        "end_turn 以外で終わり、最後の行全体が上限の1行なら、上限と戻る時刻を返す",
 			scenario:    "limit",
 			wantFailure: agentconnection.FailureUsageLimited,
-			wantResetAt: time.Unix(1767225600, 0).UTC(),
-			wantUpdates: []string{"message Claude AI usage limit reached|1767225600"},
+			wantResetAt: time.Unix(limitResetSec, 0).UTC(),
+			wantUpdates: []string{"message " + limitLine},
+		},
+		{
+			name:        "end_turn で作り終えたら、最後の行が上限の1行でも上限とみなさない",
+			scenario:    "limit_end",
+			wantResult:  &usecase.AgentResult{StopReason: "end_turn"},
+			wantUpdates: []string{"message " + limitLine},
+		},
+		{
+			name:        "end_turn で作り終えたら、最後の行に rate limit とあっても上限とみなさない",
+			scenario:    "rate_end",
+			wantResult:  &usecase.AgentResult{StopReason: "end_turn"},
+			wantUpdates: []string{"message " + rateLine},
+		},
+		{
+			name:        "end_turn 以外で終わっても、行全体が上限の1行でなければ上限とみなさない",
+			scenario:    "rate_max",
+			wantResult:  &usecase.AgentResult{StopReason: "max_tokens"},
+			wantUpdates: []string{"message " + rateLine},
+		},
+		{
+			name:        "JSON-RPC のエラーの data が上限の1行なら、上限と戻る時刻を返す",
+			scenario:    "limit_rpc",
+			wantFailure: agentconnection.FailureUsageLimited,
+			wantResetAt: time.Unix(limitResetSec, 0).UTC(),
+		},
+		{
+			name:        "JSON-RPC のエラーが rate limit の文でも、上限の1行でなければ JSON-RPC のエラーにする",
+			scenario:    "rate_rpc",
+			wantFailure: agentconnection.FailureRPCError,
 		},
 		{
 			name:        "-32000 が返るとログインが要るとし、部品を止めて接続をログインが要るとして切る",
@@ -102,6 +131,50 @@ func TestRunSession(t *testing.T) {
 
 			tt.checkRecords(t, dir)
 			tt.checkStopped(t, reasons, dir)
+		})
+	}
+}
+
+func TestUsageLimitOf(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		texts  []string
+		want   time.Time
+		wantOK bool
+	}{
+		{
+			name:   "行全体が上限の1行なら、UNIX 秒を UTC の時刻にする",
+			texts:  []string{limitLine},
+			want:   time.Unix(limitResetSec, 0).UTC(),
+			wantOK: true,
+		},
+		{
+			name:   "前後の空白は除いて見る",
+			texts:  []string{" " + limitLine + "\n"},
+			want:   time.Unix(limitResetSec, 0).UTC(),
+			wantOK: true,
+		},
+		{
+			name:   "どれか1つが上限の1行なら上限",
+			texts:  []string{"Internal error", "", limitLine},
+			want:   time.Unix(limitResetSec, 0).UTC(),
+			wantOK: true,
+		},
+		{name: "前に文が付けば上限でない", texts: []string{"結果: " + limitLine}},
+		{name: "秒が10けたでなければ上限でない", texts: []string{"Claude AI usage limit reached|176722560"}},
+		{name: "広い語は上限でない", texts: []string{"usage limit", "rate limit exceeded", "You've hit your limit"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := usageLimitOf(tt.texts...)
+			if ok != tt.wantOK || !got.Equal(tt.want) {
+				t.Errorf("usageLimitOf(%q) = %v, %v, want %v, %v", tt.texts, got, ok, tt.want, tt.wantOK)
+			}
 		})
 	}
 }
@@ -294,6 +367,23 @@ type rpcMessage struct {
 	Error   any             `json:"error,omitempty"`
 }
 
+// 上限の答えの台本の文。
+const (
+	limitResetSec = 1767225600
+	limitLine     = "Claude AI usage limit reached|1767225600"
+	rateLine      = "API の rate limit（レート制限）を解説する動画を作り終えました。"
+)
+
+// promptAnswers は、session/prompt に1行を送ってから答える台本の、送る行と終わり方。JSON-RPC のエラーで答える台本は、行を data に入れる。
+var promptAnswers = map[string]struct{ line, stopReason string }{
+	"limit":     {line: limitLine, stopReason: "max_tokens"},
+	"limit_end": {line: limitLine, stopReason: "end_turn"},
+	"rate_end":  {line: rateLine, stopReason: "end_turn"},
+	"rate_max":  {line: rateLine, stopReason: "max_tokens"},
+	"limit_rpc": {line: limitLine},
+	"rate_rpc":  {line: "rate limit exceeded"},
+}
+
 // runFakeAgent は、台本どおりに答える接続の部品として、標準入出力で JSON-RPC をやり取りする。
 func runFakeAgent(scenario, dir string) {
 	out := bufio.NewWriter(os.Stdout)
@@ -378,9 +468,20 @@ func runFakeAgent(scenario, dir string) {
 				chunk("終わり")
 				send(rpcMessage{ID: m.ID, Result: map[string]any{"stopReason": "end_turn"}})
 
-			case "limit":
-				chunk("Claude AI usage limit reached|1767225600")
-				send(rpcMessage{ID: m.ID, Result: map[string]any{"stopReason": "end_turn"}})
+			case "limit", "limit_end", "rate_end", "rate_max":
+				a := promptAnswers[scenario]
+				chunk(a.line)
+				send(rpcMessage{ID: m.ID, Result: map[string]any{"stopReason": a.stopReason}})
+
+			case "limit_rpc", "rate_rpc":
+				a := promptAnswers[scenario]
+				send(
+					rpcMessage{
+						ID:    m.ID,
+						Error: map[string]any{"code": -32603, "message": "Internal error", "data": a.line},
+					},
+				)
+
 			case "reject":
 				id := 100
 				b, err := json.Marshal(map[string]any{
