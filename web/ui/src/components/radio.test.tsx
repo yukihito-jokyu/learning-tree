@@ -93,3 +93,66 @@ describe("Radio の形", () => {
     expect(radio.closest("label")?.classList).toContain("min-h-11");
   });
 });
+
+describe("Radio の card", () => {
+  const kinds = [
+    { value: "root", label: "元の動画用", description: "元の動画を作るとき" },
+    { value: "derive", label: "派生用", description: "派生を作るとき" },
+  ] as const;
+
+  it.each([
+    { name: "選んだ枠は primary の枠と tint の地で示す", value: "root", want: "元の動画用", wantChosen: true },
+    { name: "選んでいない枠は hairline の枠のまま", value: "derive", want: "元の動画用", wantChosen: false },
+  ])("$name", ({ value, want, wantChosen }) => {
+    render(
+      <Radio
+        legend="どこで使うか"
+        name="kind"
+        options={kinds}
+        value={value}
+        variant="card"
+        onValueChange={vi.fn<(value: string) => void>()}
+      />,
+    );
+    const radio = screen.getByRole<HTMLInputElement>("radio", { name: want });
+    expect(radio.checked).toBe(wantChosen);
+    const label = radio.closest("label");
+    for (const name of ["rounded-xl", "border-border", "has-checked:border-primary", "has-checked:bg-accent"]) {
+      expect(label?.classList).toContain(name);
+    }
+  });
+
+  it("選択肢の名前は名前だけにし、説明は説明として読ませる", () => {
+    render(
+      <Radio
+        legend="どこで使うか"
+        name="kind"
+        options={kinds}
+        value="root"
+        variant="card"
+        onValueChange={vi.fn<(value: string) => void>()}
+      />,
+    );
+    const radio = screen.getByRole("radio", { name: "派生用" });
+    const description = screen.getByText("派生を作るとき");
+    expect(description.id).not.toBe("");
+    expect(radio.getAttribute("aria-describedby")).toBe(description.id);
+  });
+
+  it("説明の文を押しても、その値で onValueChange を呼ぶ", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn<(value: string) => void>();
+    render(
+      <Radio
+        legend="どこで使うか"
+        name="kind"
+        options={kinds}
+        value="root"
+        variant="card"
+        onValueChange={onValueChange}
+      />,
+    );
+    await user.click(screen.getByText("派生を作るとき"));
+    expect(onValueChange).toHaveBeenCalledWith("derive");
+  });
+});

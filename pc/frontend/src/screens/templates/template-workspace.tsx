@@ -1,40 +1,30 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { TemplateEditor } from "./template-editor";
-import { isTemplateKind, templateKinds } from "./template-fields";
-import type { TemplateKind } from "./template-fields";
 import { TemplateKindEmpty } from "./template-kind-empty";
 import { TemplateLeaveDialog } from "./template-leave-dialog";
 import { TemplateList } from "./template-list";
+import { pickTemplate } from "./templates-search";
 import { useTemplateDelete } from "./use-template-delete";
 import { useTemplateEditSave } from "./use-template-edit-save";
-import { useTemplateEdits } from "./use-template-edits";
+import type { TemplateEdits } from "./use-template-edits";
 
 type TemplateWorkspaceProps = {
   templates: readonly TemplateResponse[];
+  // 保存していない変更。作るモーダルも見るので TemplatesScreen で持つ
+  edits: TemplateEdits;
+  // 種類のテンプレートが無いときの「テンプレートを作る」で呼ぶ。作るモーダルを開く
+  onCreate: () => void;
 };
-
-// 住所の検索の部分から、出す種類と選ぶテンプレートを決める。テンプレートを選んでいればその種類、無ければ種類の最初の1つ
-function pick(
-  templates: readonly TemplateResponse[],
-  templateId: string | undefined,
-  kindChoice: TemplateKind | undefined,
-) {
-  const picked = templates.find((t) => t.id === templateId);
-  const kind: TemplateKind = picked !== undefined && isTemplateKind(picked.kind) ? picked.kind : (kindChoice ?? "root");
-  const list = templates.filter((t) => t.kind === kind);
-  return { kind, list, selected: picked?.kind === kind ? picked : list[0] };
-}
 
 // テンプレートの画面の3つの区画（一覧・編集・差し込める項目）。選んでいるテンプレートと種類は住所に持つ。
 // 削除できたら、保存していない変更を捨て、同じ種類の一覧の最初の1つを選ぶ（無ければ空の区画）
-export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
+export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorkspaceProps) {
   const search = useSearch({ from: "/templates/" });
   const navigate = useNavigate({ from: "/templates/" });
-  const edits = useTemplateEdits(templates);
-  // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ
-  const editor = useTemplateEditSave();
-  const { kind, list, selected } = pick(templates, search.templateId, search.kind);
+  const { kind, list, selected } = pickTemplate(templates, search);
+  // 誤りの表示（Banner）は欄を作り直しても残るよう、保存は欄の外で持つ。選び直したら前のテンプレートの誤りを消す
+  const editor = useTemplateEditSave(selected?.id);
   const { rootRef, openDelete, deleteDialog } = useTemplateDelete(templates, (deleted) => {
     edits.discard(deleted.id);
     editor.clearError();
@@ -42,7 +32,6 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
   });
 
   const select = (templateId: string) => {
-    editor.clearError();
     void navigate({ search: { templateId } });
   };
 
@@ -54,13 +43,12 @@ export function TemplateWorkspace({ templates }: TemplateWorkspaceProps) {
         selectedId={selected?.id}
         editedNames={edits.editedNames}
         onKindChange={(next) => {
-          editor.clearError();
           void navigate({ search: { kind: next } });
         }}
         onSelect={select}
       />
       {selected === undefined ? (
-        <TemplateKindEmpty kindLabel={templateKinds.find((k) => k.value === kind)?.label ?? ""} />
+        <TemplateKindEmpty kind={kind} onCreate={onCreate} />
       ) : (
         <TemplateEditor
           // 選び直したら、欄の誤りと書く位置を作り直す

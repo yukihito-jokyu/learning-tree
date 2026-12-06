@@ -43,7 +43,7 @@ export function TemplateEditor({
   onDelete,
 }: TemplateEditorProps) {
   const { save, duplicate, errors, clearError, pending, duplicating } = editor;
-  const form = useTemplateForm({ kind, content, onChange, errors, clearError, autoFocus: false });
+  const form = useTemplateForm({ kind, content, onChange, errors, clearError });
   const status = editorStatus(template, content, dirty, form.placeholderCheck);
   const isDraft = template.state === "draft";
   const canSave = (dirty || isDraft) && status.tone !== "error";
