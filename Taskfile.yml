@@ -46,9 +46,9 @@ tasks:
       - cd mobile && golangci-lint run ./...
 
   test:
-    desc: 共通の部品（web/ui）のテストを流す
+    desc: 共通の部品（web/ui）と PC の画面のテストを流す
     cmds:
-      - pnpm --filter @learning-tree/ui test
+      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend test
 
   check:
     desc: 検証一式（完了前に必須）
