@@ -218,7 +218,7 @@ erDiagram
 | kind | TEXT | false | なし | CHECK(kind IN ('root','derive'))。 | 参照先なし。 | 非該当 | — |
 | name | TEXT | false | '' | 保存済みでは1文字以上。 | 参照先なし。 | 非該当 | — |
 | description | TEXT | false | '' | 1000文字以下（文字数の上限）。 | 参照先なし。 | 非該当 | — |
-| length_label | TEXT | false | '' | {長さ}に入る文字。 | 参照先なし。 | 非該当 | — |
+| length_label | TEXT | false | '' | {長さ}に入る文字。100文字以下（文字数の上限）。 | 参照先なし。 | 非該当 | — |
 | body | TEXT | false | '' | 保存済みでは必ず入れる項目がそろう。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'draft' | CHECK(state IN ('draft','saved'))。 | 参照先なし。 | [テンプレートの状態](common.md#ST009) — draft: 下書き。作るときの選択肢に出ない / saved: 保存済み。作るときの選択肢に出る | — |
 | revision | INTEGER | false | 0 | 0以上。更新ごとに1増やし、条件付き更新で比べる。 | 参照先なし。 | 非該当 | — |
