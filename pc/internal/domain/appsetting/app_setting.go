@@ -18,6 +18,10 @@ const (
 // 保存はまだ受けない（声の参照の検査を作る #43 で受ける名前に足す）。
 const KeyDefaultVoice Key = "default_voice"
 
+// KeyDefaultAgent は、既定の作成の AI の設定の名前。値は claude_code か codex で、元の動画の作成を頼むときに読む。
+// 保存はまだ受けない（設定の画面で既定の AI を選べるようにする issue で受ける名前に足す）。
+const KeyDefaultAgent Key = "default_agent"
+
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
 	themeSystem = "system"
@@ -86,7 +90,7 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice:
+	case KeyDefaultVoice, KeyDefaultAgent:
 		// まだ受けない名前なので、ここには来ない（accepted で断る）。声の参照の検査は #43 で書く
 	}
 
