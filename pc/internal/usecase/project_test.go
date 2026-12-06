@@ -12,6 +12,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
@@ -528,15 +529,28 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 	id := project.NewID()
 
 	tests := []struct {
-		name    string
-		repoErr error
-		input   PreviewDeleteProjectInput
-		wantErr error
+		name      string
+		repoErr   error
+		videosErr error
+		input     PreviewDeleteProjectInput
+		want      PreviewDeleteProjectOutput
+		wantErr   error
 	}{
-		{name: "あるプロジェクトなら、元の動画と派生の本数（今はどちらも 0）を返す", input: PreviewDeleteProjectInput{ProjectID: id.String()}},
+		{
+			name:  "あるプロジェクトなら、削除していない元の動画と派生の本数を返す",
+			input: PreviewDeleteProjectInput{ProjectID: id.String()},
+			want:  PreviewDeleteProjectOutput{RootCount: 2, DerivedCount: 5},
+		},
 		{
 			name:  "ID の大文字は小文字にそろえて探す",
 			input: PreviewDeleteProjectInput{ProjectID: strings.ToUpper(id.String())},
+			want:  PreviewDeleteProjectOutput{RootCount: 2, DerivedCount: 5},
+		},
+		{
+			name:      "動画の本数を数えられなければエラーを包んで返す",
+			videosErr: errFake,
+			input:     PreviewDeleteProjectInput{ProjectID: id.String()},
+			wantErr:   errFake,
 		},
 		{
 			name:    "ID が UUID の形でなければ ErrInvalidProjectID を返す",
@@ -572,6 +586,8 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 					Templates:       &fakeTemplateRepository{},
 					Settings:        &fakeAppSettingRepository{},
 					FolderDeletions: deletions,
+					Videos:          &fakeVideoRepository{roots: 2, derived: 5, err: tt.videosErr},
+					Requests:        &fakeRequestRepository{},
 				},
 				folders,
 				fakeTxManager{},
@@ -587,8 +603,8 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 					len(projects.projects), folders.removedAll, len(deletions.deletions))
 			}
 
-			if tt.wantErr == nil && *got != (PreviewDeleteProjectOutput{}) {
-				t.Errorf("PreviewDelete() = %+v, want 0 本と 0 本", *got)
+			if tt.wantErr == nil && *got != tt.want {
+				t.Errorf("PreviewDelete() = %+v, want %+v", *got, tt.want)
 			}
 		})
 	}
@@ -608,6 +624,8 @@ func TestProjectUsecase_Delete(t *testing.T) {
 		deleteErr     error
 		scheduleErr   error
 		removeAllErr  error
+		requestStates []request.State // プロジェクトの依頼の状態
+		requestsErr   error
 		folderPath    string // 行の folder_path。空なら folder
 		input         DeleteProjectInput
 		wantRowGone   bool
@@ -635,6 +653,42 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			input:         DeleteProjectInput{ProjectID: id.String()},
 			wantRowGone:   true,
 			wantScheduled: 1,
+		},
+		{
+			name:          "完了・失敗・取り消し済みの依頼だけなら消せる",
+			requestStates: []request.State{request.StateCanceled, request.StateDone, request.StateFailed},
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantRowGone:   true,
+			wantRemoved:   []string{folder},
+			wantScheduled: -1,
+		},
+		{
+			name:          "待ちの依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
+			requestStates: []request.State{request.StateDone, request.StateWaiting},
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       &StateConflictError{},
+		},
+		{
+			name:          "作成中の依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
+			requestStates: []request.State{request.StateRunning},
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       &StateConflictError{},
+		},
+		{
+			name:          "取り消し中の依頼があれば 今の状態を持たない（空の）StateConflictError を返し、何も消さない",
+			requestStates: []request.State{request.StateCanceling},
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       &StateConflictError{},
+		},
+		{
+			name:          "依頼の状態を読めなければエラーを包んで返し、何も消さない",
+			requestsErr:   errFake,
+			input:         DeleteProjectInput{ProjectID: id.String()},
+			wantScheduled: -1,
+			wantErr:       errFake,
 		},
 		{
 			name:          "ID が UUID の形でなければ ErrInvalidProjectID を返し、何も消さない",
@@ -716,6 +770,8 @@ func TestProjectUsecase_Delete(t *testing.T) {
 					Templates:       &fakeTemplateRepository{},
 					Settings:        &fakeAppSettingRepository{},
 					FolderDeletions: deletions,
+					Videos:          &fakeVideoRepository{},
+					Requests:        &fakeRequestRepository{states: tt.requestStates, err: tt.requestsErr},
 				},
 				folders,
 				fakeTxManager{},
@@ -723,7 +779,7 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			uc.now = func() time.Time { return now }
 
 			err := uc.Delete(t.Context(), tt.input)
-			if !errors.Is(err, tt.wantErr) {
+			if !sameError(err, tt.wantErr) {
 				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}
 

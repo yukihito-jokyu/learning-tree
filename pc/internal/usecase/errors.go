@@ -5,7 +5,9 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -19,6 +21,7 @@ type FolderError struct {
 func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Reason }
 
 // StateConflictError は、今の状態では操作できないことを表す。
+// CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {
 	CurrentState string
 }
@@ -56,6 +59,11 @@ var errorCodes = []struct {
 	{err: template.ErrNotFound, code: "TEMPLATE_NOT_FOUND"},
 	{err: template.ErrMissingPlaceholder, code: "MISSING_PLACEHOLDER"},
 	{err: template.ErrUnknownPlaceholder, code: "UNKNOWN_PLACEHOLDER"},
+	{err: request.ErrInvalidKind, code: "REQUEST_INVALID_KIND"},
+	{err: request.ErrInvalidTemplateID, code: "REQUEST_INVALID_TEMPLATE_ID"},
+	{err: request.ErrInvalidDescription, code: "REQUEST_INVALID_DESCRIPTION"},
+	{err: request.ErrInvalidAgent, code: "REQUEST_INVALID_AGENT"},
+	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
@@ -63,6 +71,10 @@ var errorCodes = []struct {
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
 func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 	if conflict, ok := errors.AsType[*StateConflictError](err); ok {
+		if conflict.CurrentState == "" {
+			return ErrorInfo{Code: "STATE_CONFLICT"}, true
+		}
+
 		state := conflict.CurrentState
 
 		return ErrorInfo{Code: "STATE_CONFLICT", CurrentState: &state}, true

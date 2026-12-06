@@ -7,7 +7,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -73,4 +75,31 @@ type TemplateRepository interface {
 	List(ctx context.Context) ([]*template.Template, error)
 	// Delete は、ID のテンプレートの行を消す。行が無ければ template.ErrNotFound を返す。
 	Delete(ctx context.Context, id template.ID) error
+}
+
+// VideoRepository は動画の記録。
+type VideoRepository interface {
+	Create(ctx context.Context, v *video.Video) error
+	// LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
+	LatestRootTitle(ctx context.Context, projectID project.ID) (string, error)
+	// CountByProject は、プロジェクトの削除していない元の動画と派生の本数を、この順に返す。
+	CountByProject(ctx context.Context, projectID project.ID) (int64, int64, error)
+}
+
+// RequestRepository は作成の依頼の記録。
+type RequestRepository interface {
+	Create(ctx context.Context, r *request.Request) error
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
+	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
+}
+
+// Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。
+// 記録を確定した後に呼ぶ。知らせは送りっぱなしで、失敗しても操作の答えは変えない。
+type Notifier interface {
+	// QueueChanged は作成キューの依頼が変わったことを知らせる。
+	QueueChanged(ctx context.Context, requestID string)
+	// MapChanged はプロジェクトのマップが変わったことを知らせる。
+	MapChanged(ctx context.Context, projectID string)
 }

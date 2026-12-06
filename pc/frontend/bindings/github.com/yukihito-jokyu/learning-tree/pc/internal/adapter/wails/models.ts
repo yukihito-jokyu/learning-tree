@@ -37,6 +37,28 @@ export interface CreateProjectResponse {
 }
 
 /**
+ * CreateRequestRequest は、作成キューに入れる依頼を作るときの入力（設計書の「作成キューに入れる依頼を作る」）。
+ * 今受ける kind は root（元の動画）だけなので、派生と指示での手直しの項目は、それを作る issue で足す。
+ * device_id と client_request_id は「スマホの操作を取り次ぐ」が付けるもので、PC の画面からは送らない。
+ */
+export interface CreateRequestRequest {
+    "kind": string;
+    "projectId": string;
+    "templateId": string;
+    "title": string;
+    "description": string;
+    "agent": string | null;
+}
+
+/**
+ * CreateRequestResponse は、作った依頼と動画の ID。
+ */
+export interface CreateRequestResponse {
+    "requestId": string;
+    "videoId": string;
+}
+
+/**
  * CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
  */
 export interface CreateTemplateRequest {

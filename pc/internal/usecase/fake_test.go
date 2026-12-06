@@ -8,7 +8,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 // errFake は、fake が返す失敗。
@@ -422,4 +424,116 @@ func reconstructTemplateCopy(t *template.Template) *template.Template {
 		CreatedAt:   t.CreatedAt(),
 		UpdatedAt:   t.UpdatedAt(),
 	})
+}
+
+// fakeVideoRepository は、足した動画を順に持つ記録。
+// LatestRootTitle は latestRootTitle を、CountByProject は roots と derived を返す。
+type fakeVideoRepository struct {
+	videos           []*video.Video
+	createdOutsideTx int // recordingTxManager のトランザクションの外で Create を呼んだ回数
+	latestRootTitle  string
+	roots, derived   int64
+	err              error // 設定すると全メソッドがこのエラーを返す
+	createErr        error // 設定すると Create がこのエラーを返す
+}
+
+func (r *fakeVideoRepository) Create(ctx context.Context, v *video.Video) error {
+	if !inTx(ctx) {
+		r.createdOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
+	}
+
+	r.videos = append(r.videos, v)
+
+	return nil
+}
+
+func (r *fakeVideoRepository) LatestRootTitle(context.Context, project.ID) (string, error) {
+	if r.err != nil {
+		return "", r.err
+	}
+
+	return r.latestRootTitle, nil
+}
+
+func (r *fakeVideoRepository) CountByProject(context.Context, project.ID) (int64, int64, error) {
+	if r.err != nil {
+		return 0, 0, r.err
+	}
+
+	return r.roots, r.derived, nil
+}
+
+// fakeRequestRepository は、足した依頼を順に持つ記録。
+// MaxQueuePosition は maxPosition を、ListStatesByProject は states を返す。
+type fakeRequestRepository struct {
+	requests         []*request.Request
+	createdOutsideTx int // recordingTxManager のトランザクションの外で Create を呼んだ回数
+	maxPosition      int64
+	states           []request.State
+	err              error // 設定すると全メソッドがこのエラーを返す
+	createErr        error // 設定すると Create がこのエラーを返す
+}
+
+func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
+	if !inTx(ctx) {
+		r.createdOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.createErr != nil {
+		return r.createErr
+	}
+
+	r.requests = append(r.requests, req)
+
+	return nil
+}
+
+func (r *fakeRequestRepository) MaxQueuePosition(context.Context) (int64, error) {
+	if r.err != nil {
+		return 0, r.err
+	}
+
+	return r.maxPosition, nil
+}
+
+func (r *fakeRequestRepository) ListStatesByProject(context.Context, project.ID) ([]request.State, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.states, nil
+}
+
+// fakeNotifier は、呼んだ知らせを「<知らせの名前>:<ID>」の形で順に覚え、トランザクションの中で呼んだ回数を数える。
+type fakeNotifier struct {
+	calls      []string
+	calledInTx int
+}
+
+func (n *fakeNotifier) QueueChanged(ctx context.Context, requestID string) {
+	n.record(ctx, "queue_changed:"+requestID)
+}
+
+func (n *fakeNotifier) MapChanged(ctx context.Context, projectID string) {
+	n.record(ctx, "map_changed:"+projectID)
+}
+
+func (n *fakeNotifier) record(ctx context.Context, call string) {
+	if inTx(ctx) {
+		n.calledInTx++
+	}
+
+	n.calls = append(n.calls, call)
 }

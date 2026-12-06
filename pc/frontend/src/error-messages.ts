@@ -49,6 +49,23 @@ const messages: Record<string, ErrorText> = {
     title: "テンプレートが見つかりませんでした。",
     description: "テンプレートの一覧から作り直してください。",
   },
+  VIDEO_INVALID_TITLE: {
+    title: "題が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  REQUEST_INVALID_DESCRIPTION: { title: "解説する内容が長すぎます。", description: "4000文字以下にしてください。" },
+  REQUEST_INVALID_TEMPLATE_ID: {
+    title: "このテンプレートは使えません。",
+    description: "保存した元の動画用のテンプレートを選び直してください。",
+  },
+  REQUEST_INVALID_AGENT: {
+    title: "作成のAIが正しくありません。",
+    description: "Claude Code か Codex を選んでください。",
+  },
+  REQUEST_INVALID_KIND: {
+    title: "この種類の依頼はまだ作れません。",
+    description: "アプリを新しい版にしてからお試しください。",
+  },
   TEMPLATE_IS_DEFAULT: {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",

@@ -1,0 +1,218 @@
+// Package request は、作成の依頼（表 requests の1行）を表す。
+package request
+
+import (
+	"time"
+	"unicode/utf8"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+// maxDescriptionLength は解説する内容の文字数の上限（設計書の文字数の上限の指示文 4000）。
+const maxDescriptionLength = 4000
+
+// kindRoot は、境界「作成キューに入れる依頼を作る」の kind のうち、元の動画を表す値。
+const kindRoot = "root"
+
+// Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
+type Kind string
+
+// 依頼の種類。今作れるのは元の動画だけ。ほかの種類は、それを作る issue で足す。
+const (
+	// KindRootCreate は元の動画を作る。
+	KindRootCreate Kind = "root_create"
+)
+
+// State は依頼の状態。値は設計書の「作成の依頼の状態」の状態名と同じ文字列。
+type State string
+
+// 依頼の状態。
+const (
+	// StateWaiting は待ち。作成キューで順番を待っている。
+	StateWaiting State = "waiting"
+	// StateRunning は作成中。実行枠を持ち、処理役が実行している。
+	StateRunning State = "running"
+	// StateCanceling は取り消し中。作成中の取り消しが決まり、実行の停止を待っている。
+	StateCanceling State = "canceling"
+	// StateDone は完了。結果を保存した。
+	StateDone State = "done"
+	// StateFailed は失敗。ログを見て、もう一度試すか取り消せる。
+	StateFailed State = "failed"
+	// StateCanceled は取り消し済み。キューから外れ、元に戻せない。
+	StateCanceled State = "canceled"
+)
+
+// Agent は依頼を作る作成の AI。値は設計書の requests.agent と同じ文字列。
+type Agent string
+
+// 作成の AI。
+const (
+	// AgentClaudeCode は Claude Code。既定の AI を保存していないときにも使う（設計書の app_settings.default_agent）。
+	AgentClaudeCode Agent = "claude_code"
+	// AgentCodex は Codex。
+	AgentCodex Agent = "codex"
+)
+
+// Origin は依頼を頼んだ端末。値は設計書の requests.origin と同じ文字列。
+type Origin string
+
+// OriginPC は PC の画面から頼んだことを表す。スマホから頼む phone は、スマホの issue で足す。
+const OriginPC Origin = "pc"
+
+// Request は作成の依頼。指示文は作った時点の写しで、テンプレートを直しても変わらない。
+type Request struct {
+	id            ID
+	projectID     project.ID
+	videoID       video.ID
+	kind          Kind
+	origin        Origin
+	templateID    template.ID
+	agent         Agent
+	instruction   string
+	state         State
+	queuePosition int64
+	revision      int64
+	createdAt     time.Time
+}
+
+// RootCreate は、元の動画の作成の依頼を作るのに使う値。
+type RootCreate struct {
+	// Project は動画を入れるプロジェクト。
+	Project *project.Project
+	// Video は一緒に作る作成中の元の動画。
+	Video *video.Video
+	// Template は選んだテンプレート。元の動画用の保存済みでなければならない。
+	Template *template.Template
+	// Description は解説する内容。
+	Description string
+	// PreviousTitle はプロジェクトで1つ前の元の動画の題。無いときは空。
+	PreviousTitle string
+	// Agent は依頼を作る作成の AI。ResolveAgent で決めたもの。
+	Agent Agent
+	// QueuePosition は待ちの並び。今の最大 + 1。
+	QueuePosition int64
+}
+
+// ParseKind は、境界の kind を依頼の種類に変える。root でなければ ErrInvalidKind を返す。
+// derive（派生）と instruct_fix（指示での手直し）は、それを作る issue で受ける。
+func ParseKind(s string) (Kind, error) {
+	if s != kindRoot {
+		return "", ErrInvalidKind
+	}
+
+	return KindRootCreate, nil
+}
+
+// ResolveAgent は依頼の作成の AI を決める。requested があればそれを、無ければ defaultAgent（設定の既定）にする。
+// requested が claude_code か codex でなければ ErrInvalidAgent を返す。
+// 既定を保存していないか、読めない値のときは Claude Code にする（設計書の app_settings.default_agent）。
+func ResolveAgent(requested *string, defaultAgent string) (Agent, error) {
+	if requested != nil {
+		a := Agent(*requested)
+		if !a.valid() {
+			return "", ErrInvalidAgent
+		}
+
+		return a, nil
+	}
+
+	if a := Agent(defaultAgent); a.valid() {
+		return a, nil
+	}
+
+	return AgentClaudeCode, nil
+}
+
+// NewRootCreate は、元の動画の作成の依頼を、待ちの状態で作る（設計書の「元の動画の作成を頼む」の1〜2）。
+// 検査は、解説する内容の文字数、テンプレートが元の動画用の保存済みか、の順に行う。
+// 指示文は、テンプレートの差し込む項目を値に置き換えて作る。
+func NewRootCreate(in RootCreate, now time.Time) (*Request, error) {
+	if err := ValidateDescription(in.Description); err != nil {
+		return nil, err
+	}
+
+	t := in.Template
+	if t.Kind() != template.KindRoot || t.State() != template.StateSaved {
+		return nil, ErrInvalidTemplateID
+	}
+
+	instruction := t.FillRoot(template.RootValues{
+		Title:         in.Video.Title(),
+		Description:   in.Description,
+		PreviousTitle: in.PreviousTitle,
+		ProjectName:   in.Project.Name(),
+		Voice:         in.Project.Voice(),
+	})
+
+	return &Request{
+		id:            NewID(),
+		projectID:     in.Project.ID(),
+		videoID:       in.Video.ID(),
+		kind:          KindRootCreate,
+		origin:        OriginPC,
+		templateID:    t.ID(),
+		agent:         in.Agent,
+		instruction:   instruction,
+		state:         StateWaiting,
+		queuePosition: in.QueuePosition,
+		createdAt:     now,
+	}, nil
+}
+
+// ID は識別子を返す。
+func (r *Request) ID() ID { return r.id }
+
+// ProjectID は依頼の対象のプロジェクトの ID を返す。
+func (r *Request) ProjectID() project.ID { return r.projectID }
+
+// VideoID は作る動画の ID を返す。
+func (r *Request) VideoID() video.ID { return r.videoID }
+
+// Kind は種類を返す。
+func (r *Request) Kind() Kind { return r.kind }
+
+// Origin は頼んだ端末を返す。
+func (r *Request) Origin() Origin { return r.origin }
+
+// TemplateID は使ったテンプレートの ID を返す。
+func (r *Request) TemplateID() template.ID { return r.templateID }
+
+// Agent は作成の AI を返す。
+func (r *Request) Agent() Agent { return r.agent }
+
+// Instruction は作成の AI に送る指示文の写しを返す。
+func (r *Request) Instruction() string { return r.instruction }
+
+// State は状態を返す。
+func (r *Request) State() State { return r.state }
+
+// QueuePosition は待ちの並びを返す。小さいほど先。
+func (r *Request) QueuePosition() int64 { return r.queuePosition }
+
+// Revision は同時に直したときの検査に使う版を返す。作ったときは 0。
+func (r *Request) Revision() int64 { return r.revision }
+
+// CreatedAt は作った時刻を返す。
+func (r *Request) CreatedAt() time.Time { return r.createdAt }
+
+// IsActive は、待ち・作成中・取り消し中のどれかかを返す。進行中の依頼があるプロジェクトは削除を断る
+// （設計書の「プロジェクトを削除する」）。
+func (s State) IsActive() bool {
+	return s == StateWaiting || s == StateRunning || s == StateCanceling
+}
+
+// ValidateDescription は、解説する内容が 4000 文字以下かを確かめる。
+// 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数がテンプレートの有無より先）。
+func ValidateDescription(description string) error {
+	if utf8.RuneCountInString(description) > maxDescriptionLength {
+		return ErrInvalidDescription
+	}
+
+	return nil
+}
+
+func (a Agent) valid() bool {
+	return a == AgentClaudeCode || a == AgentCodex
+}
