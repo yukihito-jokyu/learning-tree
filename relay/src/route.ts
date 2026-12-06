@@ -1,4 +1,5 @@
-// 住所と経路と方法から、どの窓口に渡すかを決める（設計書「住所と経路で静的ファイルと窓口に振り分ける」）。
+// 経路と方法から、どの窓口に渡すかを決める（設計書「住所と経路で静的ファイルと窓口に振り分ける」）。
+// 住所は custom domain が完全に一致したものだけを Worker に通すので、ここでは確かめない。
 // Workers に依らない純粋な関数にして、Workers の外でもテストできるようにする
 
 export type EndpointArea = "api" | "pc" | "pub";
@@ -6,7 +7,7 @@ export type EndpointArea = "api" | "pc" | "pub";
 export type RouteResult =
   { kind: "endpoint"; area: EndpointArea } | { kind: "not_found" } | { kind: "method_not_allowed" };
 
-export type RouteRequest = { hostname: string; pathname: string; method: string };
+export type RouteRequest = { pathname: string; method: string };
 
 type Endpoint = { area: EndpointArea; pattern: URLPattern; methods: readonly string[] };
 
@@ -27,11 +28,8 @@ const endpoints: readonly Endpoint[] = [
   endpoint("pub", "/pub/images/:slug/:image_hash", ["GET"]),
 ];
 
-// 検査は設計書の「検査順」のとおり、住所、経路、方法の順にする
-export function routeRequest(request: RouteRequest, publicHost: string): RouteResult {
-  if (request.hostname.toLowerCase() !== publicHost.toLowerCase()) {
-    return { kind: "not_found" };
-  }
+// 検査は設計書の「検査順」のとおり、経路、方法の順にする
+export function routeRequest(request: RouteRequest): RouteResult {
   const found = endpoints.find((candidate) => candidate.pattern.test({ pathname: request.pathname }));
   if (found === undefined) {
     return { kind: "not_found" };

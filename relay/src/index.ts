@@ -4,9 +4,9 @@ import { routeRequest } from "./route";
 export { PcRelay } from "./hub";
 
 export default {
-  fetch(request, env): Response {
-    const { hostname, pathname } = new URL(request.url);
-    const route = routeRequest({ hostname, pathname, method: request.method }, env.PUBLIC_HOST);
+  fetch(request): Response {
+    const { pathname } = new URL(request.url);
+    const route = routeRequest({ pathname, method: request.method });
     if (route.kind === "method_not_allowed") {
       return errorResponse("METHOD_NOT_ALLOWED");
     }
