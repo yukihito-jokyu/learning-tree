@@ -1,0 +1,74 @@
+import { useState } from "react";
+import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { showToast } from "@learning-tree/ui/components/toast";
+import { errorMessage } from "../../error-messages";
+import { useReorderRequestMutation } from "../../queries/request";
+
+// 待ちの依頼の順番を変える判断（ui.md の「作成キュー」の「順番を変える」）。部品はこの答えを見せるだけ
+
+export type ReorderDirection = "up" | "down";
+
+type ErrorText = ReturnType<typeof errorMessage>;
+
+// 中核は、待ちの依頼だけを数えて隣と入れ替える（作成中・失敗は飛ばし、越えられない）。
+// 画面も同じ数え方で、選んだ依頼が待ちのいちばん上か下かを決める。絞り込みにかかわらず、すべての依頼で数える
+export function reorderEdges(
+  requests: readonly RequestResponse[],
+  requestId: string,
+): { canMoveUp: boolean; canMoveDown: boolean } {
+  const waiting = requests
+    .filter((request) => request.state === "waiting")
+    .toSorted((a, b) => a.queuePosition - b.queuePosition);
+  const index = waiting.findIndex((request) => request.id === requestId);
+  return { canMoveUp: index > 0, canMoveDown: index !== -1 && index < waiting.length - 1 };
+}
+
+// STATE_CONFLICT は、作成キューでは「状態が変わりました」と示して読み直す（ui.md の「作成キュー」の保存結果）。
+// 処理役が先に取り出したときなどに起きる。ほかのコードは共通の文にする
+export function reorderErrorText(error: unknown): ErrorText {
+  if (
+    error instanceof Error &&
+    typeof error.cause === "object" &&
+    error.cause !== null &&
+    "code" in error.cause &&
+    error.cause.code === "STATE_CONFLICT"
+  ) {
+    return { title: "状態が変わりました。", description: "作成キューを読み直しました。順番を確かめてください。" };
+  }
+  return errorMessage(error);
+}
+
+// 端の向きと、送っている間は押しても何もしない。ボタンを disabled にするとフォーカスが外れて、
+// キーボードで続けて動かせなくなるので、部品は aria-disabled で示し、押されたらここで止める
+export function useQueueReorder(requests: readonly RequestResponse[], request: RequestResponse) {
+  const mutation = useReorderRequestMutation();
+  const [error, setError] = useState<unknown>(null);
+  const { canMoveUp, canMoveDown } = reorderEdges(requests, request.id);
+
+  const move = async (direction: ReorderDirection) => {
+    const allowed = direction === "up" ? canMoveUp : canMoveDown;
+    if (!allowed || mutation.isPending) {
+      return;
+    }
+    setError(null);
+    try {
+      await mutation.mutateAsync({ requestId: request.id, expectedRevision: request.revision, direction });
+      showToast({ message: "並べ替えました" });
+    } catch (error_) {
+      setError(error_);
+    }
+  };
+
+  return {
+    canMoveUp,
+    canMoveDown,
+    pending: mutation.isPending,
+    banner: error === null ? null : reorderErrorText(error),
+    moveUp: () => {
+      void move("up");
+    },
+    moveDown: () => {
+      void move("down");
+    },
+  };
+}

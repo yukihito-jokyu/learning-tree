@@ -10,6 +10,7 @@ import (
 type requestUsecase interface {
 	Create(ctx context.Context, in usecase.CreateRequestInput) (*usecase.CreateRequestOutput, error)
 	List(ctx context.Context) (*usecase.RequestListOutput, error)
+	Reorder(ctx context.Context, in usecase.ReorderRequestInput) (*usecase.ReorderRequestOutput, error)
 }
 
 // RequestService は画面から呼ぶ作成の依頼の操作。
@@ -49,4 +50,18 @@ func (s *RequestService) List(ctx context.Context) (*RequestListResponse, error)
 	res := newRequestListResponse(out)
 
 	return &res, nil
+}
+
+// Reorder は、待ちの依頼の順番を隣の待ちの依頼と入れ替える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。
+func (s *RequestService) Reorder(ctx context.Context, req ReorderRequestRequest) (*ReorderRequestResponse, error) {
+	out, err := s.uc.Reorder(ctx, usecase.ReorderRequestInput{
+		RequestID:        req.RequestID,
+		ExpectedRevision: req.ExpectedRevision,
+		Direction:        req.Direction,
+	})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &ReorderRequestResponse{Revision: out.Revision, QueuePosition: out.QueuePosition}, nil
 }

@@ -1,16 +1,20 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { formatDate, formatTime } from "@learning-tree/ui/lib/format";
+import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
 
 type QueueDetailProps = {
+  // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
+  requests: readonly RequestResponse[];
   row: QueueRow;
 };
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を示す（ui.md の「表示状態」）。
-// 操作（順番を変える・指示文を直す・取り消す・もう一度試す）は、それぞれの issue で足す。ログと作成中の段階・経過時間・
+// 待ちの依頼には「順番を変える」を出す。ほかの操作（指示文を直す・取り消す・もう一度試す）は、それぞれの issue で足す。ログと作成中の段階・経過時間・
 // AI の最後の1行と、AI とつながっていないときと上限のときの表示は #31 で足す
-export function QueueDetail({ row }: QueueDetailProps) {
+export function QueueDetail({ requests, row }: QueueDetailProps) {
   const { request } = row;
   const facts = [
     { label: "依頼元", value: row.origin },
@@ -48,6 +52,10 @@ export function QueueDetail({ row }: QueueDetailProps) {
           </p>
         </div>
       )}
+      {request.state === "waiting" ? (
+        // 選び直したら、前の依頼の誤りを残さないよう作り直す
+        <QueueReorder key={request.id} requests={requests} request={request} />
+      ) : null}
     </aside>
   );
 }
