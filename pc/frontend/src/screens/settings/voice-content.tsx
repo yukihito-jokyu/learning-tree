@@ -19,6 +19,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
     speakerOptions,
     pickSpeaker,
     credit,
+    nonCommercial,
     voices,
     makeDefault,
     sendingDefault,
@@ -54,6 +55,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
         speakerOptions={speakerOptions}
         onPickSpeaker={pickSpeaker}
         credit={credit}
+        nonCommercial={nonCommercial}
         onRecheck={onRecheck}
         onTry={tryVoicevox}
         trying={tryingVoicevox}

@@ -18,6 +18,7 @@ type VoiceEnginePanelProps = {
   speakerOptions: SpeakerOption[] | null;
   onPickSpeaker: (id: number) => void;
   credit: string | null;
+  nonCommercial: boolean;
   onRecheck: () => void;
   // 「試しに聞く」。trying は VOICEVOX の話者を読ませている間、tryLocked はどれかの声を読ませている間
   onTry: () => void;
@@ -50,6 +51,7 @@ export function VoiceEnginePanel({
   speakerOptions,
   onPickSpeaker,
   credit,
+  nonCommercial,
   onRecheck,
   onTry,
   trying,
@@ -107,6 +109,12 @@ export function VoiceEnginePanel({
                 </Button>
               </div>
               {trying ? <output className="text-caption text-muted-foreground">{tryingText}</output> : null}
+              {nonCommercial ? (
+                <Badge kind="warning" className="self-start">
+                  <TriangleAlertIcon />
+                  この話者は、営利の目的では使えません
+                </Badge>
+              ) : null}
               {credit === null ? null : (
                 <p className="text-caption text-muted-foreground">
                   この話者で作った動画には、YouTube の説明の最後に「{credit}

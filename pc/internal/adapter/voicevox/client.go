@@ -16,6 +16,8 @@ import (
 const (
 	// speakersPath は、VOICEVOX ENGINE の話者の一覧の窓口。
 	speakersPath = "/speakers"
+	// versionPath は、VOICEVOX ENGINE の版の窓口。
+	versionPath = "/version"
 	// talkType は、話し声のスタイルの種類。種類の無いスタイル（古い VOICEVOX ENGINE）も話し声として扱う（設計書の判断「VOICEVOXは…」）。
 	talkType = "talk"
 	// maxBodyBytes は、話者の一覧の答えを読む上限。声の画面の値の上限（1MiB）に合わせる。
@@ -92,4 +94,33 @@ func (c *Client) Speakers(ctx context.Context, baseURL string) ([]usecase.Voicev
 	}
 
 	return out, nil
+}
+
+// Version は、baseURL の /version を読み、VOICEVOX ENGINE の版の文字列を返す（設計書の「VOICEVOX ENGINEの版と話者を読む」）。
+// /version は版を JSON の文字列（"0.25.0" など）で返す。
+func (c *Client) Version(ctx context.Context, baseURL string) (string, error) {
+	endpoint := strings.TrimSuffix(baseURL, "/") + versionPath
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
+	if err != nil {
+		return "", fmt.Errorf("new version request: %w", err)
+	}
+
+	res, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("get version: %w", err)
+	}
+
+	defer func() { _ = res.Body.Close() }()
+
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%w: %d", errStatus, res.StatusCode)
+	}
+
+	var version string
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxBodyBytes)).Decode(&version); err != nil {
+		return "", fmt.Errorf("decode version: %w", err)
+	}
+
+	return version, nil
 }

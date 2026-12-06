@@ -18,7 +18,7 @@ function renderChoices(value = "") {
 
 // 読み込めたときの答え。欄の下の文は出さない
 function loaded(choices: VoiceChoice[]): VoiceChoices {
-  return { choices, loadingText: undefined, loadError: undefined };
+  return { choices, loadingText: undefined, loadError: undefined, nonCommercial: false };
 }
 
 describe("useProjectVoiceChoices", () => {
@@ -67,6 +67,7 @@ describe("useProjectVoiceChoices", () => {
         choices: [{ value: "", label: "既定の声" }],
         loadingText: undefined,
         loadError: "ほかの声を読み込めませんでした。既定の声で作れます。開き直すと読み直します。",
+        nonCommercial: false,
       },
     },
     {
@@ -80,6 +81,7 @@ describe("useProjectVoiceChoices", () => {
         ],
         loadingText: undefined,
         loadError: "ほかの声を読み込めませんでした。既定の声で作れます。開き直すと読み直します。",
+        nonCommercial: false,
       },
     },
   ];
@@ -104,12 +106,73 @@ describe("useProjectVoiceChoices", () => {
       choices: [{ value: "", label: "既定の声" }],
       loadingText: "ほかの声を読み込んでいます。",
       loadError: undefined,
+      nonCommercial: false,
     });
 
-    held.resolve(voicePage({ engines: null, voicevoxSpeakers: [{ id: 3, name: "ずんだもん", style: "ノーマル" }] }));
+    held.resolve(
+      voicePage({
+        engines: null,
+        voicevoxSpeakers: [
+          { id: 3, name: "ずんだもん", style: "ノーマル", credit: "VOICEVOX:ずんだもん", nonCommercial: false },
+        ],
+      }),
+    );
 
     await waitFor(() => {
       expect(result.current).toEqual(loaded([{ value: "", label: "既定の声（VOICEVOX：ずんだもん(ノーマル)）" }]));
     });
   });
+});
+
+describe("useProjectVoiceChoices の非営利の印", () => {
+  const tsumugi = {
+    id: 8,
+    name: "春日部つむぎ",
+    style: "ノーマル",
+    credit: "VOICEVOX:春日部つむぎ",
+    nonCommercial: false,
+  };
+  const no7 = { id: 29, name: "No.7", style: "ノーマル", credit: "VOICEVOX:No.7", nonCommercial: true };
+  const cases: Array<{ name: string; page: unknown; value: string; want: boolean }> = [
+    {
+      name: "非営利だけで使える話者を選べば、印を付ける",
+      page: voicePage({ voicevoxSpeakers: [tsumugi, no7] }),
+      value: "voicevox:29",
+      want: true,
+    },
+    {
+      name: "営利でも使える話者なら、印を付けない",
+      page: voicePage({ voicevoxSpeakers: [tsumugi, no7] }),
+      value: "voicevox:8",
+      want: false,
+    },
+    {
+      name: "既定の声が非営利だけで使える話者なら、既定の声を選んでいるときも印を付ける",
+      page: voicePage({
+        selection: { engine: "voicevox", voice: "", speaker: 29, voicevoxUrl: "http://127.0.0.1:50021" },
+        voicevoxSpeakers: [no7],
+      }),
+      value: "",
+      want: true,
+    },
+    {
+      name: "録音から作った声なら、印を付けない",
+      page: voicePage({ voicevoxSpeakers: [no7] }),
+      value: "voxcpm2:my-voice",
+      want: false,
+    },
+  ];
+
+  for (const tt of cases) {
+    it(tt.name, async () => {
+      answerVoicePage(tt.page);
+      const { result } = renderChoices(tt.value);
+
+      // 読み込み中は印を付けないので、読み込み終わってから比べる
+      await waitFor(() => {
+        expect(result.current.loadingText).toBeUndefined();
+      });
+      expect(result.current.nonCommercial).toBe(tt.want);
+    });
+  }
 });

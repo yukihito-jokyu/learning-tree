@@ -799,13 +799,16 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 	return c.wav, nil
 }
 
-// fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。聞かれた場所を asked に順に残す。
+// fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。話者を聞かれた場所を asked に順に残す。
 // answerFirst は、err を決めていても初めのその回数だけは話者を答える（途中で止まった ENGINE）。
+// 版は version か versionErr を返す。
 type fakeVoicevoxClient struct {
 	speakers    []VoicevoxSpeaker
 	err         error
 	answerFirst int
 	asked       []string
+	version     string
+	versionErr  error
 }
 
 func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
@@ -816,4 +819,12 @@ func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]Voic
 	}
 
 	return c.speakers, nil
+}
+
+func (c *fakeVoicevoxClient) Version(context.Context, string) (string, error) {
+	if c.versionErr != nil {
+		return "", c.versionErr
+	}
+
+	return c.version, nil
 }

@@ -239,7 +239,15 @@ describe("useVoiceSelection の VOICEVOX へ戻すときの話者", () => {
   const backCases: Array<{ name: string; speakers: VoicePageResponse["voicevoxSpeakers"]; wantSpeaker: number }> = [
     {
       name: "覚えている話者が ENGINE に無ければ、一覧の先頭の話者で VOICEVOX に戻す",
-      speakers: [{ id: otherSpeaker, name: "春日部つむぎ", style: "ノーマル" }],
+      speakers: [
+        {
+          id: otherSpeaker,
+          name: "春日部つむぎ",
+          style: "ノーマル",
+          credit: "VOICEVOX:春日部つむぎ",
+          nonCommercial: false,
+        },
+      ],
       wantSpeaker: otherSpeaker,
     },
     {
