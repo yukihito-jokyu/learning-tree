@@ -1,6 +1,10 @@
 type ErrorText = { title: string; description: string };
 
 const messages: Record<string, ErrorText> = {
+  AGENT_CONNECTION_INVALID_AGENT: {
+    title: "この作成の AI にはつなげません。",
+    description: "Claude Code か Codex を選んでください。",
+  },
   APP_SETTING_INVALID_KEY: {
     title: "この設定はまだ保存できません。",
     description: "アプリを新しい版にしてからお試しください。",
