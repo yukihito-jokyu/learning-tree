@@ -7,6 +7,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -55,4 +56,16 @@ type ProjectRepository interface {
 	List(ctx context.Context) ([]*project.Project, error)
 	// Delete は、ID のプロジェクトの行を消す。行が無ければ project.ErrNotFound を返す。
 	Delete(ctx context.Context, id project.ID) error
+}
+
+// TemplateRepository はテンプレートの記録。
+type TemplateRepository interface {
+	Create(ctx context.Context, t *template.Template) error
+	// FindByID は ID でテンプレートを取る。なければ template.ErrNotFound を返す。
+	FindByID(ctx context.Context, id template.ID) (*template.Template, error)
+	// Update は、保存した版が t.Revision() - 1 のときだけ中身・状態・版・最後に保存した時刻を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	Update(ctx context.Context, t *template.Template) error
+	// List は、すべてのテンプレートを最後に保存した順（新しいものから）に返す。
+	List(ctx context.Context) ([]*template.Template, error)
 }

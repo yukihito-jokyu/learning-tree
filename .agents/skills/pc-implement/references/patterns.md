@@ -17,7 +17,7 @@
 7. **sqlite**（rules 5）：`<集約>.go` に `<集約>Repository` を書く
 8. **wails**（rules 4）：設計書の境界から `dto.go` の Request・Response と `<集約>.go` のサービスを機械的に作る（rules 4.1・4.2）。domain のエラーは `usecase/errors.go` の `errorCodes` に足す（rules 3.6）
 9. **DI**（rules 7）：`main.go` で repository → usecase → サービスの順に作り、`app.RegisterService` する
-10. `cd pc && wails3 generate bindings -ts` で bindings を作り直す
+10. `cd pc && wails3 generate bindings -clean=true -ts -i` で bindings を作り直す
 11. 画面から使うなら、9 節（画面を足す）に進む
 
 初めての集約のときは、`db.go`・`tx.go`（下）と `infra/config` も作る。`migrate.go` と `infra/database` はもうある（下の `migrate.go` はその全文）。最初の移行のファイルを足すときは、同じ変更で `migrations.go`（下）を足す。

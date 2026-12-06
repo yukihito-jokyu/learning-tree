@@ -25,6 +25,31 @@ const messages: Record<string, ErrorText> = {
     title: "プロジェクトが見つかりませんでした。",
     description: "プロジェクトの一覧から選び直してください。",
   },
+  TEMPLATE_INVALID_NAME: {
+    title: "名前が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  TEMPLATE_INVALID_DESCRIPTION: { title: "説明が長すぎます。", description: "1000文字以下にしてください。" },
+  TEMPLATE_INVALID_LENGTH_LABEL: { title: "長さが長すぎます。", description: "100文字以下にしてください。" },
+  TEMPLATE_INVALID_BODY: { title: "指示文が長すぎます。", description: "4000文字以下にしてください。" },
+  TEMPLATE_INVALID_KIND: { title: "種類が正しくありません。", description: "元の動画用か派生用を選んでください。" },
+  TEMPLATE_INVALID_TEMPLATE_ID: {
+    title: "テンプレートが見つかりませんでした。",
+    description: "テンプレートの一覧から作り直してください。",
+  },
+  TEMPLATE_NOT_FOUND: {
+    title: "テンプレートが見つかりませんでした。",
+    description: "テンプレートの一覧から作り直してください。",
+  },
+  MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
+  UNKNOWN_PLACEHOLDER: {
+    title: "差し込めない項目があります。",
+    description: "差し込む項目の一覧にある名前に直すか、消してください。",
+  },
+  STATE_CONFLICT: {
+    title: "今の状態ではこの操作はできません。",
+    description: "一覧を読み直してから、もう一度お試しください。",
+  },
   REVISION_CONFLICT: {
     title: "別の画面で変わりました。",
     description: "新しい内容を読み直しました。確かめてから、もう一度保存してください。",
@@ -38,6 +63,11 @@ const messages: Record<string, ErrorText> = {
 };
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
+
+// codeMessage は、エラーのコードに対応する文を返す。画面が送る前に見つけた誤りにも、中核と同じ文を出すのに使う
+export function codeMessage(code: string): ErrorText {
+  return messages[code] ?? fallback;
+}
 
 // errorCode は、中核が返した AppError のコード（error.cause.code）を返す。コードがなければ undefined
 export function errorCode(error: unknown): string | undefined {
@@ -61,10 +91,22 @@ export function errorReason(error: unknown): string | undefined {
   return undefined;
 }
 
+// errorNames は、中核が返した AppError の項目の名前の一覧（error.cause.names。MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER）を返す。
+// 無ければ空
+export function errorNames(error: unknown): string[] {
+  if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "names" in error.cause) {
+    const { names } = error.cause;
+    if (Array.isArray(names)) {
+      return names.filter((name): name is string => typeof name === "string");
+    }
+  }
+  return [];
+}
+
 export function errorMessage(error: unknown): ErrorText {
   const code = errorCode(error);
   if (code === undefined) {
     return fallback;
   }
-  return messages[code] ?? fallback;
+  return codeMessage(code);
 }

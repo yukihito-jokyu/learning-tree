@@ -1,0 +1,425 @@
+package usecase
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+)
+
+// rootBody は、元の動画用の必ず入れる項目がそろった指示文。
+const rootBody = "{動画の題}について{解説する内容}を話す"
+
+func TestTemplateUsecase_Create(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name    string
+		repoErr error
+		input   CreateTemplateInput
+		want    TemplateOutput
+		wantErr error
+	}{
+		{
+			name:  "元の動画用の空の下書きを作って保存する",
+			input: CreateTemplateInput{Kind: "root"},
+			want:  TemplateOutput{Kind: "root", State: "draft"},
+		},
+		{
+			name:  "派生用の空の下書きを作って保存する",
+			input: CreateTemplateInput{Kind: "derive"},
+			want:  TemplateOutput{Kind: "derive", State: "draft"},
+		},
+		{
+			name:    "種類が root・derive でなければ ErrInvalidKind",
+			input:   CreateTemplateInput{Kind: "x"},
+			wantErr: template.ErrInvalidKind,
+		},
+		{
+			name:    "保存できなければエラーを包んで返す",
+			repoErr: errFake,
+			input:   CreateTemplateInput{Kind: "root"},
+			wantErr: errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			templates := &fakeTemplateRepository{err: tt.repoErr}
+			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Create(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Create() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkTemplateCount(t, templates, 0)
+
+				return
+			}
+
+			want := tt.want
+			want.ID = got.ID
+
+			if *got != want {
+				t.Errorf("Create() = %+v, want %+v", *got, want)
+			}
+
+			checkTemplateCount(t, templates, 1)
+		})
+	}
+}
+
+func TestTemplateUsecase_Update(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := base.Add(time.Hour)
+	id := template.NewID()
+
+	tests := []struct {
+		name      string
+		state     template.State
+		repoErr   error
+		updateErr error
+		input     UpdateTemplateInput
+		want      TemplateOutput
+		wantErr   error
+		wantNames []string
+	}{
+		{
+			name:  "下書きの版が合い、差し込む項目がそろえば保存済みにし、進んだ版を返す",
+			state: template.StateDraft,
+			input: UpdateTemplateInput{TemplateID: id.String(), Name: " 入門 ", Body: rootBody, ExpectedRevision: 1},
+			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+		},
+		{
+			name:  "保存済みを直しても保存済みのまま",
+			state: template.StateSaved,
+			input: UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
+			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+		},
+		{
+			name:  "ID の大文字は小文字にそろえて探す",
+			state: template.StateDraft,
+			input: UpdateTemplateInput{
+				TemplateID: strings.ToUpper(id.String()), Name: "入門", Body: rootBody, ExpectedRevision: 1,
+			},
+			want: TemplateOutput{ID: id.String(), Kind: "root", Name: "入門", State: "saved", Revision: 2},
+		},
+		{
+			name:      "必ず入れる項目が足りなければ ErrMissingPlaceholder と名前を返し、保存しない",
+			state:     template.StateDraft,
+			input:     UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: "{動画の題}", ExpectedRevision: 1},
+			wantErr:   template.ErrMissingPlaceholder,
+			wantNames: []string{"解説する内容"},
+		},
+		{
+			name:  "差し込めない名前があれば ErrUnknownPlaceholder と名前を返し、保存しない",
+			state: template.StateSaved,
+			input: UpdateTemplateInput{
+				TemplateID: id.String(), Name: "入門", Body: rootBody + "{用語}", ExpectedRevision: 1,
+			},
+			wantErr:   template.ErrUnknownPlaceholder,
+			wantNames: []string{"用語"},
+		},
+		{
+			name:    "版が古くて差し込む項目も足りなければ、設計書の検査順のとおり ErrRevisionConflict を先に返す",
+			state:   template.StateDraft,
+			input:   UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: "", ExpectedRevision: 0},
+			wantErr: ErrRevisionConflict,
+		},
+		{
+			name:    "無いテンプレートでも名前が空なら、記録を読む前に ErrInvalidName を返す",
+			repoErr: template.ErrNotFound,
+			input:   UpdateTemplateInput{TemplateID: id.String(), Name: " ", Body: rootBody, ExpectedRevision: 1},
+			wantErr: template.ErrInvalidName,
+		},
+		{
+			name:  "指示文が4001文字なら ErrInvalidBody を返す",
+			state: template.StateDraft,
+			input: UpdateTemplateInput{
+				TemplateID:       id.String(),
+				Name:             "入門",
+				Body:             strings.Repeat("あ", 4001),
+				ExpectedRevision: 1,
+			},
+			wantErr: template.ErrInvalidBody,
+		},
+		{
+			name: "無いテンプレートなら ErrNotFound を返す",
+			input: UpdateTemplateInput{
+				TemplateID:       template.NewID().String(),
+				Name:             "入門",
+				Body:             rootBody,
+				ExpectedRevision: 1,
+			},
+			wantErr: template.ErrNotFound,
+		},
+		{
+			name:    "ID が UUID の形でなければ ErrInvalidTemplateID を返す",
+			input:   UpdateTemplateInput{TemplateID: "x", Name: "入門", Body: rootBody, ExpectedRevision: 1},
+			wantErr: template.ErrInvalidTemplateID,
+		},
+		{
+			name:      "保存のときに別の変更が先に入っていたら ErrRevisionConflict を返す",
+			state:     template.StateDraft,
+			updateErr: ErrRevisionConflict,
+			input:     UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
+			wantErr:   ErrRevisionConflict,
+		},
+		{
+			name:    "記録を読めなければエラーを包んで返す",
+			repoErr: errFake,
+			input:   UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
+			wantErr: errFake,
+		},
+		{
+			name:      "保存できなければエラーを包んで返す",
+			state:     template.StateDraft,
+			updateErr: errFake,
+			input:     UpdateTemplateInput{TemplateID: id.String(), Name: "入門", Body: rootBody, ExpectedRevision: 1},
+			wantErr:   errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			templates := &fakeTemplateRepository{
+				templates: []*template.Template{reconstructTemplate(id, tt.state, base)},
+				err:       tt.repoErr,
+				updateErr: tt.updateErr,
+			}
+			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Update(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkTemplatePlaceholderNames(t, err, tt.wantNames)
+				checkTemplateNotUpdated(t, templates)
+
+				return
+			}
+
+			if *got != tt.want {
+				t.Errorf("Update() = %+v, want %+v", *got, tt.want)
+			}
+
+			checkTemplateUpdated(t, templates, tt.input.Body, now)
+		})
+	}
+}
+
+func TestTemplateUsecase_UpdateDraft(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := base.Add(time.Hour)
+	id := template.NewID()
+
+	tests := []struct {
+		name    string
+		state   template.State
+		repoErr error
+		input   UpdateDraftTemplateInput
+		want    TemplateOutput
+		wantErr error
+	}{
+		{
+			name:  "下書きは差し込む項目がそろわなくても保存でき、下書きのまま進んだ版を返す",
+			state: template.StateDraft,
+			input: UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", Body: "{用語x}", ExpectedRevision: 1},
+			want:  TemplateOutput{ID: id.String(), Kind: "root", Name: "途中", State: "draft", Revision: 2},
+		},
+		{
+			name:    "保存済みには、今の状態 saved を付けた StateConflictError を返し、保存しない",
+			state:   template.StateSaved,
+			input:   UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", Body: rootBody, ExpectedRevision: 1},
+			wantErr: &StateConflictError{CurrentState: "saved"},
+		},
+		{
+			name:    "版が古ければ ErrRevisionConflict を返す",
+			state:   template.StateDraft,
+			input:   UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", ExpectedRevision: 2},
+			wantErr: ErrRevisionConflict,
+		},
+		{
+			name:  "説明が1001文字なら ErrInvalidDescription を返す",
+			state: template.StateDraft,
+			input: UpdateDraftTemplateInput{
+				TemplateID:       id.String(),
+				Name:             "途中",
+				Description:      strings.Repeat("あ", 1001),
+				ExpectedRevision: 1,
+			},
+			wantErr: template.ErrInvalidDescription,
+		},
+		{
+			name:  "長さが101文字なら ErrInvalidLengthLabel を返す",
+			state: template.StateDraft,
+			input: UpdateDraftTemplateInput{
+				TemplateID:       id.String(),
+				Name:             "途中",
+				LengthLabel:      strings.Repeat("あ", 101),
+				ExpectedRevision: 1,
+			},
+			wantErr: template.ErrInvalidLengthLabel,
+		},
+		{
+			name:    "記録を読めなければエラーを包んで返す",
+			repoErr: errFake,
+			input:   UpdateDraftTemplateInput{TemplateID: id.String(), Name: "途中", ExpectedRevision: 1},
+			wantErr: errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			templates := &fakeTemplateRepository{
+				templates: []*template.Template{reconstructTemplate(id, tt.state, base)},
+				err:       tt.repoErr,
+			}
+			uc := NewTemplateUsecase(templates, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.UpdateDraft(t.Context(), tt.input)
+			if !sameError(err, tt.wantErr) {
+				t.Fatalf("UpdateDraft() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkTemplateNotUpdated(t, templates)
+
+				return
+			}
+
+			if *got != tt.want {
+				t.Errorf("UpdateDraft() = %+v, want %+v", *got, tt.want)
+			}
+
+			checkTemplateUpdated(t, templates, tt.input.Body, now)
+		})
+	}
+}
+
+func TestTemplateUsecase_List(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	draft := reconstructTemplate(template.NewID(), template.StateDraft, base)
+	saved := reconstructTemplate(template.NewID(), template.StateSaved, base)
+
+	tests := []struct {
+		name    string
+		saved   []*template.Template
+		repoErr error
+		want    []TemplateOutput
+		wantErr error
+	}{
+		{name: "1つも無ければ空", want: []TemplateOutput{}},
+		{
+			name:  "記録の順のまま、下書きと保存済みの両方を返す",
+			saved: []*template.Template{saved, draft},
+			want: []TemplateOutput{
+				{ID: saved.ID().String(), Kind: "root", Name: "前の名前", State: "saved", Revision: 1},
+				{ID: draft.ID().String(), Kind: "root", Name: "前の名前", State: "draft", Revision: 1},
+			},
+		},
+		{name: "記録を読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			uc := NewTemplateUsecase(&fakeTemplateRepository{templates: tt.saved, err: tt.repoErr}, fakeTxManager{})
+
+			got, err := uc.List(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("List() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !slices.Equal(got.Items, tt.want) {
+				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
+			}
+		})
+	}
+}
+
+// reconstructTemplate は、版1の元の動画用のテンプレートを作る。
+func reconstructTemplate(id template.ID, state template.State, at time.Time) *template.Template {
+	return template.Reconstruct(template.Record{
+		ID: id, Kind: template.KindRoot, Name: "前の名前", Body: "前の本文", State: state,
+		Revision: 1, CreatedAt: at, UpdatedAt: at,
+	})
+}
+
+// sameError は、err が want と同じ種類のエラーかを確かめる。StateConflictError は今の状態まで比べる。
+func sameError(err, want error) bool {
+	if conflict, ok := errors.AsType[*StateConflictError](want); ok {
+		got, gotOK := errors.AsType[*StateConflictError](err)
+
+		return gotOK && got.CurrentState == conflict.CurrentState
+	}
+
+	return errors.Is(err, want)
+}
+
+func checkTemplateCount(t *testing.T, templates *fakeTemplateRepository, want int) {
+	t.Helper()
+
+	if len(templates.templates) != want {
+		t.Errorf("保存した数 = %d, want %d", len(templates.templates), want)
+	}
+}
+
+func checkTemplateNotUpdated(t *testing.T, templates *fakeTemplateRepository) {
+	t.Helper()
+
+	if templates.updated != 0 {
+		t.Errorf("保存した回数 = %d, want 0", templates.updated)
+	}
+}
+
+func checkTemplateUpdated(t *testing.T, templates *fakeTemplateRepository, body string, now time.Time) {
+	t.Helper()
+
+	if templates.updated != 1 {
+		t.Fatalf("保存した回数 = %d, want 1", templates.updated)
+	}
+
+	saved := templates.templates[0]
+	if saved.Body() != body || !saved.UpdatedAt().Equal(now) {
+		t.Errorf("保存したもの = (%q, %v), want (%q, %v)", saved.Body(), saved.UpdatedAt(), body, now)
+	}
+}
+
+func checkTemplatePlaceholderNames(t *testing.T, err error, want []string) {
+	t.Helper()
+
+	info, _ := DescribeError(err, "SAVE_FAILED")
+	if !slices.Equal(info.Names, want) {
+		t.Errorf("Names = %v, want %v", info.Names, want)
+	}
+}

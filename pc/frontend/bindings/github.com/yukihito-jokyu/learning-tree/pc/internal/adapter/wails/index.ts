@@ -3,9 +3,11 @@
 
 import * as AppSettingService from "./appsettingservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as TemplateService from "./templateservice.js";
 export {
     AppSettingService,
-    ProjectService
+    ProjectService,
+    TemplateService
 };
 
 export type {
@@ -13,12 +15,20 @@ export type {
     AppSettingResponse,
     CreateProjectRequest,
     CreateProjectResponse,
+    CreateTemplateRequest,
+    CreateTemplateResponse,
     DeleteProjectRequest,
     PreviewDeleteProjectRequest,
     PreviewDeleteProjectResponse,
     ProjectListResponse,
     ProjectResponse,
+    TemplateListResponse,
+    TemplateResponse,
     UpdateAppSettingRequest,
+    UpdateDraftTemplateRequest,
+    UpdateDraftTemplateResponse,
     UpdateProjectRequest,
-    UpdateProjectResponse
+    UpdateProjectResponse,
+    UpdateTemplateRequest,
+    UpdateTemplateResponse
 } from "./models.js";

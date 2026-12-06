@@ -51,6 +51,7 @@
 | 一覧を取る・読み取る | `List` | `ListProjects` |
 | 名前・題を変える | `Rename` | `RenameVideo` |
 | 直す・保存する（中身を書き換える） | `Update` | `UpdateTemplate` |
+| 下書きを保存する（検査をせずに中身を書き換える） | `UpdateDraft` | `UpdateDraftTemplate` |
 | 削除する | `Delete` | `DeleteVideo` |
 | 削除の前に数える（削除の境界の confirm=false） | `PreviewDelete` | `PreviewDeleteProject` |
 | 元に戻す | `Restore` | `RestoreVideo` |
@@ -119,6 +120,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | アプリの設定 | `app_settings` | `app_setting` | pc |
 | プロジェクト | `projects` | `project` | pc |
 | 後で消すフォルダ | `folder_deletions` | `folder_deletion` | pc |
+| テンプレート | `templates` | `template` | pc |
 
 ### 2.2 機能
 
@@ -132,6 +134,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを削除する（`confirm=false`） | `project` | `PreviewDelete` | —（`projectDeletePreviewQueryOptions` で読む） |
 | プロジェクトを削除する（`confirm=true`） | `project` | `Delete` | `useDeleteProjectMutation` |
 | 起動時の回復（回復「プロジェクトの削除で、記録を消した後、フォルダを消す前に止まった」） | `folder_deletion` | `Retry` | —（`main.go` が起動のときに呼ぶ） |
+| テンプレートを作る・保存する・複製する（`op=create`） | `template` | `Create` | `useCreateTemplateMutation` |
+| 記録を読み取る（`op=templates`） | `template` | `List` | — |
+| テンプレートを作る・保存する・複製する（`op=save`） | `template` | `Update` | `useUpdateTemplateMutation` |
+| テンプレートを作る・保存する・複製する（`op=save_draft`） | `template` | `UpdateDraft` | `useUpdateDraftTemplateMutation` |
 
 ### 2.3 画面
 
@@ -148,6 +154,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを作る（ui.md の「プロジェクト一覧・プロジェクトを作る」の作る画面） | pc | `/projects/new` | `screens/project-create/` | なし（`/projects` の「プロジェクトを作る」） |
 | プロジェクトのマップ（中身はツリーの issue。今は仮） | pc | `/projects/$projectId` | `screens/project/` | なし（一覧の行と、作った後に開く） |
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | `/projects/$projectId/edit` | `screens/project-edit/` | なし（`/projects` の行の「直す」） |
+| テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | `/templates/new` | `screens/template-create/` | なし（`/templates` の「テンプレートを作る」） |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -171,3 +178,13 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `PROJECT_INVALID_PROJECT_ID` | `project.ErrInvalidProjectID` | プロジェクトが見つかりませんでした。 |
 | `PROJECT_NOT_FOUND` | `project.ErrNotFound` | プロジェクトが見つかりませんでした。 |
 | `REVISION_CONFLICT` | 設計書の「プロジェクトを作る・直す」（`usecase.ErrRevisionConflict`） | 別の画面で変わりました。 |
+| `TEMPLATE_INVALID_TEMPLATE_ID` | `template.ErrInvalidTemplateID` | テンプレートが見つかりませんでした。 |
+| `TEMPLATE_INVALID_KIND` | `template.ErrInvalidKind` | 種類が正しくありません。 |
+| `TEMPLATE_INVALID_NAME` | `template.ErrInvalidName` | 名前が正しくありません。 |
+| `TEMPLATE_INVALID_DESCRIPTION` | `template.ErrInvalidDescription` | 説明が長すぎます。 |
+| `TEMPLATE_INVALID_LENGTH_LABEL` | `template.ErrInvalidLengthLabel` | 長さが長すぎます。 |
+| `TEMPLATE_INVALID_BODY` | `template.ErrInvalidBody` | 指示文が長すぎます。 |
+| `TEMPLATE_NOT_FOUND` | `template.ErrNotFound` | テンプレートが見つかりませんでした。 |
+| `MISSING_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrMissingPlaceholder`） | 必ず入れる項目が足りません。 |
+| `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
+| `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |

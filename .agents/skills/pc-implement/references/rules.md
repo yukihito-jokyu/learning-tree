@@ -51,7 +51,7 @@ pc/
 | 検証一式（完了前に必須） | `task check` |
 | 整形 | `task fmt` |
 | Go のテスト | `cd pc && go test ./...` |
-| bindings を作り直す | `cd pc && wails3 generate bindings -ts` |
+| bindings を作り直す | `cd pc && wails3 generate bindings -clean=true -ts -i`（`build/Taskfile.yml` の `generate:bindings` と同じ選択肢） |
 | 開発の起動 | `cd pc && wails3 dev` |
 
 ---
@@ -195,15 +195,16 @@ func (id ID) String() string { return string(id) }
 
 1つだけでも `var ( ... )` のブロックで書き、メッセージは `"<集約>: "` で始める。
 
-エラーの名前は次の3つの形だけにする。画面とスマホに返すコードは、この名前から機械的に決まる（4.3）。
+エラーの名前は次の4つの形だけにする。画面とスマホに返すコードは、この名前から機械的に決まる（4.3）。
 
 | 場面 | 名前 | 例 |
 |---|---|---|
 | 入力の検査に落ちた（設計書の `INVALID_INPUT`） | `ErrInvalid<項目>`。項目は、設計書の境界の要求の項目のパスを PascalCase にしたもの | `ErrInvalidName`・`ErrInvalidDefaultRootTemplateID` |
 | 対象が無い（設計書の `NOT_FOUND`） | `ErrNotFound` | — |
 | 状態の遷移の表にない変化（設計書の `STATE_CONFLICT`） | `ErrInvalidTransition` | — |
+| 設計書の境界に、`INVALID_INPUT` などの共通のコードとは別の名前のコードと項目がある（「テンプレートを作る・保存する・複製する」の `placeholder_error` の `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` と `names`） | `Err<コードの PascalCase>` と、項目を持つ `<名前>Error` の struct（`Err` に `Err<コード>` を入れ、`Unwrap` で返す） | `template.ErrMissingPlaceholder` と `*template.PlaceholderError` |
 
-- この3つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
+- この4つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
 - ID の形の誤りは、項目のパス（`project_id` なら `ErrInvalidProjectID`）で名付ける
 
 ```go
@@ -327,6 +328,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 | `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む） |
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
+| `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
 | `SAVE_FAILED` | `SAVE_FAILED` | 表にないエラー。境界の「エラーと終了値」に `SAVE_FAILED` があるとき |
 | — | `INTERNAL` | 表にないエラー。境界に `SAVE_FAILED` がないとき |
 
@@ -354,11 +356,13 @@ type FolderError struct {
 
 func (e *FolderError) Error() string { return "usecase: folder failed: " + e.Reason }
 
-// ErrorInfo は、境界に返すエラーの中身。
+// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
+// Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER のときだけ入る。
 type ErrorInfo struct {
 	Code         string
 	Reason       string
 	CurrentState *string
+	Names        []string
 }
 
 var errorCodes = []struct {
@@ -368,6 +372,8 @@ var errorCodes = []struct {
 	{err: project.ErrInvalidProjectID, code: "PROJECT_INVALID_PROJECT_ID"},
 	{err: project.ErrInvalidName, code: "PROJECT_INVALID_NAME"},
 	{err: project.ErrNotFound, code: "PROJECT_NOT_FOUND"},
+	{err: template.ErrMissingPlaceholder, code: "MISSING_PLACEHOLDER"},
+	{err: template.ErrUnknownPlaceholder, code: "UNKNOWN_PLACEHOLDER"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }
 
@@ -382,9 +388,14 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
 	}
 
+	var names []string
+	if placeholder, ok := errors.AsType[*template.PlaceholderError](err); ok {
+		names = placeholder.Names
+	}
+
 	for _, m := range errorCodes {
 		if errors.Is(err, m.err) {
-			return ErrorInfo{Code: m.code}, true
+			return ErrorInfo{Code: m.code, Names: names}, true
 		}
 	}
 
@@ -491,11 +502,13 @@ const (
 	fallbackInternal   = "INTERNAL"
 )
 
-// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。
+// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。Reason は FOLDER_FAILED の OS の理由、
+// CurrentState は STATE_CONFLICT の今の状態、Names は MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER の項目の名前の一覧。
 type AppError struct {
-	Code         string  `json:"code"`
-	Reason       string  `json:"reason,omitempty"`
-	CurrentState *string `json:"currentState,omitempty"`
+	Code         string   `json:"code"`
+	Reason       string   `json:"reason,omitempty"`
+	CurrentState *string  `json:"currentState,omitempty"`
+	Names        []string `json:"names,omitempty"`
 }
 
 func (e *AppError) Error() string { return e.Code }
@@ -506,7 +519,7 @@ func toAppError(ctx context.Context, err error, fallback string) error {
 		slog.ErrorContext(ctx, "unexpected error", "error", err)
 	}
 
-	return &AppError{Code: info.Code, Reason: info.Reason, CurrentState: info.CurrentState}
+	return &AppError{Code: info.Code, Reason: info.Reason, CurrentState: info.CurrentState, Names: info.Names}
 }
 ```
 
@@ -912,6 +925,7 @@ createRoot(root).render(
 - 送っている間（`mutation.isPending`）は主ボタンを押せなくし、ボタンの中に回転の印を出す（設計書の「ボタンの無効化で防ぐ」）
 - 失敗したとき
   - コードが、その入力欄の `<集約>_INVALID_<項目>` なら、その入力欄の下に FieldError で出す
+  - 設計書の UI が1つの欄の誤りとして示すコードも、その欄の下に出す（例：テンプレートの `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER`。ui.md の UI007 の「差し込めない名前は名前を示す」を受けて、指示文の欄の下に名前を出す）
   - ほかのコードは、フォームの上に Banner で出す（晴天の「失敗は Toast で済ませない」）
 - 成功したときは Toast を出す。文は「<naming.md 1.3 の設計書の動詞の過去の形>」（「作りました」「保存しました」「削除しました」）
 - 元に戻せる操作（削除など）は Dialog を出さず、Toast に「元に戻す」を付ける。元に戻せない操作だけ Dialog で確かめる（晴天）
@@ -937,7 +951,7 @@ createRoot(root).render(
 5. 制約（文字数・範囲）を、domain・移行の `CHECK`・設計書の3か所で同じ値にした
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
-8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -ts` で bindings を作り直した
+8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
 9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `__root.tsx` の受け取りの両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った
