@@ -10,7 +10,7 @@ var (
 	ErrInvalidSelectionVoicevoxURL = errors.New("voice: invalid selection voicevox url")
 )
 
-// 読んだ PC の性能のエラー。名前は設計書の「声の画面の値を読む」の spec の項目（cpu・memoryGiB・gpu・vramGiB）から作る。
+// 読んだ PC の性能のエラー。名前は検証する値（cpu・memory・gpu・vram。memory と vram はバイト数）から作る。
 // 画面には返さず、使う側が「性能を読めなかった」として扱う。
 var (
 	ErrInvalidSpecCPU    = errors.New("voice: invalid spec cpu")
