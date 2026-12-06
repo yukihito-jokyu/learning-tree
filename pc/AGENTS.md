@@ -51,6 +51,9 @@ pc/
 ## 画面（frontend）
 
 - 中核を呼ぶのは bindings だけにする。`fetch` で外へ出ない
+- 見た目の正本は Claude Design の「学習ツリー 動画管理アプリ」（claude-artifacts の slug `a3fdcf0e-2cb7-4dfd-ad32-213614d9bcbc`）。`list_files` と `read_file` で、画面ごとのファイル（`project/ProjectList.dc.html` など。対応は pc-implement の rules 10.8）を読んでから作る
+- 見た目（配置・部品・モーダルか画面か・文の書き方）はデザインに、中身（項目・機能・並び順の中身・呼び名）は `docs/detailed/app/ui.md` と設計書に合わせる。デザインにだけある機能は作らない
+- 晴天の値（ボタンの高さ・文字の大きさ・余白など）は web/ui の晴天 3.5 のままにし、デザインからは配置と部品の形だけを取る
 - 部品は `@learning-tree/ui` から使う。shadcn の部品をこの画面の中に入れない
 - PC の部品を使う（NavItem・Menu・Tooltip）。すべての操作をキーボードだけでできるようにする。窓の最小は 960×600
 - `@wailsio/runtime` は、bindings を使い始めるときに入れる（Vite 用の部品が bindings を要るため）

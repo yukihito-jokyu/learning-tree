@@ -36,6 +36,7 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const bodyId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -64,7 +65,10 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      // 元に戻せない操作の確かめだけに使うので alertdialog にし、本文を説明として読ませる
+      role="alertdialog"
       aria-labelledby={titleId}
+      aria-describedby={bodyId}
       onCancel={(event) => {
         // Esc で閉じるのはブラウザに任せず、使う側の open に合わせる
         event.preventDefault();
@@ -72,14 +76,16 @@ export function Dialog({
           onCancel();
         }
       }}
-      className="z-40 m-auto w-full max-w-90 rounded-2xl bg-card p-6 text-foreground shadow-card backdrop:bg-scrim dark:shadow-none"
+      className="z-40 m-auto w-full max-w-110 rounded-2xl bg-card p-6 text-foreground shadow-card backdrop:bg-scrim dark:shadow-none"
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <h2 id={titleId} className="text-heading">
           {title}
         </h2>
-        <div className="text-body">{children}</div>
-        <div className="flex justify-end gap-3">
+        <div id={bodyId} className="text-body text-muted-foreground">
+          {children}
+        </div>
+        <div className="mt-3 flex justify-end gap-3">
           <Button variant="outline" disabled={pending} onClick={onCancel}>
             やめる
           </Button>

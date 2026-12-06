@@ -16,6 +16,7 @@
 - 鍵は Wails の `application.Mobile.SecureSet/Get/Delete`（`application.Android` は Android でしかビルドできない） で保管する。鍵のための Java は書かない
 - FCM の知らせの受け取りは Wails にないので、`build/android/app/src/main/java` の Java と、`build/android/app/google-services.json`、Gradle の設定で書く。受け取った知らせは Wails の橋渡し（WailsBridge）で Go に渡す
 - 画面はスマホの部品を使う（TabBar・BottomSheet・Header）。押せるものは 44px 以上にする
+- 画面を作る・直す前に、pc-implement の rules 10.8 の表の「スマホアプリ（mobile）」の行で、デザインのファイルを読む
 - `@wailsio/runtime` は、bindings を使い始めるときに入れる
 
 ## アイコン

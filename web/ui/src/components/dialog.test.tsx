@@ -56,14 +56,17 @@ function renderDialog(props: { open?: boolean; pending?: boolean; confirmDisable
 }
 
 describe("Dialog の見た目", () => {
-  it("晴天の Dialog の地・角丸・幅・背後で、題を名前にして開く", () => {
+  it("晴天の Dialog の地・角丸・幅・背後で、題を名前に、本文を説明にした alertdialog として開く", () => {
     renderDialog();
-    const dialog = screen.getByRole("dialog", { name: "「線形代数」を削除しますか？" });
+    const dialog = screen.getByRole("alertdialog", {
+      name: "「線形代数」を削除しますか？",
+      description: "元に戻せません。",
+    });
     expect(dialog.hasAttribute("open")).toBe(true);
-    for (const name of ["bg-card", "rounded-2xl", "max-w-90", "z-40", "backdrop:bg-scrim"]) {
+    for (const name of ["bg-card", "rounded-2xl", "max-w-110", "p-6", "z-40", "backdrop:bg-scrim"]) {
       expect(dialog.classList).toContain(name);
     }
-    expect(screen.getByText("元に戻せません。")).toBeDefined();
+    expect(screen.getByText("元に戻せません。").classList).toContain("text-muted-foreground");
   });
 
   it("ボタンは右寄せで、左が「やめる」、右が実行", () => {
@@ -76,7 +79,7 @@ describe("Dialog の見た目", () => {
 
   it("open が false なら開かない", () => {
     renderDialog({ open: false });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
 
@@ -96,7 +99,7 @@ describe("Dialog の操作", () => {
     { name: "実行している間は Esc でも閉じない", pending: true, wantCalls: 0 },
   ])("$name", ({ pending, wantCalls }) => {
     const { handlers } = renderDialog({ pending });
-    const dialog = screen.getByRole("dialog");
+    const dialog = screen.getByRole("alertdialog");
     const event = new Event("cancel", { cancelable: true });
     fireEvent(dialog, event);
     expect(event.defaultPrevented).toBe(true);
@@ -120,7 +123,7 @@ describe("Dialog の操作", () => {
         本文
       </Dialog>,
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
 

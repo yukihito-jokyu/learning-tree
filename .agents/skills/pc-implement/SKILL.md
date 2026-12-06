@@ -5,13 +5,13 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
 
 # pc の実装手順
 
-進め方（振り分け・任せる範囲・PR）は [lt-mode](../lt-mode/SKILL.md) に従う。このスキルは pc の決まり・作る順・確かめ方だけを書く。次の文書と一緒に使い、ほかの文書（pattern など）は読まなくてよい。
+進め方（振り分け・任せる範囲・PR）は [lt-mode](../lt-mode/SKILL.md) に従う。このスキルは pc の決まり・作る順・確かめ方だけを書く。次の文書と一緒に使う。画面を触るときは、rules 10.8 の Claude Design「学習ツリー 動画管理アプリ」も読む。ほかの文書（晴天の pattern など）は読まなくてよい。
 
 - [references/rules.md](references/rules.md)：守るルールの全文と、コードのひな形。番号（「rules 4」など）で参照する
 - [references/patterns.md](references/patterns.md)：パターンごとの手順と、その場面のコード例
 - [references/naming.md](references/naming.md)：名前の決め方と対応表。pc・mobile・relay・web/ui・web/public の5つのスキルが共通で使う
 
-値（表の列・文字数の上限・状態と遷移・画面の項目）は、設計書 `docs/detailed/app/`（公開とYouTube は `docs/detailed/publish/`、声は `docs/detailed/voice/`）が正である。すでにあるコードは書き方を合わせる参考にするが、rules.md と食い違ったら rules.md に従う。
+値（表の列・文字数の上限・状態と遷移・画面の項目）は、設計書 `docs/detailed/app/`（公開とYouTube は `docs/detailed/publish/`、声は `docs/detailed/voice/`）が正である。画面の見た目（配置・部品・モーダルか画面か・文の書き方）はデザインが正で、晴天の値（ボタンの高さ・文字の大きさなど）は web/ui の晴天 3.5 のままにする（rules 10.8）。すでにあるコードは書き方を合わせる参考にするが、rules.md と食い違ったら rules.md に従う。
 
 ## 当てはまる原則
 
@@ -50,7 +50,7 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
 
 1. patterns.md の該当する節を最後まで読む
 2. rules.md の、触る層の節をすべて読む。テストを書くので「9 テスト」も必ず読む
-3. 設計書の、該当する表・機能・画面の節を読む
+3. 設計書の、該当する表・機能・画面の節を読む。画面なら rules 10.8 の表で、その画面のデザインのファイルも読む
 4. naming.md を読み、使う名前を 2 章の表で引く。なければ 1 章の規則で作る
 5. 同じ層の既存のファイルを1つ開き、import の並びとコメントの書き方を確かめる
 

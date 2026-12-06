@@ -1,25 +1,32 @@
+import type { CSSProperties } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@learning-tree/ui/components/sonner";
 
-// 晴天の Toast。操作なしは4秒、操作付きは6秒で消える。PC は右下（スマホの TabBar の上は、スマホの画面の issue で足す）
+// 晴天の Toast。操作なしは4秒、操作付きは6秒で消える。PC は下の中央（スマホの TabBar の上は、スマホの画面の issue で足す）
 const toastMs = 4000;
 const toastWithActionMs = 6000;
+// 幅はデザインの 480px。sonner は幅を自分の CSS 変数で決めるので、Tailwind のクラスではなく変数で渡す
+const toasterStyle: CSSProperties & Record<"--width", string> = { "--width": "480px" };
+// 右端の文のボタン。操作が無いときは「閉じる」、あるときは操作（「元に戻す」など）を同じ形で出す
+const toastButtonClass =
+  "ml-auto min-h-11 rounded-sm px-3 text-label text-background underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-foreground";
 
 // 画面の外枠に1つだけ置く。
 // sonner の CSS は層の外にあり、z-index を Tailwind の層の中の z-50 より強く付けるので、重要度の印（!）で z-50 にそろえる
 export function Toast() {
   return (
     <Toaster
-      position="bottom-right"
+      position="bottom-center"
       className="z-50!"
+      style={toasterStyle}
       toastOptions={{
         unstyled: true,
         classNames: {
           toast:
-            "flex w-full items-center gap-3 rounded-md bg-foreground p-4 font-sans text-label text-background shadow-card",
+            "flex min-h-14 w-full items-center gap-3 rounded-lg bg-foreground py-2 pr-2 pl-4 font-sans text-label text-background shadow-card",
           icon: "text-toast-mark",
-          actionButton:
-            "ml-auto min-h-11 rounded-sm px-3 text-label text-background underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-foreground",
+          actionButton: toastButtonClass,
+          cancelButton: toastButtonClass,
         },
       }}
     />
@@ -38,5 +45,14 @@ export function showToast({ message, action }: ShowToastInput): void {
   toast.success(message, {
     duration: action === undefined ? toastMs : toastWithActionMs,
     action,
+    cancel:
+      action === undefined
+        ? {
+            label: "閉じる",
+            onClick: () => {
+              // sonner の cancel は押すと消える。消える以外にすることは無い
+            },
+          }
+        : undefined,
   });
 }

@@ -3,6 +3,7 @@
 web/ui（`@learning-tree/ui`。晴天のデザインシステムを実装した、PC アプリ・スマホアプリ・公開ページの共通の部品）のコードが守るルールの全文である。このファイルだけで判断できるように、晴天の部品の決まりと、コードのひな形を載せる。
 
 - 晴天の決まりは、Claude Design の「晴天」（版 3.5）から写したものである。晴天が変わったら、先に晴天を直してから、このファイルと `globals.css` を写し直す
+- 部品の形（配置・組み立て・モーダルか画面か）は、学習ツリーの Claude Design「学習ツリー 動画管理アプリ」に合わせる（読み方は pc-implement の rules 10.8）。デザインの値（px・文字の大きさ）が晴天 3.5 と違っても、値はこのファイルの 2 章のままにする
 - 「lint で止まる」と書いたルールは、`task check` の oxlint か tsc が検出する
 
 ---
@@ -175,9 +176,9 @@ export function formatTime(ms: number): string {
 | ListRow | `list-row.tsx` | なし | 3.3 |
 | Table | `table.tsx` | table | 3.3 |
 | Badge | `badge.tsx` | badge | 種類は通常（`bg-muted text-link`）・完了（`bg-success-soft text-success`）・注意（`bg-warning-soft text-warning`）・要対応（`bg-destructive-soft text-destructive`）。`rounded-[6px]`・`h-6`・`text-xs font-bold`。押せる見た目にしない |
-| Toast | `toast.tsx` | sonner | 地 `bg-foreground`、文字 `text-background`、完了の印 `text-toast-mark`。4秒（操作付きは6秒）。スマホは TabBar の上、PC は右下。`z-50` |
+| Toast | `toast.tsx` | sonner | 地 `bg-foreground`、文字 `text-background`（`text-label`）、完了の印 `text-toast-mark`。`rounded-lg`、`min-h-14`。右端に「閉じる」を出し、操作付きは代わりに操作の文（「元に戻す」など）を同じ形で出す。4秒（操作付きは6秒）。スマホは TabBar の上、PC は下の中央で幅 480px。`z-50`。sonner の幅は `style` の `--width` でしか変えられない（`className` で書いてもインラインの宣言に負ける）ので、Toaster の `--width` だけは `style` で渡す（9 の3の例外） |
 | Banner | `banner.tsx` | alert | 種類ごとに `-soft` の地と同じ色の印、文字は `text-foreground`。**左端に色の線を付けない**。1行目は太字の要点、2行目は次にすること |
-| Dialog | `dialog.tsx` | なし（shadcn の alert-dialog は radix-ui などの外の部品が増え、HTML の dialog を showModal で開けば、背後の覆い・ほかの場所を押せなくすること・Esc・閉じた後のフォーカスの戻りまで足りるため） | 背後 `bg-scrim`、`z-40`、地 `bg-card`、`rounded-2xl`、`max-w-90`。ボタンは右寄せで2つ（右が実行、左が「やめる」）。開いたら最初のボタンに、閉じたら元の場所にフォーカス |
+| Dialog | `dialog.tsx` | なし（shadcn の alert-dialog は radix-ui などの外の部品が増え、HTML の dialog を showModal で開けば、背後の覆い・ほかの場所を押せなくすること・Esc・閉じた後のフォーカスの戻りまで足りるため） | `role="alertdialog"`（題を名前、本文を説明にする）。背後 `bg-scrim`、`z-40`、地 `bg-card`、`rounded-2xl`、`max-w-110`、`p-6`。題 `text-heading`、本文 `text-body text-muted-foreground`、題と本文の間は `gap-2`、ボタンの上は `mt-3`。ボタンは右寄せで2つ（右が実行、左が「やめる」）。開いたら最初のボタンに、閉じたら元の場所にフォーカス |
 | BottomSheet | `bottom-sheet.tsx` | drawer | 地 `bg-card`、`rounded-t-2xl`、上部に取っ手、背後 `bg-scrim`。項目は `min-h-14` でアイコン付き。危ない操作は最後に `text-destructive font-bold`。スマホだけ |
 | FilterSheet | `filter-sheet.tsx` | sheet・drawer | スマホは下から全面、PC は右から `w-100`。下に「クリア」と「[件数]件を表示」 |
 | Menu | `menu.tsx` | dropdown-menu | 地 `bg-popover`、枠 `border-border`、`rounded-lg`、項目 `min-h-11` でアイコン付き、`z-20`。7個まで。PC だけ |
@@ -214,9 +215,9 @@ export function formatTime(ms: number): string {
 
 ### 3.4 EmptyState と ErrorState
 
-- 形：中央に、`rounded-xl` の台に乗せたアイコン（この部品だけの例外）、題、説明、ボタン
-- EmptyState の台は `bg-muted`。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
-- ErrorState の台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
+- 形：中央に、アイコン、題、説明、ボタン
+- EmptyState のアイコンは台に乗せず、`text-muted-foreground` にする。晴天 3.5 は EmptyState も台に乗せる例外にしているが、学習ツリーのデザイン（`ProjectList.dc.html` の空の表示）に合わせてこの例外から外した。晴天を写し直すときもこの行は残す。題は今の状態（「まだありません」）、説明は増やし方。ボタンは任意
+- ErrorState はアイコンを `rounded-xl` の台に乗せる（この部品だけの例外。デザインに見本が無いので晴天 3.5 のまま）。台は `bg-destructive-soft`、アイコンは `text-destructive`。題は何が起きたか、説明はどうすればよいか。「もう一度読み込む」のボタンを必ず付ける
 - 一部だけ失敗したときは ErrorState ではなく Banner を使う
 
 ```tsx
@@ -268,7 +269,7 @@ export function ErrorState({ icon, title, description, onRetry }: ErrorStateProp
 - 晴天の13種（`search`・`bell`・`filt`・`star`・`box`・`cal`・`mark`・`home`・`lst`・`user`・`chev`・`arrow`・`mail`）を先に使う。ファイルは `icons/<晴天の名前>.tsx`、部品は `<名前の先頭を大文字>Icon`（`filt` → `FiltIcon`）
 - 足りなければ Lucide（`lucide-react`）から選び、`icons/<Lucide の名前の kebab-case>.tsx` に、線の太さを 1.8 にして包む（`Play` → `play.tsx` の `PlayIcon`）。画面から `lucide-react` を直接 import しない
 - 24×24 の枠、線の太さ 1.8（選択中は 2）、線の端と角は丸、色は `currentColor`
-- アイコンを色付きの台に乗せない（EmptyState・ErrorState を除く）。絵文字を使わない。アイコンだけのボタンには `aria-label` を付ける
+- アイコンを色付きの台に乗せない（ErrorState を除く）。絵文字を使わない。アイコンだけのボタンには `aria-label` を付ける
 - 晴天の13種の形は、次の `<svg>` の中身をそのまま使う
 
 ```tsx
@@ -355,7 +356,7 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
 
 1. `task check` が通る
 2. 部品を足したら、3.1 の表のファイル名で置き、「直すところ」をすべて直した
-3. 色・大きさ・角丸・影・重なり・動きを、2 章の書き方だけで書いた（`#` の色、表にない `[...]` の値、`style` がない）
+3. 色・大きさ・角丸・影・重なり・動きを、2 章の書き方だけで書いた（`#` の色、表にない `[...]` の値、`style` がない。例外は Toaster の `--width` だけ（3.1 の Toast の行））
 4. 新しい置き場所（`icons/`・`map/`・`player/`）に初めて置いたら、`package.json` の `exports` に行を足した
 5. shadcn で入れた部品の版が、幅のない版になっている
 6. データの取得（bindings・`fetch`）を書いていない
