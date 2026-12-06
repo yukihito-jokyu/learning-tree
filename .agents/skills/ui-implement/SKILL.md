@@ -5,7 +5,7 @@ description: 共通の部品（web/ui/。晴天のデザインシステムを実
 
 # web/ui の実装手順
 
-進め方（振り分け・任せる範囲・PR）は [lt-mode](../lt-mode/SKILL.md) に従う。このスキルは web/ui の決まり・作る順・確かめ方だけを書く。次の2つの文書と一緒に使い、晴天の Claude Design や pattern は読まなくてよい。
+進め方（振り分け・任せる範囲・PR）は [lt-mode](../lt-mode/SKILL.md) に従う。このスキルは web/ui の決まり・作る順・確かめ方だけを書く。次の2つの文書と一緒に使う。晴天の値は rules.md（晴天 3.5 の写し）が正なので、晴天の Claude Design や pattern は読まなくてよい。画面で使う部品の形（配置・部品の組み立て）を決める・直すときは、学習ツリーの Claude Design「学習ツリー 動画管理アプリ」（読み方と画面ごとのファイルは [../pc-implement/references/rules.md](../pc-implement/references/rules.md) の 10.8）を読み、形はデザインに、値は rules 2 に合わせる。
 
 - [references/rules.md](references/rules.md)：守るルールの全文。晴天の値の書き方の表、部品の表、アイコンの形を含む。番号（「rules 3.1」など）で参照する
 - [references/patterns.md](references/patterns.md)：パターンごとの手順と、その場面のコード例
@@ -45,7 +45,8 @@ description: 共通の部品（web/ui/。晴天のデザインシステムを実
 1. patterns.md の該当する節を最後まで読む
 2. rules.md の 1・2 章と、作る部品の節（3.1 の表の行、3.2〜3.5）を読む
 3. 帯のマップと再生の枠は、設計書 `docs/detailed/app/ui.md` の該当する画面の節を読む
-4. `src/components/` の既存の部品を1つ開き、書き方を確かめる
+4. 画面で使う部品の形を合わせるときは、pc-implement の rules 10.8 の表で、その部品が出る画面のデザインのファイルを読む（Dialog なら `ProjectList.dc.html` の削除の確かめ）
+5. `src/components/` の既存の部品を1つ開き、書き方を確かめる
 
 ## 3. 順に作る
 

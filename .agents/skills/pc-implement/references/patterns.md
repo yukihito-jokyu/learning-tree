@@ -358,13 +358,14 @@ useEffect(() => {
 
 ## 9 画面を足す
 
-1. 住所を naming.md 1.6 で決め（聞く）、`routes/<住所>/index.tsx` を作る（rules 10.2）。初めてなら rules 10.6 の用意を先に行う
-2. `screens/<画面>/<画面>-screen.tsx` に `export function XxxScreen()` を書く
-3. 取得と変更は `queries/<集約>.ts` に足し、画面からはそれだけを使う（rules 10.3）
-4. 部品は web/ui から使う。ない部品は ui-implement で先に足す
-5. 読み込み中・失敗・空・中身の4つの表示を必ず書く。入力のある画面は rules 10.7 の形にする
-6. エラーの文を `error-messages.ts` に足す（rules 10.5）
-7. `__root.tsx` の左のメニューに入口を足す（設計書の画面の一覧にある画面だけ）
+1. rules 10.8 の表で画面のデザインのファイルを読み、配置・部品・モーダルか画面かを決める。項目と機能は設計書の ui.md から取る
+2. 住所を naming.md 1.6 で決め（聞く）、`routes/<住所>/index.tsx` を作る（rules 10.2）。初めてなら rules 10.6 の用意を先に行う
+3. `screens/<画面>/<画面>-screen.tsx` に `export function XxxScreen()` を書く
+4. 取得と変更は `queries/<集約>.ts` に足し、画面からはそれだけを使う（rules 10.3）
+5. 部品は web/ui から使う。ない部品は ui-implement で先に足す
+6. 読み込み中・失敗・空・中身の4つの表示を必ず書く。入力のある画面は rules 10.7 の形にする
+7. エラーの文を `error-messages.ts` に足す（rules 10.5）
+8. `__root.tsx` の左のメニューに入口を足す（設計書の画面の一覧にある画面だけ）
 
 ```tsx
 // screens/projects/projects-screen.tsx
