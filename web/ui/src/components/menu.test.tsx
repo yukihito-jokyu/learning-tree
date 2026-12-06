@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Menu, MenuItem, MenuLink, MenuSeparator } from "@learning-tree/ui/components/menu";
@@ -7,6 +7,22 @@ import { PencilIcon } from "@learning-tree/ui/icons/pencil";
 import { Trash2Icon } from "@learning-tree/ui/icons/trash-2";
 
 afterEach(cleanup);
+
+// WebKit（Safari・macOS の WKWebView）で button を押す形。押した button にフォーカスを移さないので、
+// mousedown の既定の動きが止められていなければ、今のフォーカスが外れるだけになる（先に blur、次に click）
+function clickLikeWebKit(button: HTMLElement): Promise<void> {
+  if (fireEvent.mouseDown(button)) {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement) {
+      act(() => {
+        focused.blur();
+      });
+    }
+  }
+  fireEvent.mouseUp(button);
+  fireEvent.click(button);
+  return Promise.resolve();
+}
 
 // 項目の数（名前と説明を直す・削除する）
 const itemCount = 2;
@@ -83,6 +99,26 @@ describe("Menu の閉じ方", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement === trigger).toBe(wantTriggerFocused);
+  });
+
+  it.each([
+    {
+      name: "開いている間に開くボタンを押すと閉じる（Chrome の形）",
+      click: async (button: HTMLElement) => {
+        await userEvent.setup().click(button);
+      },
+    },
+    { name: "開いている間に開くボタンを押すと閉じる（WebKit の形）", click: clickLikeWebKit },
+  ])("$name", async ({ click }) => {
+    const { trigger } = renderMenu();
+    await click(trigger);
+    expect(screen.queryByRole("menu")).not.toBeNull();
+
+    await click(trigger);
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("ほかの場所を押すと閉じる", async () => {

@@ -91,9 +91,16 @@ export function Menu({ label, icon, children, className }: MenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        // 開いている間は、押してもフォーカスを動かさない。WebKit（Safari・macOS の WKWebView）は押した button に
+        // フォーカスを移さず、項目のフォーカスを外すだけなので、外へ出たとみなして閉じた後に click で開き直してしまうため
+        onMouseDown={(event) => {
+          if (open) {
+            event.preventDefault();
+          }
+        }}
         onClick={() => {
           if (open) {
-            setOpen(false);
+            closeToTrigger();
           } else {
             openWith("first");
           }
