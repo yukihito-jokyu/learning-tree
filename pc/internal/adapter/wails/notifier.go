@@ -3,6 +3,7 @@ package wails
 import "context"
 
 // 知らせの名前（設計書の「中核から画面への知らせ」の event）。画面の notifications.ts と同じ名前にする。
+// notice（data は message）は、送り手と画面での見せ方を #31 で作る。
 const (
 	eventQueueChanged       = "queue_changed"
 	eventMapChanged         = "map_changed"
@@ -17,6 +18,9 @@ type emitter interface {
 
 // Notifier は中核の変化を画面へ知らせる。中身は対象の ID だけにし、画面は受けたら取り直す。
 // usecase の port（Notifier）は、使う usecase と一緒に port.go へ足し、ここに var _ usecase.Notifier = (*Notifier)(nil) を書く。
+// 呼ぶ側は次の PR が足す（port のメソッド・var _・main.go の組み立て・fake・usecase のテストを含む）。
+//   - #29（PR #156）：RequestUsecase.Create の確定の後に QueueChanged と MapChanged
+//   - #27（PR #155）：AgentConnectionUsecase のつながりの変化で ConnectionChanged
 type Notifier struct {
 	events emitter
 }
