@@ -10,7 +10,8 @@
     "./globals.css": "./src/styles/globals.css",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
-    "./icons/*": "./src/icons/*.tsx"
+    "./icons/*": "./src/icons/*.tsx",
+    "./icons/app-icon.svg": "./src/icons/app-icon.svg"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",

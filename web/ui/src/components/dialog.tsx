@@ -9,6 +9,8 @@ type DialogProps = {
   children: ReactNode;
   // 右の実行のボタンの文。動詞で短く（「削除する」など）
   confirmLabel: string;
+  // 左の取りやめのボタンの文。既定は晴天の「やめる」。取りやめると何が続くかを示したいとき（「このまま残る」など）に替える
+  cancelLabel?: string;
   // 取り消せない操作は destructive にする
   confirmVariant?: "default" | "destructive";
   // 実行している間。両方のボタンを押せなくし、Esc でも閉じない
@@ -16,7 +18,7 @@ type DialogProps = {
   // 本数を読んでいる間など、まだ実行できないとき
   confirmDisabled?: boolean;
   onConfirm: () => void;
-  // 「やめる」と Esc で呼ぶ。閉じるかどうかは使う側が open で決める
+  // 取りやめのボタンと Esc で呼ぶ。閉じるかどうかは使う側が open で決める
   onCancel: () => void;
 };
 
@@ -28,6 +30,7 @@ export function Dialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = "やめる",
   confirmVariant = "default",
   pending = false,
   confirmDisabled = false,
@@ -103,7 +106,7 @@ export function Dialog({
         </div>
         <div className="mt-3 flex justify-end gap-3">
           <Button variant="outline" disabled={pending} onClick={onCancel}>
-            やめる
+            {cancelLabel}
           </Button>
           <Button variant={confirmVariant} pending={pending} disabled={confirmDisabled} onClick={onConfirm}>
             {confirmLabel}

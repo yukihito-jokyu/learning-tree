@@ -47,3 +47,23 @@ describe("TextArea の入力", () => {
     expect(onChange).toHaveBeenCalledWith("線");
   });
 });
+
+describe("TextArea のラベルの補足", () => {
+  it.each([
+    { name: "補足が無ければ、ラベルだけを出す", labelAside: undefined, wantAside: null },
+    {
+      name: "補足があれば、ラベルと同じ行に弱い色で出す",
+      labelAside: "差し込む位置：文の最後",
+      wantAside: "差し込む位置：文の最後",
+    },
+  ])("$name", ({ labelAside, wantAside }) => {
+    render(<TextArea label="指示文" labelAside={labelAside} />);
+    const label = screen.getByText("指示文");
+    const aside = label.nextElementSibling;
+    expect(aside?.textContent ?? null).toBe(wantAside);
+    if (wantAside !== null) {
+      expect(aside?.classList).toContain("text-muted-foreground");
+    }
+    expect(screen.getByRole("textbox", { name: "指示文" })).toBeTruthy();
+  });
+});

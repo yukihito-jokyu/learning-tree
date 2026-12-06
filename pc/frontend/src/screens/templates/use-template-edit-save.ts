@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type {
   TemplateResponse,
   UpdateTemplateRequest,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { errorCode } from "../../error-messages";
 import {
   templateKeys,
   useDuplicateTemplateMutation,
@@ -14,47 +14,53 @@ import {
 } from "../../queries/template";
 import { splitTemplateError } from "./template-errors";
 
-// テンプレートを直す画面の保存と複製。asDraft なら検査なしで下書きのまま保存し（op=save_draft）、そうでなければ検査して保存済みにする
-// （op=save）。成功したら Toast を出し、保存後の状態を返す。保存の答えで一覧を読み直すと版が変わって欄を作り直すので、誤りは欄の外で持つ
+// 保存の結果。draft と saved は保存後の状態。conflict は版が合わなかった（読み直した新しい内容で欄を作り直す）
+export type TemplateSaveOutcome = "draft" | "saved" | "conflict" | "failed";
+
+// テンプレートの画面の保存と複製。asDraft なら検査なしで下書きのまま保存し（op=save_draft）、そうでなければ検査して保存済みにする
+// （op=save）。成功したら Toast を出す。保存の答えで一覧を読み直す。誤りは選び直すまで画面の側で持つ
 export function useTemplateEditSave() {
   const [error, setError] = useState<unknown>(null);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const update = useUpdateTemplateMutation();
   const updateDraft = useUpdateDraftTemplateMutation();
   const copy = useDuplicateTemplateMutation();
 
-  const save = async (request: UpdateTemplateRequest, asDraft: boolean): Promise<string | null> => {
+  const save = async (request: UpdateTemplateRequest, asDraft: boolean): Promise<TemplateSaveOutcome> => {
     setError(null);
     try {
       const res = asDraft ? await updateDraft.mutateAsync(request) : await update.mutateAsync(request);
       if (res === null) {
-        return null;
+        return "failed";
       }
-      showToast({ message: res.state === "draft" ? "下書きを保存しました" : "保存しました" });
-      return res.state;
+      // 文はデザインの「「<名前>」を保存しました」。下書きはデザインに文が無いので設計書の動詞の過去の形
+      showToast({
+        message: res.state === "draft" ? "下書きを保存しました" : `「${request.name.trim()}」を保存しました`,
+      });
+      return res.state === "draft" ? "draft" : "saved";
     } catch (error_) {
       setError(error_);
-      return null;
+      return errorCode(error_) === "REVISION_CONFLICT" ? "conflict" : "failed";
     }
   };
 
-  // 保存してある中身を写した下書きを作り（op=duplicate）、デザインの「テンプレート」の「複製する」のとおり、写しを開いて
-  // 「「<写しの名前>」を作りました」と知らせる。写しの名前は、答えの後に読み直した一覧から引く
-  const duplicate = async (templateId: string) => {
+  // 保存してある中身を写した下書きを作り（op=duplicate）、デザインのとおり「「<写しの名前>」を作りました」と知らせて写しの ID を返す。
+  // 写しの名前は、答えの後に読み直した一覧から引く
+  const duplicate = async (templateId: string): Promise<string | null> => {
     setError(null);
     try {
       const res = await copy.mutateAsync({ templateId });
       if (res === null) {
-        return;
+        return null;
       }
       const name = queryClient
         .getQueryData<TemplateResponse[]>(templateKeys.list())
         ?.find((t) => t.id === res.templateId)?.name;
       showToast({ message: name === undefined ? "複製しました" : `「${name}」を作りました` });
-      void navigate({ to: "/templates/$templateId/edit", params: { templateId: res.templateId } });
+      return res.templateId;
     } catch (error_) {
       setError(error_);
+      return null;
     }
   };
 
