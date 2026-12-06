@@ -224,6 +224,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `REQUEST_NOT_FOUND` | `request.ErrNotFound` | 依頼が見つかりませんでした。 |
 | `TEMPLATE_IS_DEFAULT` | 設計書の「テンプレートを削除する」（`template.ErrTemplateIsDefault`。既定にしているプロジェクトの名前を `*template.DefaultError` から `projectNames` に付ける） | 既定のテンプレートは削除できません。 |
 | `VOICE_INVALID_SELECTION_ENGINE` | `voice.ErrInvalidSelectionEngine` | このエンジンは選べません。 |
-| `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice` | 声の名前が正しくありません。 |
+| `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice`（名前の形が違うか、local-tts が答えて登録した声に無い） | 登録した声ではありません。 |
 | `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
 | `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |

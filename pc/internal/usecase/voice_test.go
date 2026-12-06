@@ -192,6 +192,7 @@ func TestVoiceUsecase_Save(t *testing.T) {
 	tests := []struct {
 		name      string
 		repoErr   error
+		tts       *fakeLocalTTSClient // nil なら ttsStatus を答える
 		voicevox  *fakeVoicevoxClient
 		input     SaveVoiceInput
 		wantSaved map[string]string
@@ -203,6 +204,27 @@ func TestVoiceUsecase_Save(t *testing.T) {
 			voicevox:  &fakeVoicevoxClient{speakers: speakers},
 			input:     SaveVoiceInput{Engine: "omnivoice", Voice: "my-voice", VoicevoxURL: defaultVoicevoxURL},
 			wantSaved: map[string]string{"default_voice": "omnivoice:my-voice", "voicevox_url": defaultVoicevoxURL},
+		},
+		{
+			name:      "登録していない声なら ErrInvalidSelectionVoice で、保存しない",
+			voicevox:  &fakeVoicevoxClient{speakers: speakers},
+			input:     SaveVoiceInput{Engine: "voxcpm2", Voice: "ghost", VoicevoxURL: defaultVoicevoxURL},
+			wantSaved: saved,
+			wantErr:   voice.ErrInvalidSelectionVoice,
+		},
+		{
+			name:      "local-tts が答えなければ、登録を確かめずに形だけで保存する",
+			tts:       &fakeLocalTTSClient{err: errFake},
+			voicevox:  &fakeVoicevoxClient{speakers: speakers},
+			input:     SaveVoiceInput{Engine: "voxcpm2", Voice: "ghost", VoicevoxURL: defaultVoicevoxURL},
+			wantSaved: map[string]string{"default_voice": "voxcpm2:ghost", "voicevox_url": defaultVoicevoxURL},
+		},
+		{
+			name:      "モデルの声（名前が空）は、登録を確かめずに保存する",
+			tts:       &fakeLocalTTSClient{status: &LocalTTSStatus{}},
+			voicevox:  &fakeVoicevoxClient{speakers: speakers},
+			input:     SaveVoiceInput{Engine: "omnivoice", VoicevoxURL: defaultVoicevoxURL},
+			wantSaved: map[string]string{"default_voice": "omnivoice:", "voicevox_url": defaultVoicevoxURL},
 		},
 		{
 			name:      "VOICEVOX ENGINE にある話者なら保存する",
@@ -254,8 +276,13 @@ func TestVoiceUsecase_Save(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			tts := tt.tts
+			if tts == nil {
+				tts = &fakeLocalTTSClient{status: ttsStatus}
+			}
+
 			repo := &fakeAppSettingRepository{settings: maps.Clone(saved), err: tt.repoErr}
-			uc := NewVoiceUsecase(repo, fakeTxManager{}, &fakeLocalTTSClient{status: ttsStatus}, tt.voicevox)
+			uc := NewVoiceUsecase(repo, fakeTxManager{}, tts, tt.voicevox)
 
 			err := uc.Save(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {

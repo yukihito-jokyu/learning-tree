@@ -95,7 +95,7 @@ const messages: Record<string, ErrorText> = {
     description: "VoxCPM2・OmniVoice・VOICEVOX から選んでください。",
   },
   VOICE_INVALID_SELECTION_VOICE: {
-    title: "声の名前が正しくありません。",
+    title: "登録した声ではありません。",
     description: "録音から作った声の一覧から選び直してください。",
   },
   VOICE_INVALID_SELECTION_SPEAKER: {

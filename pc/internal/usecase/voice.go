@@ -92,7 +92,8 @@ func (uc *VoiceUsecase) Page(ctx context.Context) (*VoicePageOutput, error) {
 }
 
 // Save は、使うエンジンと既定の声を検査し、声の参照を default_voice に、場所を voicevox_url に1つのトランザクションで保存する
-// （設計書の「使うエンジンと既定の声を保存する」）。VOICEVOX ENGINE が答えれば話者があるかを確かめ、答えなければ形だけで保存する。
+// （設計書の「使うエンジンと既定の声を保存する」）。録音から作った声なら local-tts が答えれば登録した声かを、
+// VOICEVOX なら ENGINE が答えれば話者があるかを確かめ、答えなければ形だけで保存する。
 // 声を作れない PC かの検査は、性能を調べる #47 で足す（性能をまだ読めていないときは断らない）。
 func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 	sel, err := voice.NewSelection(in.Engine, in.Voice, in.Speaker, in.VoicevoxURL)
@@ -100,12 +101,8 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 		return err
 	}
 
-	if sel.Engine() == voice.EngineVoicevox {
-		speakers, askErr := uc.voicevox.Speakers(ctx, sel.VoicevoxURL())
-		if askErr == nil &&
-			!slices.ContainsFunc(speakers, func(s VoicevoxSpeaker) bool { return s.ID == sel.Speaker() }) {
-			return voice.ErrInvalidSelectionSpeaker
-		}
+	if err = uc.checkRegistered(ctx, sel); err != nil {
+		return err
 	}
 
 	defaultVoice, voicevoxURL := appsetting.NewVoiceSettings(sel)
@@ -121,6 +118,31 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 	})
 	if err != nil {
 		return fmt.Errorf("save voice: %w", err)
+	}
+
+	return nil
+}
+
+// checkRegistered は、選んだ声が今あるかを確かめる。録音から作った声は local-tts の登録した声に、
+// VOICEVOX の話者は ENGINE の話者にあるかを見る。相手が答えないときは確かめずに通す（設計書の「設定を保存する」の検査順）。
+func (uc *VoiceUsecase) checkRegistered(ctx context.Context, sel voice.Selection) error {
+	if sel.Engine() == voice.EngineVoicevox {
+		speakers, err := uc.voicevox.Speakers(ctx, sel.VoicevoxURL())
+		if err == nil && !slices.ContainsFunc(speakers, func(s VoicevoxSpeaker) bool { return s.ID == sel.Speaker() }) {
+			return voice.ErrInvalidSelectionSpeaker
+		}
+
+		return nil
+	}
+
+	// 名前が空ならモデルの声で、登録は要らない
+	if sel.Voice() == "" {
+		return nil
+	}
+
+	status, err := uc.tts.Status(ctx)
+	if err == nil && !slices.ContainsFunc(status.Voices, func(v TTSVoice) bool { return v.Name == sel.Voice() }) {
+		return voice.ErrInvalidSelectionVoice
 	}
 
 	return nil
