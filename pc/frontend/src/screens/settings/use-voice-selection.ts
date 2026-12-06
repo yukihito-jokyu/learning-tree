@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { formatDate } from "@learning-tree/ui/lib/format";
 import type {
@@ -7,11 +6,7 @@ import type {
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { errorMessage } from "../../error-messages";
 import { useSaveVoiceMutation } from "../../queries/voice";
-
-// 録音から声を作れるエンジン。この2つの間では声の名前を保つ（設計書の「声の画面で、使うエンジンと声を選び、試しに聞く」の2）
-const cloneEngines = ["voxcpm2", "omnivoice"] as const;
-// local-tts の既定のエンジン。VOICEVOX を選んでいるときに録音から作った声を既定にしたら、このエンジンで読む
-const defaultCloneEngine = "voxcpm2";
+import { isCloneEngine, useVoiceDefault } from "./use-voice-default";
 
 // 画面に出すエンジンの名前と説明。文はデザインの Voice.dc.html に合わせる（勧めるエンジンの「(おすすめ)」は性能を調べる #47 で足す）
 const engineTexts = [
@@ -27,10 +22,6 @@ export type EngineOption = { value: string; label: string; description: string; 
 export type VoiceRow = { name: string; meta: string; transcript: string; isDefault: boolean };
 
 export type SpeakerOption = { id: number; label: string };
-
-function isCloneEngine(engine: string): boolean {
-  return cloneEngines.some((e) => e === engine);
-}
 
 // local-tts の doctor の状態から、エンジンの準備の状態を決める。VOICEVOX は VOICEVOX ENGINE が話者を答えたかで決める
 function engineStatus(engine: string, page: VoicePageResponse): EngineStatus {
@@ -65,16 +56,14 @@ export function useVoiceSelection(page: VoicePageResponse) {
   // 保存の間は選んだ値を出す
   const selection: VoiceSelection = mutation.isPending ? mutation.variables.selection : page.selection;
   const speakers = page.voicevoxSpeakers;
-  const list = useRef<HTMLUListElement>(null);
 
-  const save = (next: VoiceSelection, message: string, afterSave?: () => void) => {
+  const save = (next: VoiceSelection, message: string) => {
     mutation.reset();
     mutation.mutate(
       { selection: next },
       {
         onSuccess: () => {
           showToast({ message });
-          afterSave?.();
         },
       },
     );
@@ -96,13 +85,7 @@ export function useVoiceSelection(page: VoicePageResponse) {
     save({ ...selection, speaker: id }, `話者を ${label} にしました`);
   };
 
-  const makeDefault = (name: string) => {
-    const engine = isCloneEngine(selection.engine) ? selection.engine : defaultCloneEngine;
-    // 読み直した一覧では押した「既定にする」が消えるので、一覧へフォーカスを移す
-    save({ ...selection, engine, voice: name }, `既定の声を ${name} にしました`, () => {
-      list.current?.focus();
-    });
-  };
+  const { makeDefault, sendingDefault, listRef, shownDefault } = useVoiceDefault({ page, selection, mutation });
 
   const speakerOptions: SpeakerOption[] | null =
     speakers === null ? null : speakers.map((s) => ({ id: s.id, label: `${s.name}(${s.style})` }));
@@ -132,10 +115,11 @@ export function useVoiceSelection(page: VoicePageResponse) {
             name: v.name,
             meta: voiceMeta(v.seconds, v.createdAt),
             transcript: v.transcript,
-            isDefault: isCloneEngine(selection.engine) && selection.voice === v.name,
+            isDefault: isCloneEngine(shownDefault.engine) && shownDefault.voice === v.name,
           })),
     makeDefault,
-    listRef: list,
+    sendingDefault,
+    listRef,
     bannerText: mutation.error === null ? null : errorMessage(mutation.error),
   };
 }

@@ -8,12 +8,14 @@ type VoiceListPanelProps = {
   // local-tts を使えなければ null
   voices: VoiceRow[] | null;
   onMakeDefault: (name: string) => void;
+  // 「既定にする」を送っている声の名前。送っている間は押したボタンを残し、押せないことを aria-disabled で示す
+  sending: string | null;
   // 既定にした後にフォーカスを移す一覧（押した「既定にする」が消えるため）
   listRef: React.Ref<HTMLUListElement>;
 };
 
 // 一覧の中身。local-tts を使えないときと、声がまだ無いときは文だけを出す
-function VoiceList({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
+function VoiceList({ voices, onMakeDefault, sending, listRef }: VoiceListPanelProps) {
   if (voices === null) {
     return <p className="text-label text-muted-foreground">local-tts を使えないため、声の一覧を読めません。</p>;
   }
@@ -36,6 +38,9 @@ function VoiceList({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
             <Button
               variant="outline"
               aria-label={`${voice.name}を既定にする`}
+              data-voice={voice.name}
+              aria-disabled={sending === null ? undefined : true}
+              aria-busy={sending === voice.name ? true : undefined}
               onClick={() => {
                 onMakeDefault(voice.name);
               }}
@@ -51,10 +56,10 @@ function VoiceList({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
 
 // 録音から作った声の区画。名前・既定・長さと登録の日・文字起こしの先頭と「既定にする」を並べる（デザインの Voice.dc.html）。
 // 「聞く」は試しに聞く #44 で足す
-export function VoiceListPanel({ voices, onMakeDefault, listRef }: VoiceListPanelProps) {
+export function VoiceListPanel({ voices, onMakeDefault, sending, listRef }: VoiceListPanelProps) {
   return (
     <SettingsPanel headingId="voice-list-heading" title="録音から作った声">
-      <VoiceList voices={voices} onMakeDefault={onMakeDefault} listRef={listRef} />
+      <VoiceList voices={voices} onMakeDefault={onMakeDefault} sending={sending} listRef={listRef} />
     </SettingsPanel>
   );
 }

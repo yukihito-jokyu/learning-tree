@@ -1,8 +1,19 @@
-import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { answerUpdate, appError, calls, queryWrapper, resetFakes, shownToasts } from "./settings-fakes";
+import {
+  answerUpdate,
+  appError,
+  calls,
+  currentSpeaker,
+  missingSpeaker,
+  otherSpeaker,
+  queryWrapper,
+  resetFakes,
+  shownToasts,
+  url,
+  voicePage,
+} from "./settings-fakes";
 import type { EngineStatus } from "./use-voice-selection";
 import { useVoiceSelection } from "./use-voice-selection";
 
@@ -16,40 +27,11 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
 beforeEach(resetFakes);
 afterEach(cleanup);
 
-const url = "http://127.0.0.1:50021";
-// 2026年11月8日 10:00（日本の時刻）を UTC のミリ秒で
-const createdAt = Date.parse("2026-11-08T01:00:00Z");
-// VOICEVOX の話者の ID。今の話者・ほかの話者・VOICEVOX に無い話者
-const currentSpeaker = 3;
-const otherSpeaker = 8;
-const missingSpeaker = 99;
-
-function page(overrides: Partial<VoicePageResponse> = {}): VoicePageResponse {
-  return {
-    selection: { engine: "omnivoice", voice: "my-voice", speaker: currentSpeaker, voicevoxUrl: url },
-    engines: [
-      { engine: "voxcpm2", label: "VoxCPM2", installed: true, model: true, listening: false },
-      { engine: "omnivoice", label: "OmniVoice", installed: true, model: false, listening: false },
-      { engine: "voicevox", label: "VOICEVOX ENGINE", installed: false, model: false, listening: true },
-    ],
-    voices: [
-      { name: "my-voice", seconds: 10.08, createdAt, transcript: "今日は新しいプロジェクトの進め方について" },
-      { name: "calm", seconds: 9.9, createdAt: 0, transcript: "みなさん、こんにちは" },
-    ],
-    voicevoxSpeakers: [
-      { id: currentSpeaker, name: "ずんだもん", style: "ノーマル" },
-      { id: otherSpeaker, name: "春日部つむぎ", style: "ノーマル" },
-    ],
-    error: "",
-    ...overrides,
-  };
-}
-
 describe("useVoiceSelection の見せる値", () => {
   const cases: Array<{ name: string; page: VoicePageResponse; wantStatuses: EngineStatus[] }> = [
     {
       name: "doctor と VOICEVOX ENGINE の答えから、エンジンの準備の状態を決める",
-      page: page(),
+      page: voicePage(),
       wantStatuses: [
         { kind: "success", text: "準備できています" },
         { kind: "warning", text: "モデルがありません" },
@@ -58,7 +40,7 @@ describe("useVoiceSelection の見せる値", () => {
     },
     {
       name: "local-tts を使えず VOICEVOX も答えなければ、3つとも注意にする",
-      page: page({ engines: null, voices: null, voicevoxSpeakers: null, error: "uv not found" }),
+      page: voicePage({ engines: null, voices: null, voicevoxSpeakers: null, error: "uv not found" }),
       wantStatuses: [
         { kind: "warning", text: "local-tts を使えません" },
         { kind: "warning", text: "local-tts を使えません" },
@@ -67,7 +49,7 @@ describe("useVoiceSelection の見せる値", () => {
     },
     {
       name: "doctor に無いエンジンは、入っていないとする",
-      page: page({ engines: [] }),
+      page: voicePage({ engines: [] }),
       wantStatuses: [
         { kind: "warning", text: "入っていません" },
         { kind: "warning", text: "入っていません" },
@@ -86,7 +68,7 @@ describe("useVoiceSelection の見せる値", () => {
 
   it("録音から作った声の、長さと登録の日と既定を並べる", () => {
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVoiceSelection(page()), { wrapper });
+    const { result } = renderHook(() => useVoiceSelection(voicePage()), { wrapper });
     expect(result.current.voices).toEqual([
       {
         name: "my-voice",
@@ -100,7 +82,9 @@ describe("useVoiceSelection の見せる値", () => {
 
   it("VOICEVOX を選んでいるときは、録音から作った声を既定として示さない", () => {
     const { wrapper } = queryWrapper();
-    const voicevox = page({ selection: { engine: "voicevox", voice: "", speaker: otherSpeaker, voicevoxUrl: url } });
+    const voicevox = voicePage({
+      selection: { engine: "voicevox", voice: "", speaker: otherSpeaker, voicevoxUrl: url },
+    });
     const { result } = renderHook(() => useVoiceSelection(voicevox), { wrapper });
     expect(result.current.voices?.map((v) => v.isDefault)).toEqual([false, false]);
     expect(result.current.credit).toBe("VOICEVOX:春日部つむぎ");
@@ -108,7 +92,9 @@ describe("useVoiceSelection の見せる値", () => {
 
   it("選んでいる話者が VOICEVOX に無ければ、その話者を一覧の先頭に足し、表記は出さない", () => {
     const { wrapper } = queryWrapper();
-    const missing = page({ selection: { engine: "voicevox", voice: "", speaker: missingSpeaker, voicevoxUrl: url } });
+    const missing = voicePage({
+      selection: { engine: "voicevox", voice: "", speaker: missingSpeaker, voicevoxUrl: url },
+    });
     const { result } = renderHook(() => useVoiceSelection(missing), { wrapper });
     expect(result.current.speakerOptions?.map((s) => s.label)).toEqual([
       "話者 99(VOICEVOX にありません)",
@@ -150,20 +136,12 @@ describe("useVoiceSelection の保存", () => {
       wantSelection: { engine: "omnivoice", voice: "my-voice", speaker: otherSpeaker, voicevoxUrl: url },
       wantToast: "話者を 春日部つむぎ(ノーマル) にしました",
     },
-    {
-      name: "声の「既定にする」で、今のエンジンとその声を保存する",
-      act: (hook) => {
-        hook.makeDefault("calm");
-      },
-      wantSelection: { engine: "omnivoice", voice: "calm", speaker: currentSpeaker, voicevoxUrl: url },
-      wantToast: "既定の声を calm にしました",
-    },
   ];
 
   for (const tt of cases) {
     it(tt.name, async () => {
       const { wrapper } = queryWrapper();
-      const { result } = renderHook(() => useVoiceSelection(page()), { wrapper });
+      const { result } = renderHook(() => useVoiceSelection(voicePage()), { wrapper });
 
       act(() => {
         tt.act(result.current);
@@ -176,27 +154,9 @@ describe("useVoiceSelection の保存", () => {
     });
   }
 
-  it("VOICEVOX を選んでいるときの「既定にする」は、VoxCPM2 で保存する", async () => {
-    const { wrapper } = queryWrapper();
-    const voicevox = page({ selection: { engine: "voicevox", voice: "", speaker: otherSpeaker, voicevoxUrl: url } });
-    const { result } = renderHook(() => useVoiceSelection(voicevox), { wrapper });
-
-    act(() => {
-      result.current.makeDefault("my-voice");
-    });
-    await waitFor(() => {
-      expect(calls).toEqual([
-        {
-          op: "Save",
-          request: { selection: { engine: "voxcpm2", voice: "my-voice", speaker: otherSpeaker, voicevoxUrl: url } },
-        },
-      ]);
-    });
-  });
-
   it("今と同じエンジンを選んでも、保存しない", () => {
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVoiceSelection(page()), { wrapper });
+    const { result } = renderHook(() => useVoiceSelection(voicePage()), { wrapper });
 
     act(() => {
       result.current.pickEngine("omnivoice");
@@ -207,7 +167,7 @@ describe("useVoiceSelection の保存", () => {
   it("保存が失敗したら、記録の値に戻して Banner に出す", async () => {
     answerUpdate(appError("VOICE_INVALID_SELECTION_SPEAKER"));
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVoiceSelection(page()), { wrapper });
+    const { result } = renderHook(() => useVoiceSelection(voicePage()), { wrapper });
 
     act(() => {
       result.current.pickSpeaker(missingSpeaker);
@@ -231,49 +191,13 @@ describe("useVoiceSelection の保存", () => {
       }),
     );
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVoiceSelection(page()), { wrapper });
+    const { result } = renderHook(() => useVoiceSelection(voicePage()), { wrapper });
 
     act(() => {
       result.current.pickEngine("voicevox");
     });
     await waitFor(() => {
       expect(result.current.selection.engine).toBe("voicevox");
-    });
-  });
-});
-
-// 既定にした後のフォーカスを見るため、フックの一覧の ref と「既定にする」だけを置く部品
-function DefaultProbe() {
-  const { listRef, makeDefault } = useVoiceSelection(page());
-  return createElement(
-    "div",
-    null,
-    createElement("ul", { ref: listRef, tabIndex: -1, "aria-label": "一覧" }),
-    createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          makeDefault("calm");
-        },
-      },
-      "calmを既定にする",
-    ),
-  );
-}
-
-describe("useVoiceSelection のフォーカス", () => {
-  it("既定にしたら、押したボタンが消えるので一覧へフォーカスを移す", async () => {
-    const { wrapper } = queryWrapper();
-    render(createElement(DefaultProbe), { wrapper });
-    const button = screen.getByRole("button", { name: "calmを既定にする" });
-
-    button.focus();
-    act(() => {
-      button.click();
-    });
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole("list", { name: "一覧" }));
     });
   });
 });

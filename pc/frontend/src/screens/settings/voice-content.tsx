@@ -20,6 +20,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
     credit,
     voices,
     makeDefault,
+    sendingDefault,
     listRef,
     bannerText,
   } = useVoiceSelection(page);
@@ -46,7 +47,7 @@ export function VoiceContent({ page, onRecheck }: VoiceContentProps) {
         credit={credit}
         onRecheck={onRecheck}
       />
-      <VoiceListPanel voices={voices} onMakeDefault={makeDefault} listRef={listRef} />
+      <VoiceListPanel voices={voices} onMakeDefault={makeDefault} sending={sendingDefault} listRef={listRef} />
     </>
   );
 }
