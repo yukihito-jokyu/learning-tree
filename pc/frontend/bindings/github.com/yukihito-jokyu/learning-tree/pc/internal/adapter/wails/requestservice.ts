@@ -36,6 +36,14 @@ export function Reorder(req: $models.ReorderRequestRequest): $CancellablePromise
 }
 
 /**
+ * SwitchAgent は、待ちの依頼の作成の AI を Claude Code か Codex に変える
+ * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
+ */
+export function SwitchAgent(req: $models.SwitchAgentRequestRequest): $CancellablePromise<$models.SwitchAgentRequestResponse | null> {
+    return $Call.ByID(247036963, req);
+}
+
+/**
  * Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
  */
 export function Update(req: $models.UpdateRequestRequest): $CancellablePromise<$models.UpdateRequestResponse | null> {

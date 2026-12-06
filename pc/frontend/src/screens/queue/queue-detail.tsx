@@ -2,6 +2,7 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { formatDate, formatTime } from "@learning-tree/ui/lib/format";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { QueueAgentSwitch } from "./queue-agent-switch";
 import { QueueInstructionEdit } from "./queue-instruction-edit";
 import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
@@ -56,6 +57,7 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
       {/* 待ちでなくなっても誤りを示せるよう、状態にかかわらず置く。選び直したら、前の依頼の誤りを残さないよう作り直す */}
       <QueueReorder key={request.id} requests={requests} request={request} />
       <QueueInstructionEdit key={`instruction-${request.id}`} request={request} />
+      <QueueAgentSwitch key={`agent-${request.id}`} request={request} />
     </aside>
   );
 }

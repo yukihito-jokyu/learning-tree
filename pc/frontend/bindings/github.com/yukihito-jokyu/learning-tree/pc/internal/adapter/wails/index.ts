@@ -38,6 +38,8 @@ export type {
     ReorderRequestResponse,
     RequestListResponse,
     RequestResponse,
+    SwitchAgentRequestRequest,
+    SwitchAgentRequestResponse,
     TemplateListResponse,
     TemplateResponse,
     UpdateAppSettingRequest,

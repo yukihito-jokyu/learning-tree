@@ -212,6 +212,25 @@ export interface RequestResponse {
 }
 
 /**
+ * SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
+ * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
+ * ExpectedRevision は画面が持っている版。
+ */
+export interface SwitchAgentRequestRequest {
+    "requestId": string;
+    "expectedRevision": number;
+    "agent": string;
+}
+
+/**
+ * SwitchAgentRequestResponse は、作成の AI を変えた依頼の版と待ちの並び。
+ */
+export interface SwitchAgentRequestResponse {
+    "revision": number;
+    "queuePosition": number;
+}
+
+/**
  * TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
  */
 export interface TemplateListResponse {

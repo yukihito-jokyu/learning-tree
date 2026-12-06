@@ -10,6 +10,8 @@ import type { RequestResponse } from "../../../bindings/github.com/yukihito-joky
 export const reorderCalls: unknown[] = [];
 // 中核へ送った指示文の直しの中身の記録
 export const updateCalls: unknown[] = [];
+// 中核へ送った作成の AI の変更の中身の記録
+export const switchAgentCalls: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 
@@ -17,6 +19,10 @@ export const shownToasts: string[] = [];
 let reorderAnswer: unknown = null;
 // 次の指示文の直しの答え。Error なら失敗として返す
 let updateAnswer: unknown = null;
+// 次の作成の AI の変更の答え。Error なら失敗として返す
+let switchAgentAnswer: unknown = null;
+// 作成の AI とのつながりの一覧の答え
+let connectionItems: ReadonlyArray<{ agent: string; state: string; reason: string }> = [];
 // 一覧の答え。並べ替えか指示文の直しを送った後は listAfterReorder に替える（中核の側で状態が変わった場面）
 let listItems: readonly RequestResponse[] = [];
 let listAfterReorder: readonly RequestResponse[] | null = null;
@@ -42,7 +48,22 @@ export const fakeRequestService = {
     }
     return Promise.resolve(updateAnswer);
   },
+  SwitchAgent: (request: unknown): Promise<unknown> => {
+    switchAgentCalls.push(request);
+    if (listAfterReorder !== null) {
+      listItems = listAfterReorder;
+    }
+    if (switchAgentAnswer instanceof Error) {
+      return Promise.reject(switchAgentAnswer);
+    }
+    return Promise.resolve(switchAgentAnswer);
+  },
   List: (): Promise<unknown> => Promise.resolve({ items: listItems }),
+};
+
+// bindings の AgentConnectionService の代わり。作成の AI とのつながりの一覧を返す
+export const fakeAgentConnectionService = {
+  List: (): Promise<unknown> => Promise.resolve({ items: connectionItems }),
 };
 
 export function fakeShowToast({ message }: { message: string }) {
@@ -57,6 +78,14 @@ export function answerUpdate(value: unknown) {
   updateAnswer = value;
 }
 
+export function answerSwitchAgent(value: unknown) {
+  switchAgentAnswer = value;
+}
+
+export function answerConnections(items: ReadonlyArray<{ agent: string; state: string; reason: string }>) {
+  connectionItems = items;
+}
+
 // 一覧の答えを決める。after を渡すと、並べ替えか指示文の直しを送った後の読み直しからは after を返す
 export function answerList(items: readonly RequestResponse[], after: readonly RequestResponse[] | null = null) {
   listItems = items;
@@ -66,6 +95,9 @@ export function answerList(items: readonly RequestResponse[], after: readonly Re
 export function resetFakes() {
   reorderCalls.length = 0;
   updateCalls.length = 0;
+  switchAgentCalls.length = 0;
+  switchAgentAnswer = null;
+  connectionItems = [];
   shownToasts.length = 0;
   reorderAnswer = null;
   updateAnswer = null;
