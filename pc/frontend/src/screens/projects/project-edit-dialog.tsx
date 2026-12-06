@@ -37,7 +37,7 @@ export function ProjectEditDialog({ project, onClose }: ProjectEditDialogProps) 
             { projectId: project.id, name, description, expectedRevision: project.revision },
             {
               onSuccess: () => {
-                showToast({ message: `「${name.trim()}」を保存しました` });
+                showToast({ message: "保存しました" });
                 onClose();
               },
             },
