@@ -3,9 +3,11 @@ import { Button } from "@learning-tree/ui/components/button";
 import { Radio } from "@learning-tree/ui/components/radio";
 import { Select } from "@learning-tree/ui/components/select";
 import { CheckIcon } from "@learning-tree/ui/icons/check";
+import { PlayIcon } from "@learning-tree/ui/icons/play";
 import { TriangleAlertIcon } from "@learning-tree/ui/icons/triangle-alert";
 import { SettingsPanel } from "./settings-panel";
 import type { EngineOption, EngineStatus, SpeakerOption } from "./use-voice-selection";
+import { tryingText } from "./use-voice-try";
 
 type VoiceEnginePanelProps = {
   engine: string;
@@ -17,6 +19,10 @@ type VoiceEnginePanelProps = {
   onPickSpeaker: (id: number) => void;
   credit: string | null;
   onRecheck: () => void;
+  // 「試しに聞く」。trying は VOICEVOX の話者を読ませている間、tryLocked はどれかの声を読ませている間
+  onTry: () => void;
+  trying: boolean;
+  tryLocked: boolean;
 };
 
 // 状態は色だけでなく印と文でも示す（晴天の決まり）
@@ -35,7 +41,7 @@ function StatusBadge({ status }: { status: EngineStatus }) {
 }
 
 // 使うエンジンの区画。3つのエンジンを準備の状態と並べ、VOICEVOX を選んでいるときは話者と表記、
-// または「VOICEVOX が起動していません」と「確かめ直す」を出す（デザインの Voice.dc.html）
+// 「試しに聞く」、または「VOICEVOX が起動していません」と「確かめ直す」を出す（デザインの Voice.dc.html）
 export function VoiceEnginePanel({
   engine,
   engineOptions,
@@ -45,6 +51,9 @@ export function VoiceEnginePanel({
   onPickSpeaker,
   credit,
   onRecheck,
+  onTry,
+  trying,
+  tryLocked,
 }: VoiceEnginePanelProps) {
   return (
     <SettingsPanel headingId="voice-engine-heading" title="使うエンジン">
@@ -70,7 +79,7 @@ export function VoiceEnginePanel({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 items-end gap-3">
                 <Select
                   label="話者"
                   value={speaker}
@@ -84,7 +93,19 @@ export function VoiceEnginePanel({
                     </option>
                   ))}
                 </Select>
+                {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled で示す（フォーカスを落とさない） */}
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  aria-disabled={tryLocked ? true : undefined}
+                  aria-busy={trying ? true : undefined}
+                  onClick={onTry}
+                >
+                  <PlayIcon />
+                  試しに聞く
+                </Button>
               </div>
+              {trying ? <output className="text-caption text-muted-foreground">{tryingText}</output> : null}
               {credit === null ? null : (
                 <p className="text-caption text-muted-foreground">
                   この話者で作った動画には、YouTube の説明の最後に「{credit}

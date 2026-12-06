@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
 // 設定の画面と設定 › 声の画面のフックのテストで使う、手書きの差し替え。bindings の AppSettingService・VoiceService・
-// @wailsio/runtime の Dialogs・showToast の代わりに置き、呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
+// @wailsio/runtime の Dialogs・showToast・Audio の代わりに置き、呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核と OS の窓へ送った順の記録（設定の一覧の読み直しは残さない）
 export const calls: unknown[] = [];
@@ -15,6 +15,8 @@ export const shownToasts: string[] = [];
 let updateAnswer: unknown = null;
 // 声の画面の値の答え（VoiceService.Page）
 let voicePageAnswer: unknown = null;
+// 試しに読んだ答え（VoiceService.Try）。Error なら失敗として返す
+let tryAnswer: unknown = null;
 // 窓で選ぶフォルダの列。"" は閉じた（macOS の形）、Error は窓の失敗
 const picks: unknown[] = [];
 
@@ -36,7 +38,32 @@ export const fakeVoiceService = {
     calls.push({ op: "Save", request });
     return settle(updateAnswer);
   },
+  Try: (request: unknown) => {
+    calls.push({ op: "Try", request });
+    return settle(tryAnswer);
+  },
 };
+
+// 鳴らした WAV。Audio の代わりに置き、作った順に残す
+export const audios: FakeAudio[] = [];
+
+export class FakeAudio {
+  readonly src: string;
+  paused = false;
+
+  constructor(src: string) {
+    this.src = src;
+    audios.push(this);
+  }
+
+  play(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  pause() {
+    this.paused = true;
+  }
+}
 
 export const fakeDialogs = {
   OpenFile: () => {
@@ -51,6 +78,26 @@ export function fakeShowToast({ message }: { message: string }) {
 
 export function answerUpdate(value: unknown) {
   updateAnswer = value;
+}
+
+export function answerTry(value: unknown) {
+  tryAnswer = value;
+}
+
+// 次の試しの読み上げの答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
+export function holdTry(value: unknown): () => void {
+  const handlers: { resolve?: (answer: unknown) => void; reject?: (error: unknown) => void } = {};
+  tryAnswer = new Promise((resolve, reject) => {
+    handlers.resolve = resolve;
+    handlers.reject = reject;
+  });
+  return () => {
+    if (value instanceof Error) {
+      handlers.reject?.(value);
+    } else {
+      handlers.resolve?.(value);
+    }
+  };
 }
 
 export function answerVoicePage(value: unknown) {
@@ -80,9 +127,11 @@ export function answerPicks(...values: unknown[]) {
 export function resetFakes() {
   calls.length = 0;
   shownToasts.length = 0;
+  audios.length = 0;
   picks.length = 0;
   updateAnswer = null;
   voicePageAnswer = null;
+  tryAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

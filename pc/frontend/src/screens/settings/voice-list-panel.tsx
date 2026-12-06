@@ -3,6 +3,7 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Button } from "@learning-tree/ui/components/button";
 import { SettingsPanel } from "./settings-panel";
 import type { VoiceRow } from "./use-voice-selection";
+import { tryingText } from "./use-voice-try";
 
 type VoiceListPanelProps = {
   // local-tts を使えなければ null
@@ -12,10 +13,14 @@ type VoiceListPanelProps = {
   sending: string | null;
   // 既定にした後にフォーカスを移す一覧（押した「既定にする」が消えるため）
   listRef: React.Ref<HTMLUListElement>;
+  // 「聞く」。trying は読ませている声の名前、tryLocked はどれかの声（VOICEVOX を含む）を読ませている間
+  onTry: (name: string) => void;
+  trying: string | null;
+  tryLocked: boolean;
 };
 
 // 一覧の中身。local-tts を使えないときと、声がまだ無いときは文だけを出す
-function VoiceList({ voices, onMakeDefault, sending, listRef }: VoiceListPanelProps) {
+function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, tryLocked }: VoiceListPanelProps) {
   if (voices === null) {
     return <p className="text-label text-muted-foreground">local-tts を使えないため、声の一覧を読めません。</p>;
   }
@@ -34,6 +39,18 @@ function VoiceList({ voices, onMakeDefault, sending, listRef }: VoiceListPanelPr
             <span className="text-caption text-muted-foreground">{voice.meta}</span>
             <span className="truncate text-caption text-muted-foreground">{voice.transcript}</span>
           </div>
+          {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled で示す（フォーカスを落とさない） */}
+          <Button
+            variant="outline"
+            aria-label={`${voice.name}を聞く`}
+            aria-disabled={tryLocked ? true : undefined}
+            aria-busy={trying === voice.name ? true : undefined}
+            onClick={() => {
+              onTry(voice.name);
+            }}
+          >
+            聞く
+          </Button>
           {voice.isDefault ? null : (
             <Button
               variant="outline"
@@ -54,12 +71,12 @@ function VoiceList({ voices, onMakeDefault, sending, listRef }: VoiceListPanelPr
   );
 }
 
-// 録音から作った声の区画。名前・既定・長さと登録の日・文字起こしの先頭と「既定にする」を並べる（デザインの Voice.dc.html）。
-// 「聞く」は試しに聞く #44 で足す
-export function VoiceListPanel({ voices, onMakeDefault, sending, listRef }: VoiceListPanelProps) {
+// 録音から作った声の区画。名前・既定・長さと登録の日・文字起こしの先頭と「聞く」「既定にする」を並べる（デザインの Voice.dc.html）
+export function VoiceListPanel(props: VoiceListPanelProps) {
   return (
     <SettingsPanel headingId="voice-list-heading" title="録音から作った声">
-      <VoiceList voices={voices} onMakeDefault={onMakeDefault} sending={sending} listRef={listRef} />
+      <VoiceList {...props} />
+      {props.trying === null ? null : <output className="text-caption text-muted-foreground">{tryingText}</output>}
     </SettingsPanel>
   );
 }
