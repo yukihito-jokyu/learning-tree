@@ -152,6 +152,18 @@ type UpdateDraftTemplateResponse struct {
 	State      string `json:"state"`
 }
 
+// DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
+type DuplicateTemplateRequest struct {
+	TemplateID string `json:"templateId"`
+}
+
+// DuplicateTemplateResponse は画面に返す、作った写しの下書きの ID と版と状態（設計書の success の項目）。
+type DuplicateTemplateResponse struct {
+	TemplateID string `json:"templateId"`
+	Revision   int64  `json:"revision"`
+	State      string `json:"state"`
+}
+
 // TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
 // 直す操作は同じ「テンプレート」の画面（ui.md）にあるので、直す欄の中身と、保存で送る版も入れる。
 type TemplateResponse struct {
