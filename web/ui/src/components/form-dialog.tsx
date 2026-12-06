@@ -74,6 +74,19 @@ export function FormDialog({
           onClose();
         }
       }}
+      onClose={() => {
+        // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、dialog を閉じてしまう。
+        // そのとき open がまだ true なら合わせ直す。送っている間は開き直す。閉じたことにすると、答えが失敗のとき
+        // Banner が閉じた dialog の中に出て見えないため。送っていなければ、閉じたことを使う側に伝える
+        if (!open) {
+          return;
+        }
+        if (closeDisabled) {
+          ref.current?.showModal();
+        } else {
+          onClose();
+        }
+      }}
       className={cn(
         "z-40 m-auto w-full rounded-2xl bg-card p-6 text-foreground shadow-card backdrop:bg-scrim dark:shadow-none",
         className,

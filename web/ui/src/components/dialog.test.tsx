@@ -107,6 +107,42 @@ describe("Dialog の操作", () => {
     expect(dialog.hasAttribute("open")).toBe(true);
   });
 
+  // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、ブラウザが dialog を閉じて close を送る
+  it.each([
+    {
+      name: "実行していないときにブラウザが閉じたら、onCancel で閉じたことを伝える",
+      pending: false,
+      wantCalls: 1,
+      wantOpen: false,
+    },
+    {
+      name: "実行している間にブラウザが閉じたら、開き直して答えの Banner が見えるようにする",
+      pending: true,
+      wantCalls: 0,
+      wantOpen: true,
+    },
+  ])("$name", ({ pending, wantCalls, wantOpen }) => {
+    const { handlers } = renderDialog({ pending });
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent(dialog, new Event("cancel", { cancelable: false }));
+    dialog.removeAttribute("open");
+    vi.mocked(handlers.onCancel).mockClear();
+    fireEvent(dialog, new Event("close"));
+    expect(handlers.onCancel).toHaveBeenCalledTimes(wantCalls);
+    expect(dialog.hasAttribute("open")).toBe(wantOpen);
+  });
+
+  it("open を false にして閉じたときの close では onCancel を呼ばない", () => {
+    const { rerender, handlers } = renderDialog();
+    rerender(
+      <Dialog open={false} title="題" confirmLabel="削除する" {...handlers}>
+        本文
+      </Dialog>,
+    );
+    fireEvent(screen.getByRole("alertdialog", { hidden: true }), new Event("close"));
+    expect(handlers.onCancel).not.toHaveBeenCalled();
+  });
+
   it.each([
     { name: "実行している間は両方のボタンを押せない", pending: true, confirmDisabled: false, want: [true, true] },
     { name: "まだ実行できないときは実行だけを押せない", pending: false, confirmDisabled: true, want: [false, true] },

@@ -91,6 +91,42 @@ describe("FormDialog の操作", () => {
     expect(dialog.hasAttribute("open")).toBe(true);
   });
 
+  // Chromium は、間に操作の無い2回目の Esc の cancel を取り消せない形で送り、ブラウザが dialog を閉じて close を送る
+  it.each([
+    {
+      name: "送っていないときにブラウザが閉じたら、onClose で閉じたことを伝える",
+      closeDisabled: false,
+      wantCalls: 1,
+      wantOpen: false,
+    },
+    {
+      name: "送っている間にブラウザが閉じたら、開き直して答えの Banner が見えるようにする",
+      closeDisabled: true,
+      wantCalls: 0,
+      wantOpen: true,
+    },
+  ])("$name", ({ closeDisabled, wantCalls, wantOpen }) => {
+    const { onClose } = renderDialog({ closeDisabled });
+    const dialog = screen.getByRole("dialog");
+    fireEvent(dialog, new Event("cancel", { cancelable: false }));
+    dialog.removeAttribute("open");
+    onClose.mockClear();
+    fireEvent(dialog, new Event("close"));
+    expect(onClose).toHaveBeenCalledTimes(wantCalls);
+    expect(dialog.hasAttribute("open")).toBe(wantOpen);
+  });
+
+  it("open を false にして閉じたときの close では onClose を呼ばない", () => {
+    const { rerender, onClose } = renderDialog();
+    rerender(
+      <FormDialog open={false} title="新しいプロジェクト" onClose={onClose}>
+        <input aria-label="名前" />
+      </FormDialog>,
+    );
+    fireEvent(screen.getByRole("dialog", { hidden: true }), new Event("close"));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it.each([
     { name: "「閉じる」を押すと onClose を呼ぶ", closeDisabled: false, wantCalls: 1 },
     { name: "closeDisabled の間は「閉じる」を押せない", closeDisabled: true, wantCalls: 0 },
