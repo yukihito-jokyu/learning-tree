@@ -37,6 +37,7 @@ export function Update(req: $models.UpdateTemplateRequest): $CancellablePromise<
 
 /**
  * UpdateDraft はテンプレートの下書きを差し込む項目の検査なしで保存する（設計書の op=save_draft）。
+ * 項目は op=save と同じなので、同じ詰め替えを使う。
  */
 export function UpdateDraft(req: $models.UpdateDraftTemplateRequest): $CancellablePromise<$models.UpdateDraftTemplateResponse | null> {
     return $Call.ByID(3071165867, req);

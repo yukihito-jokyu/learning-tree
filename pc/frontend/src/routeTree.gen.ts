@@ -20,6 +20,7 @@ import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$p
 import { Route as ProjectsNewIndexRouteImport } from './routes/projects/new/index'
 import { Route as TemplatesNewIndexRouteImport } from './routes/templates/new/index'
 import { Route as ProjectsProjectIdEditIndexRouteImport } from './routes/projects/$projectId/edit/index'
+import { Route as TemplatesTemplateIdEditIndexRouteImport } from './routes/templates/$templateId/edit/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -77,6 +78,12 @@ const ProjectsProjectIdEditIndexRoute =
     path: '/projects/$projectId/edit/',
     getParentRoute: () => rootRouteImport,
   } as any)
+const TemplatesTemplateIdEditIndexRoute =
+  TemplatesTemplateIdEditIndexRouteImport.update({
+    id: '/templates/$templateId/edit/',
+    path: '/templates/$templateId/edit/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -90,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/projects/new/': typeof ProjectsNewIndexRoute
   '/templates/new/': typeof TemplatesNewIndexRoute
   '/projects/$projectId/edit/': typeof ProjectsProjectIdEditIndexRoute
+  '/templates/$templateId/edit/': typeof TemplatesTemplateIdEditIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -103,6 +111,7 @@ export interface FileRoutesByTo {
   '/projects/new': typeof ProjectsNewIndexRoute
   '/templates/new': typeof TemplatesNewIndexRoute
   '/projects/$projectId/edit': typeof ProjectsProjectIdEditIndexRoute
+  '/templates/$templateId/edit': typeof TemplatesTemplateIdEditIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -117,6 +126,7 @@ export interface FileRoutesById {
   '/projects/new/': typeof ProjectsNewIndexRoute
   '/templates/new/': typeof TemplatesNewIndexRoute
   '/projects/$projectId/edit/': typeof ProjectsProjectIdEditIndexRoute
+  '/templates/$templateId/edit/': typeof TemplatesTemplateIdEditIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | '/projects/new/'
     | '/templates/new/'
     | '/projects/$projectId/edit/'
+    | '/templates/$templateId/edit/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
     | '/projects/new'
     | '/templates/new'
     | '/projects/$projectId/edit'
+    | '/templates/$templateId/edit'
   id:
     | '__root__'
     | '/'
@@ -158,6 +170,7 @@ export interface FileRouteTypes {
     | '/projects/new/'
     | '/templates/new/'
     | '/projects/$projectId/edit/'
+    | '/templates/$templateId/edit/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -172,6 +185,7 @@ export interface RootRouteChildren {
   ProjectsNewIndexRoute: typeof ProjectsNewIndexRoute
   TemplatesNewIndexRoute: typeof TemplatesNewIndexRoute
   ProjectsProjectIdEditIndexRoute: typeof ProjectsProjectIdEditIndexRoute
+  TemplatesTemplateIdEditIndexRoute: typeof TemplatesTemplateIdEditIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -253,6 +267,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdEditIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/templates/$templateId/edit/': {
+      id: '/templates/$templateId/edit/'
+      path: '/templates/$templateId/edit'
+      fullPath: '/templates/$templateId/edit/'
+      preLoaderRoute: typeof TemplatesTemplateIdEditIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -268,6 +289,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsNewIndexRoute: ProjectsNewIndexRoute,
   TemplatesNewIndexRoute: TemplatesNewIndexRoute,
   ProjectsProjectIdEditIndexRoute: ProjectsProjectIdEditIndexRoute,
+  TemplatesTemplateIdEditIndexRoute: TemplatesTemplateIdEditIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -36,13 +36,16 @@ type UpdateDraftTemplateInput struct {
 	ExpectedRevision int64
 }
 
-// TemplateOutput は、テンプレートの一覧と保存の答えに出す値と版。
+// TemplateOutput は、テンプレートの一覧と保存の答えに出す値と版。一覧の中身（説明・長さ・指示文）は、直す画面が欄を作るのに使う。
 type TemplateOutput struct {
-	ID       string
-	Kind     string
-	Name     string
-	State    string
-	Revision int64
+	ID          string
+	Kind        string
+	Name        string
+	Description string
+	LengthLabel string
+	Body        string
+	State       string
+	Revision    int64
 }
 
 // TemplateListOutput は、テンプレートの一覧。
@@ -166,10 +169,13 @@ func (uc *TemplateUsecase) save(
 
 func newTemplateOutput(t *template.Template) TemplateOutput {
 	return TemplateOutput{
-		ID:       t.ID().String(),
-		Kind:     string(t.Kind()),
-		Name:     t.Name(),
-		State:    string(t.State()),
-		Revision: t.Revision(),
+		ID:          t.ID().String(),
+		Kind:        string(t.Kind()),
+		Name:        t.Name(),
+		Description: t.Description(),
+		LengthLabel: t.LengthLabel(),
+		Body:        t.Body(),
+		State:       string(t.State()),
+		Revision:    t.Revision(),
 	}
 }

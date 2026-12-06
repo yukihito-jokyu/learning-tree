@@ -153,11 +153,16 @@ type UpdateDraftTemplateResponse struct {
 }
 
 // TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
+// 直す操作は同じ「テンプレート」の画面（ui.md）にあるので、直す欄の中身と、保存で送る版も入れる。
 type TemplateResponse struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	Name  string `json:"name"`
-	State string `json:"state"`
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	LengthLabel string `json:"lengthLabel"`
+	Body        string `json:"body"`
+	State       string `json:"state"`
+	Revision    int64  `json:"revision"`
 }
 
 // TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
@@ -170,7 +175,16 @@ func newTemplateListResponse(out *usecase.TemplateListOutput) TemplateListRespon
 	for _, item := range out.Items {
 		res.Items = append(
 			res.Items,
-			TemplateResponse{ID: item.ID, Kind: item.Kind, Name: item.Name, State: item.State},
+			TemplateResponse{
+				ID:          item.ID,
+				Kind:        item.Kind,
+				Name:        item.Name,
+				Description: item.Description,
+				LengthLabel: item.LengthLabel,
+				Body:        item.Body,
+				State:       item.State,
+				Revision:    item.Revision,
+			},
 		)
 	}
 
