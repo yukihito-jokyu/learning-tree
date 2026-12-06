@@ -17,6 +17,10 @@ function request(fields: Partial<RequestResponse> & Pick<RequestResponse, "id" |
     instruction: null,
     errorSummary: null,
     createdAt: 0,
+    stage: null,
+    startedAt: null,
+    lastLine: null,
+    resetAt: null,
     ...fields,
   };
 }
