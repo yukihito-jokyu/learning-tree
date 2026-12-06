@@ -19,13 +19,13 @@ type ProjectTemplateFieldProps = {
 
 type Choice = { value: string; label: string };
 
-// 選択肢を作る。先頭は「選ばない」で、同じ種類の保存済みが無ければそう示す。
+// 選択肢を作る。先頭は「選ばない」で、同じ種類の保存済みが無ければ「まだありません」と示す（2列の欄に収まる長さにする）。
 // 選んでいるものが一覧に無いとき（一覧が古いとき）も、選んでいる値を消さないよう選択肢に残す
 function templateChoices(templates: TemplateResponse[], kind: TemplateKind, value: string): Choice[] {
   const saved = templates
     .filter((t) => t.kind === kind && t.state === "saved")
     .map((t) => ({ value: t.id, label: t.lengthLabel === "" ? t.name : `${t.name}（${t.lengthLabel}）` }));
-  const none: Choice = { value: "", label: saved.length === 0 ? "保存したテンプレートがありません" : "選ばない" };
+  const none: Choice = { value: "", label: saved.length === 0 ? "まだありません" : "選ばない" };
   const missing: Choice[] =
     value === "" || saved.some((c) => c.value === value) ? [] : [{ value, label: "選んでいるテンプレート" }];
   return [none, ...missing, ...saved];
