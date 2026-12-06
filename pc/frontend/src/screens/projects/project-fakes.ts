@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type {
+  ProjectResponse,
+  VoicePageResponse,
+} from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面のフックのテストで使う、手書きの差し替え。bindings の ProjectService・showToast・useNavigate の代わりに置き、
+// プロジェクトの画面のフックのテストで使う、手書きの差し替え。bindings の ProjectService・VoiceService・showToast・useNavigate の代わりに置き、
 // 呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
 type Op = "List" | "Create" | "Update" | "PreviewDelete" | "Delete";
@@ -36,6 +39,51 @@ export const fakeProjectService = {
   Delete: (request: unknown) => call("Delete", request),
 };
 
+// 声の画面の値の答え（VoiceService.Page）。Error なら失敗として返す。Promise なら、それが決まるまで答えを止める
+let voicePageAnswer: unknown = null;
+
+export const fakeVoiceService = {
+  Page: () => (voicePageAnswer instanceof Error ? Promise.reject(voicePageAnswer) : Promise.resolve(voicePageAnswer)),
+};
+
+// heldAnswer は、テストが resolve を呼ぶまで決まらない答え。answer か answerVoicePage に promise を渡し、送っている間の場面を作る
+export function heldAnswer(): { promise: Promise<unknown>; resolve: (value: unknown) => void } {
+  const resolvers: Array<(value: unknown) => void> = [];
+  const promise = new Promise<unknown>((resolve) => {
+    resolvers.push(resolve);
+  });
+  return {
+    promise,
+    resolve: (value) => {
+      for (const resolve of resolvers) {
+        resolve(value);
+      }
+    },
+  };
+}
+
+export function answerVoicePage(value: unknown) {
+  voicePageAnswer = value;
+}
+
+// 声の画面の値の見本。既定の声は VOICEVOX の話者3。overrides で一部を差し替える
+export function voicePage(overrides: Partial<VoicePageResponse> = {}): VoicePageResponse {
+  return {
+    selection: { engine: "voicevox", voice: "", speaker: 3, voicevoxUrl: "http://127.0.0.1:50021" },
+    engines: [
+      { engine: "voxcpm2", label: "VoxCPM2", installed: true, model: true, listening: false },
+      { engine: "omnivoice", label: "OmniVoice", installed: true, model: false, listening: false },
+    ],
+    voices: [{ name: "my-voice", seconds: 10, createdAt: 0, transcript: "こんにちは" }],
+    voicevoxSpeakers: [
+      { id: 3, name: "ずんだもん", style: "ノーマル" },
+      { id: 8, name: "春日部つむぎ", style: "ノーマル" },
+    ],
+    error: "",
+    ...overrides,
+  };
+}
+
 export function fakeShowToast({ message }: { message: string }) {
   shownToasts.push(message);
 }
@@ -56,6 +104,7 @@ export function resetFakes() {
   shownToasts.length = 0;
   navigations.length = 0;
   answers.clear();
+  voicePageAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

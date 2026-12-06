@@ -2,6 +2,7 @@ import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { TextField } from "@learning-tree/ui/components/text-field";
 import { ProjectTemplateField } from "./project-template-field";
+import { ProjectVoiceField } from "./project-voice-field";
 import { useProjectForm } from "./use-project-form";
 import type { ProjectFormOptions } from "./use-project-form";
 
@@ -10,13 +11,15 @@ type ProjectFormProps = ProjectFormOptions & {
   pending: boolean;
   // 主ボタンの文
   submitLabel: string;
+  // 声の欄を出すか。声は作るときだけ選ぶ
+  withVoice?: boolean;
   onCancel: () => void;
 };
 
-// 作る・直すのモーダルの中身。名前と説明の欄、種類ごとの既定のテンプレートを2列に並べた欄、
+// 作る・直すのモーダルの中身。名前と説明の欄、種類ごとの既定のテンプレートと、作るときは声を2列に並べた欄、
 // 右寄せの「やめる」と主ボタン（デザインの ProjectList.dc.html）。
 // 欄の誤りは欄の下に、ほかの誤りは欄の上に Banner で出す。判断は use-project-form.ts
-export function ProjectForm({ pending, submitLabel, onCancel, ...options }: ProjectFormProps) {
+export function ProjectForm({ pending, submitLabel, withVoice = false, onCancel, ...options }: ProjectFormProps) {
   const {
     values,
     change,
@@ -25,10 +28,12 @@ export function ProjectForm({ pending, submitLabel, onCancel, ...options }: Proj
     descriptionRef,
     rootTemplateRef,
     deriveTemplateRef,
+    voiceRef,
     nameError,
     descriptionError,
     rootTemplateError,
     deriveTemplateError,
+    voiceError,
     bannerText,
     submit,
   } = useProjectForm(options);
@@ -81,6 +86,9 @@ export function ProjectForm({ pending, submitLabel, onCancel, ...options }: Proj
           error={deriveTemplateError}
           onChange={change("defaultDeriveTemplateId")}
         />
+        {withVoice ? (
+          <ProjectVoiceField ref={voiceRef} value={values.voice} error={voiceError} onChange={change("voice")} />
+        ) : null}
       </div>
       <div className="flex justify-end gap-3">
         <Button variant="outline" disabled={pending} onClick={onCancel}>

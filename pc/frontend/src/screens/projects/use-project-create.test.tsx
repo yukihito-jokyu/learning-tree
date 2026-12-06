@@ -1,7 +1,16 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectField, ProjectFormValues } from "./project-fields";
-import { answer, appError, navigations, queryWrapper, resetFakes, serviceCalls, shownToasts } from "./project-fakes";
+import {
+  answer,
+  appError,
+  heldAnswer,
+  navigations,
+  queryWrapper,
+  resetFakes,
+  serviceCalls,
+  shownToasts,
+} from "./project-fakes";
 import { useProjectCreate } from "./use-project-create";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -22,6 +31,7 @@ const values: ProjectFormValues = {
   description: "サイコロから",
   defaultRootTemplateId: "t1",
   defaultDeriveTemplateId: "",
+  voice: "",
 };
 
 function renderCreate() {
@@ -29,10 +39,10 @@ function renderCreate() {
   return renderHook(() => useProjectCreate(), { wrapper });
 }
 
-async function submit(result: { current: ReturnType<typeof useProjectCreate> }) {
+async function submit(result: { current: ReturnType<typeof useProjectCreate> }, sent = values) {
   let field: ProjectField | undefined;
   await act(async () => {
-    field = await result.current.submit(values);
+    field = await result.current.submit(sent);
   });
   return field;
 }
@@ -53,12 +63,48 @@ describe("useProjectCreate", () => {
           description: "サイコロから",
           defaultRootTemplateId: "t1",
           defaultDeriveTemplateId: null,
+          voice: null,
         },
       },
     ]);
     expect(shownToasts).toEqual(["「確率」を作りました"]);
     expect(navigations).toEqual([{ to: "/projects/$projectId", params: { projectId: "new" } }]);
     expect(result.current.error).toBeNull();
+  });
+
+  it("選んだ声は、その声の参照のまま送る", async () => {
+    answer("Create", { projectId: "new", revision: 1 });
+    const { result } = renderCreate();
+
+    await submit(result, { ...values, voice: "voxcpm2:my-voice" });
+
+    expect(serviceCalls).toMatchObject([{ op: "Create", request: { voice: "voxcpm2:my-voice" } }]);
+  });
+
+  it("答えを待っている間は送っている印を出し、答えが来たら消す", async () => {
+    const held = heldAnswer();
+    answer("Create", held.promise);
+    const { result } = renderCreate();
+
+    let sending: Promise<ProjectField | undefined> | null = null;
+    act(() => {
+      sending = result.current.submit(values);
+    });
+    await waitFor(() => {
+      expect(result.current.pending).toBe(true);
+    });
+    expect(shownToasts).toEqual([]);
+    expect(navigations).toEqual([]);
+
+    await act(async () => {
+      held.resolve({ projectId: "new", revision: 1 });
+      await sending;
+    });
+
+    await waitFor(() => {
+      expect(result.current.pending).toBe(false);
+    });
+    expect(shownToasts).toEqual(["「確率」を作りました"]);
   });
 
   it("答えが空なら、知らせも移りもしない", async () => {
@@ -80,6 +126,7 @@ describe("useProjectCreate の失敗", () => {
       code: "PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID",
       wantField: "defaultRootTemplate",
     },
+    { name: "声のコードなら、声の欄を返す", code: "PROJECT_INVALID_VOICE", wantField: "voice" },
     { name: "ほかのコードなら、誤りを持って欄は返さない（Banner に出す）", code: "INTERNAL", wantField: undefined },
   ];
 
