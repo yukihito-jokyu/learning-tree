@@ -786,11 +786,14 @@ func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
 	return c.status, nil
 }
 
-// fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。聞かれた場所を asked に順に残す。
+// fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。話者を聞かれた場所を asked に順に残す。
+// 版は version か versionErr を返す。
 type fakeVoicevoxClient struct {
-	speakers []VoicevoxSpeaker
-	err      error
-	asked    []string
+	speakers   []VoicevoxSpeaker
+	err        error
+	asked      []string
+	version    string
+	versionErr error
 }
 
 func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
@@ -801,6 +804,14 @@ func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]Voic
 	}
 
 	return c.speakers, nil
+}
+
+func (c *fakeVoicevoxClient) Version(context.Context, string) (string, error) {
+	if c.versionErr != nil {
+		return "", c.versionErr
+	}
+
+	return c.version, nil
 }
 
 // fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。

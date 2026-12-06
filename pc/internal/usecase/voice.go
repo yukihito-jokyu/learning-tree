@@ -31,7 +31,8 @@ type VoiceSelectionOutput struct {
 
 // VoicePageOutput は、声の画面の値（設計書の「声の画面の値を読む」）。
 // Engines と Voices は local-tts を使えなければ nil にし、学習者に見せる理由を Error に入れる。
-// 誤りの中身（パスや英語の文）は画面に出さず、Cause に入れてログにだけ残す。VoicevoxSpeakers は VOICEVOX ENGINE が答えなければ nil にする。
+// 誤りの中身（パスや英語の文）は画面に出さず、Cause に入れてログにだけ残す。
+// VoicevoxVersion と VoicevoxSpeakers は、VOICEVOX ENGINE が答えなければ空文字と nil にする。
 // Spec と Recommended は起動のときに読んだ性能と勧めるエンジンで、性能を読めなかった誤りは SpecCause に入れてログにだけ残す。
 type VoicePageOutput struct {
 	Spec             VoiceSpecOutput
@@ -40,9 +41,20 @@ type VoicePageOutput struct {
 	Selection        VoiceSelectionOutput
 	Engines          []TTSEngine
 	Voices           []TTSVoice
-	VoicevoxSpeakers []VoicevoxSpeaker
+	VoicevoxVersion  string
+	VoicevoxSpeakers []VoicevoxSpeakerOutput
 	Error            string
 	Cause            error
+}
+
+// VoicevoxSpeakerOutput は、VOICEVOX の話者の1つの声の型に、表記と、非営利の目的だけで使えるかを付けたもの
+// （設計書の「VOICEVOX ENGINEの版と話者を読む」の speakers）。
+type VoicevoxSpeakerOutput struct {
+	ID            int64
+	Name          string
+	Style         string
+	Credit        string
+	NonCommercial bool
 }
 
 // VoiceUsecase は声の画面の操作。
@@ -110,7 +122,8 @@ func (uc *VoiceUsecase) Page(ctx context.Context) (*VoicePageOutput, error) {
 		out.Voices = status.Voices
 	}
 
-	if speakers, err := uc.voicevox.Speakers(ctx, sel.VoicevoxURL()); err == nil {
+	if version, speakers, err := uc.readVoicevox(ctx, sel.VoicevoxURL()); err == nil {
+		out.VoicevoxVersion = version
 		out.VoicevoxSpeakers = speakers
 	}
 
@@ -357,4 +370,31 @@ func newVoiceSpecOutput(r *specResult) (VoiceSpecOutput, VoiceRecommendationOutp
 // toGiB は、バイト数を小数1桁の GiB にする。
 func toGiB(bytes int64) float64 {
 	return math.Round(float64(bytes)/bytesPerGiB*gibDecimals) / gibDecimals
+}
+
+// readVoicevox は、VOICEVOX ENGINE の版と話者をこの順に読み、話者に表記の表から作った表記と非営利の印を付ける
+// （設計書の「VOICEVOX ENGINEの版と話者を読む」）。どちらかが答えなければエラーを返す。
+func (uc *VoiceUsecase) readVoicevox(ctx context.Context, baseURL string) (string, []VoicevoxSpeakerOutput, error) {
+	version, err := uc.voicevox.Version(ctx, baseURL)
+	if err != nil {
+		return "", nil, fmt.Errorf("voicevox version: %w", err)
+	}
+
+	speakers, err := uc.voicevox.Speakers(ctx, baseURL)
+	if err != nil {
+		return "", nil, fmt.Errorf("voicevox speakers: %w", err)
+	}
+
+	out := make([]VoicevoxSpeakerOutput, 0, len(speakers))
+	for _, s := range speakers {
+		out = append(out, VoicevoxSpeakerOutput{
+			ID:            s.ID,
+			Name:          s.Name,
+			Style:         s.Style,
+			Credit:        voice.Credit(s.Name),
+			NonCommercial: voice.NonCommercialOnly(s.Name),
+		})
+	}
+
+	return version, out, nil
 }
