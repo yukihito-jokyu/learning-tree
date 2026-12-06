@@ -7,8 +7,8 @@ import {
 import type { TemplateKind } from "../../template-fields";
 import { splitTemplateError } from "./template-errors";
 
-// 保存した下書きの ID と版。初めの保存で空の下書きを作ってから入れる
-type SavedDraft = { templateId: string; revision: number };
+// 保存した下書きの ID と版と、中身（名前・説明・長さ・指示文）を入れたか。初めの保存で空の下書きを作ってから入れる
+type SavedDraft = { templateId: string; revision: number; filled: boolean };
 
 export type TemplateInput = {
   kind: TemplateKind;
@@ -20,8 +20,9 @@ export type TemplateInput = {
 
 // テンプレートを作る画面の保存。初めて保存するときに空の下書きを作り（op=create）、続けて中身を保存する。
 // asDraft なら検査なしで保存し（op=save_draft）、そうでなければ検査して保存済みにする（op=save）。成功したら保存後の状態を返す。
-// 初めての保存が op=save のときは、先に op=save_draft で中身を入れておく。差し込む項目の誤りで op=save が落ちても、
-// 残る下書きは名前と中身を持つ。2回目からは覚えた ID と版で同じ行へ保存し、下書きを増やさない
+// 中身をまだ入れていない下書きへ op=save をするときは、先に op=save_draft で中身を入れる。差し込む項目の誤りで op=save が
+// 落ちても、残る下書きは名前と中身を持つ。op=save_draft が文字数の誤りで落ちたら「入れていない」のまま覚え、次の保存でまた入れる。
+// 2回目からは覚えた ID と版で同じ行へ保存し、下書きを増やさない
 export function useTemplateSave() {
   const [draft, setDraft] = useState<SavedDraft | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -44,27 +45,27 @@ export function useTemplateSave() {
         if (created === null) {
           return null;
         }
-        target = { templateId: created.templateId, revision: created.revision };
+        target = { templateId: created.templateId, revision: created.revision, filled: false };
         setDraft(target);
-        if (!asDraft) {
-          const filled = await updateDraft.mutateAsync({
-            templateId: target.templateId,
-            ...content,
-            expectedRevision: target.revision,
-          });
-          if (filled === null) {
-            return null;
-          }
-          target = { templateId: filled.templateId, revision: filled.revision };
-          setDraft(target);
+      }
+      if (!asDraft && !target.filled) {
+        const filled = await updateDraft.mutateAsync({
+          templateId: target.templateId,
+          ...content,
+          expectedRevision: target.revision,
+        });
+        if (filled === null) {
+          return null;
         }
+        target = { templateId: filled.templateId, revision: filled.revision, filled: true };
+        setDraft(target);
       }
       const request = { templateId: target.templateId, ...content, expectedRevision: target.revision };
       const res = asDraft ? await updateDraft.mutateAsync(request) : await update.mutateAsync(request);
       if (res === null) {
         return null;
       }
-      setDraft({ templateId: res.templateId, revision: res.revision });
+      setDraft({ templateId: res.templateId, revision: res.revision, filled: true });
       return res.state;
     } catch (error_) {
       setError(error_);
