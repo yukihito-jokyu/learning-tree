@@ -65,7 +65,7 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
 5. **wails**（rules 4）：設計書の境界から `dto.go` → サービス → `notifier.go`。domain のエラーは `usecase/errors.go` に（rules 3.6）
 6. **DI**（rules 7）：`main.go` に作る順で足し、サービスを登録する
 7. `cd pc && wails3 generate bindings -clean=true -ts -i`
-8. **画面**（rules 10）：`queries/` → `screens/` → `routes/` → `__root.tsx` → `error-messages.ts`
+8. **画面**（rules 10）：`queries/` → `screens/`（判断はフック `use-<名前>.ts` とそのテスト。rules 10.9・9.3）→ `routes/` → `__root.tsx` → `error-messages.ts`
 
 ## 4. 検証する
 

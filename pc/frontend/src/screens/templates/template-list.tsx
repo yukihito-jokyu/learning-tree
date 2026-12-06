@@ -58,6 +58,8 @@ export function TemplateList({ kind, templates, selectedId, editedNames, onKindC
               <li key={t.id}>
                 <button
                   type="button"
+                  // 削除の後に、次に選ばれる行へフォーカスを移すときの目印（useTemplateDelete）
+                  data-template-id={t.id}
                   aria-current={selected ? true : undefined}
                   onClick={() => {
                     onSelect(t.id);
