@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Button } from "@learning-tree/ui/components/button";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { requestListQueryOptions } from "../../queries/request";
 import {
@@ -41,13 +42,22 @@ async function renderEdit(selectedId: string) {
   function Editor({ request }: { request: RequestResponse }) {
     const edit = useQueueInstructionEdit({ request });
     latest.current = edit;
-    const { dialogOpen, text, textRef, closedError, bannerRef } = edit;
+    const { dialogOpen, text, textRef, closedError, bannerRef, saveButtonRef, saving, empty, emptyNoteId } = edit;
     return (
       <div>
         {dialogOpen ? (
           <div>
             <textarea ref={textRef} aria-label="AIへの指示文" value={text} readOnly />
-            <button type="button">保存する</button>
+            {/* 画面と同じ web/ui の Button。送っている間と空のときは disabled になる */}
+            <Button
+              ref={saveButtonRef}
+              type="submit"
+              pending={saving}
+              disabled={empty}
+              aria-describedby={empty ? emptyNoteId : undefined}
+            >
+              保存する
+            </Button>
           </div>
         ) : null}
         {closedError === null ? null : (
@@ -84,10 +94,19 @@ async function renderEdit(selectedId: string) {
       await settle();
     });
   };
+  // 保存するボタンにフォーカスを置いて送る。ブラウザは、フォーカスのある要素が disabled になるとフォーカスを外して body に
+  // 落とす。jsdom はそうしないので、送っている間にボタンが disabled になったら外して、実物と同じにする
   const resend = async () => {
     document.querySelector<HTMLButtonElement>("button")?.focus();
-    await step((edit) => {
-      void edit.submit();
+    await act(async () => {
+      void hook().submit();
+      await settle();
+      const focused = document.activeElement;
+      if (focused instanceof HTMLButtonElement && focused.disabled) {
+        focused.blur();
+      }
+      await settle();
+      await settle();
     });
   };
   // 開いて文を書き、保存するボタンにフォーカスを置いて送る
@@ -113,17 +132,11 @@ function focusName(): string {
 }
 
 describe("useQueueInstructionEdit の開くとき", () => {
-  const cases: Array<{ name: string; selectedId: string; wantEditable: boolean; wantOpen: boolean; wantText: string }> =
-    [
-      {
-        name: "待ちの依頼は、今の指示文で開く",
-        selectedId: "w",
-        wantEditable: true,
-        wantOpen: true,
-        wantText: "元の指示文",
-      },
-      { name: "作成中の依頼は直せず、開かない", selectedId: "r", wantEditable: false, wantOpen: false, wantText: "" },
-    ];
+  // 直せる依頼だけ開く
+  const cases: Array<{ name: string; selectedId: string; wantEditable: boolean; wantText: string }> = [
+    { name: "待ちの依頼は、今の指示文で開く", selectedId: "w", wantEditable: true, wantText: "元の指示文" },
+    { name: "作成中の依頼は直せず、開かない", selectedId: "r", wantEditable: false, wantText: "" },
+  ];
 
   for (const tt of cases) {
     it(tt.name, async () => {
@@ -135,13 +148,13 @@ describe("useQueueInstructionEdit の開くとき", () => {
       });
 
       expect(hook().editable).toBe(tt.wantEditable);
-      expect(hook().dialogOpen).toBe(tt.wantOpen);
+      expect(hook().dialogOpen).toBe(tt.wantEditable);
       expect(hook().text).toBe(tt.wantText);
     });
   }
 });
 
-const saveCases: Array<{
+type SaveCase = {
   name: string;
   text: string;
   answer: unknown;
@@ -153,96 +166,80 @@ const saveCases: Array<{
   wantText: string;
   wantFieldError: string | undefined;
   wantError: string | null;
+  // 別の画面で直された指示文として見せるもの
+  wantReloaded: string | null;
   wantClosedError: string | null;
   // null なら見ない（閉じたときに開いたボタンへ戻すのは dialog の close に任せている）
   wantFocus: string | null;
-}> = [
+};
+
+// 「直した指示文」を送って失敗し、モーダルが開いたまま書いた文が残る場面の既定
+const failedSave: Omit<SaveCase, "name" | "answer" | "wantError"> = {
+  text: "直した指示文",
+  listAfter: null,
+  wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }],
+  wantToasts: [],
+  wantOpen: true,
+  wantText: "直した指示文",
+  wantFieldError: undefined,
+  wantReloaded: null,
+  wantClosedError: null,
+  wantFocus: "保存する",
+};
+
+const saveCases: SaveCase[] = [
   {
+    ...failedSave,
     name: "成功したら、開いたときの版と書いた文を送り、Toast を出して閉じる",
-    text: "直した指示文",
     answer: { revision: 4, queuePosition: 2 },
-    listAfter: null,
-    wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }],
     wantToasts: ["指示文を直しました"],
     wantOpen: false,
     wantText: "",
-    wantFieldError: undefined,
     wantError: null,
-    wantClosedError: null,
     wantFocus: null,
   },
   {
-    name: "空白だけなら中核を呼ばず、欄の下に決まりを出して欄へ移る（入力検査「1文字以上」）",
-    text: "  \n ",
-    answer: null,
-    listAfter: null,
-    wantCalls: [],
-    wantToasts: [],
-    wantOpen: true,
-    wantText: "  \n ",
-    wantFieldError: instructionRuleText,
-    wantError: null,
-    wantClosedError: null,
-    wantFocus: "AIへの指示文",
-  },
-  {
+    ...failedSave,
     name: "中核の REQUEST_INVALID_INSTRUCTION（4000文字を超えた）は欄の下に出して欄へ移る",
-    text: "長すぎる指示文",
     answer: appError("REQUEST_INVALID_INSTRUCTION"),
-    listAfter: null,
-    wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "長すぎる指示文" }],
-    wantToasts: [],
-    wantOpen: true,
-    wantText: "長すぎる指示文",
     wantFieldError: instructionRuleText,
     wantError: null,
-    wantClosedError: null,
     wantFocus: "AIへの指示文",
   },
   {
+    ...failedSave,
     name: "処理役が先に取り出した STATE_CONFLICT は閉じ、「状態が変わりました」を残してその文へ移る",
-    text: "直した指示文",
     answer: appError("STATE_CONFLICT", "running"),
     listAfter: [
       { ...running, state: "done" },
       { ...waiting, state: "running", revision: 4 },
     ],
-    wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }],
-    wantToasts: [],
     wantOpen: false,
     wantText: "",
-    wantFieldError: undefined,
     wantError: null,
     wantClosedError: "状態が変わりました。",
     wantFocus: "誤り",
   },
   {
-    name: "別の画面で指示文が直された REVISION_CONFLICT は、読み直した文に替え、フォーカスはボタンに残る",
-    text: "直した指示文",
+    ...failedSave,
+    name: "別の画面で指示文が直された REVISION_CONFLICT は、書いた文を残して読み直した文を見せ、フォーカスを保存するへ戻す",
     answer: appError("REVISION_CONFLICT"),
     listAfter: [running, { ...waiting, revision: 4, instruction: "スマホで直した指示文" }],
-    wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }],
-    wantToasts: [],
-    wantOpen: true,
-    wantText: "スマホで直した指示文",
-    wantFieldError: undefined,
-    wantError: "別の画面で変わりました。",
-    wantClosedError: null,
-    wantFocus: "保存する",
+    wantError: "別の画面で指示文が直されました。",
+    wantReloaded: "スマホで直した指示文",
   },
   {
-    name: "並べ替えで版だけが進んだ REVISION_CONFLICT は、書いた文を残す",
-    text: "直した指示文",
+    ...failedSave,
+    name: "並べ替えで版だけが進んだ REVISION_CONFLICT は、共通の文を出し、フォーカスを保存するへ戻す",
     answer: appError("REVISION_CONFLICT"),
     listAfter: [running, { ...waiting, revision: 4, queuePosition: 5 }],
-    wantCalls: [{ requestId: "w", expectedRevision: 3, instruction: "直した指示文" }],
-    wantToasts: [],
-    wantOpen: true,
-    wantText: "直した指示文",
-    wantFieldError: undefined,
     wantError: "別の画面で変わりました。",
-    wantClosedError: null,
-    wantFocus: "保存する",
+  },
+  {
+    ...failedSave,
+    name: "保存できなかった（SAVE_FAILED）ときは Banner に出し、フォーカスを保存するへ戻す",
+    answer: appError("SAVE_FAILED"),
+    wantError: "保存できませんでした。",
   },
 ];
 
@@ -261,6 +258,7 @@ describe("useQueueInstructionEdit の保存するとき", () => {
       expect(hook().text).toBe(tt.wantText);
       expect(hook().fieldError).toBe(tt.wantFieldError);
       expect(hook().error?.title ?? null).toBe(tt.wantError);
+      expect(hook().reloaded).toBe(tt.wantReloaded);
       expect(hook().closedError?.title ?? null).toBe(tt.wantClosedError);
       if (tt.wantFocus !== null) {
         expect(focusName()).toBe(tt.wantFocus);
@@ -269,9 +267,30 @@ describe("useQueueInstructionEdit の保存するとき", () => {
   }
 });
 
+describe("useQueueInstructionEdit の空のとき", () => {
+  it("空白だけなら保存するを押せず、押せない理由の文に結び、押しても中核を呼ばない", async () => {
+    answerList([running, waiting]);
+    const { hook, step, resend } = await renderEdit("w");
+
+    await step((edit) => {
+      edit.open();
+    });
+    await step((edit) => {
+      edit.changeText("  \n ");
+    });
+    await resend();
+
+    const button = document.querySelector<HTMLButtonElement>("button");
+    expect(hook().empty).toBe(true);
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute("aria-describedby")).toBe(hook().emptyNoteId);
+    expect(updateCalls).toEqual([]);
+  });
+});
+
 describe("useQueueInstructionEdit の送り直し", () => {
-  it("REVISION_CONFLICT の後に送り直すと、読み直した版で送る", async () => {
-    answerList([running, waiting], [running, { ...waiting, revision: 4, queuePosition: 5 }]);
+  it("別の画面で直された REVISION_CONFLICT の後に送り直すと、読み直した版と書いた文で送る", async () => {
+    answerList([running, waiting], [running, { ...waiting, revision: 4, instruction: "スマホで直した指示文" }]);
     answerUpdate(appError("REVISION_CONFLICT"));
     const { hook, save, resend } = await renderEdit("w");
 
@@ -298,7 +317,7 @@ describe("useQueueInstructionEdit の送り直し", () => {
     const { hook, step, save, resend } = await renderEdit("w");
 
     await save("直した指示文");
-    expect(hook().pending).toBe(true);
+    expect(hook().saving).toBe(true);
     await resend();
     await step((edit) => {
       edit.close();

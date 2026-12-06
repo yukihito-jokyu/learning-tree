@@ -3,10 +3,11 @@ import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
 import { TextArea } from "@learning-tree/ui/components/text-area";
 import type { QueueInstructionEditOptions } from "./use-queue-instruction-edit";
-import { useQueueInstructionEdit } from "./use-queue-instruction-edit";
+import { emptyNoteText, useQueueInstructionEdit } from "./use-queue-instruction-edit";
 
 // 待ちの依頼の「指示文を直す」のボタンとモーダル。並びはデザインの Queue.dc.html の右の枠のボタンと、
 // 「指示文を直す」のモーダル（説明・「AIへの指示文」の欄・テンプレートは変わらないことの注記・やめると保存する）。
+// 欄が空のときは「保存する」を押せなくし、押せない理由の文を aria-describedby で結ぶ（テンプレートの編集と同じ形）。
 // モーダルは外側を押しても閉じない（Esc と「やめる」で閉じる）。判断は use-queue-instruction-edit.ts
 export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
   const {
@@ -18,9 +19,13 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
     textRef,
     fieldError,
     error,
+    reloaded,
+    empty,
+    emptyNoteId,
+    saveButtonRef,
     submit,
     close,
-    pending,
+    saving,
     closedError,
     bannerRef,
   } = useQueueInstructionEdit({ request });
@@ -46,7 +51,7 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
           open
           title="指示文を直す"
           description="作り始める前なら、指示文を直せます。"
-          closeDisabled={pending}
+          closeDisabled={saving}
           onClose={close}
           className="max-w-150"
         >
@@ -59,6 +64,14 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
             className="flex flex-col gap-5"
           >
             {error === null ? null : <Banner kind="destructive" title={error.title} description={error.description} />}
+            {reloaded === null ? null : (
+              <div className="flex flex-col gap-1.5">
+                <h3 className="text-caption font-bold">別の画面で直された指示文</h3>
+                <p className="rounded-lg border border-border bg-background p-3 text-caption whitespace-pre-wrap">
+                  {reloaded}
+                </p>
+              </div>
+            )}
             <div className="flex flex-col gap-2">
               <TextArea
                 ref={textRef}
@@ -73,11 +86,22 @@ export function QueueInstructionEdit({ request }: QueueInstructionEditOptions) {
                 テンプレートから作った文です。ここで直しても、テンプレートは変わりません。
               </span>
             </div>
-            <div className="flex justify-end gap-3">
-              <Button variant="outline" disabled={pending} onClick={close}>
+            <div className="flex items-center justify-end gap-3">
+              {empty ? (
+                <span id={emptyNoteId} className="text-caption text-muted-foreground">
+                  {emptyNoteText}
+                </span>
+              ) : null}
+              <Button variant="outline" disabled={saving} onClick={close}>
                 やめる
               </Button>
-              <Button type="submit" pending={pending}>
+              <Button
+                ref={saveButtonRef}
+                type="submit"
+                pending={saving}
+                disabled={empty}
+                aria-describedby={empty ? emptyNoteId : undefined}
+              >
                 保存する
               </Button>
             </div>
