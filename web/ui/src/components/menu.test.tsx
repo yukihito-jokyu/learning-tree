@@ -1,0 +1,136 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Menu, MenuItem, MenuLink, MenuSeparator } from "@learning-tree/ui/components/menu";
+import { EllipsisIcon } from "@learning-tree/ui/icons/ellipsis";
+import { PencilIcon } from "@learning-tree/ui/icons/pencil";
+import { Trash2Icon } from "@learning-tree/ui/icons/trash-2";
+
+afterEach(cleanup);
+
+// 項目の数（名前と説明を直す・削除する）
+const itemCount = 2;
+
+function renderMenu(onDelete = vi.fn<() => void>()) {
+  render(
+    <>
+      <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
+        <MenuLink href="#/projects/go/edit" icon={<PencilIcon />}>
+          名前と説明を直す
+        </MenuLink>
+        <MenuSeparator />
+        <MenuItem destructive icon={<Trash2Icon />} onClick={onDelete}>
+          削除する
+        </MenuItem>
+      </Menu>
+      <button type="button">外のボタン</button>
+    </>,
+  );
+  return { trigger: screen.getByRole("button", { name: "Goのメニュー" }), onDelete };
+}
+
+describe("Menu の開き方", () => {
+  it.each([
+    { name: "Enter で開くと最初の項目へ移る", keys: "{Enter}", wantFocus: "名前と説明を直す" },
+    { name: "下の矢印で開くと最初の項目へ移る", keys: "{ArrowDown}", wantFocus: "名前と説明を直す" },
+    { name: "上の矢印で開くと最後の項目へ移る", keys: "{ArrowUp}", wantFocus: "削除する" },
+  ])("$name", async ({ keys, wantFocus }) => {
+    const user = userEvent.setup();
+    const { trigger } = renderMenu();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    trigger.focus();
+    await user.keyboard(keys);
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("menu", { name: "Goのメニュー" })).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: wantFocus }));
+  });
+});
+
+describe("Menu の中の動き", () => {
+  it.each([
+    { name: "下の矢印で次の項目へ移る", keys: "{ArrowDown}", wantFocus: "削除する" },
+    { name: "最初の項目で上の矢印を押すと最後へ回る", keys: "{ArrowUp}", wantFocus: "削除する" },
+    { name: "最後の項目から下の矢印で最初へ回る", keys: "{ArrowDown}{ArrowDown}", wantFocus: "名前と説明を直す" },
+    { name: "End で最後へ移る", keys: "{End}", wantFocus: "削除する" },
+    { name: "Home で最初へ移る", keys: "{End}{Home}", wantFocus: "名前と説明を直す" },
+  ])("$name", async ({ keys, wantFocus }) => {
+    const user = userEvent.setup();
+    const { trigger } = renderMenu();
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    await user.keyboard(keys);
+
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: wantFocus }));
+  });
+});
+
+describe("Menu の閉じ方", () => {
+  it.each([
+    { name: "Esc で閉じて開くボタンへ戻る", keys: "{Escape}", wantTriggerFocused: true },
+    { name: "Tab で外へ出ると閉じる", keys: "{Tab}", wantTriggerFocused: false },
+  ])("$name", async ({ keys, wantTriggerFocused }) => {
+    const user = userEvent.setup();
+    const { trigger } = renderMenu();
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    await user.keyboard(keys);
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement === trigger).toBe(wantTriggerFocused);
+  });
+
+  it("ほかの場所を押すと閉じる", async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderMenu();
+    await user.click(trigger);
+
+    await user.click(screen.getByRole("button", { name: "外のボタン" }));
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("項目を選ぶと、開くボタンへ戻ってから項目の操作が続く", async () => {
+    const user = userEvent.setup();
+    let focusedOnSelect: Element | null = null;
+    const { trigger, onDelete } = renderMenu(
+      vi.fn<() => void>(() => {
+        focusedOnSelect = document.activeElement;
+      }),
+    );
+    trigger.focus();
+    await user.keyboard("{ArrowUp}{Enter}");
+
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(focusedOnSelect).toBe(trigger);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("Menu の形", () => {
+  it("一覧は晴天の Menu の見た目で、危ない操作は太字の取り消しの色にする", async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderMenu();
+    await user.click(trigger);
+
+    const menu = screen.getByRole("menu");
+    for (const name of ["bg-popover", "border-border", "rounded-lg", "z-20"]) {
+      expect(menu.classList).toContain(name);
+    }
+    const items = screen.getAllByRole("menuitem");
+    expect(items).toHaveLength(itemCount);
+    for (const item of items) {
+      expect(item.classList).toContain("min-h-11");
+      expect(item.querySelectorAll("svg")).toHaveLength(1);
+    }
+    const destructive = screen.getByRole("menuitem", { name: "削除する" });
+    expect(destructive.classList).toContain("text-destructive");
+    expect(destructive.classList).toContain("font-bold");
+    expect(screen.getByRole("separator")).not.toBeNull();
+  });
+});

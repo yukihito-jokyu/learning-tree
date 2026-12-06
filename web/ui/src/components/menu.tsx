@@ -1,0 +1,191 @@
+import type * as React from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { cn } from "@learning-tree/ui/lib/utils";
+
+type MenuProps = {
+  // 開くボタンと一覧の名前（「<名前>のメニュー」）。ボタンはアイコンだけなので、読み上げの名前はこれだけになる
+  label: string;
+  // 開くボタンのアイコン
+  icon: React.ReactNode;
+  // MenuItem・MenuLink・MenuSeparator。7個まで
+  children: React.ReactNode;
+  // 置き場所（absolute など）を使う側が決める
+  className?: string;
+};
+
+// 開いたときにフォーカスを移す先
+type FocusTarget = "first" | "last";
+
+const itemSelector = '[role="menuitem"]';
+
+// 項目の見た目。ボタンとリンクで同じにする
+const itemClass =
+  "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-left text-body text-foreground no-underline outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:bg-accent [&_svg]:size-5 [&_svg]:shrink-0";
+
+function isItem(target: EventTarget): boolean {
+  return target instanceof Element && target.closest(itemSelector) !== null;
+}
+
+function menuItems(menu: HTMLElement | null): HTMLElement[] {
+  return menu === null ? [] : [...menu.querySelectorAll<HTMLElement>(itemSelector)];
+}
+
+// 晴天の Menu（rules 3.1）。アイコンだけのボタンで、操作の一覧を開く。PC だけで使う。
+// shadcn の dropdown-menu は radix-ui などの外の部品が増えるので使わず、WAI-ARIA のメニューボタンの形を HTML で作る。
+// 開くと最初の項目へフォーカスが移り、上下の矢印・Home・End で項目を移る。Esc で閉じて開くボタンへ戻り、
+// Tab やほかの場所を押してフォーカスが外へ出ると閉じる。項目を選ぶと閉じて開くボタンへ戻ってから項目の操作が続く
+// （項目が開いた Dialog が、閉じたときにフォーカスを開くボタンへ戻せるようにするため）
+export function Menu({ label, icon, children, className }: MenuProps) {
+  const [open, setOpen] = useState(false);
+  const focusTarget = useRef<FocusTarget>("first");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const items = menuItems(menuRef.current);
+    (focusTarget.current === "first" ? items.at(0) : items.at(-1))?.focus();
+  }, [open]);
+
+  const openWith = (target: FocusTarget) => {
+    focusTarget.current = target;
+    setOpen(true);
+  };
+
+  const closeToTrigger = () => {
+    triggerRef.current?.focus();
+    setOpen(false);
+  };
+
+  const moveFocus = (key: string) => {
+    const items = menuItems(menuRef.current);
+    const index = items.findIndex((item) => item === document.activeElement);
+    const last = items.length - 1;
+    const next: Record<string, number> = {
+      ArrowDown: index >= last ? 0 : index + 1,
+      ArrowUp: index <= 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    };
+    items.at(next[key] ?? index)?.focus();
+  };
+
+  return (
+    <div
+      data-slot="menu"
+      className={cn("relative", className)}
+      onBlur={(event) => {
+        // フォーカスが外へ出たら閉じる（Tab・ほかの場所を押したとき）
+        if (open && !event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => {
+          if (open) {
+            setOpen(false);
+          } else {
+            openWith("first");
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            openWith(event.key === "ArrowDown" ? "first" : "last");
+          }
+        }}
+        className={cn(
+          "flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5",
+          open && "bg-accent",
+        )}
+      >
+        {icon}
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              closeToTrigger();
+            } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+              event.preventDefault();
+              moveFocus(event.key);
+            }
+          }}
+          // 項目を選んだら、項目の操作より先に開くボタンへフォーカスを戻し、項目の操作が済んでから閉じる。
+          // 先に閉じると、フォーカスの移りで React が閉じるのを描き終え、項目が外れて項目の操作が呼ばれないため
+          onClickCapture={(event) => {
+            if (isItem(event.target)) {
+              triggerRef.current?.focus();
+            }
+          }}
+          onClick={(event) => {
+            if (isItem(event.target)) {
+              setOpen(false);
+            }
+          }}
+          className="absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-lg border border-border bg-popover p-1 text-foreground shadow-card dark:shadow-none"
+        >
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type MenuItemProps = Omit<React.ComponentProps<"button">, "type" | "role"> & {
+  icon: React.ReactNode;
+  // 削除などの危ない操作。最後に置き、MenuSeparator で分ける
+  destructive?: boolean;
+};
+
+// Menu の1項目で、その場の操作をする
+export function MenuItem({ icon, destructive = false, className, children, ...props }: MenuItemProps) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      className={cn(itemClass, destructive && "font-bold text-destructive", className)}
+      {...props}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+type MenuLinkProps = Omit<React.ComponentProps<"a">, "role"> & {
+  icon: React.ReactNode;
+};
+
+// Menu の1項目で、ほかの画面へ移る。画面の住所の道具を知らないように <a> の props をそのまま受ける。
+// pc は TanStack Router の createLink で包む
+export function MenuLink({ icon, className, children, ...props }: MenuLinkProps) {
+  return (
+    <a role="menuitem" tabIndex={-1} className={cn(itemClass, className)} {...props}>
+      {icon}
+      {children}
+    </a>
+  );
+}
+
+// Menu の項目の区切り。危ない操作の前に置く
+export function MenuSeparator() {
+  return <hr className="my-1 border-border" />;
+}
