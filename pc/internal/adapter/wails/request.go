@@ -12,6 +12,7 @@ type requestUsecase interface {
 	List(ctx context.Context) (*usecase.RequestListOutput, error)
 	Reorder(ctx context.Context, in usecase.ReorderRequestInput) (*usecase.ReorderRequestOutput, error)
 	Update(ctx context.Context, in usecase.UpdateRequestInput) (*usecase.UpdateRequestOutput, error)
+	SwitchAgent(ctx context.Context, in usecase.SwitchAgentRequestInput) (*usecase.SwitchAgentRequestOutput, error)
 }
 
 // RequestService は画面から呼ぶ作成の依頼の操作。
@@ -79,6 +80,23 @@ func (s *RequestService) Update(ctx context.Context, req UpdateRequestRequest) (
 	}
 
 	res := UpdateRequestResponse(*out)
+
+	return &res, nil
+}
+
+// SwitchAgent は、待ちの依頼の作成の AI を Claude Code か Codex に変える
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
+// 入力と usecase の入力は同じ項目なので、型の変換で渡す。
+func (s *RequestService) SwitchAgent(
+	ctx context.Context,
+	req SwitchAgentRequestRequest,
+) (*SwitchAgentRequestResponse, error) {
+	out, err := s.uc.SwitchAgent(ctx, usecase.SwitchAgentRequestInput(req))
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	res := SwitchAgentRequestResponse(*out)
 
 	return &res, nil
 }

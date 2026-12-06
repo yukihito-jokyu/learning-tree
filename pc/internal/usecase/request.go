@@ -86,6 +86,20 @@ type UpdateRequestOutput struct {
 	QueuePosition int64
 }
 
+// SwitchAgentRequestInput は、待ちの依頼の作成の AI を変えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。ExpectedRevision は画面が持っている版。
+type SwitchAgentRequestInput struct {
+	RequestID        string
+	ExpectedRevision int64
+	Agent            string
+}
+
+// SwitchAgentRequestOutput は、作成の AI を変えた依頼の版と待ちの並び。
+type SwitchAgentRequestOutput struct {
+	Revision      int64
+	QueuePosition int64
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -267,22 +281,9 @@ func (uc *RequestUsecase) Reorder(ctx context.Context, in ReorderRequestInput) (
 		return nil, err
 	}
 
-	var out *ReorderRequestOutput
-
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		var txErr error
-
-		out, txErr = uc.swapWithNeighbor(ctx, id, in.ExpectedRevision, direction)
-
-		return txErr
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*ReorderRequestOutput, error) {
+		return uc.swapWithNeighbor(ctx, id, in.ExpectedRevision, direction)
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	uc.notifier.QueueChanged(ctx, id.String())
-
-	return out, nil
 }
 
 // Update は、待ちの依頼の指示文の写しを置き換える（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=edit_instruction）。
@@ -301,12 +302,54 @@ func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*U
 		return nil, err
 	}
 
-	var out *UpdateRequestOutput
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*UpdateRequestOutput, error) {
+		return uc.editInstruction(ctx, id, in.ExpectedRevision, in.Instruction)
+	})
+}
 
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+// SwitchAgent は、待ちの依頼の作成の AI を Claude Code か Codex に変える
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
+// 入力だけで決まる検査（ID の形・AI の値）を先にし、1つのトランザクションの中で、依頼の有無、作成の AI が要る種類か、
+// 待ちか、版の一致の順に確かめて書く。作成の AI が要らない種類は request.ErrInvalidAgent、待ちでないときは今の状態を付けた
+// *StateConflictError、版が違うときは ErrRevisionConflict を返す。書き込みは待ちのままのときだけ行うので、
+// 読んだ後に処理役が取り出しても、作成中の依頼の AI は変わらない。選んだ AI とつながっているかは見ない
+// （つながらなければ待ちのまま残す。設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
+// 確定の後に、作成キューが変わったことを知らせる。
+func (uc *RequestUsecase) SwitchAgent(
+	ctx context.Context,
+	in SwitchAgentRequestInput,
+) (*SwitchAgentRequestOutput, error) {
+	// ID の誤りを先に返す（設計書の検査順は、項目の並びどおり）
+	id, idErr := request.ParseID(in.RequestID)
+	agent, agentErr := request.ParseAgent(in.Agent)
+
+	switch {
+	case idErr != nil:
+		return nil, idErr
+	case agentErr != nil:
+		return nil, agentErr
+	}
+
+	return editWaiting(ctx, uc, id, func(ctx context.Context) (*SwitchAgentRequestOutput, error) {
+		return uc.replaceAgent(ctx, id, in.ExpectedRevision, agent)
+	})
+}
+
+// editWaiting は、待ちの依頼を変える edit を1つのトランザクションの中で流し、確定の後に、作成キューが変わったことを知らせる。
+// 並べ替え・指示文の直し・AI の変更（設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」）で共通の流れ。
+// edit が失敗したら、ロールバックして知らせない。
+func editWaiting[T any](
+	ctx context.Context,
+	uc *RequestUsecase,
+	id request.ID,
+	edit func(ctx context.Context) (*T, error),
+) (*T, error) {
+	var out *T
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
 		var txErr error
 
-		out, txErr = uc.editInstruction(ctx, id, in.ExpectedRevision, in.Instruction)
+		out, txErr = edit(ctx)
 
 		return txErr
 	})
@@ -317,6 +360,41 @@ func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*U
 	uc.notifier.QueueChanged(ctx, id.String())
 
 	return out, nil
+}
+
+// replaceAgent は、トランザクションの中で、依頼を取って確かめ、作成の AI を変えて保存する。
+func (uc *RequestUsecase) replaceAgent(
+	ctx context.Context,
+	id request.ID,
+	expectedRevision int64,
+	agent request.Agent,
+) (*SwitchAgentRequestOutput, error) {
+	r, err := uc.requests.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("find request: %w", err)
+	}
+
+	if err = r.CheckAgentSwitchable(); err != nil {
+		if errors.Is(err, request.ErrInvalidTransition) {
+			return nil, &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		return nil, err
+	}
+
+	if r.Revision() != expectedRevision {
+		return nil, ErrRevisionConflict
+	}
+
+	if err = r.SwitchAgent(agent); err != nil {
+		return nil, err
+	}
+
+	if err = uc.requests.UpdateAgent(ctx, r); err != nil {
+		return nil, fmt.Errorf("update request agent: %w", err)
+	}
+
+	return &SwitchAgentRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
 }
 
 // swapWithNeighbor は、トランザクションの中で、依頼を取って確かめ、隣の待ちの依頼と待ちの並びを入れ替えて保存する。

@@ -2,6 +2,7 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { QueueAgentSwitch } from "./queue-agent-switch";
 import { QueueInstructionEdit } from "./queue-instruction-edit";
 import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
@@ -16,8 +17,8 @@ type QueueDetailProps = {
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
 // 作成の AI の最後の1行を、待ちで AI とつながっていないときと上限のときはその旨と戻る時刻を示す（ui.md の「表示状態」）。
-// 待ちの依頼には「順番を変える」と「指示文を直す」を出す。ほかの操作（取り消す・もう一度試す）は、それぞれの issue で足す。
-// 下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べる
+// 待ちの依頼には「順番を変える」「指示文を直す」「AIを変える」を出す。ほかの操作（取り消す・もう一度試す）は、それぞれの issue で足す。
+// 下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べ、デザインに無い「AIを変える」はその下に置く
 export function QueueDetail({ requests, row }: QueueDetailProps) {
   const { request } = row;
   const { facts, running, waiting, log } = useQueueDetail(row);
@@ -77,6 +78,7 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
             {log.open ? "ログを閉じる" : "ログを見る"}
           </Button>
         </div>
+        <QueueAgentSwitch key={`agent-${request.id}`} request={request} />
         {log.open ? <QueueLog id="queue-log" log={log} /> : null}
       </div>
     </aside>

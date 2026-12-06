@@ -46,6 +46,8 @@ export type {
     RequestLogResponse,
     RequestResponse,
     SaveVoiceRequest,
+    SwitchAgentRequestRequest,
+    SwitchAgentRequestResponse,
     TemplateListResponse,
     TemplateResponse,
     UpdateAppSettingRequest,
