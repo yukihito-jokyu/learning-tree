@@ -75,9 +75,10 @@ export function voicePage(overrides: Partial<VoicePageResponse> = {}): VoicePage
       { engine: "omnivoice", label: "OmniVoice", installed: true, model: false, listening: false },
     ],
     voices: [{ name: "my-voice", seconds: 10, createdAt: 0, transcript: "こんにちは" }],
+    voicevoxVersion: "0.25.0",
     voicevoxSpeakers: [
-      { id: 3, name: "ずんだもん", style: "ノーマル" },
-      { id: 8, name: "春日部つむぎ", style: "ノーマル" },
+      { id: 3, name: "ずんだもん", style: "ノーマル", credit: "VOICEVOX:ずんだもん", nonCommercial: false },
+      { id: 8, name: "春日部つむぎ", style: "ノーマル", credit: "VOICEVOX:春日部つむぎ", nonCommercial: false },
     ],
     error: "",
     ...overrides,

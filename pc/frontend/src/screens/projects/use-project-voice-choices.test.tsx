@@ -106,7 +106,14 @@ describe("useProjectVoiceChoices", () => {
       loadError: undefined,
     });
 
-    held.resolve(voicePage({ engines: null, voicevoxSpeakers: [{ id: 3, name: "ずんだもん", style: "ノーマル" }] }));
+    held.resolve(
+      voicePage({
+        engines: null,
+        voicevoxSpeakers: [
+          { id: 3, name: "ずんだもん", style: "ノーマル", credit: "VOICEVOX:ずんだもん", nonCommercial: false },
+        ],
+      }),
+    );
 
     await waitFor(() => {
       expect(result.current).toEqual(loaded([{ value: "", label: "既定の声（VOICEVOX：ずんだもん(ノーマル)）" }]));

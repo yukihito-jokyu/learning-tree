@@ -33,26 +33,40 @@ var (
 		}},
 	}
 	speakers = []VoicevoxSpeaker{{ID: 3, Name: "ずんだもん", Style: "ノーマル"}, {ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}}
+	// speakerOutputs は、speakers に表記を付けたもの
+	speakerOutputs = []VoicevoxSpeakerOutput{
+		withCredit(speakers[0], "VOICEVOX:ずんだもん", false),
+		withCredit(speakers[1], "VOICEVOX:春日部つむぎ", false),
+	}
 )
+
+// mochiko と no7 は、表記の表にあるキャラクターと、非営利の目的だけで使えるキャラクターの話者。
+var (
+	mochiko = VoicevoxSpeaker{ID: 20, Name: "もち子さん", Style: "ノーマル"}
+	no7     = VoicevoxSpeaker{ID: 29, Name: "No.7", Style: "ノーマル"}
+)
+
+// voicevoxVersion は、偽の VOICEVOX ENGINE が答える版。
+const voicevoxVersion = "0.25.0"
 
 func TestVoiceUsecase_Page(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name         string
-		saved        map[string]string
-		repoErr      error
-		tts          *fakeLocalTTSClient
-		voicevox     *fakeVoicevoxClient
-		want         VoicePageOutput
-		wantAskedURL string
-		wantErr      error
+		name      string
+		saved     map[string]string
+		repoErr   error
+		tts       *fakeLocalTTSClient
+		voicevox  *fakeVoicevoxClient
+		want      VoicePageOutput
+		wantAsked []string
+		wantErr   error
 	}{
 		{
 			name:     "保存した既定の声と、local-tts と VOICEVOX の値を返す",
 			saved:    map[string]string{"default_voice": "omnivoice:my-voice", "voicevox_url": otherVoicevoxURL},
 			tts:      &fakeLocalTTSClient{status: ttsStatus},
-			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, version: voicevoxVersion},
 			want: VoicePageOutput{
 				Selection: VoiceSelectionOutput{
 					Engine:      "omnivoice",
@@ -62,35 +76,38 @@ func TestVoiceUsecase_Page(t *testing.T) {
 				},
 				Engines:          ttsStatus.Engines,
 				Voices:           ttsStatus.Voices,
-				VoicevoxSpeakers: speakers,
+				VoicevoxVersion:  voicevoxVersion,
+				VoicevoxSpeakers: speakerOutputs,
 			},
-			wantAskedURL: otherVoicevoxURL,
+			wantAsked: []string{otherVoicevoxURL},
 		},
 		{
 			name:     "まだ保存していなければ voicevox:3 と既定の場所にする",
 			saved:    map[string]string{},
 			tts:      &fakeLocalTTSClient{status: ttsStatus},
-			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, version: voicevoxVersion},
 			want: VoicePageOutput{
 				Selection:        VoiceSelectionOutput{Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
 				Engines:          ttsStatus.Engines,
 				Voices:           ttsStatus.Voices,
-				VoicevoxSpeakers: speakers,
+				VoicevoxVersion:  voicevoxVersion,
+				VoicevoxSpeakers: speakerOutputs,
 			},
-			wantAskedURL: defaultVoicevoxURL,
+			wantAsked: []string{defaultVoicevoxURL},
 		},
 		{
 			name:     "local-tts を使えなければ、エンジンと声を nil にして学習者向けの理由を入れる",
 			saved:    map[string]string{"default_voice": "voicevox:8"},
 			tts:      &fakeLocalTTSClient{err: errFake},
-			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, version: voicevoxVersion},
 			want: VoicePageOutput{
 				Selection:        VoiceSelectionOutput{Engine: "voicevox", Speaker: 8, VoicevoxURL: defaultVoicevoxURL},
-				VoicevoxSpeakers: speakers,
+				VoicevoxVersion:  voicevoxVersion,
+				VoicevoxSpeakers: speakerOutputs,
 				Error:            ttsFailedText,
 				Cause:            errFake,
 			},
-			wantAskedURL: defaultVoicevoxURL,
+			wantAsked: []string{defaultVoicevoxURL},
 		},
 		{
 			name:     "VOICEVOX ENGINE が答えなければ、話者を nil にする",
@@ -102,14 +119,48 @@ func TestVoiceUsecase_Page(t *testing.T) {
 				Engines:   ttsStatus.Engines,
 				Voices:    ttsStatus.Voices,
 			},
-			wantAskedURL: defaultVoicevoxURL,
+			wantAsked: []string{defaultVoicevoxURL},
+		},
+		{
+			name:  "表記の表にあるキャラクターは表の表記にし、非営利だけで使えるキャラクターに印を付ける",
+			saved: map[string]string{"default_voice": "voicevox:20"},
+			tts:   &fakeLocalTTSClient{status: ttsStatus},
+			voicevox: &fakeVoicevoxClient{
+				speakers: []VoicevoxSpeaker{
+					{ID: 20, Name: "もち子さん", Style: "ノーマル"},
+					{ID: 29, Name: "No.7", Style: "ノーマル"},
+				},
+				version: voicevoxVersion,
+			},
+			want: VoicePageOutput{
+				Selection:       VoiceSelectionOutput{Engine: "voicevox", Speaker: 20, VoicevoxURL: defaultVoicevoxURL},
+				Engines:         ttsStatus.Engines,
+				Voices:          ttsStatus.Voices,
+				VoicevoxVersion: voicevoxVersion,
+				VoicevoxSpeakers: []VoicevoxSpeakerOutput{
+					withCredit(mochiko, "VOICEVOX:もち子(cv 明日葉よもぎ)", false),
+					withCredit(no7, "VOICEVOX:No.7", true),
+				},
+			},
+			wantAsked: []string{defaultVoicevoxURL},
+		},
+		{
+			name:     "VOICEVOX ENGINE が版を答えなければ、話者を聞かずに nil にする",
+			saved:    map[string]string{"default_voice": "voicevox:8"},
+			tts:      &fakeLocalTTSClient{status: ttsStatus},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, versionErr: errFake},
+			want: VoicePageOutput{
+				Selection: VoiceSelectionOutput{Engine: "voicevox", Speaker: 8, VoicevoxURL: defaultVoicevoxURL},
+				Engines:   ttsStatus.Engines,
+				Voices:    ttsStatus.Voices,
+			},
 		},
 		{
 			name:     "記録を読めないと、エラーを包んで返す",
 			saved:    map[string]string{},
 			repoErr:  errFake,
 			tts:      &fakeLocalTTSClient{status: ttsStatus},
-			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, version: voicevoxVersion},
 			wantErr:  errFake,
 		},
 	}
@@ -134,8 +185,8 @@ func TestVoiceUsecase_Page(t *testing.T) {
 				t.Errorf("Page() = %+v, want %+v", *got, tt.want)
 			}
 
-			if !reflect.DeepEqual(tt.voicevox.asked, []string{tt.wantAskedURL}) {
-				t.Errorf("VOICEVOX に聞いた場所 = %v, want [%s]", tt.voicevox.asked, tt.wantAskedURL)
+			if !reflect.DeepEqual(tt.voicevox.asked, tt.wantAsked) {
+				t.Errorf("VOICEVOX に話者を聞いた場所 = %v, want %v", tt.voicevox.asked, tt.wantAsked)
 			}
 		})
 	}
@@ -304,5 +355,10 @@ func TestVoiceUsecase_Save(t *testing.T) {
 func samePage(got, want VoicePageOutput) bool {
 	return got.Selection == want.Selection && got.Error == want.Error && errors.Is(got.Cause, want.Cause) &&
 		reflect.DeepEqual(got.Engines, want.Engines) && reflect.DeepEqual(got.Voices, want.Voices) &&
-		reflect.DeepEqual(got.VoicevoxSpeakers, want.VoicevoxSpeakers)
+		got.VoicevoxVersion == want.VoicevoxVersion && reflect.DeepEqual(got.VoicevoxSpeakers, want.VoicevoxSpeakers)
+}
+
+// withCredit は、話者に表記と非営利の印を付けた、Page が返す話者を作る。
+func withCredit(s VoicevoxSpeaker, credit string, nonCommercial bool) VoicevoxSpeakerOutput {
+	return VoicevoxSpeakerOutput{ID: s.ID, Name: s.Name, Style: s.Style, Credit: credit, NonCommercial: nonCommercial}
 }
