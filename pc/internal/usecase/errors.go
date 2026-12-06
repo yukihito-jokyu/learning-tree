@@ -3,6 +3,7 @@ package usecase
 import (
 	"errors"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -42,6 +43,7 @@ var errorCodes = []struct {
 	err  error
 	code string
 }{
+	{err: agentconnection.ErrInvalidAgent, code: "AGENT_CONNECTION_INVALID_AGENT"},
 	{err: appsetting.ErrInvalidKey, code: "APP_SETTING_INVALID_KEY"},
 	{err: appsetting.ErrInvalidValue, code: "APP_SETTING_INVALID_VALUE"},
 	{err: project.ErrInvalidProjectID, code: "PROJECT_INVALID_PROJECT_ID"},

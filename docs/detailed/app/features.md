@@ -825,11 +825,11 @@ PCアプリが起動した。
 
 ### 処理の流れ
 
-1. 起動時と設定の「接続し直す」で、Claude CodeとCodexのそれぞれのAgent Client Protocolの接続の部品を子のプロセスとして起動し、初めのやり取りをして遷移「disconnected → connecting（つなぎ始める）」でconnectingにする。2つの接続は別々に状態「PCアプリから外へのつながりの状態」の状態を持つ。
+1. 起動時と設定の「接続し直す」（AIごとに押す）で、Claude CodeとCodexのそれぞれのAgent Client Protocolの接続の部品を子のプロセスとして起動し、初めのやり取りをして遷移「disconnected → connecting（つなぎ始める）」でconnectingにする。2つの接続は別々に状態「PCアプリから外へのつながりの状態」の状態を持つ。
 2. 初めのやり取りと認証が成功したら遷移「connecting → connected（初めのやり取りが成功した）」でconnectedにし、失敗したら遷移「connecting → disconnected（初めのやり取りが失敗した）」でdisconnectedにする。
 3. 子のプロセスが終わったか、やり取りが途切れたら遷移「connected → disconnected（接続が切れた）」でdisconnectedにする。作成中の依頼があれば失敗にする。
 4. 状態が変わるたびに「中核から画面への知らせ」でconnection_changedを画面へ知らせ、左のメニューの下と設定に、AIごとに示す。つながっていないAIには、そのAIで待っている本数も示す。
-5. 初めのやり取りの後、Claude Codeは_auth/status_updateの知らせのkindがnone（Not logged in）なら、Codexは確かめのsession/newが-32000（Authentication required）なら、ログインが要るとして遷移「connecting → disconnected（初めのやり取りが失敗した）」でdisconnectedにし、理由を示す。子のプロセスが終わったら5秒後につなぎ直し、続けて失敗したら間隔を2倍にして60秒までにする（追加の提案）。
+5. 初めのやり取りの後、Claude CodeもCodexも、_auth/status_updateの知らせのkindがnone（Not logged in）なら、ログインが要るとして遷移「connecting → disconnected（初めのやり取りが失敗した）」でdisconnectedにし、理由を示す（#8の試し、2026-11-29。どちらの部品もinitializeの後に最初の知らせを送る）。15秒待っても知らせが届かなければ、部品がログインを確かめられないとして、connectedにする。子のプロセスが終わったら5秒後につなぎ直し、続けて失敗したら間隔を2倍にして60秒までにする（追加の提案）。
 なし
 [PCアプリから外へのつながりの状態](common.md#ST008) — disconnected: つながっていない / connecting: つなぎ始めた。初めのやり取りの答えを待っている / connected: つながっている
 
@@ -846,7 +846,7 @@ flowchart TD
   n2["初めのやり取りと認証が成功したら遷移「connecting → connected（初めのやり取りが成功した）」でconnectedにし、失敗したら遷移「connecting → discon…"]
   n3["子のプロセスが終わったか、やり取りが途切れたら遷移「connected → disconnected（接続が切れた）」でdisconnectedにする。作成中の依頼があれば失敗にする。"]
   n4["状態が変わるたびに「中核から画面への知らせ」でconnection_changedを画面へ知らせ、左のメニューの下と設定に、AIごとに示す。つながっていないAIには、そのAIで待っている本数も…"]
-  n5["初めのやり取りの後、Claude Codeは_auth/status_updateの知らせのkindがnone（Not logged in）なら、Codexは確かめのsession/newが-…"]
+  n5["初めのやり取りの後、Claude CodeもCodexも、_auth/status_updateの知らせのkindがnone（Not logged in）なら、ログインが要るとして…"]
   n6["結果: 画面の左のメニューの下に、つながっている・つないでいる・つながっていないを文字で示す。"]
   n0 --> n1
   n1 --> n2
@@ -868,7 +868,7 @@ flowchart TD
 
 ### 異常・競合・中断
 
-接続の部品が見つからない、起動できない、認証できないときは、理由を設定の画面に示す。
+接続の部品が見つからない、起動できない、認証できないときは、理由を設定の画面に示す。nodeは、起動のたびに学習者のシェルを対話のログインシェルで起こし（`$SHELL -ilc`。$SHELLが空なら/bin/zsh）、`command -v node` の答えと `$PATH` を印の行（`__LT_NODE__<場所>__LT_END__`・`__LT_PATH__<PATH>__LT_END__`）で囲んで出させて、nodeの絶対パスとシェルのPATHを得る。GUIから起動したアプリのPATH（/usr/bin:/bin:/usr/sbin:/sbin）ではnodeが見つからないため（#8の試し）。nvmなどはPATHを~/.zshrcに書くので、対話のシェルにして~/.zshrcも読ませ、初期化が出す文字は印の外として捨てる（#27で学習者が決めた）。シェルの答えは15秒で打ち切り、打ち切るときと終了のときはシェルを新しいセッションで起こしたプロセスグループごと止める。初期化が後ろに残したものが出力を閉じなくても、3秒で待つのをやめ、答えを読んだ後にもシェルのプロセスグループを止めて、残したものを残さない。npmは見つけたnodeと同じ場所のものを直に起動し（asdf・mise・Voltaではnpmが台本や実行ファイルのため）、npmと接続の部品には、シェルから得たPATHを渡す（asdfのshimはasdfの本体をPATHで探すので、GUIのPATHでは動かない。#27の見直し）。npm ciは20分で打ち切り、同じようにグループごと止める。見つからなければdisconnectedにし、nodeが見つからないことを接続の表示に示す。nodeが見つからない・部品を取り込めない・ログインが要るときは、学習者が直すまで自動ではつなぎ直さない。
 [作成中に、依頼のagentのAIとの接続が切れた](recovery.md#RC004) — 接続の切断を受けたら、作成中の依頼を遷移「running → failed（作成できなかった、接続が切れた、許可しない操作を…）」で失敗にし、ログに切れたことを残し、遷移「connected → disconnected（接続が切れた）」でdisconnectedにする。 / 左のメニューの下と作成キューに、つながっていないことと失敗を示す。
 なし
 
