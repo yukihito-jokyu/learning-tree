@@ -51,7 +51,7 @@ pc/
 | 検証一式（完了前に必須） | `task check` |
 | 整形 | `task fmt` |
 | Go のテスト | `cd pc && go test ./...` |
-| bindings を作り直す | `cd pc && wails3 generate bindings -ts` |
+| bindings を作り直す | `cd pc && wails3 generate bindings -clean=true -ts -i`（`build/Taskfile.yml` の `generate:bindings` と同じ選択肢） |
 | 開発の起動 | `cd pc && wails3 dev` |
 
 ---
@@ -202,8 +202,9 @@ func (id ID) String() string { return string(id) }
 | 入力の検査に落ちた（設計書の `INVALID_INPUT`） | `ErrInvalid<項目>`。項目は、設計書の境界の要求の項目のパスを PascalCase にしたもの | `ErrInvalidName`・`ErrInvalidDefaultRootTemplateID` |
 | 対象が無い（設計書の `NOT_FOUND`） | `ErrNotFound` | — |
 | 状態の遷移の表にない変化（設計書の `STATE_CONFLICT`） | `ErrInvalidTransition` | — |
+| 設計書の境界に、`INVALID_INPUT` などの共通のコードとは別の名前のコードと項目がある（「テンプレートを作る・保存する・複製する」の `placeholder_error` の `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` と `names`） | `Err<コードの PascalCase>` と、項目を持つ `<名前>Error` の struct（`Err` に `Err<コード>` を入れ、`Unwrap` で返す） | `template.ErrMissingPlaceholder` と `*template.PlaceholderError` |
 
-- この3つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
+- この4つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
 - ID の形の誤りは、項目のパス（`project_id` なら `ErrInvalidProjectID`）で名付ける
 
 ```go
@@ -327,6 +328,7 @@ func (uc *ProjectUsecase) Create(ctx context.Context, in CreateProjectInput) (*P
 | `STATE_CONFLICT` | `STATE_CONFLICT`（`currentState` 付き） | `*StateConflictError`（usecase が domain の `ErrInvalidTransition` を、今の状態を付けて包む） |
 | `REVISION_CONFLICT` | `REVISION_CONFLICT` | `ErrRevisionConflict` |
 | `FOLDER_FAILED` | `FOLDER_FAILED`（`reason` 付き） | `*FolderError` |
+| `MISSING_PLACEHOLDER`・`UNKNOWN_PLACEHOLDER` | そのまま（`names` 付き） | domain の `Err<コード>` を包んだ `*template.PlaceholderError` |
 | `SAVE_FAILED` | `SAVE_FAILED` | 表にないエラー。境界の「エラーと終了値」に `SAVE_FAILED` があるとき |
 | — | `INTERNAL` | 表にないエラー。境界に `SAVE_FAILED` がないとき |
 
@@ -937,7 +939,7 @@ createRoot(root).render(
 5. 制約（文字数・範囲）を、domain・移行の `CHECK`・設計書の3か所で同じ値にした
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
-8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -ts` で bindings を作り直した
+8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
 9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `__root.tsx` の受け取りの両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った
