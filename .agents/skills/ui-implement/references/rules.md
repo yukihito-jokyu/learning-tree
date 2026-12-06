@@ -177,7 +177,7 @@ export function formatTime(ms: number): string {
 | Badge | `badge.tsx` | badge | 種類は通常（`bg-muted text-link`）・完了（`bg-success-soft text-success`）・注意（`bg-warning-soft text-warning`）・要対応（`bg-destructive-soft text-destructive`）。`rounded-[6px]`・`h-6`・`text-xs font-bold`。押せる見た目にしない |
 | Toast | `toast.tsx` | sonner | 地 `bg-foreground`、文字 `text-background`、完了の印 `text-toast-mark`。4秒（操作付きは6秒）。スマホは TabBar の上、PC は右下。`z-50` |
 | Banner | `banner.tsx` | alert | 種類ごとに `-soft` の地と同じ色の印、文字は `text-foreground`。**左端に色の線を付けない**。1行目は太字の要点、2行目は次にすること |
-| Dialog | `dialog.tsx` | なし（shadcn の alert-dialog は radix-ui などの外の部品が増え、HTML の dialog を showModal で開けば、背後の覆い・ほかの場所を押せなくすること・Esc・閉じた後のフォーカスの戻りまで足りるため） | 背後 `bg-scrim`、`z-40`、地 `bg-card`、`rounded-2xl`、`max-w-90`。ボタンは右寄せで2つ（右が実行、左が「やめる」）。開いたら最初のボタンに、閉じたら元の場所にフォーカス |
+| Dialog | `dialog.tsx` | なし（shadcn の alert-dialog は radix-ui などの外の部品が増え、HTML の dialog を showModal で開けば、背後の覆い・ほかの場所を押せなくすること・Esc・閉じた後のフォーカスの戻りまで足りるため） | `role="alertdialog"`（題を名前、本文を説明にする）。背後 `bg-scrim`、`z-40`、地 `bg-card`、`rounded-2xl`、`max-w-110`、`p-6`。題 `text-heading`、本文 `text-body text-muted-foreground`、題と本文の間は `gap-2`、ボタンの上は `mt-3`。ボタンは右寄せで2つ（右が実行、左が「やめる」）。開いたら最初のボタンに、閉じたら元の場所にフォーカス |
 | BottomSheet | `bottom-sheet.tsx` | drawer | 地 `bg-card`、`rounded-t-2xl`、上部に取っ手、背後 `bg-scrim`。項目は `min-h-14` でアイコン付き。危ない操作は最後に `text-destructive font-bold`。スマホだけ |
 | FilterSheet | `filter-sheet.tsx` | sheet・drawer | スマホは下から全面、PC は右から `w-100`。下に「クリア」と「[件数]件を表示」 |
 | Menu | `menu.tsx` | dropdown-menu | 地 `bg-popover`、枠 `border-border`、`rounded-lg`、項目 `min-h-11` でアイコン付き、`z-20`。7個まで。PC だけ |
