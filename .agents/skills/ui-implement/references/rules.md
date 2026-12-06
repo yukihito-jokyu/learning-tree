@@ -41,6 +41,7 @@ web/ui/
 |---|---|---|
 | `src/components/` | `"./components/*": "./src/components/*.tsx"`（入っている） | `@learning-tree/ui/components/<部品>` |
 | `src/icons/` | `"./icons/*": "./src/icons/*.tsx"` | `@learning-tree/ui/icons/<名前>` |
+| `src/icons/app-icon.svg` | `"./icons/app-icon.svg": "./src/icons/app-icon.svg"` | `@learning-tree/ui/icons/app-icon.svg`（画像の URL。左のメニューのロゴなど） |
 | `src/map/` | `"./map/*": "./src/map/*.tsx"` | `@learning-tree/ui/map/<部品>` |
 | `src/player/` | `"./player/*": "./src/player/*.tsx"` | `@learning-tree/ui/player/<部品>` |
 
