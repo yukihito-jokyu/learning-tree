@@ -22,7 +22,7 @@ var ErrRevisionConflict = errors.New("usecase: revision conflict")
 // （context.Cause）にし、作成の AI のつなぎが、PC アプリの終了と見分けて待ち時間を決める（AgentSessionClient の Prompt）。
 var ErrRequestCanceled = errors.New("usecase: request canceled")
 
-// ErrParentDeleted は、派生の作成の依頼をもう一度試すときに、切り出し元の動画が削除済みか無いことを表す
+// ErrParentDeleted は、依頼をもう一度試すときに、対象の動画か派生の作成の切り出し元が削除済みか無いことを表す
 // （設計書の「失敗した依頼をもう一度試す」の PARENT_DELETED）。削除した動画を元に戻すときに、まとまりの最上位の動画の
 // 切り出し元が削除済みか無いことも表す（設計書の「削除した動画を元に戻す」の PARENT_DELETED）。
 var ErrParentDeleted = errors.New("usecase: parent deleted")
