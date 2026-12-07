@@ -1,6 +1,9 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type {
+  AgentConnectionResponse,
+  RequestResponse,
+} from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import {
   answerConnections,
   answerList,
@@ -54,12 +57,12 @@ describe("useQueueAgentSwitch の開くとき", () => {
   }
 });
 
-const connected = (agent: string) => ({ agent, state: "connected", reason: "" });
+const connected = (agent: string): AgentConnectionResponse => ({ agent, state: "connected", reason: "", models: [] });
 
 describe("agentOptions", () => {
   const cases: Array<{
     name: string;
-    connections: Array<{ agent: string; state: string; reason: string }> | undefined;
+    connections: AgentConnectionResponse[] | undefined;
     want: Array<[string | undefined, boolean]>;
   }> = [
     {
@@ -73,8 +76,8 @@ describe("agentOptions", () => {
     {
       name: "つながっていない AI と、つないでいる途中の AI に印を付ける（選べなくはしない）",
       connections: [
-        { agent: "claude_code", state: "connecting", reason: "" },
-        { agent: "codex", state: "disconnected", reason: "login_required" },
+        { agent: "claude_code", state: "connecting", reason: "", models: [] },
+        { agent: "codex", state: "disconnected", reason: "login_required", models: [] },
       ],
       want: [
         ["つないでいる", true],
@@ -120,8 +123,8 @@ describe("useQueueAgentSwitch の選ぶとき", () => {
   for (const tt of cases) {
     it(tt.name, async () => {
       answerConnections([
-        { agent: "claude_code", state: "connected", reason: "" },
-        { agent: "codex", state: "disconnected", reason: "login_required" },
+        { agent: "claude_code", state: "connected", reason: "", models: [] },
+        { agent: "codex", state: "disconnected", reason: "login_required", models: [] },
       ]);
       answerList([running, waiting]);
       const { hook, step } = await renderSwitch("w");

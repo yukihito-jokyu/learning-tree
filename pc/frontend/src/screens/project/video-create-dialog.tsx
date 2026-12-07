@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
 import type { ProjectResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { agentConnectionListQueryOptions } from "../../queries/agent-connection";
 import { appSettingListQueryOptions } from "../../queries/app-setting";
 import { templateListQueryOptions } from "../../queries/template";
 import { useVideoCreate } from "./use-video-create";
@@ -14,11 +15,13 @@ type VideoCreateDialogProps = {
 };
 
 // 動画を作るモーダル（デザインの BandMapD.dc.html の「新しい動画を作る」。ui.md の「動画を作る・ここから切り出す」）。
-// テンプレートと設定を読み込んでから欄を出す。初めの選択を読み込んだ値で決めるため。
+// テンプレートと設定と作成の AI とのつながりを読み込んでから欄を出す。初めの選択を読み込んだ値で決めるため。
 // 頼んだ後の判断は use-video-create.ts
 export function VideoCreateDialog({ project, onClose }: VideoCreateDialogProps) {
   const templates = useQuery(templateListQueryOptions());
   const settings = useQuery(appSettingListQueryOptions());
+  // モデルの選択肢に使う。読めなければ一覧が空のときと同じに扱う（指定しないと設定の既定だけを出す）
+  const connections = useQuery(agentConnectionListQueryOptions());
   const { error, pending, submit, clearError } = useVideoCreate(project, onClose);
 
   const content = () => {
@@ -31,7 +34,7 @@ export function VideoCreateDialog({ project, onClose }: VideoCreateDialogProps) 
         />
       );
     }
-    if (templates.isPending || settings.isPending) {
+    if (templates.isPending || settings.isPending || connections.isPending) {
       return <p className="text-body text-muted-foreground">読み込んでいます</p>;
     }
     return (
@@ -39,6 +42,7 @@ export function VideoCreateDialog({ project, onClose }: VideoCreateDialogProps) 
         project={project}
         templates={templates.data}
         settings={settings.data}
+        connections={connections.data ?? []}
         error={error}
         pending={pending}
         onSubmit={submit}

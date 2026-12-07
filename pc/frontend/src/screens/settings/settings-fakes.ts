@@ -11,6 +11,8 @@ export const calls: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 
+// 設定の一覧の答え（AppSettingService.List）
+let listAnswer: unknown = null;
 // 保存の答え（設定の Update と声の Save で共通）。Error なら失敗として返す
 let updateAnswer: unknown = null;
 // 声の画面の値の答え（VoiceService.Page）
@@ -25,7 +27,7 @@ function settle(value: unknown): Promise<unknown> {
 }
 
 export const fakeAppSettingService = {
-  List: () => Promise.resolve(null),
+  List: () => Promise.resolve(listAnswer),
   Update: (request: unknown) => {
     calls.push({ op: "Update", request });
     return settle(updateAnswer);
@@ -130,7 +132,13 @@ export function answerPicks(...values: unknown[]) {
   picks.push(...values);
 }
 
+// 設定の一覧に返す値を決める
+export function answerSettings(items: Array<{ key: string; value: string }>) {
+  listAnswer = { items };
+}
+
 export function resetFakes() {
+  listAnswer = null;
   calls.length = 0;
   shownToasts.length = 0;
   audios.length = 0;

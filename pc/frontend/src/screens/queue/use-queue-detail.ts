@@ -6,7 +6,7 @@ import type {
   RequestLogResponse,
   RequestResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { agentLabel, toConnectionState } from "../../agent-connection";
+import { agentLabel, modelLabel, toConnectionState } from "../../agent-connection";
 import { getClock, subscribeClock, subscribeNothing } from "../../clock";
 import { agentConnectionListQueryOptions } from "../../queries/agent-connection";
 import { requestLogQueryOptions } from "../../queries/request";
@@ -105,12 +105,18 @@ export function waitingNotice(
 
 export type Fact = { label: string; value: string };
 
-// 右の枠の項目の並び。作成中は段階と経過時間を足す。値の無い項目は出さない
-export function detailFacts(row: QueueRow, running: RunningView | undefined): Fact[] {
-  const { createdAt } = row.request;
+// 右の枠の項目の並び。作成中は段階と経過時間を足す。作成の AI が要る依頼には、作成の AI の後にモデルを足す
+// （今の一覧の表示名、無ければ値、NULL なら「AIの既定」。ui.md の作成キュー）。値の無い項目は出さない
+export function detailFacts(
+  row: QueueRow,
+  running: RunningView | undefined,
+  connections: readonly AgentConnectionResponse[] = [],
+): Fact[] {
+  const { createdAt, agent, model } = row.request;
   return [
     { label: "依頼元", value: row.origin },
     { label: "作成のAI", value: row.agent },
+    { label: "モデル", value: agent === null ? "" : modelLabel(connections, agent, model) },
     { label: "依頼した時刻", value: `${formatDate(createdAt)} ${formatTime(createdAt)}` },
     { label: "段階", value: running?.stage ?? "" },
     { label: "経過時間", value: running?.elapsed ?? "" },
@@ -171,7 +177,7 @@ export function useQueueDetail(row: QueueRow) {
   const running = runningView(request, now);
 
   return {
-    facts: detailFacts(row, running),
+    facts: detailFacts(row, running, connections),
     running,
     waiting: waitingOf(request, connections, now),
     log,

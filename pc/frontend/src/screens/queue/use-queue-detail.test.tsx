@@ -23,14 +23,14 @@ const sixtyFiveSeconds = 65_000;
 const oneHour = 3_600_000;
 const msPerSecond = 1000;
 const logAt = Date.parse("2026-01-01T00:00:00Z");
-const baseFacts = ["依頼元", "作成のAI", "依頼した時刻"];
+const baseFacts = ["依頼元", "作成のAI", "モデル", "依頼した時刻"];
 
 // ログの行の、文と失敗かどうか
 function summarize(lines: readonly LogLine[]): Array<[string, boolean]> {
   return lines.map((l) => [l.message, l.error]);
 }
 
-const connected = (agent: string): AgentConnectionResponse => ({ agent, state: "connected", reason: "" });
+const connected = (agent: string): AgentConnectionResponse => ({ agent, state: "connected", reason: "", models: [] });
 
 beforeEach(() => {
   resetFakes();
@@ -224,21 +224,21 @@ describe("useQueueDetail", () => {
     {
       name: "待ちの依頼の AI とつながっていなければ、その旨を示す",
       request: { state: "waiting" },
-      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited" }],
+      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited", models: [] }],
       want: { stage: undefined, lastLine: undefined, facts: baseFacts, waiting: "Claude Codeとつながっていません" },
       elapsed: /^$/u,
     },
     {
       name: "上限の戻る時刻を過ぎても待ちのままなら、上限ではなくつながっていないことを示す",
       request: { state: "waiting", resetAt: Date.now() - oneHour },
-      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited" }],
+      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited", models: [] }],
       want: { stage: undefined, lastLine: undefined, facts: baseFacts, waiting: "Claude Codeとつながっていません" },
       elapsed: /^$/u,
     },
     {
       name: "失敗した依頼には、待ちの知らせも作成中の様子も示さない",
       request: { state: "failed", errorSummary: "接続が切れた" },
-      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited" }],
+      connections: [{ agent: "claude_code", state: "disconnected", reason: "exited", models: [] }],
       want: { stage: undefined, lastLine: undefined, facts: baseFacts, waiting: undefined },
       elapsed: /^$/u,
     },

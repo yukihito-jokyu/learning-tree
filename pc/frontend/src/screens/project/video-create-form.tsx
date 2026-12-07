@@ -6,6 +6,7 @@ import { useVideoCreateForm } from "./use-video-create-form";
 import type { VideoCreateFormOptions } from "./use-video-create-form";
 import { VideoAgentField } from "./video-agent-field";
 import { VideoInstructionPreview } from "./video-instruction-preview";
+import { VideoModelField } from "./video-model-field";
 import { VideoTemplateField } from "./video-template-field";
 
 type VideoCreateFormProps = VideoCreateFormOptions & {
@@ -14,7 +15,7 @@ type VideoCreateFormProps = VideoCreateFormOptions & {
   onCancel: () => void;
 };
 
-// モーダルの中身。題・解説する内容の欄、テンプレートと作成の AI を2列に並べた欄、送られる文の例、
+// モーダルの中身。題・解説する内容の欄、テンプレートと作成の AI を2列に並べ、作成の AI の下にモデルを置いた欄、送られる文の例、
 // 右寄せの「やめる」と「作成キューに入れる」。欄の誤りは欄の下に、ほかの誤りは欄の上に Banner で出す。
 // 判断は use-video-create-form.ts
 export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFormProps) {
@@ -29,15 +30,20 @@ export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFo
     changeTemplateId,
     agent,
     changeAgent,
+    modelChoices,
+    model,
+    changeModel,
     selected,
     titleRef,
     descriptionRef,
     templateRef,
     agentRef,
+    modelRef,
     titleError,
     descriptionError,
     templateError,
     agentError,
+    modelError,
     bannerText,
     submit,
   } = useVideoCreateForm(options);
@@ -83,6 +89,15 @@ export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFo
           onChange={changeTemplateId}
         />
         <VideoAgentField ref={agentRef} value={agent} error={agentError} onChange={changeAgent} />
+        <div className="col-start-2">
+          <VideoModelField
+            ref={modelRef}
+            choices={modelChoices}
+            value={model}
+            error={modelError}
+            onChange={changeModel}
+          />
+        </div>
       </div>
       {selected === undefined ? null : (
         <VideoInstructionPreview

@@ -14,6 +14,7 @@ function request(fields: Partial<RequestResponse> & Pick<RequestResponse, "id" |
     revision: 0,
     origin: "pc",
     agent: "claude_code",
+    model: null,
     instruction: null,
     errorSummary: null,
     createdAt: 0,

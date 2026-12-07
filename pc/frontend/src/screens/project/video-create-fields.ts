@@ -44,6 +44,7 @@ const fieldCodes = {
   REQUEST_INVALID_DESCRIPTION: "description",
   REQUEST_INVALID_TEMPLATE_ID: "template",
   REQUEST_INVALID_AGENT: "agent",
+  REQUEST_INVALID_MODEL: "model",
 } as const;
 
 export type VideoCreateField = (typeof fieldCodes)[keyof typeof fieldCodes];
@@ -52,7 +53,7 @@ function isFieldCode(code: string | undefined): code is keyof typeof fieldCodes 
   return code !== undefined && Object.hasOwn(fieldCodes, code);
 }
 
-// 誤りの文を、入力欄の下に出すもの（題・解説する内容・テンプレート・作成の AI）と Banner に出すものに分ける
+// 誤りの文を、入力欄の下に出すもの（題・解説する内容・テンプレート・作成の AI・モデル）と Banner に出すものに分ける
 export function splitVideoCreateError(error: unknown): {
   field: VideoCreateField | undefined;
   fieldText: string | undefined;

@@ -1,4 +1,7 @@
-import type { AgentConnectionResponse } from "../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type {
+  AgentConnectionResponse,
+  AgentModelResponse,
+} from "../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
 // 作成の AI の名前（app_settings の default_agent と同じ値）から、画面に出す名前
 const agentLabels: Record<string, string> = {
@@ -61,4 +64,27 @@ export function connectionDescription(connection: AgentConnectionResponse): stri
   }
   const describe = disconnectedDescriptions[connection.reason];
   return describe === undefined ? `このPCの ${name} とつながっていません。` : describe(connection.agent);
+}
+
+// agent のつながりが持つ今のモデルの一覧。つながりが無ければ空
+export function agentModels(
+  connections: readonly AgentConnectionResponse[],
+  agent: string,
+): readonly AgentModelResponse[] {
+  return connections.find((c) => c.agent === agent)?.models ?? [];
+}
+
+// 作成キューで、モデルを指定しない（NULL）依頼に示す文（ui.md の作成キュー）
+const agentDefaultModelLabel = "AIの既定";
+
+// 作成キューに示すモデル。今の一覧の表示名、無ければ値、NULL なら「AIの既定」（ui.md の作成キュー）
+export function modelLabel(
+  connections: readonly AgentConnectionResponse[],
+  agent: string,
+  model: string | null,
+): string {
+  if (model === null || model === "") {
+    return agentDefaultModelLabel;
+  }
+  return agentModels(connections, agent).find((m) => m.value === model)?.name ?? model;
 }

@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
+  AgentConnectionResponse,
   AppSettingResponse,
   ProjectResponse,
   TemplateResponse,
@@ -17,6 +18,7 @@ type Props = {
   project?: ProjectResponse;
   templates?: TemplateResponse[];
   settings?: AppSettingResponse[];
+  connections?: AgentConnectionResponse[];
   error?: unknown;
   dialogOpen?: boolean;
 };
@@ -39,6 +41,7 @@ function renderForm(props: Props = {}) {
       project: rest.project ?? project(),
       templates: rest.templates ?? templates,
       settings: rest.settings ?? [],
+      connections: rest.connections ?? [],
       error,
       onSubmit: (values) => {
         sent.push(values);
@@ -48,7 +51,7 @@ function renderForm(props: Props = {}) {
         invalidCount += 1;
       },
     });
-    const { titleRef, descriptionRef, templateRef, agentRef, titleError } = latest.current;
+    const { titleRef, descriptionRef, templateRef, agentRef, modelRef, titleError } = latest.current;
     return (
       <dialog open={dialogOpen}>
         <button type="button">ほかの所</button>
@@ -62,6 +65,7 @@ function renderForm(props: Props = {}) {
         <textarea aria-label="解説する内容" ref={descriptionRef} />
         <select aria-label="テンプレート" ref={templateRef} />
         <select aria-label="作成のAI" ref={agentRef} />
+        <select aria-label="モデル" ref={modelRef} />
       </dialog>
     );
   }
@@ -197,7 +201,7 @@ describe("useVideoCreateForm の送る", () => {
 
     await submit(" 第6回 ");
 
-    expect(sent).toEqual([{ title: " 第6回 ", description: "Buffer", templateId: "t2", agent: "codex" }]);
+    expect(sent).toEqual([{ title: " 第6回 ", description: "Buffer", templateId: "t2", agent: "codex", model: null }]);
   });
 
   const cases: Array<{ name: string; field: VideoCreateField | undefined; wantFocus: string }> = [
@@ -205,6 +209,7 @@ describe("useVideoCreateForm の送る", () => {
     { name: "解説する内容の誤りならその欄へ戻す", field: "description", wantFocus: "解説する内容" },
     { name: "テンプレートの誤りならその欄へ戻す", field: "template", wantFocus: "テンプレート" },
     { name: "作成の AI の誤りならその欄へ戻す", field: "agent", wantFocus: "作成のAI" },
+    { name: "モデルの誤りならその欄へ戻す", field: "model", wantFocus: "モデル" },
     { name: "欄の誤りでなければ、フォーカスを動かさない", field: undefined, wantFocus: "ほかの所" },
   ];
 
