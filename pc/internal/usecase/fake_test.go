@@ -1389,8 +1389,8 @@ func (c *fakeAgentSessionClient) promptsSent() []AgentPrompt {
 }
 
 // fakeCommandRunner は、足りない道具と、動画のフォルダを確かめた結果を決める。stopped は音声のサーバーを止めた回数。
-// RenderMP4 は renderOutput と renderErr を返し、書き出した動画のフォルダと出力の場所を rendered に順に残す。
-// renderHook を設定すると、返す前に呼ぶ（書き出しの間に取り消すテストに使う）。
+// RenderMP4 は renderOutput と renderErr を、RenderPPTX は renderOutput と pptxErr を返し、どちらも書き出した動画のフォルダと
+// 出力の場所を rendered に順に残す。renderHook を設定すると、返す前に呼ぶ（書き出しの間に取り消すテストに使う）。
 type fakeCommandRunner struct {
 	mu           sync.Mutex
 	missing      []string
@@ -1401,21 +1401,25 @@ type fakeCommandRunner struct {
 	stopped      int
 	renderOutput string
 	renderErr    error
+	pptxErr      error
 	renderHook   func(ctx context.Context)
 	rendered     []string
 }
 
 func (c *fakeCommandRunner) RenderMP4(ctx context.Context, folder, out string) (string, error) {
 	c.mu.Lock()
-	c.rendered = append(c.rendered, folder+" -> "+out)
-	hook, text, err := c.renderHook, c.renderOutput, c.renderErr
+	err := c.renderErr
 	c.mu.Unlock()
 
-	if hook != nil {
-		hook(ctx)
-	}
+	return c.render(ctx, folder, out, err)
+}
 
-	return text, err
+func (c *fakeCommandRunner) RenderPPTX(ctx context.Context, folder, out string) (string, error) {
+	c.mu.Lock()
+	err := c.pptxErr
+	c.mu.Unlock()
+
+	return c.render(ctx, folder, out, err)
 }
 
 func (c *fakeCommandRunner) MissingTools(context.Context) ([]string, error) {
@@ -1443,6 +1447,20 @@ func (c *fakeCommandRunner) StopVoiceServer(context.Context) error {
 	c.stopped++
 
 	return c.stopErr
+}
+
+// render は、書き出しの命令を rendered に残し、renderHook を呼んでから renderOutput と err を返す。
+func (c *fakeCommandRunner) render(ctx context.Context, folder, out string, err error) (string, error) {
+	c.mu.Lock()
+	c.rendered = append(c.rendered, folder+" -> "+out)
+	hook, text := c.renderHook, c.renderOutput
+	c.mu.Unlock()
+
+	if hook != nil {
+		hook(ctx)
+	}
+
+	return text, err
 }
 
 func (c *fakeCommandRunner) stopCount() int {

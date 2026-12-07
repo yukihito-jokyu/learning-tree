@@ -416,6 +416,9 @@ type CommandRunner interface {
 	// （設計書の「motion-deck・local-ttsの命令を実行する」の render）。0以外で終わったか起動できなかったか止められたときは、
 	// 理由と出力の末尾を持つ *StepError を返す。ctx を止めると命令を子のプロセスごと止める。
 	RenderMP4(ctx context.Context, folder, out string) (string, error)
+	// RenderPPTX は、folder の動画を motion-deck の pptx で out に PowerPoint として書き出し、命令の出力の末尾を返す
+	// （設計書の「motion-deck・local-ttsの命令を実行する」の pptx）。誤りと止め方は RenderMP4 と同じ。
+	RenderPPTX(ctx context.Context, folder, out string) (string, error)
 }
 
 // LocalTTSClient は、同梱した local-tts の状態と、学習者が登録した声を読む。
