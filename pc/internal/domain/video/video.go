@@ -149,7 +149,8 @@ func Reconstruct(r Record) *Video {
 
 // MarkReady は、作り終えた動画を完了にする（設計書の「作成の処理役が依頼を1本ずつ処理する」の8）。
 // 長さは 1 ミリ秒から 24 時間まで。外れれば ErrInvalidDurationMs、作成中でなければ ErrInvalidTransition を返す。
-// 版を1つ上げ、最後に変えた時刻を now にする。
+// 内容の版を1にし（設計書の遷移「running → done（実行が終わる）」の content_revision=1。data.md の「完了時に1」）、
+// 版を1つ上げ、最後に変えた時刻を now にする。作成中の動画はまだ手直しされないので、内容の版はいつも1から始まる。
 func (v *Video) MarkReady(durationMs int64, now time.Time) error {
 	if durationMs < 1 || durationMs > maxDurationMs {
 		return ErrInvalidDurationMs
@@ -161,6 +162,7 @@ func (v *Video) MarkReady(durationMs int64, now time.Time) error {
 
 	v.state = StateReady
 	v.durationMs = durationMs
+	v.contentRevision = 1
 	v.revision++
 	v.updatedAt = now
 

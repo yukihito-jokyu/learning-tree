@@ -212,7 +212,7 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanVideo, video.ErrNotFound)
 }
 
-// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・版・最後に変えた時刻を書き換える。
+// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・版・最後に変えた時刻を書き換える。
 // 題は、派生で作成の AI が付けた題を同じ書き込みで保存するため（設計書の遷移「making → ready（作成の依頼が完了する）」）。
 // 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
@@ -222,6 +222,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 			state = ?,
 			duration_ms = ?,
 			title = ?,
+			content_revision = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
@@ -232,6 +233,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 		string(v.State()),
 		v.DurationMs(),
 		v.Title(),
+		v.ContentRevision(),
 		v.Revision(),
 		v.UpdatedAt().UnixMilli(),
 		v.ID().String(),

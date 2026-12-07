@@ -93,7 +93,7 @@ func TestVideo_MarkReady(t *testing.T) {
 		duration int64
 		wantErr  error
 	}{
-		{name: "作成中を完了にし、長さを持つ", state: video.StateMaking, duration: 183000},
+		{name: "作成中を完了にし、長さと内容の版 1 を持つ", state: video.StateMaking, duration: 183000},
 		{name: "長さ 1 ミリ秒は受ける", state: video.StateMaking, duration: 1},
 		{name: "長さ 24 時間ちょうどは受ける", state: video.StateMaking, duration: 86_400_000},
 		{
@@ -128,12 +128,17 @@ func TestVideo_MarkReady(t *testing.T) {
 			}
 
 			if tt.wantErr != nil {
+				if v.ContentRevision() != 0 {
+					t.Errorf("断った後の内容の版 = %d, want 0 のまま", v.ContentRevision())
+				}
+
 				return
 			}
 
 			if v.State() != video.StateReady || v.DurationMs() != tt.duration || v.Revision() != 3 ||
-				!v.UpdatedAt().Equal(now) {
-				t.Errorf("MarkReady() の後 = %s %d 版 %d %v", v.State(), v.DurationMs(), v.Revision(), v.UpdatedAt())
+				v.ContentRevision() != 1 || !v.UpdatedAt().Equal(now) {
+				t.Errorf("MarkReady() の後 = %s %d 版 %d 内容の版 %d %v",
+					v.State(), v.DurationMs(), v.Revision(), v.ContentRevision(), v.UpdatedAt())
 			}
 		})
 	}

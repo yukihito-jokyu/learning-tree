@@ -89,22 +89,70 @@ func TestVideoRepository_UpdateMP4Revision(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		// fixed は、書き出す前に手直しで上がった内容の版。0 なら手直しをしない
+		fixed int64
+		want  int64
+	}{
+		{name: "完了の直後に書き出すと、完了時の内容の版 1 を写す", want: 1},
+		{name: "手直しで上がった内容の版を写す", fixed: 2, want: 2},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewVideoRepository(db)
+			v := readyVideo(t, db, now)
+
+			if tt.fixed != 0 {
+				execOrFatal(t, db, `UPDATE videos SET content_revision = ? WHERE id = ?`, tt.fixed, v.ID().String())
+			}
+
+			saved := exportMP4(t, repo, v.ID(), tt.want)
+
+			rev, ok := saved.MP4Revision()
+			if fmt.Sprint(rev, ok, saved.Revision()) != fmt.Sprint(tt.want, true, v.Revision()) {
+				t.Errorf("書き出した後の動画 = MP4 の版 %d %v・版 %d, want %d true・版 %d（版は上げない）",
+					rev, ok, saved.Revision(), tt.want, v.Revision())
+			}
+		})
+	}
+}
+
+func TestVideoRepository_UpdateMP4Revision_notReady(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
 	repo := NewVideoRepository(db)
 	v := readyVideo(t, db, now)
 
-	// 手直しで上がった内容の版を写す
-	execOrFatal(t, db, `UPDATE videos SET content_revision = 2 WHERE id = ?`, v.ID().String())
+	making := createVideo(t, repo, v.ProjectID(), "作成中", now)
+	if err := repo.UpdateMP4Revision(t.Context(), making); !errors.Is(err, video.ErrNotFound) {
+		t.Errorf("作成中の UpdateMP4Revision() error = %v, want ErrNotFound", err)
+	}
+}
 
-	got, err := repo.FindByID(t.Context(), v.ID())
+// exportMP4 は、保存した動画を読み、内容の版が wantContent でまだ書き出していないことを確かめてから、
+// MP4 を書き出した版を書き、読み直して返す。
+func exportMP4(t *testing.T, repo *VideoRepository, id video.ID, wantContent int64) *video.Video {
+	t.Helper()
+
+	got, err := repo.FindByID(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, ok := got.MP4Revision(); ok || got.ContentRevision() != 2 {
-		t.Fatalf("書き出す前の動画 = 内容の版 %d、MP4 の版あり %v", got.ContentRevision(), ok)
+	if _, ok := got.MP4Revision(); ok || got.ContentRevision() != wantContent {
+		t.Fatalf("書き出す前の動画 = 内容の版 %d、MP4 の版あり %v, want %d・なし", got.ContentRevision(), ok, wantContent)
 	}
 
 	if err = got.MarkMP4Exported(); err != nil {
@@ -115,20 +163,12 @@ func TestVideoRepository_UpdateMP4Revision(t *testing.T) {
 		t.Fatalf("UpdateMP4Revision() error = %v", err)
 	}
 
-	saved, err := repo.FindByID(t.Context(), v.ID())
+	saved, err := repo.FindByID(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	rev, ok := saved.MP4Revision()
-	if fmt.Sprint(rev, ok, saved.Revision()) != fmt.Sprint(2, true, v.Revision()) {
-		t.Errorf("書き出した後の動画 = MP4 の版 %d %v・版 %d, want 2 true・版 %d（版は上げない）", rev, ok, saved.Revision(), v.Revision())
-	}
-
-	making := createVideo(t, repo, v.ProjectID(), "作成中", now)
-	if err = repo.UpdateMP4Revision(t.Context(), making); !errors.Is(err, video.ErrNotFound) {
-		t.Errorf("作成中の UpdateMP4Revision() error = %v, want ErrNotFound", err)
-	}
+	return saved
 }
 
 // readyVideo は、プロジェクトの中に完了の元の動画を足して返す。
