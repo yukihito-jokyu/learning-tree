@@ -189,6 +189,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
 | 文を試しに読む（VoiceService.Try） | `voice` | `Try` | `useTryVoiceMutation` |
+| 表示の記録を保存する（`op=collapse`） | `collapsed_branch` | `Collapse` | `useCollapseCollapsedBranchMutation` |
+| 表示の記録を保存する（`op=expand`） | `collapsed_branch` | `Expand` | `useExpandCollapsedBranchMutation` |
+| 表示の記録を保存する（`op=collapse_all`） | `collapsed_branch` | `CollapseAll` | `useCollapseAllCollapsedBranchMutation` |
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 | 録音を確かめる（VoiceService.CheckRecording） | `voice` | `CheckRecording` | `useCheckRecordingMutation` |
 | 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
@@ -416,7 +419,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `COLLAPSED_BRANCH_INVALID_VIDEO_ID` | 元の動画（枝の無い動画）の枝を閉じる・開くよう頼まれたときのコード | 2.3 の規則で `collapsedbranch.ErrInvalidVideoID` から導いた |
 | `BandMapFold`（`collapsed`・`hiddenCount`・`label`・`onToggle`）・`BandMapCut.fold`・`BandMapFoldButton`（`web/ui/src/map/band-map-fold.tsx`） | web/ui の帯のマップの、切り出し点から出る枝の開き閉じのボタンの値と部品 | 作業役の案（人の確認待ち、#52 の PR） |
 | `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 作業役の案（人の確認待ち、#52 の PR） |
-| `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`useCollapsedBranchMutation`・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、`queries/collapsed-branch.ts` の読み書き、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 作業役の案（人の確認待ち、#52 の PR） |
+| `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 作業役の案（人の確認待ち、#52 の PR） |
 | 「「<用語>」の枝を閉じる」・「「<用語>」の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えた作業役の案（人の確認待ち、#52 の PR） |
 
 ### 2.9 作成のAIのモデル
