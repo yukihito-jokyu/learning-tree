@@ -828,6 +828,28 @@ func (r *fakeQueueControlRepository) Release(
 	return nil
 }
 
+func (r *fakeQueueControlRepository) UpdateRunState(
+	_ context.Context,
+	q *queuecontrol.QueueControl,
+	from queuecontrol.RunState,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.row.RunState != from || r.row.RunningRequestID != q.RunningRequestID() {
+		return queuecontrol.ErrRunStateChanged
+	}
+
+	r.row.RunState = q.RunState()
+	r.row.UpdatedAt = q.UpdatedAt()
+
+	return nil
+}
+
 func (r *fakeQueueControlRepository) current() queuecontrol.Record {
 	r.mu.Lock()
 	defer r.mu.Unlock()

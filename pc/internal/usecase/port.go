@@ -224,6 +224,9 @@ type QueueControlRepository interface {
 	// Release は、記録の実行枠が released の依頼のときだけ、q の実行枠と運転の状態を書く。
 	// 実行枠が別の依頼なら queuecontrol.ErrSlotEmpty を返す。
 	Release(ctx context.Context, q *queuecontrol.QueueControl, released request.ID) error
+	// UpdateRunState は、記録の運転の状態が from で実行枠が q と同じときだけ、q の運転の状態を書く（止める・再開する）。
+	// 記録が変わっていれば queuecontrol.ErrRunStateChanged を返す。
+	UpdateRunState(ctx context.Context, q *queuecontrol.QueueControl, from queuecontrol.RunState) error
 }
 
 // RequestLogRepository は依頼ごとのログの記録。追記だけを行う。

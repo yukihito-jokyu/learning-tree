@@ -87,6 +87,30 @@ func (r *QueueControlRepository) Release(
 	return r.write(ctx, q, qc, queuecontrol.ErrSlotEmpty, released.String())
 }
 
+// UpdateRunState は、記録の運転の状態が from で実行枠が qc と同じときだけ、運転の状態を書く（止める・再開する）。
+// 実行枠は変えない。0件なら queuecontrol.ErrRunStateChanged を返す。
+func (r *QueueControlRepository) UpdateRunState(
+	ctx context.Context,
+	qc *queuecontrol.QueueControl,
+	from queuecontrol.RunState,
+) error {
+	const q = `
+		UPDATE queue_control
+		SET
+			run_state = ?,
+			running_request_id = ?,
+			updated_at = ?
+		WHERE slot_id = 'main'
+			AND run_state = ?
+			AND running_request_id IS ?
+	`
+
+	running := qc.RunningRequestID().String()
+
+	return r.write(ctx, q, qc, queuecontrol.ErrRunStateChanged,
+		string(from), sql.Null[string]{V: running, Valid: running != ""})
+}
+
 func (r *QueueControlRepository) write(
 	ctx context.Context,
 	q string,
