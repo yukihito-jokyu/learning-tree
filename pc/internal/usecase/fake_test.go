@@ -617,6 +617,7 @@ type fakeVideoRepository struct {
 	softDeleteErr    error // 設定すると Delete がこのエラーを返す
 	deleteGroupErr   error // 設定すると DeleteGroup がこのエラーを返す
 	restoreErr       error // 設定すると Restore がこのエラーを返す
+	reparentErr      error // 設定すると Reparent がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -938,6 +939,26 @@ func (r *fakeVideoRepository) Restore(_ context.Context, v *video.Video) error {
 
 	if r.restoreErr != nil {
 		return r.restoreErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
+	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
+// Reparent は、版が v.Revision() - 1 の動画を v の写しに置き換える。版が違えば ErrRevisionConflict を返す。
+func (r *fakeVideoRepository) Reparent(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.reparentErr != nil {
+		return r.reparentErr
 	}
 
 	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })

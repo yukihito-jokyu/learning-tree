@@ -156,6 +156,13 @@ type VideoCleanupRepository interface {
 	DeleteGroup(ctx context.Context, group video.DeleteGroupID, cutoff time.Time) error
 }
 
+// VideoReparentRepository は、派生の切り出し元を付け替えるときに使う動画の記録（設計書の「切り出し元を付け替える」）。
+type VideoReparentRepository interface {
+	// Reparent は、保存した版が v.Revision() - 1 のときだけ、切り出し元・切り出し点・切り出し点を確かめてほしい印・版・
+	// 最後に変えた時刻を書き換える。版が違えば ErrRevisionConflict を返す。
+	Reparent(ctx context.Context, v *video.Video) error
+}
+
 // WatchedRangeRepository は、PC アプリで再生した範囲の記録。
 type WatchedRangeRepository interface {
 	// ListByVideo は、動画の再生した範囲を始まりの順に返す。

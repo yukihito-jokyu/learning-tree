@@ -16,6 +16,7 @@ var (
 	_ usecase.VideoRepository         = (*VideoRepository)(nil)
 	_ usecase.VideoDeletionRepository = (*VideoRepository)(nil)
 	_ usecase.VideoCleanupRepository  = (*VideoRepository)(nil)
+	_ usecase.VideoReparentRepository = (*VideoRepository)(nil)
 )
 
 // VideoRepository は動画の記録の SQLite での実装。
@@ -469,6 +470,49 @@ func (r *VideoRepository) DeleteGroup(ctx context.Context, group video.DeleteGro
 	`
 
 	return deleteRows(ctx, r.db, q, video.ErrNotFound, group.String(), cutoff.UnixMilli())
+}
+
+// Reparent は、保存した版が v.Revision() - 1 のときだけ、切り出し元・切り出し点・切り出し点を確かめてほしい印・版・
+// 最後に変えた時刻を書き換える（設計書の「切り出し元を付け替える」の4）。用語は変えない。
+// 版が違えば usecase.ErrRevisionConflict を返す。
+func (r *VideoRepository) Reparent(ctx context.Context, v *video.Video) error {
+	const q = `
+		UPDATE videos
+		SET
+			parent_video_id = ?,
+			cut_time_ms = ?,
+			needs_cut_check = ?,
+			revision = ?,
+			updated_at = ?
+		WHERE id = ?
+			AND revision = ?
+	`
+
+	cut, _ := v.Cut()
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		cut.ParentID.String(),
+		cut.TimeMs,
+		v.NeedsCutCheck(),
+		v.Revision(),
+		v.UpdatedAt().UnixMilli(),
+		v.ID().String(),
+		v.Revision()-1,
+	)
+	if err != nil {
+		return fmt.Errorf("update video parent: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated videos: %w", err)
+	}
+
+	if n == 0 {
+		return usecase.ErrRevisionConflict
+	}
+
+	return nil
 }
 
 // list は、q で動画の行を読む。ListByProject と ListDescendants と ListGroupWithDescendants で使う。

@@ -66,6 +66,8 @@ export type {
     RenameVideoResponse,
     ReorderRequestRequest,
     ReorderRequestResponse,
+    ReparentVideoRequest,
+    ReparentVideoResponse,
     RequestListResponse,
     RequestLogListResponse,
     RequestLogResponse,

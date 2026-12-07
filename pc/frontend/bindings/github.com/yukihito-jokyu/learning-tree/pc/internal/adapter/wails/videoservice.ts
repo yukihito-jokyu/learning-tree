@@ -50,6 +50,13 @@ export function Rename(req: $models.RenameVideoRequest): $CancellablePromise<$mo
 }
 
 /**
+ * Reparent は、派生の切り出し元を付け替える（設計書の「切り出し元を付け替える」）。
+ */
+export function Reparent(req: $models.ReparentVideoRequest): $CancellablePromise<$models.ReparentVideoResponse | null> {
+    return $Call.ByID(2118462437, req);
+}
+
+/**
  * Restore は、削除のまとまりの動画を全て元に戻す（設計書の「削除した動画を元に戻す」）。
  */
 export function Restore(req: $models.RestoreVideoRequest): $CancellablePromise<$models.RestoreVideoResponse | null> {

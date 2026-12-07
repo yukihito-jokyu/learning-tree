@@ -130,18 +130,21 @@ type deleteResult struct {
 }
 
 // VideoRecords は、VideoUsecase が読み書きする記録。Deletions と Requests は、削除で子孫と依頼を読み書きするのに使う。
+// Reparents は、派生の切り出し元を付け替えるのに使う。
 type VideoRecords struct {
 	Videos    VideoRepository
 	Deletions VideoDeletionRepository
+	Reparents VideoReparentRepository
 	Projects  ProjectRepository
 	Ranges    WatchedRangeRepository
 	Requests  RequestDeletionRepository
 }
 
-// VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する）。
+// VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する、切り出し元を付け替える）。
 type VideoUsecase struct {
 	videos    VideoRepository
 	deletions VideoDeletionRepository
+	reparents VideoReparentRepository
 	projects  ProjectRepository
 	ranges    WatchedRangeRepository
 	requests  RequestDeletionRepository
@@ -156,6 +159,7 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, fold
 	return &VideoUsecase{
 		videos:    records.Videos,
 		deletions: records.Deletions,
+		reparents: records.Reparents,
 		projects:  records.Projects,
 		ranges:    records.Ranges,
 		requests:  records.Requests,

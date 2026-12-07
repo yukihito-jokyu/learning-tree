@@ -746,6 +746,20 @@ func newDeletedVideoListResponse(out *usecase.DeletedVideoListOutput) DeletedVid
 	return res
 }
 
+// ReparentVideoRequest は、派生の切り出し元を付け替えるときの入力（設計書の「切り出し元を付け替える」の要求の項目）。
+// NewCutTimeMs は新しい切り出し元の中の時刻（ミリ秒）。ExpectedRevision は画面が持っている版。
+type ReparentVideoRequest struct {
+	VideoID          string `json:"videoId"`
+	NewParentVideoID string `json:"newParentVideoId"`
+	NewCutTimeMs     int64  `json:"newCutTimeMs"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+}
+
+// ReparentVideoResponse は画面に返す、付け替えた後の版（設計書の「切り出し元を付け替える」の success の項目）。
+type ReparentVideoResponse struct {
+	Revision int64 `json:"revision"`
+}
+
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
 type VideoListResponse struct {
 	Items []VideoResponse `json:"items"`
