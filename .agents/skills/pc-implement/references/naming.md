@@ -409,6 +409,15 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `CommandRunner.RenderMP4` | usecase の port の、motion-deck の render で動画のフォルダを MP4 に書き出すメソッド（`adapter/command`。一時のファイルに書いてから名前を変える） | 人が決めた（2026-12-08、PR #214） |
 | `useVideoExport`・`exportFormats`・`formatsRuleText` | `screens/project/` の、書き出すモーダルの判断を持つフックと、形式の選択肢と、形式を選んでいないときの文 | 人が決めた（2026-12-08、PR #214）（`useVideoRename` にならった） |
 | `DownloadIcon` | web/ui の、書き出すの項目のアイコン（Lucide の Download） | 人が決めた（2026-12-08、PR #214） |
+| `collapsedbranch`（`CollapsedBranch`・`New`・`Reconstruct`・`RootBranches`・`ErrInvalidVideoID`・`ErrNotFound`） | domain の、マップで閉じている枝（表 `collapsed_branches` の1行）。枝の先の派生を `video_id` に持つ。`RootBranches` は「すべて閉じる」で閉じる、元の動画から出る枝 | 集約と項目の名前は 1.1・1.2 の規則から導いた。`RootBranches` は作業役の案（人の確認待ち、#52 の PR） |
+| `CollapsedBranchService`（`Collapse`・`Expand`・`CollapseAll`）・`CollapsedBranchUsecase`・`CollapsedBranchRepository`（`ListByProject`・`Add`・`Remove`） | 表示の記録を保存する（op=collapse・expand・collapse_all）の窓口と usecase と port。動詞は設計書の op の名前をそのまま使った | 作業役の案（人の確認待ち、#52 の PR） |
+| `CollapseBranchInput`・`ExpandBranchInput`・`CollapseAllBranchesInput`（`CollapseBranchRequest`・`ExpandBranchRequest`・`CollapseAllBranchesRequest`） | usecase の入力と画面の要求。`<動詞><集約>Input` の規則どおりだと `CollapseCollapsedBranchInput` になり読みにくいので、集約の名前を「Branch」に縮めた | 作業役の案（人の確認待ち、#52 の PR） |
+| `collapsed`（`VideoOutput.Collapsed`・`VideoResponse.Collapsed`・`VideoRecords.Branches`） | 記録を読み取る（op=map）の項目。この派生へ出る枝を閉じているか | 設計書の項目名 `collapsed` から 1.1 の規則で導いた |
+| `COLLAPSED_BRANCH_INVALID_VIDEO_ID` | 元の動画（枝の無い動画）の枝を閉じる・開くよう頼まれたときのコード | 2.3 の規則で `collapsedbranch.ErrInvalidVideoID` から導いた |
+| `BandMapFold`（`collapsed`・`hiddenCount`・`label`・`onToggle`）・`BandMapCut.fold`・`BandMapFoldButton`（`web/ui/src/map/band-map-fold.tsx`） | web/ui の帯のマップの、切り出し点から出る枝の開き閉じのボタンの値と部品 | 作業役の案（人の確認待ち、#52 の PR） |
+| `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 作業役の案（人の確認待ち、#52 の PR） |
+| `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`useCollapsedBranchMutation`・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、`queries/collapsed-branch.ts` の読み書き、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 作業役の案（人の確認待ち、#52 の PR） |
+| 「「<用語>」の枝を閉じる」・「「<用語>」の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えた作業役の案（人の確認待ち、#52 の PR） |
 
 ### 2.9 作成のAIのモデル
 
