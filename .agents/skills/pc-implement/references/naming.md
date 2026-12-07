@@ -169,6 +169,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
 | 依頼を取り消す | `request` | `Cancel` | `useCancelRequestMutation` |
+| 失敗した依頼をもう一度試す | `request` | `Retry` | `useRetryRequestMutation` |
 | 作成のAIに取り消しを送る（処理役へ停止を伝える。取り消し中にした依頼の実行を止める） | `queue_worker` | `Cancel` | —（依頼を取り消す usecase が `QueueCanceler` で呼ぶ） |
 | 作成のAIに取り消しを送る（処理役へ停止を伝える port と、作成のAIの ctx を止めた理由）。人が決めた（2026-12-07、PR #180） | `queue_worker` | `QueueCanceler`（usecase の port）・`ErrRequestCanceled`（`context.Cause` で取り消しと終了を分ける） | — |
 | 依頼を取り消す（待ち・失敗の作りかけの動画の行を消す）。人が決めた（2026-12-07、PR #180） | `video` | `VideoRepository.DeleteMaking` | — |
