@@ -380,8 +380,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoDeletionRepository`（`ListDescendants`・`Delete`）・`RequestDeletionRepository`（`ListOpenByVideos`・`UpdateState`） | usecase の port の、動画を削除するときに使う動画の記録と依頼の記録。削除していない子孫を読む・削除の印を版付きの UPDATE で書く・動画ごとに取り消していない依頼を読む | 人が決めた（2026-12-07、PR #208）（`VideoRepository`・`RequestRepository` は interfacebloat の上限の10に達したので分けた） |
 | `VideoRecords` | `NewVideoUsecase` の引数の、動画の usecase が読み書きする記録をまとめた型（`RequestRecords` と同じ形） | 人が決めた（2026-12-07、PR #208） |
 | `useVideoDelete`・`deleteText` | `screens/project/` の、動画の削除の確かめの判断を持つフックと、確かめの文を作る関数 | 人が決めた（2026-12-07、PR #208）（`useProjectDelete` にならった） |
-| `VideoCleanupRepository`（`ListExpiredGroups`・`ListGroupWithDescendants`・`DeleteGroup`） | usecase の port の、30日後の掃除で使う動画の記録。削除した時刻が上限以下の削除のまとまりを読む・まとまりと子孫（行を消すと ON DELETE CASCADE で一緒に消える）を読む・まとまりの行を消す | 作業役の案（人の確認待ち、#58）（`VideoRepository` は interfacebloat の上限の10に達しているので分けた。#56 の `VideoDeletionRepository` にならった） |
-| `video.CleanupCutoff` | domain/video の、今から30日（2592000000ミリ秒）を引いた、掃除の対象になる削除した時刻の上限を返す関数 | 作業役の案（人の確認待ち、#58）（rules.md 3.7 の `Cleanup` にそろえた） |
+| `VideoCleanupRepository`（`ListExpiredGroups`・`ListGroupWithDescendants`・`DeleteGroup`） | usecase の port の、30日後の掃除で使う動画の記録。削除した時刻が上限以下の削除のまとまりを読む・まとまりと子孫（行を消すと ON DELETE CASCADE で一緒に消える）を読む・まとまりの行を消す | 人が決めた（2026-12-08、PR #212）（`VideoRepository` は interfacebloat の上限の10に達しているので分けた。#56 の `VideoDeletionRepository` にならった） |
+| `video.CleanupCutoff` | domain/video の、今から30日（2592000000ミリ秒）を引いた、掃除の対象になる削除した時刻の上限を返す関数 | 人が決めた（2026-12-08、PR #212）（rules.md 3.7 の `Cleanup` にそろえた） |
 
 ### 2.9 作成のAIのモデル
 

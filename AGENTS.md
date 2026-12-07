@@ -52,7 +52,7 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 - adapter は `var _ usecase.X = (*X)(nil)` で port を満たすことを確かめる。`http.Client` や接続先は自分で作らず、コンストラクタで受け取る
 - domain に `json` タグを付けない。画面に渡す型は `adapter/wails` に置き、JSON の名前は camelCase にする
 - usecase は他の usecase を呼ばない
-- エラーは `%w` で包み、`errors.Is` で判定する。ログは `adapter/wails` と、`main.go` の起動と終了でだけ `log/slog` で出す
+- エラーは `%w` で包み、`errors.Is` で判定する。ログは `adapter/wails` と、`main.go` の起動と終了でだけ `log/slog` で出す（例外は pc-implement の rules 8）
 - 現在時刻は usecase の `now` から受け取る。環境変数は `infra/config` でだけ読む
 - `util`・`common`・`pkg`・`helper`・`shared` を作らない。DI は `main.go` に手書きし、DI の部品を入れない
 - 使ってよい外の部品は `.golangci.yml` の gomodguard の許可にあるものだけ。足すときは先に承認を得る
