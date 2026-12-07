@@ -22,6 +22,23 @@ type AppSettingRepository interface {
 	Save(ctx context.Context, s *appsetting.AppSetting) error
 }
 
+// MachineClient は、この PC の性能を OS の命令で読む（設計書の「PCの性能を調べてエンジンを勧める」の1）。
+type MachineClient interface {
+	// Spec は、OS・中央処理装置・メモリ・NVIDIA の GPU とそのメモリを読む。読めなかったときはエラーを返す。
+	// 答えを待つ上限（5秒）は adapter が守る。
+	Spec(ctx context.Context) (*MachineSpec, error)
+}
+
+// MachineSpec は、読んだ PC の性能。OS と Arch は Go の GOOS と GOARCH の値。読めなかった項目と、無い GPU は空か 0 にする。
+type MachineSpec struct {
+	OS          string
+	Arch        string
+	CPU         string
+	MemoryBytes int64
+	GPU         string
+	VRAMBytes   int64
+}
+
 // FolderClient は OS のフォルダを調べ、作り、消す。
 type FolderClient interface {
 	// CheckWritable は、path が既存のフォルダで書き込めるかを調べ、そうでなければエラーを返す。
@@ -118,6 +135,9 @@ type RequestRepository interface {
 	// UpdateInstruction は、待ちのままで保存した版が r.Revision() - 1 のときだけ、指示文と版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdateInstruction(ctx context.Context, r *request.Request) error
+	// UpdateAgent は、待ちのままで保存した版が r.Revision() - 1 のときだけ、作成の AI と版を書き換える。
+	// 待ちでないか版が違えば ErrRevisionConflict を返す。
+	UpdateAgent(ctx context.Context, r *request.Request) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
@@ -271,6 +291,19 @@ type LocalTTSClient interface {
 	// Status は、doctor のエンジンの一覧と、local-tts のデータのフォルダにある登録した声を返す。
 	// local-tts を使えないときは、理由の分かるエラーを返す。
 	Status(ctx context.Context) (*LocalTTSStatus, error)
+	// Speak は、speech の文を1つの SSML にして local-tts の speak で読ませ、できた WAV のバイト列を返す。
+	// 一時のファイルは返す前に消す。local-tts を使えないときは、Status と同じ理由の分かるエラーを返す。
+	Speak(ctx context.Context, speech TTSSpeech) ([]byte, error)
+}
+
+// TTSSpeech は、local-tts に読ませる文と声。Voice は voxcpm2 と omnivoice の録音から作った声の名前で、空ならモデルの声。
+// Speaker と VoicevoxURL は voicevox のときだけ使う。
+type TTSSpeech struct {
+	Text        string
+	Engine      string
+	Voice       string
+	Speaker     int64
+	VoicevoxURL string
 }
 
 // LocalTTSStatus は、local-tts のエンジンの一覧と登録した声。
@@ -344,4 +377,13 @@ type MotionDeckClient interface {
 	CheckDeck(ctx context.Context, deck string) (string, error)
 	// StillDeck は、scenes（空ならすべて）の各文の終わりの静止画のうち、page 回目の24枚を返す。
 	StillDeck(ctx context.Context, deck string, scenes []string, page int) (*DeckStills, error)
+}
+
+// RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。
+type RecordingConverter interface {
+	// Measure は、録音を一時のフォルダで 24kHz・モノラル・16ビットの WAV にし、WAV の data の大きさから長さ（秒）を返す。
+	// 先にディスクに書かずに全体の長さを測り、maxSeconds を超えるときは WAV を作らずにその長さを返す。WAV は maxSeconds で切る。
+	// 一時のフォルダは返す前に消す。FFmpeg が無ければ ErrFFmpegMissing を、シェルが答えなければ ErrShellNoAnswer を、
+	// 変換できなければ ErrRecordingUnreadable を包んで返す。
+	Measure(ctx context.Context, data []byte, ext string, maxSeconds float64) (float64, error)
 }

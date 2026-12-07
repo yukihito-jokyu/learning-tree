@@ -2,10 +2,12 @@ package usecase
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 func TestDescribeError(t *testing.T) {
@@ -32,6 +34,18 @@ func TestDescribeError(t *testing.T) {
 			name:      "包んだ domain のエラーは表のコード",
 			err:       fmt.Errorf("find template: %w", template.ErrNotFound),
 			wantCode:  "TEMPLATE_NOT_FOUND",
+			wantKnown: true,
+		},
+		{
+			name:      "uv が無ければ、VOICEVOX を選んでいても TTS_NOT_READY",
+			err:       fmt.Errorf("speak: %w", ErrUVMissing),
+			wantCode:  "TTS_NOT_READY",
+			wantKnown: true,
+		},
+		{
+			name:      "VOICEVOX ENGINE が合成の途中で止まれば VOICEVOX_NOT_RUNNING",
+			err:       fmt.Errorf("speak: %w: %w: %w", ErrVoicevoxNotRunning, errFake, errFake),
+			wantCode:  "VOICEVOX_NOT_RUNNING",
 			wantKnown: true,
 		},
 		{name: "表にないエラーは fallback", err: errFake, wantCode: "SAVE_FAILED"},
@@ -87,6 +101,49 @@ func TestDescribeError_StateConflict(t *testing.T) {
 				t.Errorf("CurrentState = %q, want nil", *got.CurrentState)
 			case tt.wantState != nil && (got.CurrentState == nil || *got.CurrentState != *tt.wantState):
 				t.Errorf("CurrentState = %v, want %q", got.CurrentState, *tt.wantState)
+			}
+		})
+	}
+}
+
+func TestDescribeError_Recording(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		err         error
+		wantCode    string
+		wantSeconds *float64
+	}{
+		{
+			name: "長さが範囲の外なら、測った長さを付けて VOICE_INVALID_RECORDING",
+			err: fmt.Errorf(
+				"check recording: %w",
+				&voice.SecondsError{Err: voice.ErrInvalidRecording, Seconds: 3.2},
+			),
+			wantCode:    "VOICE_INVALID_RECORDING",
+			wantSeconds: new(3.2),
+		},
+		{
+			name:     "空の録音は長さを付けずに VOICE_INVALID_RECORDING",
+			err:      voice.ErrInvalidRecording,
+			wantCode: "VOICE_INVALID_RECORDING",
+		},
+		{name: "受けない拡張子は VOICE_INVALID_EXT", err: voice.ErrInvalidExt, wantCode: "VOICE_INVALID_EXT"},
+		{
+			name:     "FFmpeg が無ければ FFMPEG_NOT_READY",
+			err:      fmt.Errorf("measure: %w", ErrFFmpegMissing),
+			wantCode: "FFMPEG_NOT_READY",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, known := DescribeError(tt.err, "INTERNAL")
+			if got.Code != tt.wantCode || !known || !reflect.DeepEqual(got.Seconds, tt.wantSeconds) {
+				t.Errorf("DescribeError() = %+v, %v, want code %s, seconds %v", got, known, tt.wantCode, tt.wantSeconds)
 			}
 		})
 	}

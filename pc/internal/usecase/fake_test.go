@@ -975,6 +975,7 @@ func (c *fakeCommandRunner) stopCount() int {
 // MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
 // FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition は書いた依頼の ID を updated に順に残す。
 // UpdateInstruction は書いた指示文を、依頼の ID ごとに savedInstructions に写す（並びの書き込みとは別に残す）。
+// UpdateAgent は書いた作成の AI を、依頼の ID ごとに savedAgents に写す。
 type fakeRequestRepository struct {
 	requests         []*request.Request
 	queued           []QueuedRequest
@@ -983,11 +984,13 @@ type fakeRequestRepository struct {
 	states           []request.State
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
-	updateErr        error // 設定すると UpdatePosition と UpdateInstruction がこのエラーを返す
+	updateErr        error // 設定すると UpdatePosition・UpdateInstruction・UpdateAgent がこのエラーを返す
 	updated          []request.ID
-	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition か UpdateInstruction を呼んだ回数
+	updatedOutsideTx int // recordingTxManager のトランザクションの外で UpdatePosition・UpdateInstruction・UpdateAgent を呼んだ回数
 	// savedInstructions は UpdateInstruction で書いた指示文。依頼の ID ごとに最後に書いたもの
 	savedInstructions map[request.ID]string
+	// savedAgents は UpdateAgent で書いた作成の AI。依頼の ID ごとに最後に書いたもの
+	savedAgents map[request.ID]request.Agent
 }
 
 func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
@@ -1122,6 +1125,29 @@ func (r *fakeRequestRepository) UpdateInstruction(ctx context.Context, req *requ
 	return nil
 }
 
+// UpdateAgent は、書いた作成の AI を savedAgents に写す。
+func (r *fakeRequestRepository) UpdateAgent(ctx context.Context, req *request.Request) error {
+	if !inTx(ctx) {
+		r.updatedOutsideTx++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	if r.savedAgents == nil {
+		r.savedAgents = map[request.ID]request.Agent{}
+	}
+
+	r.savedAgents[req.ID()] = req.Agent()
+
+	return nil
+}
+
 // fakeNotifier は、画面への知らせを受けた順に残す。
 // QueueChanged と MapChanged は「<知らせの名前>:<ID>」の形で calls に覚え、トランザクションの中で呼んだ回数を数える。
 // ConnectionChanged は「<agent> <state>」の形で connectionChanged に覚える（つながりの見張りは別の goroutine から呼ぶので mu で守る）。
@@ -1232,10 +1258,13 @@ func (w *fakeQueueWaker) count() int {
 	return w.woken
 }
 
-// fakeLocalTTSClient は、決めた状態かエラーを返す local-tts。
+// fakeLocalTTSClient は、決めた状態かエラーを返す local-tts。speak は決めた WAV か speakErr を返し、読ませた中身を spoken に順に残す。
 type fakeLocalTTSClient struct {
-	status *LocalTTSStatus
-	err    error
+	status   *LocalTTSStatus
+	err      error
+	wav      []byte
+	speakErr error
+	spoken   []TTSSpeech
 }
 
 func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
@@ -1246,20 +1275,32 @@ func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
 	return c.status, nil
 }
 
+func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte, error) {
+	c.spoken = append(c.spoken, speech)
+
+	if c.speakErr != nil {
+		return nil, c.speakErr
+	}
+
+	return c.wav, nil
+}
+
 // fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。話者を聞かれた場所を asked に順に残す。
+// answerFirst は、err を決めていても初めのその回数だけは話者を答える（途中で止まった ENGINE）。
 // 版は version か versionErr を返す。
 type fakeVoicevoxClient struct {
-	speakers   []VoicevoxSpeaker
-	err        error
-	asked      []string
-	version    string
-	versionErr error
+	speakers    []VoicevoxSpeaker
+	err         error
+	answerFirst int
+	asked       []string
+	version     string
+	versionErr  error
 }
 
 func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
 	c.asked = append(c.asked, baseURL)
 
-	if c.err != nil {
+	if c.err != nil && len(c.asked) > c.answerFirst {
 		return nil, c.err
 	}
 
@@ -1320,4 +1361,61 @@ func (c *fakeMotionDeckClient) StillDeck(
 	}
 
 	return c.stills, nil
+}
+
+// fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。
+type fakeRecordingConverter struct {
+	seconds  float64
+	err      error
+	measured []string
+}
+
+func (c *fakeRecordingConverter) Measure(
+	_ context.Context,
+	data []byte,
+	ext string,
+	maxSeconds float64,
+) (float64, error) {
+	c.measured = append(c.measured, fmt.Sprintf("%s %d %g", ext, len(data), maxSeconds))
+
+	if c.err != nil {
+		return 0, c.err
+	}
+
+	return c.seconds, nil
+}
+
+// fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。
+// wait があれば、閉じるか ctx が取り消されるまで答えを止める。entered があれば、読み始めたときに閉じる。
+// ctxErr は答えるときの ctx の誤り（取り消されていなければ nil）。
+type fakeMachineClient struct {
+	spec    *MachineSpec
+	err     error
+	wait    chan struct{}
+	entered chan struct{}
+	calls   int
+	ctxErr  error
+}
+
+func (c *fakeMachineClient) Spec(ctx context.Context) (*MachineSpec, error) {
+	c.calls++
+
+	if c.entered != nil {
+		close(c.entered)
+	}
+
+	if c.wait != nil {
+		select {
+		case <-c.wait:
+		case <-ctx.Done():
+		}
+	}
+
+	c.ctxErr = ctx.Err()
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.spec, nil
 }

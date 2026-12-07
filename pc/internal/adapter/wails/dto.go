@@ -241,6 +241,21 @@ type UpdateRequestResponse struct {
 	QueuePosition int64 `json:"queuePosition"`
 }
 
+// SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
+// ExpectedRevision は画面が持っている版。
+type SwitchAgentRequestRequest struct {
+	RequestID        string `json:"requestId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Agent            string `json:"agent"`
+}
+
+// SwitchAgentRequestResponse は、作成の AI を変えた依頼の版と待ちの並び。
+type SwitchAgentRequestResponse struct {
+	Revision      int64 `json:"revision"`
+	QueuePosition int64 `json:"queuePosition"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`
@@ -412,6 +427,17 @@ type SaveVoiceRequest struct {
 	Selection VoiceSelection `json:"selection"`
 }
 
+// TryVoiceRequest は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+type TryVoiceRequest struct {
+	Text      string         `json:"text"`
+	Selection VoiceSelection `json:"selection"`
+}
+
+// TryVoiceResponse は、試しに読んだ WAV。Wav は WAV のバイト列の base64（設計書の「試しに読む」の wav。必須で NULL 不可）。
+type TryVoiceResponse struct {
+	Wav string `json:"wav"`
+}
+
 // VoiceEngineResponse は、local-tts の doctor のエンジンの1つ。
 type VoiceEngineResponse struct {
 	Engine    string `json:"engine"`
@@ -439,19 +465,52 @@ type VoicevoxSpeakerResponse struct {
 	NonCommercial bool   `json:"nonCommercial"`
 }
 
+// VoiceSpecResponse は、PC の性能（設計書の「声の画面の値を読む」の spec）。MemoryGiB と VRAMGiB は小数1桁の GiB で、
+// 読めなかったか無いときは 0。
+type VoiceSpecResponse struct {
+	OS        string  `json:"os"`
+	Arch      string  `json:"arch"`
+	CPU       string  `json:"cpu"`
+	MemoryGiB float64 `json:"memoryGiB"`
+	GPU       string  `json:"gpu"`
+	VRAMGiB   float64 `json:"vramGiB"`
+}
+
+// VoiceRecommendationResponse は、勧めるエンジン（設計書の「声の画面の値を読む」の recommended）。
+// Clone は録音から声を作れる PC か、Reason は学習者に見せる理由の文。
+type VoiceRecommendationResponse struct {
+	Engine string `json:"engine"`
+	Clone  bool   `json:"clone"`
+	Reason string `json:"reason"`
+}
+
 // VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
-// 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
 type VoicePageResponse struct {
-	Selection        VoiceSelection             `json:"selection"`
-	Engines          *[]VoiceEngineResponse     `json:"engines"`
-	Voices           *[]VoiceResponse           `json:"voices"`
-	VoicevoxVersion  string                     `json:"voicevoxVersion"`
-	VoicevoxSpeakers *[]VoicevoxSpeakerResponse `json:"voicevoxSpeakers"`
-	Error            string                     `json:"error"`
+	Spec             VoiceSpecResponse           `json:"spec"`
+	Recommended      VoiceRecommendationResponse `json:"recommended"`
+	Selection        VoiceSelection              `json:"selection"`
+	Engines          *[]VoiceEngineResponse      `json:"engines"`
+	Voices           *[]VoiceResponse            `json:"voices"`
+	VoicevoxVersion  string                      `json:"voicevoxVersion"`
+	VoicevoxSpeakers *[]VoicevoxSpeakerResponse  `json:"voicevoxSpeakers"`
+	Error            string                      `json:"error"`
 }
 
 func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 	res := VoicePageResponse{
+		Spec: VoiceSpecResponse{
+			OS:        out.Spec.OS,
+			Arch:      out.Spec.Arch,
+			CPU:       out.Spec.CPU,
+			MemoryGiB: out.Spec.MemoryGiB,
+			GPU:       out.Spec.GPU,
+			VRAMGiB:   out.Spec.VRAMGiB,
+		},
+		Recommended: VoiceRecommendationResponse{
+			Engine: out.Recommended.Engine,
+			Clone:  out.Recommended.Clone,
+			Reason: out.Recommended.Reason,
+		},
 		Selection: VoiceSelection{
 			Engine:      out.Selection.Engine,
 			Voice:       out.Selection.Voice,
@@ -502,4 +561,16 @@ func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 	}
 
 	return res
+}
+
+// CheckRecordingRequest は、録音を確かめるときの入力（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。
+// Recording は録音のバイト列の base64（20MiBまで）、Ext は webm・mp4・m4a・wav・mp3・ogg・aac のどれか（先頭の . を除く）。
+type CheckRecordingRequest struct {
+	Recording string `json:"recording"`
+	Ext       string `json:"ext"`
+}
+
+// CheckRecordingResponse は、WAV にした録音の長さ（秒。5以上30以下）。
+type CheckRecordingResponse struct {
+	Seconds float64 `json:"seconds"`
 }

@@ -14,7 +14,7 @@ pc/
     adapter/sqlite/             アプリの記録（SQLite）。db.go・tx.go・<集約>.go
     adapter/sqlite/migrations/  起動時に流す SQL
     adapter/acp/                作成の AI（Claude Code・Codex）とのつなぎ
-    adapter/command/            motion-deck・local-tts の命令の実行
+    adapter/command/            motion-deck・local-tts・FFmpeg の命令の実行
     adapter/relay/              取り次ぎ役への WebSocket
     adapter/youtube/            YouTube Data API
     adapter/keyring/            資格情報の保管（go-keyring）
@@ -33,7 +33,7 @@ pc/
 
 - 画面に渡す型（DTO）は `adapter/wails/dto.go` に置き、公開の型にする。Wails が bindings を作るのに要る
 - 中核のエラーは `adapter/wails/error.go` の対応表で、画面に渡すエラーの名前に変える
-- 子のプロセス（作成の AI・motion-deck・local-tts）は adapter の中でだけ `exec.CommandContext` で起動する
+- 子のプロセス（作成の AI・motion-deck・local-tts・FFmpeg）は adapter の中でだけ `exec.CommandContext` で起動する
 - 外への呼び出し（作成の AI・YouTube・取り次ぎ役）は、記録をコミットした後に行う
 
 ## 作成の AI の接続の部品（adapter/acp/agents）

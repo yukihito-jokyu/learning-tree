@@ -10,7 +10,7 @@ import type { useSaveVoiceMutation } from "../../queries/voice";
 // 録音から声を作れるエンジン。この2つの間では声の名前を保つ（設計書の「声の画面で、使うエンジンと声を選び、試しに聞く」の2）
 const cloneEngines = ["voxcpm2", "omnivoice"] as const;
 // local-tts の既定のエンジン。VOICEVOX を選んでいるときに録音から作った声を既定にしたら、このエンジンで読む
-const defaultCloneEngine = "voxcpm2";
+export const defaultCloneEngine = "voxcpm2";
 
 export function isCloneEngine(engine: string): boolean {
   return cloneEngines.some((e) => e === engine);

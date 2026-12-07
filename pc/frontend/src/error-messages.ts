@@ -94,9 +94,23 @@ const messages: Record<string, ErrorText> = {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",
   },
+  VOICE_INVALID_RECORDING: {
+    title: "この録音は使えません。",
+    description: "音声の入った 20MiB までの録音にするか、録り直してください。",
+  },
+  VOICE_INVALID_EXT: {
+    title: "この形式のファイルは使えません。",
+    description: "WAV・MP3・M4A・AAC・OGG・WebM・MP4 の音声のファイルを選んでください。",
+  },
+  FFMPEG_NOT_READY: {
+    title: "録音を確かめる FFmpeg を使えません。",
+    description:
+      "FFmpeg を入れてから、もう一度お試しください。入れてあるときは、ターミナルが開くかを確かめてください。",
+  },
   VOICE_INVALID_SELECTION_ENGINE: {
     title: "このエンジンは選べません。",
-    description: "VoxCPM2・OmniVoice・VOICEVOX から選んでください。",
+    // 声を作れない PC で VoxCPM2・OmniVoice を断ったときにも出るので、エンジンの名前を並べない
+    description: "このPCで使えるエンジンから選び直してください。",
   },
   VOICE_INVALID_SELECTION_VOICE: {
     title: "登録した声ではありません。",
@@ -109,6 +123,18 @@ const messages: Record<string, ErrorText> = {
   VOICE_INVALID_SELECTION_VOICEVOX_URL: {
     title: "VOICEVOX の場所が正しくありません。",
     description: "このPCの http://127.0.0.1 か http://localhost の、ポートのある場所にしてください。",
+  },
+  VOICE_INVALID_TEXT: {
+    title: "試しに読む文が正しくありません。",
+    description: "1文字以上200文字以下にしてください。",
+  },
+  TTS_NOT_READY: {
+    title: "local-tts がこの PC にまだ用意されていません。",
+    description: "この画面を開き直して、上に出る理由を確かめてください。",
+  },
+  VOICEVOX_NOT_RUNNING: {
+    title: "VOICEVOX が起動していません。",
+    description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
   },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
@@ -195,4 +221,16 @@ export function errorMessage(error: unknown): ErrorText {
     return fallback;
   }
   return codeMessage(code);
+}
+
+// errorSeconds は、中核が返した AppError の測った長さ（error.cause.seconds。VOICE_INVALID_RECORDING のうち長さが範囲の外のとき）を
+// 返す。無ければ undefined
+export function errorSeconds(error: unknown): number | undefined {
+  if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "seconds" in error.cause) {
+    const { seconds } = error.cause;
+    if (typeof seconds === "number") {
+      return seconds;
+    }
+  }
+  return undefined;
 }

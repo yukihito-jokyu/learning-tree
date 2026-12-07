@@ -176,7 +176,7 @@ func (c *Client) StopVoiceServer(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
 	defer cancel()
 
-	args := []string{"run", "--quiet", "--project", project, "local-tts", "server", "stop"}
+	args := localTTSArgs(project, "server", "stop")
 	cmd := exec.CommandContext(ctx, t.uv, args...) //nolint:gosec // G204: 見つけた uv で同梱の local-tts を動かす
 	cmd.Dir = os.TempDir()
 	cmd.Env = voiceEnv(setEnv(c.environ, "PATH", t.path))

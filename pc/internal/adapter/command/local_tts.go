@@ -1,4 +1,4 @@
-// Package command は、motion-deck・local-tts の命令を子のプロセスとして実行する。
+// Package command は、motion-deck・local-tts の命令と、PC の性能を読む OS の命令（sysctl・nvidia-smi）を子のプロセスとして実行する。
 package command
 
 import (
@@ -40,11 +40,12 @@ var _ usecase.LocalTTSClient = (*LocalTTSClient)(nil)
 // voiceNamePattern は、local-tts が声として読む名前の形。
 var voiceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// LocalTTSClient は、アプリのデータのフォルダに展開した local-tts を uv で動かし、状態と登録した声を読む。
+// LocalTTSClient は、アプリのデータのフォルダに展開した local-tts を uv で動かし、状態と登録した声を読み、文を読ませる。
 type LocalTTSClient struct {
 	shell    string
 	environ  []string
 	localTTS string
+	workDir  string
 }
 
 // doctorResult は、local-tts の doctor の JSON のうち、声の画面で読む部分。
@@ -75,9 +76,15 @@ type voiceMeta struct {
 }
 
 // NewLocalTTSClient は LocalTTSClient を作る。shell は uv を探す学習者のログインシェル、environ は命令に渡す環境変数の元、
-// localTTS はアプリのデータのフォルダに展開した local-tts の場所。
-func NewLocalTTSClient(shell string, environ []string, localTTS string) *LocalTTSClient {
-	return &LocalTTSClient{shell: shell, environ: environ, localTTS: localTTS}
+// localTTS はアプリのデータのフォルダに展開した local-tts の場所、workDir は命令ごとの一時のフォルダを作る場所
+// （アプリのデータのフォルダの tmp/tts。設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。
+func NewLocalTTSClient(shell string, environ []string, localTTS, workDir string) *LocalTTSClient {
+	return &LocalTTSClient{shell: shell, environ: environ, localTTS: localTTS, workDir: workDir}
+}
+
+// localTTSArgs は、uv で同梱の local-tts（project のフォルダ）を動かす引数を返す。args は local-tts に渡す。
+func localTTSArgs(project string, args ...string) []string {
+	return append([]string{"run", "--quiet", "--project", project, "local-tts"}, args...)
 }
 
 // Status は、local-tts の doctor でエンジンの一覧とデータのフォルダを読み、そのフォルダの voices から登録した声を読む
@@ -96,7 +103,7 @@ func (c *LocalTTSClient) Status(ctx context.Context) (*usecase.LocalTTSStatus, e
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 
-	args := []string{"run", "--quiet", "--project", project, "local-tts", "doctor"}
+	args := localTTSArgs(project, "doctor")
 	cmd := exec.CommandContext(ctx, uv, args...)
 	cmd.Dir = os.TempDir()
 	cmd.Env = ttsEnv(c.environ, path)

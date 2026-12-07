@@ -41,6 +41,8 @@ EXPECTED_INFO: dict[str, Any] = {
     "LSMinimumSystemVersion": "12.0.0",
     "NSHighResolutionCapable": "true",
     "NSHumanReadableCopyright": " ",
+    # #45 で足した、マイクを使う理由（macOS の許可の問いに出る）
+    "NSMicrophoneUsageDescription": "声の画面で、声を作るための録音にマイクを使います。録音はこのPCの中だけで使います。",
 }
 # Info.dev.plist にだけある値
 EXPECTED_DEV_EXTRA: dict[str, Any] = {"NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}}
