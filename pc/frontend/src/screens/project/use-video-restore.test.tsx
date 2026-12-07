@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVideoRestore } from "./use-video-restore";
 import { answerRestore, appError, queryWrapper, resetFakes, restoredGroups, shownToasts } from "./video-fakes";
@@ -25,7 +26,7 @@ describe("useVideoRestore の元に戻す", () => {
   it("戻せたら知らせ、誤りは出さない", async () => {
     answerRestore({ restoredCount: 2 });
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVideoRestore(), { wrapper });
+    const { result } = renderHook(() => useVideoRestore("p1"), { wrapper });
 
     act(() => {
       result.current.restore(target);
@@ -46,7 +47,7 @@ describe("useVideoRestore の元に戻す", () => {
       }),
     );
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVideoRestore(), { wrapper });
+    const { result } = renderHook(() => useVideoRestore("p1"), { wrapper });
 
     act(() => {
       result.current.restore(target);
@@ -96,7 +97,7 @@ describe("useVideoRestore の元に戻す", () => {
   ])("$name", async ({ code, want }) => {
     answerRestore(appError(code));
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVideoRestore(), { wrapper });
+    const { result } = renderHook(() => useVideoRestore("p1"), { wrapper });
 
     act(() => {
       result.current.restore(target);
@@ -108,9 +109,60 @@ describe("useVideoRestore の元に戻す", () => {
   });
 });
 
+// 記録に残った元に戻すの状態を、始めた順に返す
+function mutationStatuses(queryClient: QueryClient): string[] {
+  return queryClient
+    .getMutationCache()
+    .getAll()
+    .map((m) => m.state.status);
+}
+
+// 削除の知らせはプロジェクトの画面を離れても残るので、フックを持つ部品が外れた後に「元に戻す」を押せる
+describe("useVideoRestore の、画面を離れた後の元に戻す", () => {
+  it("戻せたら、部品が外れていても知らせる", async () => {
+    answerRestore({ restoredCount: 1 });
+    const { wrapper } = queryWrapper();
+    const { result, unmount } = renderHook(() => useVideoRestore("p1"), { wrapper });
+    const { restore } = result.current;
+    unmount();
+
+    restore(target);
+    await waitFor(() => {
+      expect(shownToasts).toEqual([{ message: "「io.Reader」を元に戻しました" }]);
+    });
+    expect(restoredGroups).toEqual([{ deleteGroupId: "g1" }]);
+  });
+
+  it.each([
+    {
+      name: "同じプロジェクトへ戻ると、断られた誤りを Banner に出す",
+      projectId: "p1",
+      want: "30日を過ぎたため戻せません。",
+    },
+    { name: "ほかのプロジェクトには出さない", projectId: "p2", want: undefined },
+  ])("$name", async ({ projectId, want }) => {
+    answerRestore(appError("EXPIRED"));
+    const { queryClient, wrapper } = queryWrapper();
+    const first = renderHook(() => useVideoRestore("p1"), { wrapper });
+    const { restore } = first.result.current;
+    first.unmount();
+
+    restore(target);
+    await waitFor(() => {
+      expect(mutationStatuses(queryClient)).toEqual(["error"]);
+    });
+
+    const { result } = renderHook(() => useVideoRestore(projectId), { wrapper });
+    await waitFor(() => {
+      expect(result.current.bannerText?.title).toBe(want);
+    });
+    expect(shownToasts).toEqual([]);
+  });
+});
+
 // 「削除した動画」の形だけを持つ小さな部品。見出しと誤りの文に、フックの ref を渡す（deleted-videos.tsx と同じ）
 function RestoreProbe() {
-  const { restoreFromList, bannerText, focusError, headingRef } = useVideoRestore();
+  const { restoreFromList, bannerText, focusError, headingRef } = useVideoRestore("p1");
   return (
     <section>
       <h2 ref={headingRef} tabIndex={-1}>

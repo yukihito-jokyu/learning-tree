@@ -14,6 +14,8 @@ export const videoKeys = {
   deletePreview: (videoId: string) => [...videoKeys.all, "delete-preview", videoId] as const,
   deletedLists: () => [...videoKeys.all, "deleted-list"] as const,
   deletedList: (projectId: string) => [...videoKeys.deletedLists(), projectId] as const,
+  // 元に戻すの mutation のキー。画面を組み直しても、そのプロジェクトの最後の元に戻すの結果を読めるようにする
+  restore: (projectId: string) => [...videoKeys.all, "restore", projectId] as const,
 };
 
 // プロジェクトの削除していない動画を作った順に読む（設計書の「記録を読み取る」の op=map）
@@ -81,12 +83,27 @@ export function deletedVideoListQueryOptions(projectId: string) {
   });
 }
 
+// 元に戻す削除のまとまりと、知らせに出す題（削除した動画の題）
+export type RestoreTarget = {
+  deleteGroupId: string;
+  title: string;
+};
+
 // 削除のまとまりを元に戻す（設計書の「削除した動画を元に戻す」）。結果がどうであれ、マップと削除した動画の一覧を読み直す
-// （もう戻っていたときも、期限を過ぎていたときも、今の一覧にする）
-export function useRestoreVideoMutation() {
+// （もう戻っていたときも、期限を過ぎていたときも、今の一覧にする）。
+// onRestored は useMutation の側で呼ぶ。mutate に渡す onSuccess と違い、呼んだ部品が外れた後でも呼ばれる
+// （削除の知らせはプロジェクトの画面を離れても残り、そこから戻せるため）
+export function useRestoreVideoMutation(projectId: string, onRestored: (target: RestoreTarget) => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (request: RestoreVideoRequest) => VideoService.Restore(request),
+    mutationKey: videoKeys.restore(projectId),
+    mutationFn: (target: RestoreTarget) => {
+      const request: RestoreVideoRequest = { deleteGroupId: target.deleteGroupId };
+      return VideoService.Restore(request);
+    },
+    onSuccess: (_res, target) => {
+      onRestored(target);
+    },
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: videoKeys.lists() }),

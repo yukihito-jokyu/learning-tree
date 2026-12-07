@@ -12,7 +12,7 @@ type ProjectMapProps = Omit<ComponentProps<typeof ProjectBandMap>, "onRename" | 
 // プロジェクトの帯のマップと、帯の「…」から開くモーダル（ui.md の「動画のメニュー」。今は名前を変えると削除する）と、
 // マップの下の「削除した動画」。削除の後の知らせの「元に戻す」と一覧の「元に戻す」は、同じ元に戻す判断を使う
 export function ProjectMap({ projectId, ...props }: ProjectMapProps) {
-  const restore = useVideoRestore();
+  const restore = useVideoRestore(projectId);
   const [renaming, setRenaming] = useState<VideoResponse | null>(null);
   const [deleting, setDeleting] = useState<VideoResponse | null>(null);
 
