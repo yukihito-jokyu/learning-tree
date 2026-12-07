@@ -265,7 +265,7 @@ sequenceDiagram
 | 入力と制約 | textを1つのSSMLにし、selectionでlocal-ttsのspeakを呼び、一時のファイルのWAVを読んで返す。返した後に一時のファイルを消す。 |
 | 出力 | WAVのバイト列（base64）を返す。 |
 | エラーと終了値 | textが空か200文字を超えるとエラーにする。VOICEVOX ENGINEが答えないとき（合成の途中で止まったときを含む）はVOICEVOX_NOT_RUNNINGにし、local-ttsを使えないときのTTS_NOT_READYと分ける。speakが失敗すると、画面には日本語の文だけを返し、local-ttsの出力の末尾（1500文字）はログに残す。 |
-| 最大サイズ | textは200文字まで、返すWAVは20MiBまでとする。 |
+| 最大サイズ | textは200文字まで、返すWAVは20MiBまでとし、speakは10分で打ち切る。 |
 | 検査順 | text、selection、の順とする。 |
 | 再送・重複 | 呼ぶたびに作り直す。 |
 | 切断後の扱い | 画面を閉じても中核の処理は終わるまで続ける。結果は捨て、次に画面を開いたときに「声の画面の値を読む（VoiceService.Page）」で読み直す。 |
