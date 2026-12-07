@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+  AddVoiceRequest,
   CheckRecordingRequest,
   SaveVoiceRequest,
   TryVoiceRequest,
@@ -56,6 +57,23 @@ export function useCheckRecordingMutation() {
         throw new Error("録音を確かめた答えが空でした");
       }
       return res;
+    },
+  });
+}
+
+// 声を登録する。登録が終わったら声の一覧を読み直す（設計書の「設定 › 声」の更新通知）。失敗の行は一覧に出ないので読み直さない
+export function useAddVoiceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: AddVoiceRequest) => {
+      const res = await VoiceService.Add(request);
+      if (res === null) {
+        throw new Error("声を登録した答えが空でした");
+      }
+      return res;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: voiceKeys.all });
     },
   });
 }

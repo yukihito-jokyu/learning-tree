@@ -128,6 +128,23 @@ const messages: Record<string, ErrorText> = {
     title: "試しに読む文が正しくありません。",
     description: "1文字以上200文字以下にしてください。",
   },
+  VOICE_REGISTRATION_INVALID_NAME: {
+    title: "この名前は使えません。",
+    description: "英数字・-・_ で 40 文字までの、まだ無い名前にしてください。",
+  },
+  VOICE_REGISTRATION_INVALID_TRANSCRIPT: {
+    title: "話した内容が正しくありません。",
+    description: "録音で話した言葉を、1文字以上500文字以下で書いてください。",
+  },
+  VOICE_REGISTRATION_INVALID_CONSENT: {
+    title: "許可の確認がありません。",
+    description: "自分の声か、本人から使う許可を得た声であることを確かめてください。",
+  },
+  // 説明は local-tts の出力の末尾（error.cause.reason）に置き換えて出す
+  VOICE_ADD_FAILED: {
+    title: "声を作れませんでした。",
+    description: "入力はそのまま残しています。理由を確かめてから、もう一度お試しください。",
+  },
   TTS_NOT_READY: {
     title: "local-tts がこの PC にまだ用意されていません。",
     description: "この画面を開き直して、上に出る理由を確かめてください。",

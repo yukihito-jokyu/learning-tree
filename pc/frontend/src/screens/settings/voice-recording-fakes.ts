@@ -8,6 +8,20 @@ import { resetRecorders } from "./media-recorder-fake";
 export const sent: unknown[] = [];
 // 録音を確かめた答え。Error なら失敗として返す。Promise なら、それが決まるまで待たせる
 let checkAnswer: unknown = null;
+// 声の登録（VoiceService.Add）と既定の保存（VoiceService.Save）へ送った順の記録
+export const added: unknown[] = [];
+export const saved: unknown[] = [];
+// 声の登録の答えと、既定の保存の答え。扱いは確かめの答えと同じ
+let addAnswer: unknown = null;
+let saveAnswer: unknown = null;
+
+async function settleAnswer(answer: unknown): Promise<unknown> {
+  const value = await answer;
+  if (value instanceof Error) {
+    throw value;
+  }
+  return value;
+}
 
 export const fakeVoiceService = {
   CheckRecording: async (request: unknown) => {
@@ -18,7 +32,35 @@ export const fakeVoiceService = {
     }
     return answer;
   },
+  Add: (request: unknown) => {
+    added.push(request);
+    return settleAnswer(addAnswer);
+  },
+  Save: (request: unknown) => {
+    saved.push(request);
+    return settleAnswer(saveAnswer);
+  },
+  Page: () => Promise.resolve(null),
 };
+
+export function answerAdd(value: unknown) {
+  addAnswer = value;
+}
+
+export function answerSave(value: unknown) {
+  saveAnswer = value;
+}
+
+// 次の声の登録の答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
+export function holdAdd(value: unknown): () => void {
+  const handlers: { resolve?: (answer: unknown) => void } = {};
+  addAnswer = new Promise((resolve) => {
+    handlers.resolve = resolve;
+  });
+  return () => {
+    handlers.resolve?.(value);
+  };
+}
 
 export function answerCheck(value: unknown) {
   checkAnswer = value;
@@ -115,10 +157,16 @@ export function resetRecordingFakes() {
   revokedUrls.length = 0;
   urlCount = 0;
   checkAnswer = null;
+  added.length = 0;
+  saved.length = 0;
+  addAnswer = null;
+  saveAnswer = null;
   micAllowed = true;
 }
 
 // 中核が返す AppError の形（error.cause.code と、長さの誤りの seconds）
-export function recordingError(code: string, seconds?: number): Error {
-  return new Error(code, { cause: seconds === undefined ? { code } : { code, seconds } });
+export function recordingError(code: string, seconds?: number, reason?: string): Error {
+  return new Error(code, {
+    cause: { code, ...(seconds === undefined ? {} : { seconds }), ...(reason === undefined ? {} : { reason }) },
+  });
 }

@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Add は声を登録する（設計書の「声を登録する（VoiceService.Add）」）。voice add が失敗したときは、local-tts の出力の末尾を
+ * reason に付けて返す（設計書の failed）。ほかの誤りの中身（パス・FFmpeg の出力）はログにだけ残す。
+ */
+export function Add(req: $models.AddVoiceRequest): $CancellablePromise<$models.AddVoiceResponse | null> {
+    return $Call.ByID(2428408416, req);
+}
+
+/**
  * CheckRecording は録音を確かめる（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。画面にはコードと、長さの誤りなら
  * 測った長さだけを返し、誤りの中身（FFmpeg の出力の末尾・パス）はログにだけ残す。表にない誤りは toAppError がログに残す。
  */

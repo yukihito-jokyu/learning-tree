@@ -43,7 +43,7 @@ function chooseFile(file: File) {
   fireEvent.change(input, { target: { files: [file] } });
 }
 
-describe("VoiceRecordingPanel のフォーカス", () => {
+describe("VoiceCreatePanel の録音のフォーカス", () => {
   it("キーボードで「録音する」を押すと、描き替えた後の「止める」へ移す", async () => {
     renderPanel();
 
