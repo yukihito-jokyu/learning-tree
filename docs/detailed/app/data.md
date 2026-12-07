@@ -1003,7 +1003,7 @@ erDiagram
 
 | 項目 | 内容 |
 | --- | --- |
-| 目的 | スマホアプリが端末に持つ値である。スマホの鍵はアプリの中のGoが端末の暗号化した保管（WailsのMobile.SecureSet、名前learning-tree.device）に1つのJSONで置き、画面には渡さない。表示の明暗だけは画面の保管（localStorage）に置く。公開ページは端末に何も保存しない。 |
+| 目的 | スマホアプリが端末に持つ値である。スマホの鍵はアプリの中のGoが端末の暗号化した保管（WailsのMobile.SecureSet、名前learning-tree.device）に1つのJSONで置き、画面には渡さない。表示の明暗は端末に合わせるので保存しない（人が決めた（2026-12-07、PR #209））。公開ページは端末に何も保存しない。 |
 | 主キーの列構成 | なし |
 | 一意キーの列構成 | なし |
 | キーの理由 | 1つの設定のまとまりで行を持たないため、キーは無い。 |
@@ -1021,7 +1021,6 @@ erDiagram
 | device_id | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたUUID。 | 参照先なし。 | 非該当 | — |
 | device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 | 参照先なし。 | 非該当 | — |
 | push_token | TEXT | true | NULL | 「知らせの受け取りを登録する」で取り次ぎ役に置いたFCMのトークン。違うトークンが届いたら置き直す。 | 参照先なし。 | 非該当 | — |
-| theme | TEXT | false | 'system' | system・light・darkのどれか（「設定を保存し、明暗を切り替え、左のメニューで画面を移る」）。 | 参照先なし。 | 非該当 | — |
 
 #### phone_storage
 
@@ -1035,7 +1034,6 @@ erDiagram
     TEXT device_id "device_id: TEXT"
     TEXT device_token "device_token: TEXT"
     TEXT push_token "push_token: TEXT"
-    TEXT theme "theme: TEXT"
   }
 ```
 
