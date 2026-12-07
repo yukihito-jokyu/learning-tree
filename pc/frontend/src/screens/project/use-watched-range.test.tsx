@@ -65,7 +65,19 @@ function sent(videoId: string, span: Span) {
 }
 
 function video(fields: Partial<VideoResponse> = {}): VideoResponse {
-  return { id: videoA, title: "第1回", state: "ready", durationMs, watched: [], ...fields };
+  return {
+    id: videoA,
+    parentVideoId: null,
+    cutTimeMs: null,
+    term: null,
+    title: "第1回",
+    state: "ready",
+    durationMs,
+    needsCutCheck: false,
+    watched: [],
+    failed: false,
+    ...fields,
+  };
 }
 
 const first = { startMs: 10_000, endMs: 12_000 };

@@ -47,6 +47,7 @@ export type {
     DuplicateTemplateResponse,
     ListRequestLogRequest,
     ListVideoRequest,
+    OpenProjectRequest,
     PreviewDeleteProjectRequest,
     PreviewDeleteProjectResponse,
     ProjectListResponse,

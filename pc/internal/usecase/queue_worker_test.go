@@ -646,6 +646,12 @@ func (tt drainCase) checkSignals(t *testing.T, run *workerRun) {
 		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, tt.wantNotice)
 	}
 
+	// 失敗も、マップの帯に「失敗」を付けるので map_changed を知らせる
+	mapChanged := "map_changed:" + run.project.ID().String()
+	if slices.Contains(tt.wantStates, request.StateFailed) && !slices.Contains(run.notifier.calls, mapChanged) {
+		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, mapChanged)
+	}
+
 	wantLimits := make(map[agentconnection.Agent]time.Time, 1)
 	if !tt.wantResetAt.IsZero() {
 		wantLimits[agentconnection.AgentClaudeCode] = tt.wantResetAt
@@ -673,5 +679,10 @@ func checkRecovered(t *testing.T, run *workerRun, id request.ID, wasRunning bool
 
 	if logs := run.logs.of(id); !slices.Equal(logs, wantLogs) || got.ErrorSummary() != wantSummary {
 		t.Errorf("ログ = %v・失敗の要約 %q, want %v・%q", logs, got.ErrorSummary(), wantLogs, wantSummary)
+	}
+	// 失敗にした依頼は、帯の「失敗」を付けるために map_changed も出す（common.md の TR003）
+	mapChanged := "map_changed:" + run.project.ID().String()
+	if slices.Contains(run.notifier.calls, mapChanged) != wasRunning {
+		t.Errorf("知らせ = %v, map_changed を出すか want %v", run.notifier.calls, wasRunning)
 	}
 }

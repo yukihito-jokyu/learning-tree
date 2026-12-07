@@ -12,6 +12,11 @@ type VideoPlayerProps = {
   video: VideoResponse | undefined;
 };
 
+// 種類の札の文。切り出し元を持つ動画は派生
+function kindOf(video: VideoResponse): string {
+  return video.parentVideoId === null ? "元の動画" : "派生";
+}
+
 // 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を sandbox の iframe で別のオリジンにして開き、
 // 画面は中を直に読まずに、中核が差し込む motion-bridge.js と postMessage でやり取りする。下に再生の操作と位置と種類の札を出す。
 // 判断は use-video-player.ts にあり、ここは見せるだけ
@@ -68,8 +73,8 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
         <span className="mr-auto text-body font-bold">
           {video === undefined ? "" : `${formatPlayTime(positionMs)} / ${formatPlayTime(video.durationMs)}`}
         </span>
-        {/* 種類の札。派生の動画はまだ作れず（#53）、VideoResponse に親が無いので、今は元の動画だけ。#53 で親を足して分ける */}
-        {video === undefined ? null : <Badge>元の動画</Badge>}
+        {/* 種類の札。切り出し元を持つ動画は派生 */}
+        {video === undefined ? null : <Badge>{kindOf(video)}</Badge>}
       </div>
     </section>
   );

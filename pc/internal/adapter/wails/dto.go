@@ -621,19 +621,32 @@ type AddVoiceResponse struct {
 	Sample  string  `json:"sample"`
 }
 
+// OpenProjectRequest は、PC の画面で開いたプロジェクト（設計書の「表示の記録を保存する」の op=open の project_id）。
+type OpenProjectRequest struct {
+	ProjectID string `json:"projectId"`
+}
+
 // ListVideoRequest は、動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=map の project_id）。
 type ListVideoRequest struct {
 	ProjectID string `json:"projectId"`
 }
 
-// VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生と再生した範囲に要るものだけを返す。
-// State は making・ready のどれか。DurationMs は作成中は 0。Watched は再生した範囲を始まりの順に並べたもの。
+// VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、帯のマップと再生と再生した範囲に要るものだけを返す
+// （depth は画面が親子からたどって決める。折りたたみと画面の画像は、それぞれの issue で足す）。
+// ParentVideoID・CutTimeMs・Term は派生の切り出し元で、元の動画は null。State は making・ready のどれか。
+// DurationMs は作成中は 0。NeedsCutCheck は切り出し点を確かめてほしい派生か。Watched は再生した範囲を始まりの順に並べたもの。
+// Failed は作成の依頼が失敗している作成中の動画か（ui.md の「ツリー」の、失敗した作成の帯に「失敗」を付ける）。
 type VideoResponse struct {
-	ID         string                 `json:"id"`
-	Title      string                 `json:"title"`
-	State      string                 `json:"state"`
-	DurationMs int64                  `json:"durationMs"`
-	Watched    []WatchedRangeResponse `json:"watched"`
+	ID            string                 `json:"id"`
+	ParentVideoID *string                `json:"parentVideoId"`
+	CutTimeMs     *int64                 `json:"cutTimeMs"`
+	Term          *string                `json:"term"`
+	Title         string                 `json:"title"`
+	State         string                 `json:"state"`
+	DurationMs    int64                  `json:"durationMs"`
+	NeedsCutCheck bool                   `json:"needsCutCheck"`
+	Watched       []WatchedRangeResponse `json:"watched"`
+	Failed        bool                   `json:"failed"`
 }
 
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
@@ -644,13 +657,23 @@ type VideoListResponse struct {
 func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 	res := VideoListResponse{Items: make([]VideoResponse, 0, len(out.Items))}
 	for _, item := range out.Items {
-		res.Items = append(res.Items, VideoResponse{
-			ID:         item.ID,
-			Title:      item.Title,
-			State:      item.State,
-			DurationMs: item.DurationMs,
-			Watched:    newWatchedRangeResponses(item.Watched),
-		})
+		v := VideoResponse{
+			ID:            item.ID,
+			Title:         item.Title,
+			State:         item.State,
+			DurationMs:    item.DurationMs,
+			NeedsCutCheck: item.NeedsCutCheck,
+			Watched:       newWatchedRangeResponses(item.Watched),
+			Failed:        item.Failed,
+		}
+
+		if item.ParentVideoID != "" {
+			v.ParentVideoID = &item.ParentVideoID
+			v.CutTimeMs = &item.CutTimeMs
+			v.Term = &item.Term
+		}
+
+		res.Items = append(res.Items, v)
 	}
 
 	return res

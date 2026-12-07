@@ -810,7 +810,7 @@ sequenceDiagram
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。 |
 | 要求の項目 | 項目パス: op<br>型: string<br>必須: true<br>NULL可否: false<br>制約: map・queue・projects・templates・fix_content・devices・publication・deleted_videos・settings・image・agent_modelsのどれか。settingsはapp_settingsの全ての値、agent_modelsはPCの画面だけが使い、作成のAIごとの今のモデルの一覧を返す（人が決めた（2026-12-07、PR #196））。imageは動画の始まりか切り出し点の画面の幅480ピクセルのJPEG（204800バイト以下、Base64）を返す。deleted_videosは30日の間に元に戻せる削除した動画の一覧を返す。<br>項目パス: project_id<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=mapとpublicationでは必須。<br>項目パス: video_id<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=fix_contentでは必須。<br>項目パス: template_kind<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=templatesで送るとrootかderiveに絞る。スマホには保存済みだけを返す。<br>項目パス: image_kind<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=imageでは必須（video_idも必須）。startかcut。cutは派生の動画で、切り出し元の切り出し点の画面を返す。<br>項目パス: cursor<br>型: string<br>必須: false<br>NULL可否: true<br>制約: 続きを取るときの位置。nullか無しは始めから。 |
 | 要求の欠落と未知項目 | 未知のキーは無視せずINVALID_INPUT（field=そのキー）で拒否する。必須の欠落・null・型違いもINVALID_INPUTで拒否する。 |
-| 応答の種類と項目 | 名前: success<br>意味と条件: 読み取った。<br>項目: 項目パス: payload<br>型: object<br>必須: true<br>NULL可否: false<br>制約: op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable）、queueは依頼の配列（id・kind・state・title・queue_position・revision・origin・agent・model・instruction・device_name・created_at・error_summary。agent・model・instruction・error_summaryは無ければnull。modelがnullなら「指定しない」。取り消し済み（canceled）は含めず、queue_positionの昇順に並べる）、fix_contentは場面の配列と内容の版、agent_modelsは作成のAIごとの配列（agent・models。modelsはそのAIの今のモデルの一覧で、value・nameの配列。一覧が無ければ空の配列）、ほかは各表の表示に要る列とする。<br>項目パス: next_cursor<br>型: string<br>必須: true<br>NULL可否: true<br>制約: 続きが無ければnull。<br>名前: invalid<br>意味と条件: 入力の検査に不合格で、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: INVALID_INPUT固定。<br>項目パス: field<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 不合格の項目のパス。<br>名前: not_found<br>意味と条件: 対象が無いか削除済みで、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。 |
+| 応答の種類と項目 | 名前: success<br>意味と条件: 読み取った。<br>項目: 項目パス: payload<br>型: object<br>必須: true<br>NULL可否: false<br>制約: op=mapは動画の配列（id・title・state・parent_video_id・cut_time_ms・term・duration_ms・depth・watched・collapsed・needs_cut_check・still_paths・playable・failed。failedは作成中の動画の作成の依頼が失敗していればtrueで、帯に「失敗」を付ける（項目の名前は人が決めた（2026-12-07、PR #197））、queueは依頼の配列（id・kind・state・title・queue_position・revision・origin・agent・model・instruction・device_name・created_at・error_summary。agent・model・instruction・error_summaryは無ければnull。modelがnullなら「指定しない」。取り消し済み（canceled）は含めず、queue_positionの昇順に並べる）、fix_contentは場面の配列と内容の版、agent_modelsは作成のAIごとの配列（agent・models。modelsはそのAIの今のモデルの一覧で、value・nameの配列。一覧が無ければ空の配列）、ほかは各表の表示に要る列とする。<br>項目パス: next_cursor<br>型: string<br>必須: true<br>NULL可否: true<br>制約: 続きが無ければnull。<br>名前: invalid<br>意味と条件: 入力の検査に不合格で、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: INVALID_INPUT固定。<br>項目パス: field<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 不合格の項目のパス。<br>名前: not_found<br>意味と条件: 対象が無いか削除済みで、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。 |
 | 応答と状態の対応 | なし |
 | 許可状態と権利と副作用 | 状態を変えない読取りである。削除済みの動画はop=mapに含めず、op=deleted_videosだけで返す。 |
 
@@ -847,7 +847,7 @@ sequenceDiagram
 | 呼出し元 | PCの画面 |
 | 呼出し先 | PCの中核：管理 |
 | 通信経路 | Wailsの結び付けた関数（画面のJavaScriptから中核のGoの関数を呼ぶ）。引数と戻り値はJSONに変換する。スマホからは「スマホの操作を取り次ぐ」のopで同じ関数を呼ぶ。 |
-| 入力と制約 | op=watchedは再生した範囲を、op=collapse・expand・collapse_allは折りたたみを保存する。 |
+| 入力と制約 | op=watchedは再生した範囲を、op=collapse・expand・collapse_allは折りたたみを保存する。op=openはprojects.opened_atを中核の時計で更新する。PCの画面がプロジェクトを開いてマップを読むときだけ呼び、知らせで読み直すときとスマホから開いたときは呼ばない（人が決めた（2026-12-07、PR #197））。 |
 | 出力 | 保存したことを返す。 |
 | エラーと終了値 | INVALID_INPUT、NOT_FOUND、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 |
 | 最大サイズ | アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
@@ -856,11 +856,11 @@ sequenceDiagram
 | 切断後の扱い | 非該当。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。 |
-| 要求の項目 | 項目パス: op<br>型: string<br>必須: true<br>NULL可否: false<br>制約: watched・collapse・expand・collapse_allのどれか。<br>項目パス: project_id<br>型: string<br>必須: true<br>NULL可否: false<br>制約: UUID。<br>項目パス: video_id<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=collapse_all以外では必須。<br>項目パス: start_ms<br>型: integer<br>必須: false<br>NULL可否: false<br>制約: op=watchedでは必須。0以上でend_ms未満。<br>項目パス: end_ms<br>型: integer<br>必須: false<br>NULL可否: false<br>制約: op=watchedでは必須。duration_ms以下。 |
+| 要求の項目 | 項目パス: op<br>型: string<br>必須: true<br>NULL可否: false<br>制約: watched・collapse・expand・collapse_all・openのどれか。<br>項目パス: project_id<br>型: string<br>必須: true<br>NULL可否: false<br>制約: UUID。<br>項目パス: video_id<br>型: string<br>必須: false<br>NULL可否: false<br>制約: op=collapse_allとopen以外では必須。<br>項目パス: start_ms<br>型: integer<br>必須: false<br>NULL可否: false<br>制約: op=watchedでは必須。0以上でend_ms未満。<br>項目パス: end_ms<br>型: integer<br>必須: false<br>NULL可否: false<br>制約: op=watchedでは必須。duration_ms以下。 |
 | 要求の欠落と未知項目 | 未知のキーは無視せずINVALID_INPUT（field=そのキー）で拒否する。必須の欠落・null・型違いもINVALID_INPUTで拒否する。 |
 | 応答の種類と項目 | 名前: success<br>意味と条件: 保存した。<br>項目: なし<br>名前: invalid<br>意味と条件: 入力の検査に不合格で、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: INVALID_INPUT固定。<br>項目パス: field<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 不合格の項目のパス。<br>名前: not_found<br>意味と条件: 対象が無いか削除済みで、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。<br>名前: failed<br>意味と条件: トランザクションのロールバックを確かめた。記録は呼出し前のままである。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: SAVE_FAILED固定。 |
 | 応答と状態の対応 | なし |
-| 許可状態と権利と副作用 | 動画とプロジェクトの状態を変えない。readyとmakingの動画を対象にする。 |
+| 許可状態と権利と副作用 | 動画とプロジェクトの状態を変えない。readyとmakingの動画を対象にする。op=openはprojects.opened_atだけを変え、revisionとupdated_atは変えない。 |
 
 #### 表示の記録を保存する（再生した範囲・折りたたみ）
 
@@ -872,7 +872,7 @@ sequenceDiagram
 sequenceDiagram
   participant A as PCの画面
   participant B as PCの中核：管理
-  A->>B: op=watchedは再生した範囲を、op=collapse・expand・collapse_allは折りたたみを保存する。
+  A->>B: op=watchedは再生した範囲を、op=collapse・expand・collapse_allは折りたたみを保存する。op=openはprojects.opened_atを更新する。
   alt success 保存した。
     B-->>A: success
   else invalid 入力の検査に不合格で、記録を変えていない。

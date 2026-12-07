@@ -24,6 +24,11 @@ func TestVideoUsecase_List(t *testing.T) {
 	making := videoFixture(p.ID(), "第2回 io", video.StateMaking, 0)
 	deleted := videoFixture(p.ID(), "消した", video.StateDeleted, 60000)
 	elsewhere := videoFixture(other.ID(), "別の動画", video.StateReady, 1000)
+	derived := video.Reconstruct(video.Record{
+		ID: video.NewID(), ProjectID: p.ID(), Title: "io.Readerとは", FolderName: "videos/d", State: video.StateMaking,
+		Cut:           &video.Cut{ParentID: ready.ID(), TimeMs: 134000, Term: "io.Reader"},
+		NeedsCutCheck: true,
+	})
 	ranges := []*watchedrange.WatchedRange{
 		watchedrange.Reconstruct(ready.ID(), 0, 15000),
 		watchedrange.Reconstruct(ready.ID(), 60000, 90000),
@@ -40,7 +45,7 @@ func TestVideoUsecase_List(t *testing.T) {
 		wantErr   error
 	}{
 		{
-			name:      "削除していない動画を作った順に、再生した範囲を付けて返す",
+			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗を付けて返す",
 			projectID: p.ID().String(),
 			want: []VideoOutput{
 				{
@@ -51,6 +56,11 @@ func TestVideoUsecase_List(t *testing.T) {
 				{
 					ID: making.ID().String(), Title: "第2回 io", State: "making",
 					Folder: filepath.Join(folder, "videos", making.ID().String()),
+				},
+				{
+					ID: derived.ID().String(), ParentVideoID: ready.ID().String(), CutTimeMs: 134000, Term: "io.Reader",
+					Title: "io.Readerとは", State: "making", NeedsCutCheck: true,
+					Folder: filepath.Join(folder, "videos", "d"), Failed: true,
 				},
 			},
 		},
@@ -70,8 +80,10 @@ func TestVideoUsecase_List(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			all := []*video.Video{ready, making, deleted, elsewhere}
-			videos := &fakeVideoRepository{videos: all, err: tt.videoErr}
+			all := []*video.Video{ready, making, deleted, elsewhere, derived}
+			// 作成の依頼が失敗している動画。別のプロジェクトの動画は返さない
+			failed := []video.ID{derived.ID(), elsewhere.ID()}
+			videos := &fakeVideoRepository{videos: all, failed: failed, err: tt.videoErr}
 			watched := &fakeWatchedRangeRepository{ranges: ranges, videos: all, err: tt.rangeErr}
 			uc := NewVideoUsecase(videos, &fakeProjectRepository{projects: []*project.Project{p, other}}, watched)
 

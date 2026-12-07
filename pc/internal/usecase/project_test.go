@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -345,6 +346,54 @@ func TestProjectUsecase_Create(t *testing.T) {
 			}
 
 			checkCreatedProject(t, got, projects, folders, createdWant{voice: tt.wantVoice, defaults: tt.wantDefaults})
+		})
+	}
+}
+
+func TestProjectUsecase_Open(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := base.Add(48 * time.Hour)
+	p := reconstructProject(project.NewID(), "線形代数", base, base)
+
+	tests := []struct {
+		name      string
+		projectID string
+		repoErr   error
+		want      map[project.ID]time.Time
+		wantErr   error
+	}{
+		{
+			name:      "最後に開いた時刻を中核の時計で書く",
+			projectID: p.ID().String(),
+			want:      map[project.ID]time.Time{p.ID(): now},
+		},
+		{name: "ID の形が違えば書かずに ErrInvalidProjectID", projectID: "x", wantErr: project.ErrInvalidProjectID},
+		{name: "プロジェクトが無ければ ErrNotFound", projectID: project.NewID().String(), wantErr: project.ErrNotFound},
+		{name: "書けなければエラーを包んで返す", projectID: p.ID().String(), repoErr: errFake, wantErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			projects := &fakeProjectRepository{projects: []*project.Project{p}, err: tt.repoErr}
+			uc := NewProjectUsecase(ProjectRecords{Projects: projects}, &fakeFolderClient{}, nil, nil, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			err := uc.Open(t.Context(), OpenProjectInput{ProjectID: tt.projectID})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Open() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if !maps.Equal(projects.opened, tt.want) {
+				t.Errorf("書いた時刻 = %v, want %v", projects.opened, tt.want)
+			}
+
+			if projects.updated != 0 {
+				t.Errorf("Update の回数 = %d, want 0（開くだけでは版を上げない）", projects.updated)
+			}
 		})
 	}
 }

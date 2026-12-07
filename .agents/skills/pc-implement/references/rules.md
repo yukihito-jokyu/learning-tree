@@ -844,6 +844,7 @@ frontend/src/
 
 - 住所はファイルの置き場所で決める（`routes/`）。住所の持ち方は hash（`createHashHistory`）にする
 - routes のファイルは住所を決めるだけにし、画面の本体を読み込んで渡す。中に部品や処理を書かない
+- 例外：画面を開いたことの記録のように、結果を待たず画面に出さない書き込みは、遷移の loader から呼んでよい。loader は `queries/` の関数を `void` で呼ぶだけにし、待たない（`routes/projects/$projectId/index.tsx` の `recordProjectOpened`。人が決めた（2026-12-07、PR #197））
 - 住所の部品の値は、画面の中で `useParams({ from: "<ルートの ID>" })` で取る。画面から routes のファイルを import しない
 
 ```tsx
@@ -857,6 +858,7 @@ export const Route = createFileRoute("/projects/$projectId/")({ component: Proje
 ### 10.3 データの取り方（TanStack Query）
 
 - 集約ごとに `queries/<集約>.ts` を作り、次の3つだけを書く：キーの組（`<集約>Keys`）、取得の `<集約><操作>QueryOptions()`、変更の `use<動詞><集約>Mutation()`
+- 例外：画面を開いたことの記録のように、結果を待たず画面に出さない書き込みは、遷移の loader から呼ぶ `record<集約><動詞の過去分詞>()`（`recordProjectOpened`）を書いてよい。失敗は画面に出さずに捨てる（中核の `adapter/wails` がログに出す）。人が決めた（2026-12-07、PR #197）
 - キーは `[集約, 操作, 引数]` の形にする
 - 取得と変更の中では、Wails が作った bindings の関数だけを呼ぶ
 - 変更が成功したら、その集約のキーを全部 `invalidateQueries` する
