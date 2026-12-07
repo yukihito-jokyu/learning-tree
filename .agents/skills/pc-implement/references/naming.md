@@ -231,6 +231,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 動画を削除する（ui.md の「動画のメニュー」の削除の確認） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoDeleteDialog`） | `screens/project/` | なし（帯の上の行の「…」の「削除する」） |
 | 動画を書き出す（ui.md の「動画のメニュー」の書き出す。メニューの文「MP4を書き出す」・住所・`VideoExportDialog` は人が決めた（2026-12-08、PR #214）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4を書き出す」。完了の動画だけに出す） |
+| 動画を書き出す（PowerPoint を足した後。#62 で一覧の文をデザインの BandMapD.dc.html に合わせた。作業役の案（人の確認待ち、#62）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4・PowerPointを書き出す」。完了の動画だけに出す） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
@@ -422,6 +423,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 人が決めた（2026-12-08、PR #213） |
 | `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 人が決めた（2026-12-08、PR #213） |
 | 「「<用語>」（<時刻>）の枝を閉じる」・「「<用語>」（<時刻>）の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えたもので、人が決めた（2026-12-08、PR #213） |
+| `request.FormatPPTX` | domain/request の、書き出しの形式の PowerPoint（設計書の「書き出しを頼む」の formats の `pptx`。出力は `out/<フォルダ名>.pptx`） | 値は設計書から導いた。名前は `FormatMP4` にならった作業役の案（人の確認待ち、#62） |
+| `CommandRunner.RenderPPTX` | usecase の port の、motion-deck の pptx で動画のフォルダを PowerPoint に書き出すメソッド（`adapter/command`。`RenderMP4` と同じく一時のファイルに書いてから名前を変える） | 作業役の案（人の確認待ち、#62）（`RenderMP4` にならった） |
 
 ### 2.9 作成のAIのモデル
 
