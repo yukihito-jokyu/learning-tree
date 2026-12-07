@@ -618,6 +618,7 @@ type fakeVideoRepository struct {
 	deleteGroupErr   error // 設定すると DeleteGroup がこのエラーを返す
 	restoreErr       error // 設定すると Restore がこのエラーを返す
 	reparentErr      error // 設定すると Reparent がこのエラーを返す
+	mp4Err           error // 設定すると UpdateMP4Revision がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -741,6 +742,30 @@ func (r *fakeVideoRepository) Rename(_ context.Context, v *video.Video) error {
 	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
 	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
 		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
+// UpdateMP4Revision は、完了の動画の最後に MP4 を書き出したときの内容の版を v のものにする。完了の動画が無ければ
+// video.ErrNotFound を返す。
+func (r *fakeVideoRepository) UpdateMP4Revision(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.mp4Err != nil {
+		return r.mp4Err
+	}
+
+	i := slices.IndexFunc(
+		r.videos,
+		func(cur *video.Video) bool { return cur.ID() == v.ID() && cur.State() == video.StateReady },
+	)
+	if i < 0 {
+		return video.ErrNotFound
 	}
 
 	r.videos[i] = copyVideo(v)
@@ -995,6 +1020,16 @@ func (r *fakeVideoRepository) inGroupTree(v *video.Video, group video.DeleteGrou
 }
 
 // copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
+// mp4RevisionOf は、最後に MP4 を書き出したときの内容の版を、まだなら nil にして返す。
+func mp4RevisionOf(v *video.Video) *int64 {
+	rev, ok := v.MP4Revision()
+	if !ok {
+		return nil
+	}
+
+	return &rev
+}
+
 func copyVideo(v *video.Video) *video.Video {
 	var cut *video.Cut
 	if c, ok := v.Cut(); ok {
@@ -1002,20 +1037,22 @@ func copyVideo(v *video.Video) *video.Video {
 	}
 
 	return video.Reconstruct(video.Record{
-		ID:            v.ID(),
-		ProjectID:     v.ProjectID(),
-		Cut:           cut,
-		Title:         v.Title(),
-		FolderName:    v.FolderName(),
-		State:         v.State(),
-		DurationMs:    v.DurationMs(),
-		NeedsCutCheck: v.NeedsCutCheck(),
-		TitleEdited:   v.TitleEdited(),
-		DeletedAt:     v.DeletedAt(),
-		DeleteGroupID: v.DeleteGroupID(),
-		Revision:      v.Revision(),
-		CreatedAt:     v.CreatedAt(),
-		UpdatedAt:     v.UpdatedAt(),
+		ID:              v.ID(),
+		ProjectID:       v.ProjectID(),
+		Cut:             cut,
+		Title:           v.Title(),
+		FolderName:      v.FolderName(),
+		State:           v.State(),
+		DurationMs:      v.DurationMs(),
+		NeedsCutCheck:   v.NeedsCutCheck(),
+		TitleEdited:     v.TitleEdited(),
+		ContentRevision: v.ContentRevision(),
+		MP4Revision:     mp4RevisionOf(v),
+		DeletedAt:       v.DeletedAt(),
+		DeleteGroupID:   v.DeleteGroupID(),
+		Revision:        v.Revision(),
+		CreatedAt:       v.CreatedAt(),
+		UpdatedAt:       v.UpdatedAt(),
 	})
 }
 
@@ -1125,7 +1162,8 @@ func (r *fakeRequestQueueRepository) get(id request.ID) *request.Request {
 func copyRequest(r *request.Request) *request.Request {
 	return request.Reconstruct(request.Record{
 		ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
-		TemplateID: r.TemplateID(), Agent: r.Agent(), Model: r.Model(), Instruction: r.Instruction(), State: r.State(),
+		TemplateID: r.TemplateID(), Agent: r.Agent(), Model: r.Model(), Instruction: r.Instruction(),
+		Formats: r.Formats(), Outputs: r.Outputs(), State: r.State(),
 		QueuePosition: r.QueuePosition(), Revision: r.Revision(), ErrorSummary: r.ErrorSummary(),
 		CreatedAt: r.CreatedAt(), StartedAt: r.StartedAt(), FinishedAt: r.FinishedAt(),
 	})
@@ -1350,14 +1388,33 @@ func (c *fakeAgentSessionClient) promptsSent() []AgentPrompt {
 }
 
 // fakeCommandRunner は、足りない道具と、動画のフォルダを確かめた結果を決める。stopped は音声のサーバーを止めた回数。
+// RenderMP4 は renderOutput と renderErr を返し、書き出した動画のフォルダと出力の場所を rendered に順に残す。
+// renderHook を設定すると、返す前に呼ぶ（書き出しの間に取り消すテストに使う）。
 type fakeCommandRunner struct {
-	mu         sync.Mutex
-	missing    []string
-	missingErr error
-	inspection *VideoInspection
-	inspectErr error
-	stopErr    error
-	stopped    int
+	mu           sync.Mutex
+	missing      []string
+	missingErr   error
+	inspection   *VideoInspection
+	inspectErr   error
+	stopErr      error
+	stopped      int
+	renderOutput string
+	renderErr    error
+	renderHook   func(ctx context.Context)
+	rendered     []string
+}
+
+func (c *fakeCommandRunner) RenderMP4(ctx context.Context, folder, out string) (string, error) {
+	c.mu.Lock()
+	c.rendered = append(c.rendered, folder+" -> "+out)
+	hook, text, err := c.renderHook, c.renderOutput, c.renderErr
+	c.mu.Unlock()
+
+	if hook != nil {
+		hook(ctx)
+	}
+
+	return text, err
 }
 
 func (c *fakeCommandRunner) MissingTools(context.Context) ([]string, error) {
@@ -1392,6 +1449,13 @@ func (c *fakeCommandRunner) stopCount() int {
 	defer c.mu.Unlock()
 
 	return c.stopped
+}
+
+func (c *fakeCommandRunner) renders() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Clone(c.rendered)
 }
 
 // fakeRequestRepository は、足した依頼を順に持つ記録。

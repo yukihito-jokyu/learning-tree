@@ -98,6 +98,8 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			content_revision,
+			mp4_revision,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -196,6 +198,8 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			content_revision,
+			mp4_revision,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -208,7 +212,7 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanVideo, video.ErrNotFound)
 }
 
-// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・版・最後に変えた時刻を書き換える。
+// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・版・最後に変えた時刻を書き換える。
 // 題は、派生で作成の AI が付けた題を同じ書き込みで保存するため（設計書の遷移「making → ready（作成の依頼が完了する）」）。
 // 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
@@ -218,6 +222,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 			state = ?,
 			duration_ms = ?,
 			title = ?,
+			content_revision = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
@@ -228,6 +233,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 		string(v.State()),
 		v.DurationMs(),
 		v.Title(),
+		v.ContentRevision(),
 		v.Revision(),
 		v.UpdatedAt().UnixMilli(),
 		v.ID().String(),
@@ -244,6 +250,36 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 
 	if n == 0 {
 		return usecase.ErrRevisionConflict
+	}
+
+	return nil
+}
+
+// UpdateMP4Revision は、完了の動画の、最後に MP4 を書き出したときの内容の版だけを書き換える。版と最後に変えた時刻は変えない
+// （書き出しは学習者が直す操作ではないため。video.MarkMP4Exported）。完了の行が無ければ video.ErrNotFound を返す。
+func (r *VideoRepository) UpdateMP4Revision(ctx context.Context, v *video.Video) error {
+	const q = `
+		UPDATE videos
+		SET
+			mp4_revision = ?
+		WHERE id = ?
+			AND state = 'ready'
+	`
+
+	rev, ok := v.MP4Revision()
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, sql.Null[int64]{V: rev, Valid: ok}, v.ID().String())
+	if err != nil {
+		return fmt.Errorf("update video mp4 revision: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated videos: %w", err)
+	}
+
+	if n == 0 {
+		return video.ErrNotFound
 	}
 
 	return nil
@@ -342,6 +378,8 @@ func (r *VideoRepository) ListDescendants(ctx context.Context, id video.ID) ([]*
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			content_revision,
+			mp4_revision,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -444,6 +482,8 @@ func (r *VideoRepository) ListGroupWithDescendants(
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			content_revision,
+			mp4_revision,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -532,14 +572,15 @@ func scanVideo(s scanner) (*video.Video, error) {
 	var (
 		vid, projectID, title, folderName, state string
 		parentID, term, deleteGroupID            sql.Null[string]
-		cutTimeMs, duration, deletedAt           sql.Null[int64]
+		cutTimeMs, duration, deletedAt, mp4      sql.Null[int64]
 		needsCutCheck, titleEdited               bool
+		contentRevision                          int64
 		revision, createdAt, updatedAt           int64
 	)
 
 	err := s.Scan(
 		&vid, &projectID, &parentID, &cutTimeMs, &term, &title, &folderName, &state, &duration, &needsCutCheck,
-		&titleEdited, &deletedAt, &deleteGroupID, &revision, &createdAt, &updatedAt,
+		&titleEdited, &contentRevision, &mp4, &deletedAt, &deleteGroupID, &revision, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan video: %w", err)
@@ -550,25 +591,32 @@ func scanVideo(s scanner) (*video.Video, error) {
 		cut = &video.Cut{ParentID: video.ID(parentID.V), TimeMs: cutTimeMs.V, Term: term.V}
 	}
 
+	var mp4Revision *int64
+	if mp4.Valid {
+		mp4Revision = &mp4.V
+	}
+
 	var deletedTime time.Time
 	if deletedAt.Valid {
 		deletedTime = time.UnixMilli(deletedAt.V).UTC()
 	}
 
 	return video.Reconstruct(video.Record{
-		ID:            video.ID(vid),
-		ProjectID:     project.ID(projectID),
-		Cut:           cut,
-		Title:         title,
-		FolderName:    folderName,
-		State:         video.State(state),
-		DurationMs:    duration.V,
-		NeedsCutCheck: needsCutCheck,
-		TitleEdited:   titleEdited,
-		DeletedAt:     deletedTime,
-		DeleteGroupID: video.DeleteGroupID(deleteGroupID.V),
-		Revision:      revision,
-		CreatedAt:     time.UnixMilli(createdAt).UTC(),
-		UpdatedAt:     time.UnixMilli(updatedAt).UTC(),
+		ID:              video.ID(vid),
+		ProjectID:       project.ID(projectID),
+		Cut:             cut,
+		Title:           title,
+		FolderName:      folderName,
+		State:           video.State(state),
+		DurationMs:      duration.V,
+		NeedsCutCheck:   needsCutCheck,
+		TitleEdited:     titleEdited,
+		ContentRevision: contentRevision,
+		MP4Revision:     mp4Revision,
+		DeletedAt:       deletedTime,
+		DeleteGroupID:   video.DeleteGroupID(deleteGroupID.V),
+		Revision:        revision,
+		CreatedAt:       time.UnixMilli(createdAt).UTC(),
+		UpdatedAt:       time.UnixMilli(updatedAt).UTC(),
 	}), nil
 }

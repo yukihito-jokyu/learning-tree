@@ -113,7 +113,7 @@ type VideoRepository interface {
 	Create(ctx context.Context, v *video.Video) error
 	// FindByID は ID で動画を取る。なければ video.ErrNotFound を返す。
 	FindByID(ctx context.Context, id video.ID) (*video.Video, error)
-	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
+	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	MarkReady(ctx context.Context, v *video.Video) error
 	// Rename は、保存した版が v.Revision() - 1 のときだけ、題・題を変えた印・版・最後に変えた時刻を書き換える。
@@ -127,6 +127,9 @@ type VideoRepository interface {
 	CountByProject(ctx context.Context, projectID project.ID) (int64, int64, error)
 	// DeleteMaking は、作成中（making）の動画の行を消す。作成中の行が無ければ video.ErrNotFound を返す。
 	DeleteMaking(ctx context.Context, id video.ID) error
+	// UpdateMP4Revision は、完了の動画の、最後に MP4 を書き出したときの内容の版だけを書き換える（版は上げない）。
+	// 完了の行が無ければ video.ErrNotFound を返す。
+	UpdateMP4Revision(ctx context.Context, v *video.Video) error
 }
 
 // VideoDeletionRepository は、動画を削除する・元に戻すときに使う動画の記録（設計書の「動画を削除する」「削除した動画を元に戻す」）。
@@ -208,6 +211,13 @@ type RequestDeletionRepository interface {
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
+}
+
+// RequestExportRepository は、書き出しを頼むときに使う依頼の記録（設計書の「書き出しを頼む」）。
+type RequestExportRepository interface {
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	Create(ctx context.Context, r *request.Request) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
@@ -391,6 +401,10 @@ type CommandRunner interface {
 	InspectVideo(ctx context.Context, folder string) (*VideoInspection, error)
 	// StopVoiceServer は、local-tts の音声のサーバーを止める。動いていなければ何もしない。
 	StopVoiceServer(ctx context.Context) error
+	// RenderMP4 は、folder の動画を motion-deck の render で out に MP4 として書き出し、命令の出力の末尾を返す
+	// （設計書の「motion-deck・local-ttsの命令を実行する」の render）。0以外で終わったか起動できなかったか止められたときは、
+	// 理由と出力の末尾を持つ *StepError を返す。ctx を止めると命令を子のプロセスごと止める。
+	RenderMP4(ctx context.Context, folder, out string) (string, error)
 }
 
 // LocalTTSClient は、同梱した local-tts の状態と、学習者が登録した声を読む。

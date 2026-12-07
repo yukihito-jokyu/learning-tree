@@ -2,6 +2,7 @@
 package request
 
 import (
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -23,12 +24,14 @@ var parseKinds = map[string]Kind{
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画と派生だけ。ほかの種類は、それを作る issue で足す。
+// 依頼の種類。今作れるのは元の動画・派生・書き出しだけ。ほかの種類は、それを作る issue で足す。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
 	// KindDeriveCreate は、用語と時刻から派生を作る。
 	KindDeriveCreate Kind = "derive_create"
+	// KindExport は、完了の動画を MP4 に書き出す（設計書の「MP4とPowerPointに書き出す」）。作成の AI を通さない。
+	KindExport Kind = "export"
 )
 
 // State は依頼の状態。値は設計書の「作成の依頼の状態」の状態名と同じ文字列。
@@ -78,6 +81,8 @@ type Request struct {
 	agent         Agent
 	model         string
 	instruction   string
+	formats       []Format
+	outputs       []string
 	state         State
 	queuePosition int64
 	revision      int64
@@ -90,6 +95,8 @@ type Request struct {
 // Record は、保存した依頼の1行の値。Reconstruct に渡す。
 // 作成の AI・モデル・テンプレート・動画・指示文・失敗の要約・始めた時刻・終えた時刻は、無いときは空（ゼロの値）にする。
 // モデルの空は「指定しない」（requests.model の NULL）。
+// Formats は書き出しの形式（requests.params_json の formats）、Outputs は書き出したファイルの場所（requests.result_json の outputs）で、
+// 書き出しでない依頼は空にする。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -100,6 +107,8 @@ type Record struct {
 	Agent         Agent
 	Model         string
 	Instruction   string
+	Formats       []Format
+	Outputs       []string
 	State         State
 	QueuePosition int64
 	Revision      int64
@@ -208,6 +217,8 @@ func Reconstruct(r Record) *Request {
 		agent:         r.Agent,
 		model:         r.Model,
 		instruction:   r.Instruction,
+		formats:       slices.Clone(r.Formats),
+		outputs:       slices.Clone(r.Outputs),
 		state:         r.State,
 		queuePosition: r.QueuePosition,
 		revision:      r.Revision,

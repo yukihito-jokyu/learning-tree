@@ -231,6 +231,22 @@ export interface DuplicateTemplateResponse {
 }
 
 /**
+ * ExportVideoRequest は、書き出しを頼むときの入力（設計書の「書き出しを頼む」の video_id・formats）。
+ * formats は mp4 の1つ以上（pptx は #62 で足す）。
+ */
+export interface ExportVideoRequest {
+    "videoId": string;
+    "formats": string[] | null;
+}
+
+/**
+ * ExportVideoResponse は画面に返す、作った書き出しの依頼の ID（設計書の「書き出しを頼む」の success の項目）。
+ */
+export interface ExportVideoResponse {
+    "requestId": string;
+}
+
+/**
  * ListDeletedVideoRequest は、削除した動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=deleted_videos）。
  */
 export interface ListDeletedVideoRequest {

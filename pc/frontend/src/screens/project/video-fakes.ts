@@ -6,7 +6,7 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す）のフックのテストで使う、手書きの差し替え。
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル）のフックのテストで使う、手書きの差し替え。
 // bindings の RequestService・VideoService・WatchedRangeService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
@@ -70,6 +70,10 @@ export const restoredGroups: unknown[] = [];
 let restoreAnswer: unknown = null;
 // 削除した動画の一覧（VideoService.ListDeleted）の答え。Error なら失敗として返す
 let deletedListAnswer: unknown = null;
+// 中核へ送った書き出し（VideoService.Export の要求）
+export const exportedVideos: unknown[] = [];
+// 書き出しの答え。Error なら失敗として返す
+let exportAnswer: unknown = null;
 
 function settle(value: unknown) {
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
@@ -94,6 +98,10 @@ export const fakeVideoService = {
     return restoreAnswer instanceof Promise ? restoreAnswer : settle(restoreAnswer);
   },
   ListDeleted: () => settle(deletedListAnswer),
+  Export: (request: unknown) => {
+    exportedVideos.push(request);
+    return settle(exportAnswer);
+  },
 };
 
 export function answerRestore(value: unknown) {
@@ -114,6 +122,10 @@ export function answerDelete(value: unknown) {
 
 export function answerRename(value: unknown) {
   renameAnswer = value;
+}
+
+export function answerExport(value: unknown) {
+  exportAnswer = value;
 }
 
 // 中核へ送った再生した範囲（WatchedRangeService.Update の要求）
@@ -148,6 +160,8 @@ export function resetFakes() {
   restoredGroups.length = 0;
   restoreAnswer = null;
   deletedListAnswer = null;
+  exportedVideos.length = 0;
+  exportAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

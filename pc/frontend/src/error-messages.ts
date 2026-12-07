@@ -128,6 +128,10 @@ const messages: Record<string, ErrorText> = {
     title: "指示文が正しくありません。",
     description: "前後の空白を除いて、1文字以上4000文字以下で入れてください。",
   },
+  REQUEST_INVALID_FORMATS: {
+    title: "書き出す形式が正しくありません。",
+    description: "形式を1つ以上選んでください。",
+  },
   REQUEST_INVALID_KIND: {
     title: "この種類の依頼はまだ作れません。",
     description: "アプリを新しい版にしてからお試しください。",

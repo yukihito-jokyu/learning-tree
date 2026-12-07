@@ -52,6 +52,10 @@ func (fakeVideoUsecase) ListDeleted(
 	return &usecase.DeletedVideoListOutput{}, nil
 }
 
+func (fakeVideoUsecase) Export(context.Context, usecase.ExportVideoInput) (*usecase.ExportVideoOutput, error) {
+	return &usecase.ExportVideoOutput{}, nil
+}
+
 func (fakeVideoUsecase) Rename(context.Context, usecase.RenameVideoInput) (*usecase.VideoOutput, error) {
 	return &usecase.VideoOutput{}, nil
 }

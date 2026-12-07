@@ -31,8 +31,14 @@ func NewRequestRepository(db *sql.DB) *RequestRepository {
 	return &RequestRepository{db: db}
 }
 
-// Create は依頼の行を1つ足す。引数・結果・開始と終了の時刻など、待ちの間に持たない列は表の既定値にする。
+// Create は依頼の行を1つ足す。結果・開始と終了の時刻など、待ちの間に持たない列は表の既定値にする。
+// 種類ごとの引数（書き出しの形式）は params_json に書く。
 func (r *RequestRepository) Create(ctx context.Context, req *request.Request) error {
+	params, err := encodeParams(req)
+	if err != nil {
+		return err
+	}
+
 	const q = `
 		INSERT INTO requests (
 			id,
@@ -44,6 +50,7 @@ func (r *RequestRepository) Create(ctx context.Context, req *request.Request) er
 			agent,
 			model,
 			instruction,
+			params_json,
 			state,
 			queue_position,
 			revision,
@@ -62,20 +69,23 @@ func (r *RequestRepository) Create(ctx context.Context, req *request.Request) er
 			?,
 			?,
 			?,
+			?,
 			?
 		)
 	`
 
-	_, err := conn(ctx, r.db).ExecContext(ctx, q,
+	_, err = conn(ctx, r.db).ExecContext(ctx, q,
 		req.ID().String(),
 		req.ProjectID().String(),
-		req.VideoID().String(),
+		nullIfEmpty(req.VideoID().String()),
 		string(req.Kind()),
 		string(req.Origin()),
-		req.TemplateID().String(),
-		string(req.Agent()),
+		nullIfEmpty(req.TemplateID().String()),
+		nullIfEmpty(string(req.Agent())),
 		nullIfEmpty(req.Model()),
-		req.Instruction(),
+		// 指示文は作成の AI が要る依頼だけが持ち、ほかの依頼（書き出し）は NULL にする（data.md の requests.instruction）
+		sql.Null[string]{V: req.Instruction(), Valid: req.NeedsAgent()},
+		params,
 		string(req.State()),
 		req.QueuePosition(),
 		req.Revision(),
@@ -145,6 +155,8 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -183,6 +195,8 @@ func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*reque
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -217,6 +231,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -246,6 +262,8 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -336,6 +354,8 @@ func (r *RequestRepository) ListOpenByVideos(ctx context.Context, videoIDs []vid
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -421,6 +441,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 	var (
 		id, projectID, kind, origin, state             string
 		videoID, templateID, agent, model, instruction sql.Null[string]
+		paramsJSON, resultJSON                         string
 		errorSummary                                   sql.Null[string]
 		title                                          sql.Null[string]
 		position, revision, createdAt                  int64
@@ -437,6 +458,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		&agent,
 		&model,
 		&instruction,
+		&paramsJSON,
+		&resultJSON,
 		&state,
 		&position,
 		&revision,
@@ -450,6 +473,19 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		return usecase.QueuedRequest{}, fmt.Errorf("scan queued request: %w", err)
 	}
 
+	var (
+		params requestParams
+		result requestResult
+	)
+
+	if err = json.Unmarshal([]byte(paramsJSON), &params); err != nil {
+		return usecase.QueuedRequest{}, fmt.Errorf("decode request params: %w", err)
+	}
+
+	if err = json.Unmarshal([]byte(resultJSON), &result); err != nil {
+		return usecase.QueuedRequest{}, fmt.Errorf("decode request result: %w", err)
+	}
+
 	return usecase.QueuedRequest{
 		Request: request.Reconstruct(request.Record{
 			ID:            request.ID(id),
@@ -461,6 +497,8 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Agent:         request.Agent(agent.V),
 			Model:         model.V,
 			Instruction:   instruction.V,
+			Formats:       params.formats(),
+			Outputs:       result.Outputs,
 			State:         request.State(state),
 			QueuePosition: position,
 			Revision:      revision,
@@ -473,7 +511,56 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 	}, nil
 }
 
-// nullIfEmpty は、空の文字列を NULL にする（requests.model の NULL は「指定しない」）。
+// nullIfEmpty は、空の文字列を NULL にする（requests.model の NULL は「指定しない」。作成の AI・テンプレート・動画の無い依頼の
+// agent・template_id・video_id も NULL にする）。
 func nullIfEmpty(s string) sql.Null[string] {
 	return sql.Null[string]{V: s, Valid: s != ""}
+}
+
+// requestParams は params_json の中身（設計書の requests.params_json の「種類ごとの引数」）。書き出しの形式だけを持つ。
+type requestParams struct {
+	Formats []string `json:"formats,omitempty"`
+}
+
+// requestResult は result_json の中身（設計書の requests.result_json の「出力の場所などの結果」）。書き出したファイルの場所だけを持つ。
+type requestResult struct {
+	Outputs []string `json:"outputs,omitempty"`
+}
+
+func (p requestParams) formats() []request.Format {
+	if len(p.Formats) == 0 {
+		return nil
+	}
+
+	out := make([]request.Format, len(p.Formats))
+	for i, f := range p.Formats {
+		out[i] = request.Format(f)
+	}
+
+	return out
+}
+
+// encodeParams は、依頼の種類ごとの引数を params_json の文字列にする。引数の無い依頼は '{}' にする。
+func encodeParams(req *request.Request) (string, error) {
+	var p requestParams
+	for _, f := range req.Formats() {
+		p.Formats = append(p.Formats, string(f))
+	}
+
+	b, err := json.Marshal(p)
+	if err != nil {
+		return "", fmt.Errorf("encode request params: %w", err)
+	}
+
+	return string(b), nil
+}
+
+// encodeResult は、依頼の結果を result_json の文字列にする。結果の無い依頼は '{}' にする。
+func encodeResult(req *request.Request) (string, error) {
+	b, err := json.Marshal(requestResult{Outputs: req.Outputs()})
+	if err != nil {
+		return "", fmt.Errorf("encode request result: %w", err)
+	}
+
+	return string(b), nil
 }

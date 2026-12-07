@@ -221,9 +221,10 @@ func TestVideoRepository_MarkReady(t *testing.T) {
 	}
 
 	if got.State() != video.StateReady || got.DurationMs() != 183000 || got.Revision() != 1 ||
-		!got.UpdatedAt().Equal(now.Add(time.Hour)) || got.FolderName() != f.video.FolderName() {
-		t.Errorf("読み直した動画 = %s %d 版 %d %v %s",
-			got.State(), got.DurationMs(), got.Revision(), got.UpdatedAt(), got.FolderName())
+		got.ContentRevision() != 1 || !got.UpdatedAt().Equal(now.Add(time.Hour)) ||
+		got.FolderName() != f.video.FolderName() {
+		t.Errorf("読み直した動画 = %s %d 版 %d 内容の版 %d %v %s",
+			got.State(), got.DurationMs(), got.Revision(), got.ContentRevision(), got.UpdatedAt(), got.FolderName())
 	}
 
 	if _, err := repo.FindByID(t.Context(), video.NewID()); !errors.Is(err, video.ErrNotFound) {

@@ -25,6 +25,8 @@ func (r *RequestRepository) ListByState(ctx context.Context, state request.State
 			r.agent,
 			r.model,
 			r.instruction,
+			r.params_json,
+			r.result_json,
 			r.state,
 			r.queue_position,
 			r.revision,
@@ -77,13 +79,15 @@ func (r *RequestRepository) CountActive(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
-// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば usecase.ErrRevisionConflict を返す。
+// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・結果・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
+// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。結果を持つのは完了した書き出しだけ。
+// 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Request) error {
 	const q = `
 		UPDATE requests
 		SET
 			state = ?,
+			result_json = ?,
 			error_summary = ?,
 			started_at = ?,
 			finished_at = ?,
@@ -93,8 +97,14 @@ func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Reques
 			AND revision = ?
 	`
 
+	result, err := encodeResult(req)
+	if err != nil {
+		return err
+	}
+
 	res, err := conn(ctx, r.db).ExecContext(ctx, q,
 		string(req.State()),
+		result,
 		sql.Null[string]{V: req.ErrorSummary(), Valid: req.ErrorSummary() != ""},
 		nullMilli(req.StartedAt()),
 		nullMilli(req.FinishedAt()),

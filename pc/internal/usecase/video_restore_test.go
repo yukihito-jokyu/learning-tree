@@ -109,7 +109,7 @@ func TestVideoUsecase_Restore(t *testing.T) {
 					Projects: &fakeProjectRepository{projects: []*project.Project{tr.project}},
 					Ranges:   &fakeWatchedRangeRepository{},
 				},
-				recordingTxManager{}, notifier, &fakeFolderClient{},
+				recordingTxManager{}, notifier, VideoClients{Folders: &fakeFolderClient{}, Waker: &fakeQueueWaker{}},
 			)
 			now := tr.at.Add(tt.after)
 			uc.now = func() time.Time { return now }

@@ -531,14 +531,15 @@ func (uc *RequestUsecase) findKept(ctx context.Context, id video.ID) (*video.Vid
 
 // discardMakingVideo は、取り消し済みにした作成の依頼の、作成中の動画の行を消し、作りかけのフォルダの絶対パスを返す
 // （遷移「waiting → canceled」「failed → canceled」「canceling → canceled」の後始末）。フォルダはトランザクションの外で消す。
-// 動画を持たない依頼と、もう動画の行が無い依頼は、何も消さずに空を返す。
+// 動画を作らない依頼（書き出し。完了の動画の行とフォルダは消さない）と、動画を持たない依頼と、もう動画の行が無い依頼は、
+// 何も消さずに空を返す。
 func discardMakingVideo(
 	ctx context.Context,
 	projects ProjectRepository,
 	videos VideoRepository,
 	r *request.Request,
 ) (string, error) {
-	if r.VideoID() == "" {
+	if !r.MakesVideo() || r.VideoID() == "" {
 		return "", nil
 	}
 

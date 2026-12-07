@@ -408,10 +408,12 @@ func prepare(
 			Projects:  projectRepo,
 			Ranges:    watchedRangeRepo,
 			Requests:  requestRepo,
+			Exports:   requestRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
-		folders,
+		// 書き出しを頼んだ後に処理役を起こす
+		usecase.VideoClients{Folders: folders, Waker: worker},
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))

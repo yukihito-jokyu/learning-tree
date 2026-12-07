@@ -105,6 +105,56 @@ func TestRequestUsecase_Cancel(t *testing.T) {
 	}
 }
 
+// 書き出しの依頼を取り消しても、書き出す完了の動画の行とフォルダは消さない（遷移「canceling → canceled（実行が止まった）」の
+// 種類ごとの後始末。ready の動画の行とフォルダは消さない）
+func TestRequestUsecase_Cancel_export(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		state     request.State
+		wantState request.State
+	}{
+		{name: "待ちの書き出しは取り消し済みにし、完了の動画は残す", state: request.StateWaiting, wantState: request.StateCanceled},
+		{name: "失敗した書き出しは取り消し済みにし、完了の動画は残す", state: request.StateFailed, wantState: request.StateCanceled},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newCancelFixture(tt.state, nil, nil)
+			f.video = video.Reconstruct(video.Record{
+				ID: f.video.ID(), ProjectID: f.project.ID(), Title: "行列", FolderName: "videos/v1",
+				State: video.StateReady, DurationMs: 1000,
+			})
+			f.videos.videos = []*video.Video{f.video}
+			f.request = request.Reconstruct(request.Record{
+				ID: f.request.ID(), ProjectID: f.project.ID(), VideoID: f.video.ID(), Kind: request.KindExport,
+				Origin: request.OriginPC, Formats: []request.Format{request.FormatMP4},
+				State: tt.state, QueuePosition: 1, Revision: 2,
+			})
+			f.requests.requests = []*request.Request{f.request}
+
+			got, err := f.uc.Cancel(t.Context(), CancelRequestInput{RequestID: f.request.ID().String()})
+			if err != nil {
+				t.Fatalf("Cancel() error = %v", err)
+			}
+
+			if got.State != string(tt.wantState) {
+				t.Errorf("Cancel() = %+v, want %s", *got, tt.wantState)
+			}
+
+			checkCancelSaved(t, f.requests, f.request.ID(), true, tt.wantState)
+			checkCancelDeleted(t, f.videos, f.folders, f.video.ID(), false)
+
+			if len(f.videos.videos) != 1 {
+				t.Errorf("動画 = %d 本, want 完了の動画を残す", len(f.videos.videos))
+			}
+		})
+	}
+}
+
 // cancelFixture は、取り消す依頼と、RequestUsecase が読み書きする fake。
 type cancelFixture struct {
 	uc       *RequestUsecase

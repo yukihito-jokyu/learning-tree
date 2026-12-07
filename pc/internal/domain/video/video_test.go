@@ -93,7 +93,7 @@ func TestVideo_MarkReady(t *testing.T) {
 		duration int64
 		wantErr  error
 	}{
-		{name: "作成中を完了にし、長さを持つ", state: video.StateMaking, duration: 183000},
+		{name: "作成中を完了にし、長さと内容の版 1 を持つ", state: video.StateMaking, duration: 183000},
 		{name: "長さ 1 ミリ秒は受ける", state: video.StateMaking, duration: 1},
 		{name: "長さ 24 時間ちょうどは受ける", state: video.StateMaking, duration: 86_400_000},
 		{
@@ -128,12 +128,17 @@ func TestVideo_MarkReady(t *testing.T) {
 			}
 
 			if tt.wantErr != nil {
+				if v.ContentRevision() != 0 {
+					t.Errorf("断った後の内容の版 = %d, want 0 のまま", v.ContentRevision())
+				}
+
 				return
 			}
 
 			if v.State() != video.StateReady || v.DurationMs() != tt.duration || v.Revision() != 3 ||
-				!v.UpdatedAt().Equal(now) {
-				t.Errorf("MarkReady() の後 = %s %d 版 %d %v", v.State(), v.DurationMs(), v.Revision(), v.UpdatedAt())
+				v.ContentRevision() != 1 || !v.UpdatedAt().Equal(now) {
+				t.Errorf("MarkReady() の後 = %s %d 版 %d 内容の版 %d %v",
+					v.State(), v.DurationMs(), v.Revision(), v.ContentRevision(), v.UpdatedAt())
 			}
 		})
 	}
@@ -503,5 +508,71 @@ func TestReconstruct_CopiesCut(t *testing.T) {
 
 	if got, _ := v.Cut(); got.Term != "EOF" {
 		t.Errorf("Cut().Term = %q, want %q（渡した値を後から書き換えても動画は変わらない）", got.Term, "EOF")
+	}
+}
+
+func TestVideo_MarkMP4Exported(t *testing.T) {
+	t.Parallel()
+
+	updated := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	before := int64(1)
+
+	tests := []struct {
+		name    string
+		state   video.State
+		mp4     *int64
+		want    string
+		wantErr error
+	}{
+		{name: "初めて書き出すと今の内容の版になる", state: video.StateReady, want: "3 true"},
+		{name: "前の書き出しの版を今の内容の版に変える", state: video.StateReady, mp4: &before, want: "3 true"},
+		{
+			name:    "作成中は ErrInvalidTransition で変えない",
+			state:   video.StateMaking,
+			want:    "0 false",
+			wantErr: video.ErrInvalidTransition,
+		},
+		{
+			name:    "削除済みは ErrInvalidTransition で変えない",
+			state:   video.StateDeleted,
+			mp4:     &before,
+			want:    "1 true",
+			wantErr: video.ErrInvalidTransition,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{
+				ID:              video.NewID(),
+				State:           tt.state,
+				ContentRevision: 3,
+				MP4Revision:     tt.mp4,
+				Revision:        2,
+				UpdatedAt:       updated,
+			})
+
+			err := v.MarkMP4Exported()
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("MarkMP4Exported() error = %v, want %v", err, tt.wantErr)
+			}
+
+			// 版と最後に変えた時刻は、書き出しでは変えない
+			rev, ok := v.MP4Revision()
+			got := fmt.Sprintf("%d %v", rev, ok)
+
+			if got != tt.want || v.Revision() != 2 || !v.UpdatedAt().Equal(updated) {
+				t.Errorf(
+					"MarkMP4Exported() の後 = %s 版 %d %v, want %s 版 2 %v",
+					got,
+					v.Revision(),
+					v.UpdatedAt(),
+					tt.want,
+					updated,
+				)
+			}
+		})
 	}
 }

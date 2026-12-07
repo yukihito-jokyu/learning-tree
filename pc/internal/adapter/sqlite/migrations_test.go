@@ -20,8 +20,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 13 {
-		t.Errorf("user_version = %d, want 13", got)
+	if got := userVersion(t, db); got != 14 {
+		t.Errorf("user_version = %d, want 14", got)
 	}
 
 	want := []string{
@@ -166,6 +166,67 @@ func TestMigrations_RequestsModelCheck(t *testing.T) {
 			_, err := db.ExecContext(t.Context(), q, strings.Repeat("a", 36), tt.kind, tt.agent, tt.model)
 			if (err != nil) != tt.wantFail {
 				t.Errorf("INSERT error = %v, wantFail %v", err, tt.wantFail)
+			}
+		})
+	}
+}
+
+func TestMigrations_SetContentRevision(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name            string
+		state           string
+		durationMs      any
+		deletedAt       any
+		deleteGroupID   any
+		contentRevision int
+		want            int
+	}{
+		{name: "内容の版が0の完了の行は1になる", state: "ready", durationMs: 1000, want: 1},
+		{name: "内容の版が0の削除済みの行は1になる", state: "deleted", durationMs: 1000, deletedAt: 1, deleteGroupID: "g", want: 1},
+		{name: "作成中の行は0のまま", state: "making", want: 0},
+		{name: "内容の版が2の完了の行は2のまま", state: "ready", durationMs: 1000, contentRevision: 2, want: 2},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+
+			// 内容の版を入れる前（版 13）の記録に行を入れてから、残りの移行を流す
+			if err := Migrate(t.Context(), db, migrationsUpTo(t, 13)); err != nil {
+				t.Fatalf("Migrate(13) error = %v", err)
+			}
+
+			// 参照の制約は見ない（PRAGMA foreign_keys を入れていない）ので、親の行は作らない
+			const insert = `
+				INSERT INTO videos (
+					id, project_id, title, folder_name, state, duration_ms, deleted_at, delete_group_id,
+					content_revision, created_at, updated_at
+				)
+				VALUES (?, 'p', 't', 'videos/x', ?, ?, ?, ?, ?, 0, 0)
+			`
+
+			id := strings.Repeat("a", 36)
+			args := []any{id, tt.state, tt.durationMs, tt.deletedAt, tt.deleteGroupID, tt.contentRevision}
+
+			if _, err := db.ExecContext(t.Context(), insert, args...); err != nil {
+				t.Fatal(err)
+			}
+
+			migrateApp(t, db)
+
+			const query = "SELECT content_revision FROM videos WHERE id = ?"
+
+			var got int
+			if err := db.QueryRowContext(t.Context(), query, id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+
+			if got != tt.want {
+				t.Errorf("content_revision = %d, want %d", got, tt.want)
 			}
 		})
 	}
