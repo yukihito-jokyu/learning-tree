@@ -1,0 +1,214 @@
+package agentconnection
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_list・voice_plan・
+// voice_speak は、声の作成を中核に作るときに足す。
+const (
+	// AppToolGuide は、作り方の説明の節を返す。
+	AppToolGuide AppTool = "guide"
+	// AppToolDeckInit は、雛形を作る。
+	AppToolDeckInit AppTool = "deck_init"
+	// AppToolDeckCheck は、デッキを検査する。
+	AppToolDeckCheck AppTool = "deck_check"
+	// AppToolDeckStill は、各文の終わりの静止画を返す。
+	AppToolDeckStill AppTool = "deck_still"
+)
+
+// 作り方の説明の節。
+const (
+	GuideWorkflow  GuideSection = "workflow"
+	GuideStyle     GuideSection = "style"
+	GuideAuthoring GuideSection = "authoring"
+	GuideNarration GuideSection = "narration"
+)
+
+const (
+	// MaxDeckLength は、デッキの相対パスの文字数の上限。
+	MaxDeckLength = 1000
+	// MaxDeckTitleLength は、デッキの題の文字数の上限。
+	MaxDeckTitleLength = 100
+	// MaxStillScenes は、deck_still で絞るシーンの数の上限。
+	MaxStillScenes = 200
+	// MaxStillPage は、deck_still の page の上限。1回24枚なので、2万枚を超える静止画は取らない。
+	MaxStillPage = 1000
+	// StillsPerPage は、deck_still が1回に返す静止画の数（画像4枚）。
+	StillsPerPage = 24
+)
+
+var (
+	appTools      = []AppTool{AppToolGuide, AppToolDeckInit, AppToolDeckCheck, AppToolDeckStill}
+	guideSections = []GuideSection{GuideWorkflow, GuideStyle, GuideAuthoring, GuideNarration}
+
+	// sceneID は、シーンの ID の形。命令の選択肢と取り違えないよう、- で始めない。
+	sceneID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+)
+
+// AppTool は、作成の AI に渡すアプリの道具の名前。
+type AppTool string
+
+// GuideSection は、作り方の説明の節の名前。
+type GuideSection string
+
+// AppToolArguments は、道具の呼出しで受けた引数。キーが無ければ nil。
+type AppToolArguments struct {
+	Section *string
+	Deck    *string
+	Title   *string
+	Scenes  *string
+	Page    *int64
+}
+
+// AppToolCall は、検査を通った道具の呼出し。使わない引数は空にする。
+type AppToolCall struct {
+	tool    AppTool
+	section GuideSection
+	deck    string
+	title   string
+	scenes  []string
+	page    int
+}
+
+// AppTools は、作成の AI に渡す道具を、一覧に並べる順で返す。
+func AppTools() []AppTool {
+	return append([]AppTool(nil), appTools...)
+}
+
+// GuideSections は、作り方の説明の節を、読む順で返す。
+func GuideSections() []GuideSection {
+	return append([]GuideSection(nil), guideSections...)
+}
+
+// NewAppToolCall は、道具の名前と引数を検査する（設計書の検査順の「道具の名前」「引数の形」）。
+// 知らない道具は ErrInvalidTool、道具に要る引数が無いか形が違えば、その引数の ErrInvalid<項目> を返す。使わない引数は無視する。
+func NewAppToolCall(tool string, args AppToolArguments) (*AppToolCall, error) {
+	c := &AppToolCall{tool: AppTool(tool)}
+
+	var err error
+
+	switch c.tool {
+	case AppToolGuide:
+		err = c.withSection(args.Section)
+	case AppToolDeckInit:
+		err = errors.Join(c.withDeck(args.Deck), c.withTitle(args.Title))
+	case AppToolDeckCheck:
+		err = c.withDeck(args.Deck)
+	case AppToolDeckStill:
+		err = errors.Join(c.withDeck(args.Deck), c.withScenes(args.Scenes), c.withPage(args.Page))
+	default:
+		err = ErrInvalidTool
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return c, nil
+}
+
+// Tool は道具の名前を返す。
+func (c *AppToolCall) Tool() AppTool { return c.tool }
+
+// Section は guide の節を返す。
+func (c *AppToolCall) Section() GuideSection { return c.section }
+
+// Deck は、出力先のフォルダからのデッキの相対パスを返す。空なら出力先のフォルダそのもの。
+func (c *AppToolCall) Deck() string { return c.deck }
+
+// Title は deck_init の題を返す。
+func (c *AppToolCall) Title() string { return c.title }
+
+// Scenes は deck_still で絞るシーンの ID を返す。空ならすべてのシーン。
+func (c *AppToolCall) Scenes() []string { return append([]string(nil), c.scenes...) }
+
+// Page は deck_still の何回目の24枚かを返す。1 から始まる。
+func (c *AppToolCall) Page() int { return c.page }
+
+func (c *AppToolCall) withSection(section *string) error {
+	if section == nil {
+		return ErrInvalidSection
+	}
+
+	for _, s := range guideSections {
+		if string(s) == *section {
+			c.section = s
+
+			return nil
+		}
+	}
+
+	return ErrInvalidSection
+}
+
+// withDeck は、デッキの相対パスを受ける。出力先のフォルダの中かは、シンボリックリンクを解いてから確かめる（検査順の次の段）。
+func (c *AppToolCall) withDeck(deck *string) error {
+	if deck == nil || strings.ContainsRune(*deck, 0) || utf8.RuneCountInString(*deck) > MaxDeckLength {
+		return ErrInvalidDeck
+	}
+
+	c.deck = *deck
+
+	return nil
+}
+
+// withTitle は、題を受ける。motion-deck は -- で始まる値を選択肢として読むので、- で始まる題は断る。
+func (c *AppToolCall) withTitle(title *string) error {
+	if title == nil {
+		return ErrInvalidTitle
+	}
+
+	t := strings.TrimSpace(*title)
+	if t == "" || strings.HasPrefix(t, "-") || utf8.RuneCountInString(t) > MaxDeckTitleLength ||
+		strings.ContainsFunc(t, unicode.IsControl) {
+		return ErrInvalidTitle
+	}
+
+	c.title = t
+
+	return nil
+}
+
+// withScenes は、カンマ区切りのシーンの ID を受ける。無ければすべてのシーンにする。
+func (c *AppToolCall) withScenes(scenes *string) error {
+	if scenes == nil {
+		return nil
+	}
+
+	ids := strings.Split(*scenes, ",")
+	if len(ids) > MaxStillScenes {
+		return ErrInvalidScenes
+	}
+
+	for i, id := range ids {
+		ids[i] = strings.TrimSpace(id)
+		if !sceneID.MatchString(ids[i]) {
+			return ErrInvalidScenes
+		}
+	}
+
+	c.scenes = ids
+
+	return nil
+}
+
+func (c *AppToolCall) withPage(page *int64) error {
+	if page == nil {
+		c.page = 1
+
+		return nil
+	}
+
+	if *page < 1 || *page > MaxStillPage {
+		return ErrInvalidPage
+	}
+
+	c.page = int(*page)
+
+	return nil
+}
