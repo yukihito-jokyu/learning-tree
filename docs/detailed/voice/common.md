@@ -585,14 +585,14 @@ flowchart TD
 | 項目 | 内容 |
 | --- | --- |
 | 区分 | proposed |
-| 内容 | デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのsynthは使わない（学習者が決めた。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具はアプリのものとして新しく作る）。中核はシーンごとにSSMLを作り、依頼の声の参照から作ったlocal-ttsの指定（voxcpm2とomnivoiceは--voiceと--engine、voicevoxは判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」の一時の設定の--config）でspeakを呼ぶ。できたWAVと時刻の印（各文の始めと終わり）をシーンごとに置き、続けて時間軸を作る。どのエンジンでも同じ道を通すため、VOICEVOXの話者だけの別の道を作らない。 |
+| 内容 | デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのsynthは使わない（学習者が決めた。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具はアプリのものとして新しく作る）。中核はシーンごとのSSML（作り方は下のmotion-deckの決まりのとおりssml命令で作る）を、依頼の声の参照から作ったlocal-ttsの指定（voxcpm2とomnivoiceは--voiceと--engine、voicevoxは判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」の一時の設定の--config）でspeakに渡す。できたWAVと時刻の印（各文の始めと終わり）をシーンごとに置き、続けて時間軸を作る。どのエンジンでも同じ道を通すため、VOICEVOXの話者だけの別の道を作らない。 motion-deckの決まり（2026-12-07に同梱するmotion-deckとlocal-ttsの源を読み、偽のVOICEVOX ENGINEで試した。記録はdetailed-design/research.md の201〜208行目）：SSMLはmotion-deckのssml命令がbuild/ssml/<シーンのID>.ssmlに書き、各文の前後に印cNとcNe（Nは0から数えた文の番号）を置き、文の間には間が0より大きいときだけbreakを置く。シーンごとの声はnarration/scenes/<シーンのID>.wav、印は同じ名前の.jsonに置く。.jsonは、local-ttsのspeakが書く時刻のJSON（marksのnameとframe、sample_rate、audio_seconds）に、motionの欄（hash・tts・voice・engine・created）を足したものである。timelineは、motion.hashが今の原稿から作ったSSMLとmotionのtts・voice・engineから計算した値と同じシーンだけ印を使い、違えば文字数からの仮の尺にする。hashは、SSMLの全文・tts・voice・engineをこの順に改行でつなぎ（voiceとengineが無いときは空の文字）、UTF-8のSHA-256の16進の先頭16文字にしたものである。仮の尺のシーンがあると、renderは--allow-estimatedを付けたときだけ書き出す（中核はrenderに--outだけを渡すので書き出さない）。印の位置はlocal-ttsがWAVに書いたサンプル数から記録し、エンジンによらない。 中核の作り方は次のとおりとする（人が決めた、2026-12-07、PR #194）。中核はSSMLを自分で作らず、ssml命令を呼ぶ（timelineが比べるSSMLと1文字も違えないため）。呼ぶ前にbuild/ssmlを消し、できた.ssmlごとに、speakを一時のフォルダへ呼ぶ。SSMLの全ての印が結果にあることを確かめてから、WAVを写し、最後に.jsonを書く。印が足りなければSTEP_FAILEDにする。motionのttsはlocal、voiceは声の参照（例 voicevox:3）、engineはエンジンの名前にする。作り直しの判定は、motion-deckのsynthと同じく、.jsonのmotion.hashが今の値と同じでWAVもあるシーンを飛ばす。覚えておく場所はこの.jsonだけとし、表に持たない。全てのシーンの後にtimelineを呼ぶ。 |
 | 根拠 | [detailed-design/research.md の170行目](evidence.md#S007) — - 利用者の決定（2026-11-15の会話）：ナレーション。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具（MCP）はアプリのものとして新しく作る（利用者の言葉は「スキルのmotion-deckはあくまで参考」「MPCにするので今そうであってもだから何って感じ」）。スキルの今の作り（motion-deckのsynthがlocal-ttsのspeakに--voiceと--engineだけを渡し、VOICEVOXの話者を渡せないこと）は、アプリの設計の制約にしない。<br>[detailed-design/research.md の168行目](evidence.md#S004) — - 調査（2026-11-15、同梱するlocal-ttsの資料と命令）：local-ttsのエンジンはvoxcpm2（既定、動かす間のメモリは約14GB、CUDAは約8GB）・omnivoice（約4GB）・s2（研究と非商用の利用だけ無償）・voicevox（学習者が起動したVOICEVOX ENGINEにつなぐ。録音から声を作れない。ライセンスはキャラクターごと）である。対応するのはApple SiliconのMacと、NVIDIAのGPUのあるWindowsである。doctorはhome（データのフォルダと声の名前の一覧）とengines（installed・model・listening）をJSONで返し、モデルを使わない。声は<home>/voices/<名前>.wav（録音）と<名前>.json（transcript・seconds・created）でできている。voice add <名前> <録音> --text-fileは、録音を5〜30秒、自分の声か本人の許可を得た声に限り、名前は英数字・-・_で、確認の文を--engineのエンジンで作業のフォルダのoutputs/voice-<名前>.wavに作り（--no-previewで再生しない）、s2が入っていればS2の声の情報もCPUで作る。VOICEVOXの話者は設定のspeakerからだけ読み、命令の引数では渡せないので、--configで渡す設定の先頭にengine・speakerと[engines.voicevox]のurlを書く。motion-deckのsynthはlocal-tts speakに--voiceと--engineだけを渡し、--configを渡さない。 |
 | 採用判断 | accepted |
 | 判断の証拠 | [detailed-design/research.md の170行目](evidence.md#S007) — - 利用者の決定（2026-11-15の会話）：ナレーション。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具（MCP）はアプリのものとして新しく作る（利用者の言葉は「スキルのmotion-deckはあくまで参考」「MPCにするので今そうであってもだから何って感じ」）。スキルの今の作り（motion-deckのsynthがlocal-ttsのspeakに--voiceと--engineだけを渡し、VOICEVOXの話者を渡せないこと）は、アプリの設計の制約にしない。 |
 | 検証内容・状態 | unverified |
-| 検証の証拠 | なし |
+| 検証の証拠 | [detailed-design/research.md の207行目](evidence.md#S011) — - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。<br>[detailed-design/research.md の208行目](evidence.md#S012) — - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。本物のVOICEVOX ENGINEとvoxcpm2で通すことは未決U006に残し、確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。 |
 | 外部検証への依存 | true |
-| 関連する未決 | [中核がシーンごとにlocal-ttsのspeakで作ったWAVと…](evidence.md#U006) — 【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の両方で、各文の始めと終わりの印がそろうか。 / 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。 / 検証: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 |
+| 関連する未決 | [中核がシーンごとにlocal-ttsのspeakで作ったWAVと…](evidence.md#U006) — 【技術調査】deck_voiceで、本物のVOICEVOX ENGINEの話者とvoxcpm2の声のそれぞれで、シーンごとのWAVと全ての文の印ができ、見本のデッキの時間軸とMP4の書き出しまで通るか。 / 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。 / 検証: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 2026-12-07に、同梱するmotion-deckとlocal-ttsの源を読み、偽のVOICEVOX ENGINEと中核の代わりの台本で、6シーンの見本のデッキの声・時間軸・MP4の書き出しが通ることを確かめた。分かったmotion-deckの決まりは判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」に書いた。残りは、deck_voiceを作り、本物のVOICEVOX ENGINEとvoxcpm2で通すことである。 |
 
 [detailed-design/research.md の170行目](evidence.md#S007)
 
@@ -605,6 +605,18 @@ flowchart TD
 > - 調査（2026-11-15、同梱するlocal-ttsの資料と命令）：local-ttsのエンジンはvoxcpm2（既定、動かす間のメモリは約14GB、CUDAは約8GB）・omnivoice（約4GB）・s2（研究と非商用の利用だけ無償）・voicevox（学習者が起動したVOICEVOX ENGINEにつなぐ。録音から声を作れない。ライセンスはキャラクターごと）である。対応するのはApple SiliconのMacと、NVIDIAのGPUのあるWindowsである。doctorはhome（データのフォルダと声の名前の一覧）とengines（installed・model・listening）をJSONで返し、モデルを使わない。声は<home>/voices/<名前>.wav（録音）と<名前>.json（transcript・seconds・created）でできている。voice add <名前> <録音> --text-fileは、録音を5〜30秒、自分の声か本人の許可を得た声に限り、名前は英数字・-・_で、確認の文を--engineのエンジンで作業のフォルダのoutputs/voice-<名前>.wavに作り（--no-previewで再生しない）、s2が入っていればS2の声の情報もCPUで作る。VOICEVOXの話者は設定のspeakerからだけ読み、命令の引数では渡せないので、--configで渡す設定の先頭にengine・speakerと[engines.voicevox]のurlを書く。motion-deckのsynthはlocal-tts speakに--voiceと--engineだけを渡し、--configを渡さない。
 
 出典: [docs/detailed-design/research.md 168行目](../app/research.md#L168)
+
+[detailed-design/research.md の207行目](evidence.md#S011)
+
+> - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。
+
+出典: [docs/detailed-design/research.md 207行目](../app/research.md#L207)
+
+[detailed-design/research.md の208行目](evidence.md#S012)
+
+> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。本物のVOICEVOX ENGINEとvoxcpm2で通すことは未決U006に残し、確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
+
+出典: [docs/detailed-design/research.md 208行目](../app/research.md#L208)
 
 #### デッキのナレーションは、アプリの道具deck_voiceの中で中…
 
