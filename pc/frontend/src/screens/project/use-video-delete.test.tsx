@@ -154,16 +154,34 @@ describe("useVideoDelete の削除", () => {
   });
 });
 
-// 確かめの形だけを持つ小さな部品。断られたときだけ出る要素の ref に focusFirstButton を渡す（video-delete-dialog.tsx と同じ）
+// 確かめの形だけを持つ小さな部品。本物の Dialog と同じく送っている間はボタンを押せなくし、断られたら focusFirstButton、
+// ほかの誤りなら focusError を誤りの文の ref に渡す（video-delete-dialog.tsx と同じ）
 function DeleteProbe() {
-  const { blocked, focusFirstButton, confirm, confirmDisabled } = useVideoDelete(video, ignoreDeleted);
+  const { bannerText, blocked, focusFirstButton, focusError, confirm, pending, confirmDisabled } = useVideoDelete(
+    video,
+    ignoreDeleted,
+  );
+  const banner = () => {
+    if (bannerText === null) {
+      return null;
+    }
+    return blocked ? (
+      <div ref={focusFirstButton} />
+    ) : (
+      <div ref={focusError} tabIndex={-1} role="alert">
+        {bannerText.title}
+      </div>
+    );
+  };
   return (
     <dialog open>
-      <button type="button">やめる</button>
-      <button type="button" disabled={confirmDisabled} onClick={confirm}>
+      <button type="button" disabled={pending}>
+        やめる
+      </button>
+      <button type="button" disabled={confirmDisabled || pending} onClick={confirm}>
         削除する
       </button>
-      {blocked ? <div ref={focusFirstButton} /> : null}
+      {banner()}
     </dialog>
   );
 }
@@ -180,8 +198,16 @@ describe("useVideoDelete のフォーカス", () => {
   });
 
   it.each([
-    { name: "消すときに断られたら、フォーカスを「やめる」へ移す", code: "STATE_CONFLICT", want: "やめる" },
-    { name: "ほかの誤りなら、フォーカスを押した「削除する」に残す", code: "SAVE_FAILED", want: "削除する" },
+    {
+      name: "消すときに断られたら、フォーカスを「やめる」へ移す",
+      code: "STATE_CONFLICT",
+      want: () => screen.getByRole("button", { name: "やめる" }),
+    },
+    {
+      name: "保存に失敗したら、フォーカスを誤りの文へ移す",
+      code: "SAVE_FAILED",
+      want: () => screen.getByRole("alert"),
+    },
   ])("$name", async ({ code, want }) => {
     answerPreviewDelete({ descendantCount: 0 });
     answerDelete(appError(code));
@@ -198,7 +224,7 @@ describe("useVideoDelete のフォーカス", () => {
       expect(deleteCalls.at(-1)?.op).toBe("Delete");
     });
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: want }));
+      expect(document.activeElement).toBe(want());
     });
   });
 });

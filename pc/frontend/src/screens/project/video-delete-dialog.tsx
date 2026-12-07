@@ -14,8 +14,17 @@ type VideoDeleteDialogProps = {
 // 動画の削除の確かめ（デザインの BandMapD.dc.html の「削除の確認」）。Esc・「やめる」で閉じ、開く前の「…」へフォーカスが戻る。
 // 判断は use-video-delete.ts
 export function VideoDeleteDialog({ video, onClose, onDeleted }: VideoDeleteDialogProps) {
-  const { counting, descendantCount, bannerText, blocked, focusFirstButton, confirm, pending, confirmDisabled } =
-    useVideoDelete(video, onDeleted);
+  const {
+    counting,
+    descendantCount,
+    bannerText,
+    blocked,
+    focusFirstButton,
+    focusError,
+    confirm,
+    pending,
+    confirmDisabled,
+  } = useVideoDelete(video, onDeleted);
 
   const banner = () => {
     if (bannerText === null) {
@@ -28,7 +37,11 @@ export function VideoDeleteDialog({ video, onClose, onDeleted }: VideoDeleteDial
         </div>
       );
     }
-    return <Banner kind="destructive" {...bannerText} />;
+    return (
+      <div ref={focusError} tabIndex={-1} className="outline-none">
+        <Banner kind="destructive" {...bannerText} />
+      </div>
+    );
   };
 
   const body = () => {

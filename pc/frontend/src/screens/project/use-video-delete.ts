@@ -24,9 +24,15 @@ const focusFirstButton = (node: HTMLDivElement | null) => {
   node?.closest("dialog")?.querySelector("button")?.focus();
 };
 
+// 断られた以外の誤り（保存の失敗など）の文の ref に渡し、その文へフォーカスを移す（#196 の「誤りの文へフォーカスを移す」にそろえる）。
+// 送っている間は「削除する」を押せなくなりフォーカスが外れるので、読み上げで誤りが分かるように文で受ける。人が決めた（2026-12-07、PR #208）
+const focusError = (node: HTMLDivElement | null) => {
+  node?.focus();
+};
+
 // 動画の削除の確かめの判断（ui.md の「動画のメニュー」の削除）。開くと一緒に消える派生の本数を数え、「削除する」で動画と派生を削除し、
 // 消せたら知らせて onDeleted を呼ぶ。数えるときも消すときも、依頼があって断られたら、もう一度押しても同じなので「削除する」を押せなくし、
-// フォーカスを「やめる」へ移す。ほかの失敗は閉じずに Banner で出す
+// フォーカスを「やめる」へ移す。ほかの失敗は閉じずに Banner で出し、フォーカスを Banner へ移す
 export function useVideoDelete(video: VideoResponse, onDeleted: () => void) {
   const preview = useQuery(videoDeletePreviewQueryOptions(video.id));
   const mutation = useDeleteVideoMutation();
@@ -65,6 +71,8 @@ export function useVideoDelete(video: VideoResponse, onDeleted: () => void) {
     blocked,
     // 断られたときに Banner の ref に渡す
     focusFirstButton,
+    // 断られた以外の誤りのときに Banner の ref に渡す（受ける要素は tabIndex={-1} にする）
+    focusError,
     confirm,
     pending: mutation.isPending,
     confirmDisabled: preview.data === undefined || previewError !== null || blocked,
