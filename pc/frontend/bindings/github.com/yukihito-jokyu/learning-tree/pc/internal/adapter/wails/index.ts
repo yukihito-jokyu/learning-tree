@@ -51,6 +51,8 @@ export type {
     RequestLogListResponse,
     RequestLogResponse,
     RequestResponse,
+    RetryRequestRequest,
+    RetryRequestResponse,
     SaveVoiceRequest,
     SwitchAgentRequestRequest,
     SwitchAgentRequestResponse,

@@ -14,6 +14,7 @@ type requestUsecase interface {
 	Update(ctx context.Context, in usecase.UpdateRequestInput) (*usecase.UpdateRequestOutput, error)
 	SwitchAgent(ctx context.Context, in usecase.SwitchAgentRequestInput) (*usecase.SwitchAgentRequestOutput, error)
 	Cancel(ctx context.Context, in usecase.CancelRequestInput) (*usecase.CancelRequestOutput, error)
+	Retry(ctx context.Context, in usecase.RetryRequestInput) (*usecase.RetryRequestOutput, error)
 }
 
 // RequestService は画面から呼ぶ作成の依頼の操作。
@@ -111,6 +112,19 @@ func (s *RequestService) Cancel(ctx context.Context, req CancelRequestRequest) (
 	}
 
 	res := CancelRequestResponse(*out)
+
+	return &res, nil
+}
+
+// Retry は、失敗した依頼を待ちに戻し、待ちの最後に並べる（設計書の「失敗した依頼をもう一度試す」）。
+// 入力と usecase の入力は同じ項目なので、型の変換で渡す。
+func (s *RequestService) Retry(ctx context.Context, req RetryRequestRequest) (*RetryRequestResponse, error) {
+	out, err := s.uc.Retry(ctx, usecase.RetryRequestInput(req))
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	res := RetryRequestResponse(*out)
 
 	return &res, nil
 }

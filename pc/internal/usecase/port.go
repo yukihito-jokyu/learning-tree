@@ -141,8 +141,8 @@ type RequestRepository interface {
 	// UpdateAgent は、待ちのままで保存した版が r.Revision() - 1 のときだけ、作成の AI と版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdateAgent(ctx context.Context, r *request.Request) error
-	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・版を書き換える。
-	// 版が違えば ErrRevisionConflict を返す。
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
+	// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 
@@ -209,8 +209,8 @@ type RequestQueueRepository interface {
 	ListByState(ctx context.Context, state request.State) ([]*request.Request, error)
 	// CountActive は、待ち・作成中・取り消し中の依頼の数を返す。
 	CountActive(ctx context.Context) (int64, error)
-	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・版を書き換える。
-	// 版が違えば ErrRevisionConflict を返す。
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
+	// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 

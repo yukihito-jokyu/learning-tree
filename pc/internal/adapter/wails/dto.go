@@ -266,6 +266,16 @@ type CancelRequestResponse struct {
 	State string `json:"state"`
 }
 
+// RetryRequestRequest は、失敗した依頼をもう一度試すときの入力（設計書の「失敗した依頼をもう一度試す」の request_id）。
+type RetryRequestRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// RetryRequestResponse は、待ちに戻した依頼の新しい待ちの並び（設計書の success の queue_position。今の最大 + 1）。
+type RetryRequestResponse struct {
+	QueuePosition int64 `json:"queuePosition"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

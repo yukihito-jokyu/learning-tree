@@ -1028,10 +1028,11 @@ type fakeRequestRepository struct {
 	savedStates map[request.ID]savedState
 }
 
-// savedState は、UpdateState で書いた状態と版と、トランザクションの中で書いたか。
+// savedState は、UpdateState で書いた状態と版と待ちの並びと、トランザクションの中で書いたか。
 type savedState struct {
 	state    request.State
 	revision int64
+	position int64
 	inTx     bool
 }
 
@@ -1204,7 +1205,9 @@ func (r *fakeRequestRepository) UpdateState(ctx context.Context, req *request.Re
 		r.savedStates = map[request.ID]savedState{}
 	}
 
-	r.savedStates[req.ID()] = savedState{state: req.State(), revision: req.Revision(), inTx: inTx(ctx)}
+	r.savedStates[req.ID()] = savedState{
+		state: req.State(), revision: req.Revision(), position: req.QueuePosition(), inTx: inTx(ctx),
+	}
 
 	return nil
 }

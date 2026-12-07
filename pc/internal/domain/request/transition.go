@@ -11,7 +11,6 @@ import (
 const maxErrorSummaryLength = 200
 
 // transitions は、設計書の遷移の表（「作成の依頼の状態」）。状態ごとに、次に移れる状態を持つ。
-// もう一度試す遷移（failed → waiting）は、それを作る issue で足す。
 var transitions = map[State][]State{
 	// 処理役が取り出す・待ちを取り消す
 	StateWaiting: {StateRunning, StateCanceled},
@@ -20,8 +19,8 @@ var transitions = map[State][]State{
 	// 実行が止まった
 	StateCanceling: {StateCanceled},
 	StateDone:      {},
-	// 失敗をやめる
-	StateFailed:   {StateCanceled},
+	// 失敗をやめる・もう一度試す
+	StateFailed:   {StateCanceled, StateWaiting},
 	StateCanceled: {},
 }
 
@@ -77,8 +76,13 @@ func (r *Request) Fail(summary string, now time.Time) error {
 }
 
 // Postpone は、作成の AI が利用の上限に当たった依頼を待ちに戻す（遷移「running → waiting（作成のAIが利用の上限に当たった）」）。
-// 同じ順番で再開するので、待ちの並びは変えない。作成中でなければ ErrInvalidTransition を返す。
+// 同じ順番で再開するので、待ちの並びは変えない。作成中でなければ ErrInvalidTransition を返す
+// （失敗から待ちへは、もう一度試す Retry だけが移す）。
 func (r *Request) Postpone() error {
+	if r.state != StateRunning {
+		return ErrInvalidTransition
+	}
+
 	if err := r.moveTo(StateWaiting); err != nil {
 		return err
 	}

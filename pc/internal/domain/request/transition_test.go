@@ -68,6 +68,10 @@ func TestRequest_transitions(t *testing.T) {
 			wantState: request.StateWaiting,
 		},
 		{
+			name: "失敗は上限で待ちに戻せず ErrInvalidTransition", state: request.StateFailed,
+			do: func(r *request.Request) error { return r.Postpone() }, wantErr: request.ErrInvalidTransition,
+		},
+		{
 			name: "完了は待ちに戻せず ErrInvalidTransition", state: request.StateDone,
 			do: func(r *request.Request) error { return r.Postpone() }, wantErr: request.ErrInvalidTransition,
 		},

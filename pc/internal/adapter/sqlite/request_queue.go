@@ -76,8 +76,8 @@ func (r *RequestRepository) CountActive(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・版を書き換える。
-// 版が違えば usecase.ErrRevisionConflict を返す。
+// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
+// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば usecase.ErrRevisionConflict を返す。
 func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Request) error {
 	const q = `
 		UPDATE requests
@@ -86,6 +86,7 @@ func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Reques
 			error_summary = ?,
 			started_at = ?,
 			finished_at = ?,
+			queue_position = ?,
 			revision = ?
 		WHERE id = ?
 			AND revision = ?
@@ -96,6 +97,7 @@ func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Reques
 		sql.Null[string]{V: req.ErrorSummary(), Valid: req.ErrorSummary() != ""},
 		nullMilli(req.StartedAt()),
 		nullMilli(req.FinishedAt()),
+		req.QueuePosition(),
 		req.Revision(),
 		req.ID().String(),
 		req.Revision()-1,

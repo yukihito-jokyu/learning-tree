@@ -310,6 +310,20 @@ export interface RequestResponse {
 }
 
 /**
+ * RetryRequestRequest は、失敗した依頼をもう一度試すときの入力（設計書の「失敗した依頼をもう一度試す」の request_id）。
+ */
+export interface RetryRequestRequest {
+    "requestId": string;
+}
+
+/**
+ * RetryRequestResponse は、待ちに戻した依頼の新しい待ちの並び（設計書の success の queue_position。今の最大 + 1）。
+ */
+export interface RetryRequestResponse {
+    "queuePosition": number;
+}
+
+/**
  * SaveVoiceRequest は、使うエンジンと既定の声を保存するときの入力。
  */
 export interface SaveVoiceRequest {
