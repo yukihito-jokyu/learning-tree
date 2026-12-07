@@ -81,6 +81,7 @@
 | （作成のAIの道具の呼出しに）答える。人が決めた（2026-12-07、PR #179） | `Call` | `AppToolUsecase.Call` |
 | （声を）登録する。設計書の境界の名前が `VoiceService.Add` と決めている | `Add` | `VoiceService.Add` |
 | （起動時に）片付ける。人が決めた（2026-12-07、PR #182） | `Recover` | `VoiceUsecase.Recover` |
+| （プロジェクトを）開く（開いたことを記録する）。人が決めた（2026-12-07、PR #197） | `Open` | `ProjectUsecase.Open` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -194,6 +195,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 記録を読み取る（`op=map`。#49 では再生に要る項目だけ） | `video` | `List` | —（`videoListQueryOptions` で読む） |
 | 再生の枠で開く動画を取る（features.md の「動画を再生し再生した範囲を記録する」の1。完了の動画のフォルダを返す） | `video` | `Get` | —（`adapter/wails` の動画のファイルを配る部品が呼ぶ） |
 | 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
+| 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
 | 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
 | 再生した範囲と、保存してある同じ動画の重なる範囲と隣り合う範囲を1つにまとめる（domain の関数）。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRange.Merge` | — |
 
@@ -328,14 +330,14 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `useWatchedRange`（`observe`・`leave`・`watchedOf`） | `screens/project/` の、再生した範囲の判断を持つフック。枠から届いた位置を受ける・枠を離れるときに今の範囲を閉じて送る・帯に見せる範囲を返す | 人が決めた（2026-12-07、PR #193） |
 | `VideoPlayerOptions`（`onPosition`・`onLeave`） | `useVideoPlayer` の引数。枠から位置が届いたときと、枠を閉じるか別の動画や時刻へ移る直前を使う側へ知らせる | 人が決めた（2026-12-07、PR #193） |
 | `PlayTarget` | `useVideoPlayer.play` に渡す、再生の枠で開く動画（`id` と `durationMs`） | 人が決めた（2026-12-07、PR #193） |
-| `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出した（#51 で消した） | 人が決めた（2026-12-07、PR #193） |
+| `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出す | 人が決めた（2026-12-07、PR #193）。#51 で BandMap に置き換えて廃止（人が決めた、2026-12-07、PR #197） |
 | `video.Cut` | domain/video の、派生の切り出し点（親の動画の ID・親の中の時刻・用語）。`Video.Cut` は元の動画なら false を返す | 人が決めた（2026-12-07、PR #197） |
 | `VideoRepository.ListFailedIDs` | usecase の port の、プロジェクトの中で作成の依頼が失敗している動画の ID を返すメソッド | 人が決めた（2026-12-07、PR #197） |
 | `failed` | 記録を読み取る（op=map）の項目。作成中の動画の作成の依頼が失敗しているか。帯に「失敗」を付ける | 人が決めた（2026-12-07、PR #197） |
 | `BandMap`（`BandMapLane`・`BandMapCut`） | `web/ui/src/map/` の、帯のマップを描く部品と、1本の帯と切り出し点の値 | 人が決めた（2026-12-07、PR #197） |
 | `useBandMap`（`layoutBands`・`BandRow`） | `screens/project/` の、動画を帯の並びと位置に置くフックと、並べる関数と、1本の帯の値 | 人が決めた（2026-12-07、PR #197） |
 | `ProjectBandMap` | `screens/project/` の、プロジェクトの動画を帯のマップに出す部品 | 人が決めた（2026-12-07、PR #197） |
-| `ProjectService.Open`・`ProjectUsecase.Open`・`OpenProjectInput`・`ProjectRepository.UpdateOpenedAt` | 表示の記録を保存する（op=open）の窓口と、projects.opened_at だけを書くメソッド | 設計書の名前（op=open・opened_at）から導いた |
+| `ProjectService.Open`・`ProjectUsecase.Open`・`OpenProjectInput`・`ProjectRepository.UpdateOpenedAt` | 表示の記録を保存する（op=open）の窓口と、projects.opened_at だけを書くメソッド | 人が決めた（2026-12-07、PR #197） |
 
 ### 2.9 作成のAIのモデル
 
