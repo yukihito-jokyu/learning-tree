@@ -311,3 +311,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `Video.Playable` | domain/video の、再生の枠で開ける（完了の）動画かを返すメソッド | 人が決めた（2026-12-07、PR #187） |
 | `motion-bridge.js` | `adapter/wails` に埋め込み、動画の `index.html` に差し込む台本。motion-deck の再生の部品と画面を postMessage でつなぐ | 人が決めた（2026-12-07、PR #187） |
 | `motion:hello`・`motion:start`・`motion:toggle`・`motion:ready`・`motion:failed`・`motion:position` | 画面と `motion-bridge.js` の間の知らせの `type`。台本が名乗る・時刻から再生を頼む・一時停止と再生を切り替える・再生の部品がそろった・そろわなかった・位置（`ms`）と再生中か（`playing`） | 人が決めた（2026-12-07、PR #187） |
+| `GuardRuntime` | `adapter/wails` の、画面以外から Wails の受け口への要求を 403 で断る Middleware。`/wails/runtime` は `x-wails-client-id` 付きの POST だけを通す。`AssetOptions.Middleware` のいちばん外側に付ける | 人が決めた（2026-12-07、PR #187） |
