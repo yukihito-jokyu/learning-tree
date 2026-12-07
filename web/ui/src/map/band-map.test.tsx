@@ -132,9 +132,14 @@ describe("BandMap の操作", () => {
     const { container } = render(
       <BandMap lanes={[root, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
-    const cut = screen.getByRole("button", { name: "「EOF」0:30 から再生する" }).parentElement;
-    // 切り出し点は 30秒で 60px。輪の中心を合わせて 48〜72px、帯の中心 44px の上下 12px
-    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["48", "32", "24", "24"]);
+    const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
+    const cut = button.parentElement;
+    // 切り出し点は 30秒で 60px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "28", "32", "32"]);
+    expect(cut?.classList).toContain("pointer-events-none");
+    expect(button.classList).toContain("size-6");
+    expect(button.classList).toContain("pointer-events-auto");
+    expect(button.classList).toContain("focus-visible:ring-offset-2");
     const time = [...container.querySelectorAll("foreignObject")].find((item) => item.textContent === "0:30");
     expect(time?.classList).toContain("pointer-events-none");
     expect(time?.querySelector("button")).toBeNull();

@@ -51,6 +51,8 @@ const deeperThickness = 10;
 const thicknesses = [rootThickness, childThickness, grandchildThickness, deeperThickness] as const;
 const minThickness = 8;
 const minTarget = 24;
+// 切り出し点のフォーカスの輪（focus-ring の 2px と、離す 2px）が foreignObject に切られないよう、箱を周りに広げる幅
+const focusRingSpace = 4;
 // 枝の帯の上の行は、枝の線から少し右に寄せる。元の動画は帯の左端にそろえる
 const childHeaderGap = 8;
 const rootHeaderShift = -4;
@@ -178,11 +180,18 @@ function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: ()
           {cut.time}
         </span>
       </foreignObject>
-      <foreignObject x={x - half(minTarget)} y={box.mid - half(minTarget)} width={minTarget} height={minTarget}>
+      {/* 箱は輪の分だけ広げ、広げた所は押せない（下の帯が受ける）。押せるのはボタンの 24px だけ */}
+      <foreignObject
+        x={x - half(minTarget) - focusRingSpace}
+        y={box.mid - half(minTarget) - focusRingSpace}
+        width={minTarget + focusRingSpace * sides}
+        height={minTarget + focusRingSpace * sides}
+        className="pointer-events-none"
+      >
         <button
           type="button"
           aria-label={cut.label}
-          className="flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="pointer-events-auto m-1 flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           onClick={onPlay}
         >
           <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
