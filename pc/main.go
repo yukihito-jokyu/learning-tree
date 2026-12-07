@@ -61,6 +61,9 @@ const (
 	// 処理役が作成中の依頼を待つのと同じ5秒にする。
 	appToolShutdownTimeout = 5 * time.Second
 
+	// cleanupInterval は、起動している間に30日後の掃除を行う間隔（設計書の「題を変える・削除する・元に戻す・30日後に消す」の5）。
+	cleanupInterval = 24 * time.Hour
+
 	// specTimeout は、PC の性能を読む命令の答えを待つ上限（設計書の「PCの性能を調べてエンジンを勧める」の1）。
 	specTimeout = 5 * time.Second
 	// sysctlPath と nvidiaSMIName は、性能を読む命令。nvidia-smi は NVIDIA のドライバーが PATH に入れる。
@@ -428,6 +431,14 @@ func prepare(
 	)))
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
+	// 30日後の掃除を、起動時と起動している間の24時間ごとに行う。画面の受付を待たせないよう別の流れで行い、終了の手順8で止める
+	cleanup := usecase.NewCleanup(videoRepo, projectRepo, folders, notifier)
+	res.stopCleanup = runUntilStopped(ctx, func(ctx context.Context) error {
+		runCleanup(ctx, cleanup)
+
+		return nil
+	})
+
 	// 作成の AI に渡したアプリの道具の呼出しを受ける。受け口は終了の手順8で、処理役と部品を止めた後に閉じる
 	appTools := usecase.NewAppToolUsecase(
 		worker,
@@ -469,6 +480,25 @@ func prepare(
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
 	return nil
+}
+
+// runCleanup は、すぐに30日後の掃除を1回行い、その後は ctx が止まるまで cleanupInterval ごとに行う。
+// 消せなかったまとまりは次の掃除で続きから消すので、失敗はログに残して続ける。
+func runCleanup(ctx context.Context, cleanup *usecase.Cleanup) {
+	ticker := time.NewTicker(cleanupInterval)
+	defer ticker.Stop()
+
+	for {
+		if err := cleanup.Run(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "cleanup deleted videos failed", "error", err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // runUntilStopped は、run を別の流れで動かし、止めて戻るのを待つ関数を返す。
@@ -523,12 +553,14 @@ type resources struct {
 	stopVoice context.CancelFunc
 	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
 	stopInspect func()
+	// stopCleanup は、30日後の掃除を止めて待つ。記録を閉じる前に呼ぶ
+	stopCleanup func()
 }
 
 // close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
 // 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める。依頼の取り消しは10秒待つが、終了のときは取り消しを始めた時から
-// 5秒で打ち切る（AgentPrompt.Shutdown）。続けて voice_speak と deck_voice が続けている合成を止めて待ち（5秒まで）、作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
-// ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
+// 5秒で打ち切る（AgentPrompt.Shutdown）。続けて voice_speak と deck_voice が続けている合成を止めて待ち（5秒まで）、
+// 作成の AI の部品と、起動のときの性能の調べと、30日後の掃除を止め、記録を閉じ、ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
 
@@ -557,6 +589,10 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopInspect != nil {
 		r.stopInspect()
+	}
+
+	if r.stopCleanup != nil {
+		r.stopCleanup()
 	}
 
 	if r.db != nil {

@@ -17,6 +17,15 @@ const maxDurationMs = 24 * 60 * 60 * 1000
 // folderPrefix は、動画のフォルダの、プロジェクトのフォルダからの相対パスの頭（設計書の videos.folder_name の videos/<id>）。
 const folderPrefix = "videos/"
 
+// keepDeleted は、削除した動画を元に戻せる期間（設計書の「削除の30日は2592000000ミリ秒」）。
+const keepDeleted = 2592000000 * time.Millisecond
+
+// CleanupCutoff は、今が now のときに30日後の掃除の対象になる、削除した時刻の上限を返す。削除した時刻がこれ以下
+// （deleted_at+2592000000 が now 以下）のまとまりが掃除の対象で、これより後なら元に戻せる（設計書の「時刻と等号」）。
+func CleanupCutoff(now time.Time) time.Time {
+	return now.Add(-keepDeleted)
+}
+
 // State は動画の状態。値は設計書の「動画の状態」の状態名と同じ文字列。
 type State string
 

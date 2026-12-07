@@ -247,6 +247,36 @@ func TestVideo_Delete(t *testing.T) {
 	}
 }
 
+func TestCleanupCutoff(t *testing.T) {
+	t.Parallel()
+
+	deletedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		// afterMs は、削除してから今までのミリ秒
+		afterMs int64
+		want    bool
+	}{
+		{name: "30日の1ミリ秒前は対象にしない（元に戻せる）", afterMs: 2592000000 - 1, want: false},
+		{name: "ちょうど30日は対象にする", afterMs: 2592000000, want: true},
+		{name: "30日の1ミリ秒後も対象にする", afterMs: 2592000000 + 1, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			now := deletedAt.Add(time.Duration(tt.afterMs) * time.Millisecond)
+
+			got := !deletedAt.After(video.CleanupCutoff(now))
+			if got != tt.want {
+				t.Errorf("削除した時刻 <= CleanupCutoff(今) = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseID(t *testing.T) {
 	t.Parallel()
 

@@ -743,6 +743,7 @@ app.RegisterService(application.NewService(projectService))
 - **エラー**：下位のエラーは `fmt.Errorf("<何をしていたか>: %w", err)` で包む。判定は `errors.Is` と `errors.AsType[T](err)`（`errors.As` は lint で止まる）
 - **戻り値**：戻り値に名前を付けない（lint で止まる）
 - **ログ**：`log/slog` を使い、出すのは `adapter/wails` の `toAppError` と、`main.go` の起動と終了（起動の失敗・終了の行・後片付けの失敗）だけ。キーは snake_case
+  - 例外：30日後の掃除（rules 3.7 の `Cleanup`）の失敗は、`main.go` で Warn に出して掃除を続ける。学習者には見せない（人が決めた（2026-12-08、PR #212））
 - **context**：I/O をする関数は第1引数に `ctx context.Context` を取る。struct に持たない。`context.Background()` は `main.go` でだけ使う
 - **命名**：パッケージ名は小文字の単数。`project.ProjectID` ではなく `project.ID`
 - **コメント**：公開する型と関数には、何をするかが分かる日本語のコメントを付ける
