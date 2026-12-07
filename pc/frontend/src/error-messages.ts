@@ -89,6 +89,11 @@ const messages: Record<string, ErrorText> = {
     title: "30日を過ぎたため戻せません。",
     description: "削除から30日を過ぎた動画は、元に戻せずに消えます。",
   },
+  // 切り出し元を付け替えるときに、付け替え先が自分か自分の派生だった（ui.md の「動画のメニュー」の CYCLE の文）
+  CYCLE: {
+    title: "自分の派生には付け替えられません。",
+    description: "自分と自分の派生のほかの動画を選んでください。",
+  },
   VIDEO_NOT_FOUND: {
     title: "動画が見つかりませんでした。",
     description: "削除されたかもしれません。閉じて、マップを確かめてください。",

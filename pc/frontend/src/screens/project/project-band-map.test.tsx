@@ -41,6 +41,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => watched}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={vi.fn<(video: VideoResponse) => void>()}
+        onReparent={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
@@ -67,6 +68,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => []}
         onPlay={onPlay}
         onRename={vi.fn<(video: VideoResponse) => void>()}
+        onReparent={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
@@ -83,6 +85,7 @@ describe("ProjectBandMap", () => {
   ] as const)("帯の上の行の「…」から「$item」を選ぶと、その動画で $want を呼ぶ", async ({ item, want }) => {
     const handlers = {
       onRename: vi.fn<(video: VideoResponse) => void>(),
+      onReparent: vi.fn<(video: VideoResponse) => void>(),
       onDelete: vi.fn<(video: VideoResponse) => void>(),
     };
     const user = userEvent.setup();
@@ -115,6 +118,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => []}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={onRename}
+        onReparent={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
@@ -159,6 +163,7 @@ describe("ProjectBandMap の帯の上の行", () => {
         watchedOf={() => []}
         onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
         onRename={vi.fn<(item: VideoResponse) => void>()}
+        onReparent={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
@@ -185,6 +190,7 @@ function renderMap() {
       watchedOf={() => []}
       onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
       onRename={vi.fn<(video: VideoResponse) => void>()}
+      onReparent={vi.fn<(video: VideoResponse) => void>()}
       onDelete={vi.fn<(video: VideoResponse) => void>()}
     />,
   );
@@ -257,5 +263,44 @@ describe("ProjectBandMap の「…」の Tooltip", () => {
     expect(bubble()?.classList).toContain("fixed");
     expect(bubble()?.style.getPropertyValue("left")).toBe("300px");
     expect(bubble()?.style.getPropertyValue("top")).toBe("144px");
+  });
+});
+
+describe("ProjectBandMap の付け替え", () => {
+  it("「別の動画に付け替える」は完了の派生の「…」にだけ出し、選ぶとその派生で onReparent を呼ぶ", async () => {
+    const derived: VideoResponse = {
+      ...root,
+      id: "d",
+      parentVideoId: root.id,
+      cutTimeMs: twoMinutesMs,
+      term: "Reader",
+      title: "Reader とは",
+      durationMs: twoMinutesMs,
+    };
+    const making: VideoResponse = { ...derived, id: "m", title: "作っている派生", state: "making", durationMs: 0 };
+    const onReparent = vi.fn<(video: VideoResponse) => void>();
+    const user = userEvent.setup();
+    render(
+      <ProjectBandMap
+        videos={[root, derived, making]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={vi.fn<(video: VideoResponse) => void>()}
+        onReparent={onReparent}
+        onDelete={vi.fn<(video: VideoResponse) => void>()}
+      />,
+    );
+    const item = { name: "別の動画に付け替える" };
+    await user.click(screen.getByRole("button", { name: "Go の io を学ぶのメニュー" }));
+    expect(screen.queryByRole("menuitem", item)).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "作っている派生のメニュー" }));
+    expect(screen.queryByRole("menuitem", item)).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Reader とはのメニュー" }));
+    await user.click(screen.getByRole("menuitem", item));
+    expect(onReparent).toHaveBeenCalledWith(derived);
   });
 });
