@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { requestListQueryOptions } from "../../queries/request";
-import { QueueCancel } from "./queue-cancel";
+import { QueueContent } from "./queue-content";
 import {
   answerCancel,
   answerList,
@@ -16,9 +16,14 @@ import {
 } from "./queue-fakes";
 import { detailTitleId, screenTitleId } from "./use-queue-cancel";
 
-vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
-  RequestService: (await import("./queue-fakes")).fakeRequestService,
-}));
+vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => {
+  const fakes = await import("./queue-fakes");
+  return {
+    RequestService: fakes.fakeRequestService,
+    AgentConnectionService: fakes.fakeAgentConnectionService,
+    RequestLogService: fakes.fakeRequestLogService,
+  };
+});
 vi.mock("@learning-tree/ui/components/toast", async () => ({
   showToast: (await import("./queue-fakes")).fakeShowToast,
 }));
@@ -54,34 +59,6 @@ const settle = () =>
     setTimeout(resolve, 0);
   });
 
-// 画面と同じく一覧を TanStack Query で読み、見出しと、選んでいる依頼の題と「依頼を取り消す」を置く。
-// 選んでいる依頼が一覧から消えたら、画面と同じく残った最初の依頼を選ぶ
-async function renderCancel(selectedId: string) {
-  function Harness() {
-    const { data } = useQuery(requestListQueryOptions());
-    const selected = data?.find((request) => request.id === selectedId) ?? data?.[0];
-    return (
-      <div>
-        <h1 id={screenTitleId} tabIndex={-1}>
-          作成キュー
-        </h1>
-        {selected === undefined ? null : (
-          <>
-            <h2 id={detailTitleId} tabIndex={-1}>
-              {selected.title}
-            </h2>
-            <QueueCancel key={selected.id} request={selected} title={selected.title} />
-          </>
-        )}
-      </div>
-    );
-  }
-  render(<Harness />, { wrapper: queryWrapper().wrapper });
-  await waitFor(() => {
-    expect(document.querySelector("h2")).not.toBeNull();
-  });
-}
-
 const step = async (run: () => void) => {
   await act(async () => {
     run();
@@ -89,6 +66,39 @@ const step = async (run: () => void) => {
     await settle();
   });
 };
+
+// 台の依頼の id から題を引く
+const titles: Record<string, string> = { f: "固有値", w: "行列", r: "内積", x: "行列" };
+const titleOf = (id: string) => titles[id] ?? id;
+
+// 画面と同じく一覧を読み、見出しと作成キューの中身を置く台
+function Harness() {
+  const { data } = useQuery(requestListQueryOptions());
+  return (
+    <div>
+      <h1 id={screenTitleId} tabIndex={-1}>
+        作成キュー
+      </h1>
+      {data === undefined ? null : <QueueContent requests={data} />}
+    </div>
+  );
+}
+
+// 台を描き、selectedId を渡すとその行を押して選ぶ。
+// 渡さなければ画面と同じく先頭の行が選ばれ、読み直しで並びが替わると右の枠も先頭の行に替わる
+async function renderCancel(selectedId?: string) {
+  render(<Harness />, { wrapper: queryWrapper().wrapper });
+  await waitFor(() => {
+    expect(document.querySelector("aside h2")).not.toBeNull();
+  });
+  if (selectedId !== undefined) {
+    await step(() => {
+      [...document.querySelectorAll("tbody tr")]
+        .find((tr) => tr.textContent.includes(titleOf(selectedId)))
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+  }
+}
 
 function button(name: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll("button")].find((b) => b.textContent === name);
@@ -269,4 +279,71 @@ describe("QueueCancel の取り消す", () => {
       }
     });
   }
+});
+
+describe("QueueCancel の、断られて右の枠が替わったとき", () => {
+  // 断られた時には一覧の読み直しが済んでいて、選んでいた依頼が並びの下へ移るか消え、右の枠が別の依頼に替わる（QueueCancel は作り直される）。
+  // それでも「状態が変わりました」を作成キューの中身の上に出し、その文へフォーカスを移す
+  const cases: Array<{
+    name: string;
+    list: readonly RequestResponse[];
+    answer: Error;
+    after: readonly RequestResponse[];
+    // 断られた後の右の枠の題。右の枠が無ければ null
+    wantDetail: string | null;
+  }> = [
+    {
+      name: "確かめの間に作成が終わって STATE_CONFLICT なら、右の枠が先頭の待ちに替わっても誤りを出す",
+      list: [runningRequest, waitingRequest],
+      answer: appError("STATE_CONFLICT", "done"),
+      after: [{ ...runningRequest, state: "done", revision: 2 }, waitingRequest],
+      wantDetail: "行列",
+    },
+    {
+      name: "ほかで先に取り消されて REQUEST_NOT_FOUND なら、一覧が空になっても誤りを出す",
+      list: [waitingRequest],
+      answer: appError("REQUEST_NOT_FOUND"),
+      after: [],
+      wantDetail: null,
+    },
+  ];
+
+  for (const tt of cases) {
+    it(tt.name, async () => {
+      answerList(tt.list, tt.after);
+      answerCancel(tt.answer);
+      await renderCancel();
+
+      await step(() => {
+        press("依頼を取り消す");
+      });
+      await step(() => {
+        press("取り消す");
+      });
+
+      expect(dialogOpen()).toBe(false);
+      expect(shownToasts).toEqual([]);
+      expect(document.querySelector("aside h2")?.textContent ?? null).toBe(tt.wantDetail);
+      expect(document.body.textContent).toContain("状態が変わりました。");
+      expect(focusName()).toBe("誤り");
+    });
+  }
+
+  it("行を選び直すと、誤りを消す", async () => {
+    answerList([runningRequest, waitingRequest], [{ ...runningRequest, state: "done", revision: 2 }, waitingRequest]);
+    answerCancel(appError("STATE_CONFLICT", "done"));
+    await renderCancel();
+    await step(() => {
+      press("依頼を取り消す");
+    });
+    await step(() => {
+      press("取り消す");
+    });
+
+    await step(() => {
+      document.querySelector("tbody tr")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(document.body.textContent).not.toContain("状態が変わりました。");
+  });
 });

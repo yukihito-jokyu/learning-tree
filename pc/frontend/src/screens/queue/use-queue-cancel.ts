@@ -14,7 +14,28 @@ export type QueueCancelOptions = {
   request: RequestResponse;
   // 確かめの題に出す依頼の題
   title: string;
+  // 取り消せずに閉じたときの誤りを、依頼ごとに作り直されない作成キューの中身で持つもの（useQueueCancelNotice）
+  notice: CancelNotice;
 };
+
+// 取り消せずに閉じたときの誤りの要素の id
+export const cancelNoticeId = "queue-cancel-notice";
+
+// 取り消せずに閉じたときの誤り。依頼ごとに作り直す QueueCancel ではなく、作成キューの中身（QueueContent）で持つ。
+// 断られた時には一覧の読み直しが済んでいて、選んでいた依頼が完了で並びの下へ移るか一覧から消え、右の枠が別の依頼に
+// 替わって QueueCancel が作り直されるため。行を選び直したときと、次に確かめを開いたときに消す
+export function useQueueCancelNotice() {
+  const [notice, setNotice] = useState<ErrorText | null>(null);
+  return {
+    notice,
+    show: setNotice,
+    clear: () => {
+      setNotice(null);
+    },
+  };
+}
+
+export type CancelNotice = ReturnType<typeof useQueueCancelNotice>;
 
 // 取り消せる状態（設計書の「waiting・running・failed・cancelingで許可する」）。取り消し中は止まるのを待つだけなので出さない
 const cancelableStates = new Set(["waiting", "running", "failed"]);
@@ -43,11 +64,6 @@ export function canceledToast(state: string, title: string): string {
     : `「${title}」の依頼を取り消しました`;
 }
 
-// 閉じた後に右の枠に残す誤りの要素の id
-function closedErrorId(requestId: string): string {
-  return `queue-cancel-error-${requestId}`;
-}
-
 // id の要素へフォーカスを移す
 function focusById(id: string) {
   document.querySelector<HTMLElement>(`#${id}`)?.focus();
@@ -61,18 +77,15 @@ const focusFirstButton = (node: HTMLDivElement | null) => {
 
 // 「依頼を取り消す」で確かめを開き、「取り消す」で中核を呼ぶ。開いたときは「やめる」へフォーカスが移る（Dialog）。
 // 確かめは外側を押しても閉じない（Dialog は scrim の上の押下で閉じない）。Esc と「やめる」で閉じる。
-// 取り消せたら閉じて知らせ、フォーカスを右の枠の題か画面の見出しへ移す。状態が変わっていたか依頼が無かったら、閉じて右の枠に誤りを残し、
-// その文へフォーカスを移す。ほかの失敗は閉じずに Banner で出し、「やめる」へフォーカスを移す（focusFirstButton）。
+// 取り消せたら閉じて知らせ、フォーカスを右の枠の題か画面の見出しへ移す。状態が変わっていたか依頼が無かったら、閉じて作成キューの中身に
+// 誤りを残し（notice）、その文へフォーカスを移す。右の枠が別の依頼に替わってこの部品が作り直されていても同じにする。ほかの失敗は閉じずに Banner で出し、「やめる」へフォーカスを移す（focusFirstButton）。
 // 閉じるのは flushSync で描いてから行い、dialog の close がフォーカスを戻した後で移す（rules 10.10）
-export function useQueueCancel({ request, title }: QueueCancelOptions) {
+export function useQueueCancel({ request, title, notice }: QueueCancelOptions) {
   const mutation = useCancelRequestMutation();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   // 確かめの中の Banner に出す誤り
   const [error, setError] = useState<ErrorText | null>(null);
-  // 閉じた後に右の枠に残す誤り
-  const [closedError, setClosedError] = useState<ErrorText | null>(null);
-  const errorId = closedErrorId(request.id);
 
   const confirm = async () => {
     if (pending) {
@@ -95,9 +108,9 @@ export function useQueueCancel({ request, title }: QueueCancelOptions) {
         flushSync(() => {
           setPending(false);
           setOpen(false);
-          setClosedError(stateConflictText);
+          notice.show(stateConflictText);
         });
-        focusById(errorId);
+        focusById(cancelNoticeId);
         return;
       }
       flushSync(() => {
@@ -111,7 +124,7 @@ export function useQueueCancel({ request, title }: QueueCancelOptions) {
     cancelable: cancelableStates.has(request.state),
     open: () => {
       setError(null);
-      setClosedError(null);
+      notice.clear();
       setOpen(true);
     },
     dialogOpen: open,
@@ -126,7 +139,5 @@ export function useQueueCancel({ request, title }: QueueCancelOptions) {
     body: cancelText(request.state),
     error,
     focusFirstButton,
-    closedError,
-    closedErrorId: errorId,
   };
 }

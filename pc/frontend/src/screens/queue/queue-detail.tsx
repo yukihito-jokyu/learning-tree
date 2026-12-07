@@ -13,6 +13,8 @@ type QueueDetailProps = {
   // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
   requests: ReadonlyArray<QueueRow["request"]>;
   row: QueueRow;
+  // 取り消せずに閉じたときの誤りの置き場（QueueContent が持つ）
+  cancelNotice: Parameters<typeof QueueCancel>[0]["notice"];
 };
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
@@ -20,7 +22,7 @@ type QueueDetailProps = {
 // 待ちの依頼には「順番を変える」「指示文を直す」「AIを変える」を、待ち・作成中・失敗の依頼には「依頼を取り消す」を出す。
 // もう一度試すは、その issue で足す。下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べ、
 // デザインに無い「AIを変える」はその下に、「依頼を取り消す」はデザインどおりいちばん下に置く
-export function QueueDetail({ requests, row }: QueueDetailProps) {
+export function QueueDetail({ requests, row, cancelNotice }: QueueDetailProps) {
   const { request } = row;
   const { facts, running, waiting, log, titleId } = useQueueDetail(row);
   return (
@@ -88,7 +90,7 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
         </div>
         <QueueAgentSwitch key={`agent-${request.id}`} request={request} />
         {log.open ? <QueueLog id="queue-log" log={log} /> : null}
-        <QueueCancel key={`cancel-${request.id}`} request={request} title={row.title} />
+        <QueueCancel key={`cancel-${request.id}`} request={request} title={row.title} notice={cancelNotice} />
       </div>
     </aside>
   );

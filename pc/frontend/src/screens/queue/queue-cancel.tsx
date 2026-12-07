@@ -1,12 +1,12 @@
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { Dialog } from "@learning-tree/ui/components/dialog";
-import type { QueueCancelOptions } from "./use-queue-cancel";
-import { useQueueCancel } from "./use-queue-cancel";
+import type { CancelNotice, QueueCancelOptions } from "./use-queue-cancel";
+import { cancelNoticeId, useQueueCancel } from "./use-queue-cancel";
 
 // 依頼の「依頼を取り消す」のボタンと確かめ（デザインの Queue.dc.html の右の枠のいちばん下と、取り消しの確認）。
 // 確かめは元に戻せない操作の Dialog で、最初に「やめる」へフォーカスが移り、外側を押しても閉じない。判断は use-queue-cancel.ts
-export function QueueCancel({ request, title }: QueueCancelOptions) {
+export function QueueCancel({ request, title, notice }: QueueCancelOptions) {
   const {
     cancelable,
     open,
@@ -18,9 +18,7 @@ export function QueueCancel({ request, title }: QueueCancelOptions) {
     body,
     error,
     focusFirstButton,
-    closedError,
-    closedErrorId,
-  } = useQueueCancel({ request, title });
+  } = useQueueCancel({ request, title, notice });
   return (
     <>
       {cancelable ? (
@@ -28,16 +26,6 @@ export function QueueCancel({ request, title }: QueueCancelOptions) {
           依頼を取り消す
         </Button>
       ) : null}
-      {closedError === null ? null : (
-        // 取り消せずに閉じたときの、フォーカスの行き先。Tab では止まらない
-        <div
-          id={closedErrorId}
-          tabIndex={-1}
-          className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Banner kind="destructive" title={closedError.title} description={closedError.description} />
-        </div>
-      )}
       <Dialog
         open={dialogOpen}
         title={dialogTitle}
@@ -59,5 +47,21 @@ export function QueueCancel({ request, title }: QueueCancelOptions) {
         </div>
       </Dialog>
     </>
+  );
+}
+
+// 取り消せずに閉じたときの誤り（「状態が変わりました」）。作成キューの中身の上に出し、フォーカスの行き先にする。Tab では止まらない
+export function QueueCancelNotice({ notice }: { notice: CancelNotice }) {
+  if (notice.notice === null) {
+    return null;
+  }
+  return (
+    <div
+      id={cancelNoticeId}
+      tabIndex={-1}
+      className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Banner kind="destructive" title={notice.notice.title} description={notice.notice.description} />
+    </div>
   );
 }

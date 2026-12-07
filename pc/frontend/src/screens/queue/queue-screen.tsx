@@ -1,16 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { EmptyState } from "@learning-tree/ui/components/empty-state";
 import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
-import { ClockIcon } from "@learning-tree/ui/icons/clock";
 import { errorMessage } from "../../error-messages";
 import { requestListQueryOptions } from "../../queries/request";
 import { QueueContent } from "./queue-content";
 import { screenTitleId } from "./use-queue-cancel";
 
 // 作成キューの画面（ui.md の「作成キュー」、デザインの Queue.dc.html）。見出しの下に絞り込みと件数、
-// その下に依頼の一覧と、選んだ依頼の中身を並べる。queue_changed を受けると読み直す（notifications.ts）
+// その下に依頼の一覧と、選んだ依頼の中身を並べる（依頼が無いときの空の画面も QueueContent）。queue_changed を受けると読み直す（notifications.ts）
 export function QueueScreen() {
   const { data, error, isPending, refetch } = useQuery(requestListQueryOptions());
 
@@ -33,15 +31,6 @@ export function QueueScreen() {
           onRetry={() => {
             void refetch();
           }}
-        />
-      );
-    }
-    if (data.length === 0) {
-      return (
-        <EmptyState
-          icon={<ClockIcon className="size-8" />}
-          title="ここに出る依頼はありません"
-          description="プロジェクトのマップの「動画を作る」で頼むと、ここに入ります。"
         />
       );
     }
