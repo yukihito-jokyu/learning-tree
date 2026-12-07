@@ -149,6 +149,9 @@
     "**/dist/**",
     "**/node_modules/**",
     "pc/frontend/bindings/**",
+    // 試作から写して実行ファイルに組み込む motion-deck と local-tts。手で直さない
+    "pc/internal/infra/bundle/motion-deck/**",
+    "pc/internal/infra/bundle/local-tts/**",
     "mobile/frontend/bindings/**",
     "**/routeTree.gen.ts",
     "relay/.wrangler/**",

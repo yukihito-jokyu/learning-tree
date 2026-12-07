@@ -55,7 +55,7 @@ func TestClient_Guide(t *testing.T) {
 			f := newFixture(t, nil)
 			if !tt.noMotionDeck {
 				md := filepath.Join(f.dir, "motion-deck")
-				writeFile(t, filepath.Join(md, "template", "default", "style.md"), "# 見た目の決まり\n")
+				writeFile(t, filepath.Join(md, "references", "style.md"), "# 見た目の決まり\n")
 				writeFile(t, filepath.Join(md, "references", "authoring.md"), "# 書き方\n")
 				writeFile(t, filepath.Join(md, "references", "narration.md"), "# ナレーション\n")
 			}

@@ -26,6 +26,7 @@ pc/
     adapter/sqlite/migrations/     0001_<内容>.sql …
     adapter/<相手>/                 acp・command・relay・youtube・keyring・folder・voicevox（6 章）
     infra/config/                  アプリのデータのフォルダの場所（7 章）
+    infra/bundle/                  実行ファイルに組み込む motion-deck と local-tts（試作から写したもの。手で直さない）と、その展開（7 章）
     infra/database/                SQLite を開く
     infra/logger/                  slog と logs/app.log（7 章）
   frontend/                        画面（10 章）
@@ -714,6 +715,7 @@ CREATE TABLE projects (
 
 - infra は技術的な初期化だけを書く。環境変数は `infra/config` でだけ読む（lint で止まる）。SQLite は `infra/database` でだけ開く。ただし adapter/sqlite のテストの中では、adapter から infra を import できない（lint で止まる）ので、`sql.Open` で直に開く
 - 設定は、アプリの記録（表 `app_settings`）と OS の資格情報（`adapter/keyring`）に置く（設計書）。`infra/config` が決めるのは、アプリのデータのフォルダの場所だけ。場所は設計書の `app_data_folder` と判断「PCアプリはWailsのv3…」に従う
+- `infra/bundle` は、組み込んだ motion-deck と local-tts を起動の手順4で `runtime/<名前>/<版>/` に展開する。版のフォルダがあり、組み込んだファイルが全て同じ中身なら展開し直さない。展開は一時のフォルダに書いてから名前を変え、`runtime/<名前>` を根にした `os.Root` の中だけで書く。展開できなければ起動の失敗にする。今の版を展開できた後に `bundle.RemoveOldVersions` で今の版でない版のフォルダを消し、消せなくても起動は止めずに `main.go` でログに出す（人が決めた、2026-12-07、PR #205）
 - `infra/logger` は、slog の出力先を `logs/app.log` にし、10MiB を超えたら入れ替え、5つまで残す（設計書の `app_data_folder`）。入れ替えは外の部品を使わずに書く
 - SQLite は modernc.org/sqlite で開き、`_pragma=foreign_keys(1)` と `_pragma=busy_timeout(5000)` を付け、`db.SetMaxOpenConns(1)` にする（書き込みを1本にするため）
 - DI は `main.go` でだけ、手書きで行う。生成の順は infra → adapter（sqlite・外のつなぎ・notifier）→ usecase → adapter/wails のサービス

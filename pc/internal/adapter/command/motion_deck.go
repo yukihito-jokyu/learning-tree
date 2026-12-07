@@ -109,7 +109,7 @@ func (c *Client) motion(ctx context.Context, name, deck string, args ...string) 
 func guideFile(section agentconnection.GuideSection) string {
 	switch section {
 	case agentconnection.GuideStyle:
-		return filepath.Join("template", "default", "style.md")
+		return filepath.Join("references", "style.md")
 	case agentconnection.GuideAuthoring:
 		return filepath.Join("references", "authoring.md")
 	case agentconnection.GuideNarration:

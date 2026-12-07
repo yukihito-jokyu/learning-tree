@@ -1,6 +1,9 @@
 pnpm-lock.yaml
 **/dist
 pc/frontend/bindings
+# 試作から写して実行ファイルに組み込む motion-deck と local-tts。手で直さない
+pc/internal/infra/bundle/motion-deck
+pc/internal/infra/bundle/local-tts
 **/routeTree.gen.ts
 mobile/frontend/bindings
 relay/.wrangler
