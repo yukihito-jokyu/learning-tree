@@ -6,7 +6,7 @@ import { errorCode, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { useCancelRequestMutation } from "../../queries/request";
 
-// 依頼の「依頼を取り消す」の判断（ui.md の「作成キュー」の「取り消すは「依頼を取り消す」（作成中は確認の後）」と、
+// 依頼の「依頼を取り消す」の判断（ui.md の「作成キュー」の「取り消すは「依頼を取り消す」（作成中・待ち・失敗のどれも確認の後）」と、
 // 設計書の「依頼を取り消す」）。部品はこの答えを見せるだけ
 
 export type QueueCancelOptions = {
