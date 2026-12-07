@@ -63,9 +63,9 @@ func TestServeTools(t *testing.T) {
 			},
 		},
 		{
-			name:     "tools/list は6つの道具を返し、引数の無い voice_list の required は空の配列にする",
+			name:     "tools/list は7つの道具を返し、引数の無い voice_list の required は空の配列にする",
 			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
-			// 答えは1通なので、voice_list の引数の形と、最後の道具（voice_plan）の ssml が要ることで確かめる
+			// 答えは1通なので、voice_list の引数の形と、その次の道具が voice_plan であることで確かめる
 			want: []string{
 				`声を使う前に呼ぶ。","inputSchema":{"properties":{},"required":[],"type":"object"}},{"name":"voice_plan"`,
 			},
@@ -73,7 +73,28 @@ func TestServeTools(t *testing.T) {
 		{
 			name:     "tools/list の voice_plan は ssml を要る引数にする",
 			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
-			want:     []string{`"required":["ssml"],"type":"object"}}]}}`},
+			want:     []string{`"required":["ssml"],"type":"object"}},{"name":"voice_speak"`},
+		},
+		{
+			name:     "tools/list の最後の voice_speak は text と out を要る引数にする",
+			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
+			want:     []string{`"required":["text","out"],"type":"object"}}]}}`},
+		},
+		{
+			name: "voice_speak の text と out を中核に渡し、答えの JSON を文で返す",
+			tools: &fakeAppTools{
+				out: &usecase.AppToolOutput{Content: []usecase.AppToolContent{{Text: `{"out":"a.wav"}`}}},
+			},
+			requests: []string{
+				`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"voice_speak",` +
+					`"arguments":{"text":"Q&A <入門>","out":"a.wav"}}}`,
+			},
+			want: []string{
+				`"id":11,"result":{"content":[{"type":"text","text":"{\"out\":\"a.wav\"}"}],"isError":false}`,
+			},
+			wantInput: &usecase.CallAppToolInput{
+				Key: "key-1", RequestID: "req-1", Tool: "voice_speak", Text: new("Q&A <入門>"), Out: new("a.wav"),
+			},
 		},
 		{
 			name: "voice_plan の ssml を中核に渡し、区切りの JSON を文で返す",
@@ -284,6 +305,7 @@ func sameInput(a, b usecase.CallAppToolInput) bool {
 
 	return a.Key == b.Key && a.RequestID == b.RequestID && a.Tool == b.Tool && eq(a.Section, b.Section) &&
 		eq(a.Deck, b.Deck) && eq(a.Title, b.Title) && eq(a.Scenes, b.Scenes) && eq(a.SSML, b.SSML) &&
+		eq(a.Text, b.Text) && eq(a.Out, b.Out) &&
 		(a.Page == nil) == (b.Page == nil) && (a.Page == nil || *a.Page == *b.Page)
 }
 

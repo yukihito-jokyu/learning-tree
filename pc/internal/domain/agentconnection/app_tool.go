@@ -2,14 +2,14 @@ package agentconnection
 
 import (
 	"errors"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_speak は、
-// 声の作成を中核に作るときに足す。
+// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice は、声の作成を中核に作るときに足す。
 const (
 	// AppToolGuide は、作り方の説明の節を返す。
 	AppToolGuide AppTool = "guide"
@@ -23,6 +23,8 @@ const (
 	AppToolVoiceList AppTool = "voice_list"
 	// AppToolVoicePlan は、声を作らずに SSML の区切り・間・印を返す（docs/detailed/voice の声の道具）。
 	AppToolVoicePlan AppTool = "voice_plan"
+	// AppToolVoiceSpeak は、短い文をこの依頼の声で WAV にする（docs/detailed/voice の声の道具）。
+	AppToolVoiceSpeak AppTool = "voice_speak"
 )
 
 // 作り方の説明の節。
@@ -46,6 +48,12 @@ const (
 	StillsPerPage = 24
 	// MaxSSMLBytes は、voice_plan の ssml の大きさの上限（設計書の「ssmlは64KiBまで」）。
 	MaxSSMLBytes = 64 << 10
+	// MaxSpeakTextLength は、voice_speak の text の文字数の上限（設計書の「textは300文字まで」）。Unicode の文字の数で数える。
+	MaxSpeakTextLength = 300
+	// MaxOutLength は、voice_speak の out の文字数の上限。同じ出力先のフォルダからの相対パスのデッキにそろえる。
+	MaxOutLength = MaxDeckLength
+	// wavExt は、voice_speak の out の終わり（設計書の「.wavで終える」）。
+	wavExt = ".wav"
 )
 
 var (
@@ -56,6 +64,7 @@ var (
 		AppToolDeckStill,
 		AppToolVoiceList,
 		AppToolVoicePlan,
+		AppToolVoiceSpeak,
 	}
 	guideSections = []GuideSection{GuideWorkflow, GuideStyle, GuideAuthoring, GuideNarration}
 
@@ -77,6 +86,8 @@ type AppToolArguments struct {
 	Scenes  *string
 	Page    *int64
 	SSML    *string
+	Text    *string
+	Out     *string
 }
 
 // AppToolCall は、検査を通った道具の呼出し。使わない引数は空にする。
@@ -88,6 +99,8 @@ type AppToolCall struct {
 	scenes  []string
 	page    int
 	ssml    string
+	text    string
+	out     string
 }
 
 // AppTools は、作成の AI に渡す道具を、一覧に並べる順で返す。
@@ -120,6 +133,8 @@ func NewAppToolCall(tool string, args AppToolArguments) (*AppToolCall, error) {
 		// 引数は無い。受けたキーは使わない引数として無視する
 	case AppToolVoicePlan:
 		err = c.withSSML(args.SSML)
+	case AppToolVoiceSpeak:
+		err = errors.Join(c.withText(args.Text), c.withOut(args.Out))
 	default:
 		err = ErrInvalidTool
 	}
@@ -151,6 +166,12 @@ func (c *AppToolCall) Page() int { return c.page }
 
 // SSML は voice_plan の SSML を返す。
 func (c *AppToolCall) SSML() string { return c.ssml }
+
+// Text は voice_speak で読む文を返す。
+func (c *AppToolCall) Text() string { return c.text }
+
+// Out は、voice_speak の WAV の、出力先のフォルダからの相対パスを返す。
+func (c *AppToolCall) Out() string { return c.out }
 
 func (c *AppToolCall) withSection(section *string) error {
 	if section == nil {
@@ -242,6 +263,30 @@ func (c *AppToolCall) withSSML(ssml *string) error {
 	}
 
 	c.ssml = *ssml
+
+	return nil
+}
+
+// withText は、voice_speak の文を受ける。空白だけの文は読むものが無いので、空として断る。
+func (c *AppToolCall) withText(text *string) error {
+	if text == nil || strings.TrimSpace(*text) == "" || utf8.RuneCountInString(*text) > MaxSpeakTextLength {
+		return ErrInvalidText
+	}
+
+	c.text = *text
+
+	return nil
+}
+
+// withOut は、voice_speak の WAV の相対パスを受ける。出力先のフォルダの中か（絶対パス・..・外へのリンク）は、
+// シンボリックリンクを解いてから確かめる（検査順の次の段）。
+func (c *AppToolCall) withOut(out *string) error {
+	if out == nil || strings.ContainsRune(*out, 0) || utf8.RuneCountInString(*out) > MaxOutLength ||
+		!strings.HasSuffix(*out, wavExt) || strings.TrimSuffix(filepath.Base(*out), wavExt) == "" {
+		return ErrInvalidOut
+	}
+
+	c.out = *out
 
 	return nil
 }
