@@ -217,6 +217,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
 | 動画を作る（ui.md の「動画を作る・ここから切り出す」の動画を作る） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCreateDialog`） | `screens/project/` | なし（`/projects/$projectId` の「動画を作る」） |
+| ここから切り出す（ui.md の「動画を作る・ここから切り出す」のここから切り出す） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCutDialog`） | `screens/project/` | なし（`/projects/$projectId` の再生の枠の横の「ここから切り出す」） |
 | 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
@@ -260,6 +261,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
+| `VIDEO_INVALID_TERM` | `video.ErrInvalidTerm`（派生を頼むときの用語） | 用語が正しくありません。 |
+| `VIDEO_INVALID_CUT_TIME_MS` | `video.ErrInvalidCutTimeMs`（派生を頼むときの切り出し点が無いか、0 未満か、切り出し元の長さ以上） | 時刻が動画の長さの外です。 |
+| `VIDEO_INVALID_PARENT_VIDEO_ID` | `video.ErrInvalidParentVideoID`（派生を頼むときの切り出し元の ID の形が違う） | 切り出し元の動画が見つかりませんでした。 |
+| `PARENT_DELETED` | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成の、作る動画か切り出し元が無いか削除済み） | 切り出し元の動画が削除されています。 |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
