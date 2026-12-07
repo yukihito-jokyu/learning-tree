@@ -423,8 +423,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 人が決めた（2026-12-08、PR #213） |
 | `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 人が決めた（2026-12-08、PR #213） |
 | 「「<用語>」（<時刻>）の枝を閉じる」・「「<用語>」（<時刻>）の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えたもので、人が決めた（2026-12-08、PR #213） |
-| `request.FormatPPTX` | domain/request の、書き出しの形式の PowerPoint（設計書の「書き出しを頼む」の formats の `pptx`。出力は `out/<フォルダ名>.pptx`） | 値は設計書から導いた。名前は `FormatMP4` にならった作業役の案（人の確認待ち、#62） |
-| `CommandRunner.RenderPPTX` | usecase の port の、motion-deck の pptx で動画のフォルダを PowerPoint に書き出すメソッド（`adapter/command`。`RenderMP4` と同じく一時のファイルに書いてから名前を変える） | 作業役の案（人の確認待ち、#62）（`RenderMP4` にならった） |
+| `request.FormatPPTX` | domain/request の、書き出しの形式の PowerPoint（設計書の「書き出しを頼む」の formats の `pptx`。出力は `out/<フォルダ名>.pptx`） | 値は設計書から導いた。名前は人が決めた（2026-12-08、PR #217）（`FormatMP4` にならった） |
+| `CommandRunner.RenderPPTX` | usecase の port の、motion-deck の pptx で動画のフォルダを PowerPoint に書き出すメソッド（`adapter/command`。`RenderMP4` と同じく一時のファイルに書いてから名前を変える） | 人が決めた（2026-12-08、PR #217）（`RenderMP4` にならった） |
 
 ### 2.9 作成のAIのモデル
 
