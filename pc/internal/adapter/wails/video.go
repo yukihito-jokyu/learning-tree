@@ -15,8 +15,16 @@ import (
 )
 
 // videoPathPrefix は、再生の枠で開く動画のファイルの住所の頭。/videos/<動画の ID>/<動画のフォルダの中のパス> で配る。
-// 画面と同じオリジンで配るので、画面は再生の枠の中の window.__motionPlayer を読める（設計書の要約6の試作）。
+// 答えは sandbox で別のオリジンにして配り、画面は枠の中を直に読まずに motion-bridge.js と postMessage でやり取りする。
 const videoPathPrefix = "/videos/"
+
+// runtimePathPrefix は、画面が中核を呼ぶ Wails の受け口の住所の頭。
+const runtimePathPrefix = "/wails/"
+
+// videoSecurityPolicy は、動画の答えに付ける Content-Security-Policy。iframe の sandbox 属性が外れたり、
+// 動画の住所が枠の外で開かれたりしても、動画は別のオリジンで動き、fetch・sendBeacon・WebSocket で外へ送れない。
+// 台本と画像と音声は動画のフォルダから読めるように、script-src などは絞らない。
+const videoSecurityPolicy = "sandbox allow-scripts; connect-src 'none'"
 
 // videoEntry は動画の入口のファイル。再生の枠のつなぎ（motion-bridge.js）を差し込んで配る。
 const videoEntry = "index.html"
@@ -67,6 +75,21 @@ func (s *VideoService) List(ctx context.Context, req ListVideoRequest) (*VideoLi
 	return &res, nil
 }
 
+// GuardRuntime は、別のオリジンから Wails の受け口（/wails/ の下）への要求を 403 で断る。
+// sandbox の再生の枠（Origin: null）の動画の HTML が、no-cors の fetch や sendBeacon で中核の呼び出しを送っても届かないようにする。
+// Wails の部品のいちばん外側の AssetOptions.Middleware に付ける。画面自身の要求は Sec-Fetch-Site が same-origin なので通る。
+func GuardRuntime(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, runtimePathPrefix) && fromOtherOrigin(r) {
+			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Middleware は、/videos/ の下の住所を動画のフォルダから配り、ほかの住所は next に渡す。
 func (h *VideoFileHandler) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +107,9 @@ func (h *VideoFileHandler) Middleware(next http.Handler) http.Handler {
 // serve は、<動画の ID>/<パス> のファイルを返す。入口の index.html には再生の枠のつなぎを差し込む。パスは動画のフォルダの外へ出られない（os.Root）。
 // 動画が無い・完了でない・ファイルが無いときは 404 にする。再生の枠は、読み込めないことを枠の中に文字で示す。
 func (h *VideoFileHandler) serve(w http.ResponseWriter, r *http.Request, rest string) {
+	w.Header().Set("Content-Security-Policy", videoSecurityPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 
@@ -143,6 +169,11 @@ func (h *VideoFileHandler) serve(w http.ResponseWriter, r *http.Request, rest st
 	}
 
 	http.ServeContent(w, r, info.Name(), info.ModTime(), bytes.NewReader(withMotionBridge(page)))
+}
+
+// fromOtherOrigin は、要求が画面と別のオリジンから来たかを返す。sandbox の枠は Origin を null で送る。
+func fromOtherOrigin(r *http.Request) bool {
+	return r.Header.Get("Origin") == "null" || r.Header.Get("Sec-Fetch-Site") == "cross-site"
 }
 
 // withMotionBridge は、page の最後の </body> の前に、再生の枠のつなぎを差し込む。</body> が無ければ末尾に足す。

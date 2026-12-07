@@ -124,8 +124,9 @@ func run() error {
 		Name: "学習ツリー",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
+			// 別のオリジン（sandbox の再生の枠）から Wails の受け口への要求は、ほかのどの部品よりも先に断る
 			Middleware: func(next http.Handler) http.Handler {
-				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				return wails.GuardRuntime(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if h := videoFiles.Load(); h != nil {
 						h.Middleware(next).ServeHTTP(w, r)
 
@@ -133,7 +134,7 @@ func run() error {
 					}
 
 					next.ServeHTTP(w, r)
-				})
+				}))
 			},
 		},
 		Mac: application.MacOptions{
