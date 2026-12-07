@@ -338,7 +338,7 @@ flowchart TD
 
 > - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。
 
-SHA-256: `6089472960d385c7cedf6962c65fa34d565339b715f54a70fefcd81c948fc2f2` / verification
+SHA-256: `e1f8b484d4a26de230e9d0aeb66740017ffd2938b525e6c8e521a14fade39cfb` / verification
 
 #### detailed-design/research.md の207行目
 
@@ -367,9 +367,9 @@ flowchart TD
 
 [research.md 208行目](../app/research.md#L208)
 
-> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
+> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。本物のVOICEVOX ENGINEとvoxcpm2で通すことは未決U006に残し、確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
 
-SHA-256: `6089472960d385c7cedf6962c65fa34d565339b715f54a70fefcd81c948fc2f2` / verification
+SHA-256: `e1f8b484d4a26de230e9d0aeb66740017ffd2938b525e6c8e521a14fade39cfb` / verification
 
 #### detailed-design/research.md の208行目
 

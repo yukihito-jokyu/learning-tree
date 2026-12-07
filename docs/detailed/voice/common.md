@@ -590,7 +590,7 @@ flowchart TD
 | 採用判断 | accepted |
 | 判断の証拠 | [detailed-design/research.md の170行目](evidence.md#S007) — - 利用者の決定（2026-11-15の会話）：ナレーション。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具（MCP）はアプリのものとして新しく作る（利用者の言葉は「スキルのmotion-deckはあくまで参考」「MPCにするので今そうであってもだから何って感じ」）。スキルの今の作り（motion-deckのsynthがlocal-ttsのspeakに--voiceと--engineだけを渡し、VOICEVOXの話者を渡せないこと）は、アプリの設計の制約にしない。 |
 | 検証内容・状態 | unverified |
-| 検証の証拠 | [detailed-design/research.md の207行目](evidence.md#S011) — - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。<br>[detailed-design/research.md の208行目](evidence.md#S012) — - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。 |
+| 検証の証拠 | [detailed-design/research.md の207行目](evidence.md#S011) — - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。<br>[detailed-design/research.md の208行目](evidence.md#S012) — - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。本物のVOICEVOX ENGINEとvoxcpm2で通すことは未決U006に残し、確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。 |
 | 外部検証への依存 | true |
 | 関連する未決 | [中核がシーンごとにlocal-ttsのspeakで作ったWAVと…](evidence.md#U006) — 【技術調査】deck_voiceで、本物のVOICEVOX ENGINEの話者とvoxcpm2の声のそれぞれで、シーンごとのWAVと全ての文の印ができ、見本のデッキの時間軸とMP4の書き出しまで通るか。 / 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。 / 検証: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 2026-12-07に、同梱するmotion-deckとlocal-ttsの源を読み、偽のVOICEVOX ENGINEと中核の代わりの台本で、6シーンの見本のデッキの声・時間軸・MP4の書き出しが通ることを確かめた。分かったmotion-deckの決まりは判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」に書いた。残りは、deck_voiceを作り、本物のVOICEVOX ENGINEとvoxcpm2で通すことである。 |
 
@@ -614,7 +614,7 @@ flowchart TD
 
 [detailed-design/research.md の208行目](evidence.md#S012)
 
-> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
+> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。本物のVOICEVOX ENGINEとvoxcpm2で通すことは未決U006に残し、確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
 
 出典: [docs/detailed-design/research.md 208行目](../app/research.md#L208)
 
