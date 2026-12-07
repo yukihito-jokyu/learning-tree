@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorMessage } from "../../error-messages";
@@ -38,13 +39,17 @@ export function isPaused(runState: string | undefined): boolean {
 
 // 見出しの右のボタンで、動いていれば止め、止めていれば再開する。答えの状態で知らせを出し、止めている間は注意の帯を出す。
 // 止められなかった・再開できなかったときはその誤りを出し、次に押したときに消す。送っている間はボタンを押せなくし、答えが来るまで次を送らない。
+// 送っている間はボタンが押せなくなってフォーカスが外れるので、答えが来たら（失敗でも）flushSync で押せるように描いてから、
+// 今出ているボタン（止める⇔再開する）へフォーカスを戻す（rules 10.10）。誤りの帯は alert なので、移さなくても読み上げられる。
 // 運転の状態をまだ読めていない（読み込み中・読めなかった）ときは、ボタンも帯も出さない
 export function useQueueControl() {
   const { data } = useQuery(queueControlQueryOptions());
   const pause = usePauseQueueControlMutation();
   const resume = useResumeQueueControlMutation();
+  // 送っている間。isPending ではなく useState で持ち、答えが来たら flushSync で押せるように描いてからフォーカスを戻すため
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorText | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const runState = data?.runState;
   const paused = isPaused(runState);
 
@@ -54,6 +59,7 @@ export function useQueueControl() {
     }
     setError(null);
     setPending(true);
+    let failure: ErrorText | null = null;
     try {
       const res = paused ? await resume.mutateAsync() : await pause.mutateAsync();
       const message = toggledToasts[res?.runState ?? ""];
@@ -61,10 +67,13 @@ export function useQueueControl() {
         showToast({ message });
       }
     } catch (error_) {
-      setError(errorMessage(error_));
-    } finally {
-      setPending(false);
+      failure = errorMessage(error_);
     }
+    flushSync(() => {
+      setPending(false);
+      setError(failure);
+    });
+    buttonRef.current?.focus();
   };
 
   return {
@@ -74,6 +83,8 @@ export function useQueueControl() {
     banner: runState === undefined ? null : (pausedBanners[runState] ?? null),
     error,
     pending,
+    // 見出しの右のボタン。答えが来たらここへフォーカスを戻す
+    buttonRef,
     toggle: () => {
       void toggle();
     },

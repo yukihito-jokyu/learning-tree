@@ -9,16 +9,17 @@ type QueueControlProps = {
 };
 
 // 見出しの右の「キューを止める」「キューを再開する」（デザインの Queue.dc.html の控えめのボタン）。
-// 押した後も同じボタンの文だけが替わるので、フォーカスはボタンに残る。判断は use-queue-control.ts
+// 押した後も同じボタンの文だけが替わる。送っている間に外れたフォーカスは、答えが来たらフックがこのボタンへ戻す。判断は use-queue-control.ts
 export function QueueControlButton({ control }: QueueControlProps) {
-  if (!control.ready) {
+  const { ready, paused, pending, toggle, buttonRef } = control;
+  if (!ready) {
     return null;
   }
-  const icon = control.paused ? <PlayIcon className="size-5" /> : <PauseIcon className="size-5" />;
+  const icon = paused ? <PlayIcon className="size-5" /> : <PauseIcon className="size-5" />;
   return (
-    <Button variant="outline" pending={control.pending} onClick={control.toggle}>
-      {control.pending ? null : icon}
-      {control.paused ? "キューを再開する" : "キューを止める"}
+    <Button ref={buttonRef} variant="outline" pending={pending} onClick={toggle}>
+      {pending ? null : icon}
+      {paused ? "キューを再開する" : "キューを止める"}
     </Button>
   );
 }

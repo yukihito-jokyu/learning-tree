@@ -1,6 +1,8 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appError, queryWrapper } from "./queue-fakes";
+import { QueueControlButton } from "./queue-control";
 import { isPaused, useQueueControl } from "./use-queue-control";
 
 // 中核の運転の状態の記録をまねる。Pause と Resume は設計書の遷移のとおりに変え、変えた後の状態を返す
@@ -63,6 +65,8 @@ beforeEach(() => {
     hold: null,
   });
 });
+
+afterEach(cleanup);
 
 async function renderControl() {
   const { wrapper } = queryWrapper();
@@ -245,4 +249,75 @@ it("答えが来るまでは押せなくし、続けて押しても1回だけ送
   });
   expect(fake.state.calls).toEqual(["pause"]);
   expect(result.current.paused).toBe(true);
+});
+
+// 画面と同じくフックの答えでボタンを描く台
+function ControlButton() {
+  return createElement(QueueControlButton, { control: useQueueControl() });
+}
+
+describe("押した後のフォーカス", () => {
+  const cases: Array<{ name: string; runState: string; callError: Error | null; want: string }> = [
+    {
+      name: "止めたら、出ている「キューを再開する」へ戻す",
+      runState: "active",
+      callError: null,
+      want: "キューを再開する",
+    },
+    {
+      name: "再開したら、出ている「キューを止める」へ戻す",
+      runState: "stopped",
+      callError: null,
+      want: "キューを止める",
+    },
+    {
+      name: "止められなかったときも、押したボタンへ戻す",
+      runState: "active",
+      callError: appError("SAVE_FAILED"),
+      want: "キューを止める",
+    },
+  ];
+
+  for (const tt of cases) {
+    it(tt.name, async () => {
+      fake.state.runState = tt.runState;
+      fake.state.callError = tt.callError;
+      const held: { resolve?: () => void } = {};
+      fake.state.hold = new Promise<void>((resolve) => {
+        held.resolve = resolve;
+      });
+      const { wrapper } = queryWrapper();
+      render(createElement(ControlButton), { wrapper });
+      const button = await waitFor(() => {
+        const found = document.querySelector("button");
+        if (found === null) {
+          throw new Error("ボタンが無い");
+        }
+        return found;
+      });
+
+      // キーボードで押したときと同じく、フォーカスのあるボタンを押す
+      button.focus();
+      act(() => {
+        button.click();
+      });
+      await waitFor(() => {
+        expect(button.disabled).toBe(true);
+      });
+      // ブラウザは押せなくなったボタンからフォーカスを外す（jsdom は外さないので、同じにする）
+      button.blur();
+      expect(document.activeElement).toBe(document.body);
+
+      await act(async () => {
+        held.resolve?.();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(document.activeElement?.textContent).toBe(tt.want);
+      });
+      const focused = document.activeElement;
+      expect(focused instanceof HTMLButtonElement && !focused.disabled).toBe(true);
+    });
+  }
 });
