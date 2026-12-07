@@ -25,11 +25,15 @@ func TestRequestRepository_export(t *testing.T) {
 	v := readyVideo(t, db, now)
 	repo := NewRequestRepository(db)
 
-	r := request.NewExport(
+	r, err := request.NewExport(
 		request.Export{Video: v, Formats: []request.Format{request.FormatMP4}, QueuePosition: 2},
 		now,
 	)
-	if err := repo.Create(t.Context(), r); err != nil {
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = repo.Create(t.Context(), r); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 

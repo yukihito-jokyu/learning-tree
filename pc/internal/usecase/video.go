@@ -230,7 +230,13 @@ func (uc *VideoUsecase) Export(ctx context.Context, in ExportVideoInput) (*Expor
 			return fmt.Errorf("find max queue position: %w", txErr)
 		}
 
-		r = request.NewExport(request.Export{Video: v, Formats: formats, QueuePosition: maxPosition + 1}, uc.now())
+		r, txErr = request.NewExport(
+			request.Export{Video: v, Formats: formats, QueuePosition: maxPosition + 1},
+			uc.now(),
+		)
+		if txErr != nil {
+			return fmt.Errorf("new export request: %w", txErr)
+		}
 
 		if txErr = uc.exports.Create(ctx, r); txErr != nil {
 			return fmt.Errorf("create export request: %w", txErr)

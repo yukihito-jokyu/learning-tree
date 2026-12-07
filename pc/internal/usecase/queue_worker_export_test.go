@@ -77,21 +77,31 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			run, _ := newWorkerRun(t)
 			run.agents.connected[agentconnection.AgentClaudeCode] = false
 
-			v := video.Reconstruct(video.Record{
+			// 頼んだときは完了で、処理役が取り出すまでに tt.want.videoState に変わったことにする
+			record := video.Record{
 				ID:              video.NewID(),
 				ProjectID:       run.project.ID(),
 				Title:           "行列",
 				FolderName:      "videos/v1",
-				State:           tt.want.videoState,
+				State:           video.StateReady,
 				DurationMs:      183000,
 				ContentRevision: 3,
 				CreatedAt:       workerNow,
 				UpdatedAt:       workerNow,
-			})
-			r := request.NewExport(
-				request.Export{Video: v, Formats: []request.Format{request.FormatMP4}, QueuePosition: 1},
+			}
+
+			r, err := request.NewExport(
+				request.Export{
+					Video: video.Reconstruct(record), Formats: []request.Format{request.FormatMP4}, QueuePosition: 1,
+				},
 				workerNow,
 			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			record.State = tt.want.videoState
+			v := video.Reconstruct(record)
 			run.videos.videos = []*video.Video{v}
 			run.requests.requests = []*request.Request{r}
 			run.commands.renderOutput = "完了: out/v1.mp4"

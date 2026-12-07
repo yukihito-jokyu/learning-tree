@@ -27,9 +27,9 @@ var formatExtensions = map[Format]string{
 
 // Export は、書き出しの依頼を作るのに使う値。
 type Export struct {
-	// Video は書き出す動画。完了でなければならない（完了かは呼び手が先に確かめる）。
+	// Video は書き出す動画。完了でなければならない。
 	Video *video.Video
-	// Formats は ParseFormats で読んだ書き出しの形式。
+	// Formats は書き出しの形式。ParseFormats と同じ規則（1つ以上・知っている形式・重なり無し）に合わなければならない。
 	Formats []Format
 	// QueuePosition は待ちの並び。今の最大 + 1。
 	QueuePosition int64
@@ -38,27 +38,31 @@ type Export struct {
 // ParseFormats は、境界の formats を書き出しの形式に変える（設計書の「書き出しを頼む」の formats）。
 // 1つも無い、知らない形式がある、同じ形式が重なる、のどれかなら ErrInvalidFormats を返す。並びは送られた順のまま。
 func ParseFormats(values []string) ([]Format, error) {
-	if len(values) == 0 || len(values) > len(formatExtensions) {
-		return nil, ErrInvalidFormats
+	formats := make([]Format, 0, len(values))
+	for _, v := range values {
+		formats = append(formats, Format(v))
 	}
 
-	formats := make([]Format, 0, len(values))
-
-	for _, v := range values {
-		f := Format(v)
-		if _, ok := formatExtensions[f]; !ok || slices.Contains(formats, f) {
-			return nil, ErrInvalidFormats
-		}
-
-		formats = append(formats, f)
+	if err := checkFormats(formats); err != nil {
+		return nil, err
 	}
 
 	return formats, nil
 }
 
 // NewExport は、書き出しの依頼を、待ちの状態で作る（設計書の「MP4とPowerPointに書き出す」の2）。
-// 作成の AI・テンプレート・指示文は持たない。形式は呼び手が ParseFormats で確かめたものを写して持つ。
-func NewExport(in Export, now time.Time) *Request {
+// 作成の AI・テンプレート・指示文は持たない。形式は写して持つ。
+// 形式が ParseFormats と同じ規則に合わなければ ErrInvalidFormats、動画が完了でなければ ErrInvalidTransition を返す
+// （設計書の「書き出しを頼む」は ready の動画だけを受ける）。
+func NewExport(in Export, now time.Time) (*Request, error) {
+	if err := checkFormats(in.Formats); err != nil {
+		return nil, err
+	}
+
+	if in.Video.State() != video.StateReady {
+		return nil, ErrInvalidTransition
+	}
+
 	return &Request{
 		id:            NewID(),
 		projectID:     in.Video.ProjectID(),
@@ -69,7 +73,22 @@ func NewExport(in Export, now time.Time) *Request {
 		state:         StateWaiting,
 		queuePosition: in.QueuePosition,
 		createdAt:     now,
+	}, nil
+}
+
+// checkFormats は、書き出しの形式が1つ以上で、どれも知っている形式で、重ならないかを確かめる。外れれば ErrInvalidFormats を返す。
+func checkFormats(formats []Format) error {
+	if len(formats) == 0 || len(formats) > len(formatExtensions) {
+		return ErrInvalidFormats
 	}
+
+	for i, f := range formats {
+		if _, ok := formatExtensions[f]; !ok || slices.Contains(formats[:i], f) {
+			return ErrInvalidFormats
+		}
+	}
+
+	return nil
 }
 
 // OutputPath は、動画のフォルダ folder に対する、この形式の出力のファイルの絶対パス（out/<フォルダ名>.<拡張子>）を返す。

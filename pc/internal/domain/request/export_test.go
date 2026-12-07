@@ -56,27 +56,77 @@ func TestNewExport(t *testing.T) {
 
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	projectID := project.NewID()
-	v := video.Reconstruct(video.Record{
-		ID: video.NewID(), ProjectID: projectID, Title: "第1回", FolderName: "videos/v",
-		State: video.StateReady, DurationMs: 1000, CreatedAt: now, UpdatedAt: now,
-	})
+	videoOf := func(state video.State) *video.Video {
+		return video.Reconstruct(video.Record{
+			ID: video.NewID(), ProjectID: projectID, Title: "第1回", FolderName: "videos/v",
+			State: state, DurationMs: 1000, CreatedAt: now, UpdatedAt: now,
+		})
+	}
+	mp4 := []request.Format{request.FormatMP4}
 
-	r := request.NewExport(
-		request.Export{Video: v, Formats: []request.Format{request.FormatMP4}, QueuePosition: 7},
-		now,
-	)
-
-	got := fmt.Sprintf("%s %s %s %s %q %q %v %s %d %v %v %v %s",
-		r.ProjectID(), r.VideoID(), r.Kind(), r.Origin(), r.Agent(), r.Instruction(), r.Formats(), r.State(),
-		r.QueuePosition(), r.Revision(), r.CreatedAt(), r.NeedsAgent(), r.FirstStage())
-	want := fmt.Sprintf("%s %s export pc %q %q [mp4] waiting 7 0 %v false export", projectID, v.ID(), "", "", now)
-
-	if got != want {
-		t.Errorf("NewExport() = %s, want %s", got, want)
+	tests := []struct {
+		name    string
+		video   *video.Video
+		formats []request.Format
+		wantErr error
+	}{
+		{name: "完了の動画の MP4 の書き出しを待ちで作る", video: videoOf(video.StateReady), formats: mp4},
+		{
+			name:    "形式が空なら ErrInvalidFormats",
+			video:   videoOf(video.StateReady),
+			formats: []request.Format{},
+			wantErr: request.ErrInvalidFormats,
+		},
+		{name: "形式が nil なら ErrInvalidFormats", video: videoOf(video.StateReady), wantErr: request.ErrInvalidFormats},
+		{
+			name: "知らない形式なら ErrInvalidFormats", video: videoOf(video.StateReady),
+			formats: []request.Format{"gif"}, wantErr: request.ErrInvalidFormats,
+		},
+		{
+			name: "形式が重なれば ErrInvalidFormats", video: videoOf(video.StateReady),
+			formats: []request.Format{request.FormatMP4, request.FormatMP4}, wantErr: request.ErrInvalidFormats,
+		},
+		{
+			name:    "作成中の動画は ErrInvalidTransition",
+			video:   videoOf(video.StateMaking),
+			formats: mp4,
+			wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name:    "削除済みの動画は ErrInvalidTransition",
+			video:   videoOf(video.StateDeleted),
+			formats: mp4,
+			wantErr: request.ErrInvalidTransition,
+		},
 	}
 
-	if r.MakesVideo() {
-		t.Errorf("MakesVideo() = true, want false")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r, err := request.NewExport(request.Export{Video: tt.video, Formats: tt.formats, QueuePosition: 7}, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NewExport() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				if r != nil {
+					t.Errorf("NewExport() = %v, want nil", r)
+				}
+
+				return
+			}
+
+			got := fmt.Sprintf("%s %s %s %s %q %q %v %s %d %v %v %v %s %v",
+				r.ProjectID(), r.VideoID(), r.Kind(), r.Origin(), r.Agent(), r.Instruction(), r.Formats(), r.State(),
+				r.QueuePosition(), r.Revision(), r.CreatedAt(), r.NeedsAgent(), r.FirstStage(), r.MakesVideo())
+			want := fmt.Sprintf("%s %s export pc %q %q [mp4] waiting 7 0 %v false export false",
+				projectID, tt.video.ID(), "", "", now)
+
+			if got != want {
+				t.Errorf("NewExport() = %s, want %s", got, want)
+			}
+		})
 	}
 }
 
