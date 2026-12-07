@@ -231,7 +231,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 動画を削除する（ui.md の「動画のメニュー」の削除の確認） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoDeleteDialog`） | `screens/project/` | なし（帯の上の行の「…」の「削除する」） |
 | 動画を書き出す（ui.md の「動画のメニュー」の書き出す。メニューの文「MP4を書き出す」・住所・`VideoExportDialog` は人が決めた（2026-12-08、PR #214）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4を書き出す」。完了の動画だけに出す） |
-| 動画を書き出す（PowerPoint を足した後。#62 で一覧の文をデザインの BandMapD.dc.html に合わせた。作業役の案（人の確認待ち、#62）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4・PowerPointを書き出す」。完了の動画だけに出す） |
+| 動画を書き出す（PowerPoint を足した後。#62 で一覧の文をデザインの BandMapD.dc.html に合わせた。人が決めた（2026-12-08、PR #214 の質問で、#217 で変わると示して答えた）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4・PowerPointを書き出す」。完了の動画だけに出す） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
