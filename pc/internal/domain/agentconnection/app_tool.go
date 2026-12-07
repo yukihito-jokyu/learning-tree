@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice は、声の作成を中核に作るときに足す。
+// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。
 const (
 	// AppToolGuide は、作り方の説明の節を返す。
 	AppToolGuide AppTool = "guide"
@@ -19,6 +19,8 @@ const (
 	AppToolDeckCheck AppTool = "deck_check"
 	// AppToolDeckStill は、各文の終わりの静止画を返す。
 	AppToolDeckStill AppTool = "deck_still"
+	// AppToolDeckVoice は、依頼の声でシーンごとのナレーションを作り、時間軸を作る。
+	AppToolDeckVoice AppTool = "deck_voice"
 	// AppToolVoiceList は、この依頼の声と使える声を返す（docs/detailed/voice の声の道具）。引数は無い。
 	AppToolVoiceList AppTool = "voice_list"
 	// AppToolVoicePlan は、声を作らずに SSML の区切り・間・印を返す（docs/detailed/voice の声の道具）。
@@ -62,6 +64,7 @@ var (
 		AppToolDeckInit,
 		AppToolDeckCheck,
 		AppToolDeckStill,
+		AppToolDeckVoice,
 		AppToolVoiceList,
 		AppToolVoicePlan,
 		AppToolVoiceSpeak,
@@ -125,7 +128,7 @@ func NewAppToolCall(tool string, args AppToolArguments) (*AppToolCall, error) {
 		err = c.withSection(args.Section)
 	case AppToolDeckInit:
 		err = errors.Join(c.withDeck(args.Deck), c.withTitle(args.Title))
-	case AppToolDeckCheck:
+	case AppToolDeckCheck, AppToolDeckVoice:
 		err = c.withDeck(args.Deck)
 	case AppToolDeckStill:
 		err = errors.Join(c.withDeck(args.Deck), c.withScenes(args.Scenes), c.withPage(args.Page))

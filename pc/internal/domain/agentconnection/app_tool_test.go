@@ -74,6 +74,14 @@ func TestNewAppToolCall(t *testing.T) {
 			args: agentconnection.AppToolArguments{Title: new("x")}, wantErr: agentconnection.ErrInvalidDeck,
 		},
 		{
+			name: "deck_voice はデッキを受け、ほかの引数は無視する", tool: "deck_voice",
+			args: agentconnection.AppToolArguments{Deck: new("sub"), Text: new("x")},
+			want: want{deck: "sub"},
+		},
+		{
+			name: "deck_voice にデッキが無ければ断る", tool: "deck_voice", wantErr: agentconnection.ErrInvalidDeck,
+		},
+		{
 			name: "デッキは1000文字まで", tool: "deck_check",
 			args: agentconnection.AppToolArguments{Deck: new(strings.Repeat("a", 1000))},
 			want: want{deck: strings.Repeat("a", 1000)},
@@ -212,7 +220,6 @@ func TestNewAppToolCall(t *testing.T) {
 			name: "out が無ければ断る", tool: "voice_speak",
 			args: agentconnection.AppToolArguments{Text: new("あ")}, wantErr: agentconnection.ErrInvalidOut,
 		},
-		{name: "まだ作っていない deck_voice は知らない道具", tool: "deck_voice", wantErr: agentconnection.ErrInvalidTool},
 		{name: "知らない道具は断る", tool: "deck_run", wantErr: agentconnection.ErrInvalidTool},
 	}
 
