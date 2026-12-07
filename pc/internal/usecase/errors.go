@@ -26,6 +26,9 @@ var ErrRequestCanceled = errors.New("usecase: request canceled")
 // 切り出し元が削除済みか無いことも表す（設計書の「削除した動画を元に戻す」の PARENT_DELETED）。
 var ErrParentDeleted = errors.New("usecase: parent deleted")
 
+// ErrCycle は、派生の新しい切り出し元が、その派生自身か子孫であることを表す（設計書の「切り出し元を付け替える」の CYCLE）。
+var ErrCycle = errors.New("usecase: cycle")
+
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
 // 設計書の声の道具（「声の道具：この依頼の声と使える声を返す」など）の TTS_NOT_READY と同じ意味なので、名前をそのまま使う。
 const codeTTSNotReady = "TTS_NOT_READY"
@@ -168,6 +171,7 @@ var errorCodes = []struct {
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 	{err: ErrParentDeleted, code: "PARENT_DELETED"},
+	{err: ErrCycle, code: "CYCLE"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。

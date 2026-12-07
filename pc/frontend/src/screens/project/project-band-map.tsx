@@ -21,6 +21,8 @@ type ProjectBandMapProps = {
   onPlay: (video: VideoResponse, startMs: number) => void;
   // 「…」の「名前を変える」が選ばれた
   onRename: (video: VideoResponse) => void;
+  // 「…」の「別の動画に付け替える」が選ばれた
+  onReparent: (video: VideoResponse) => void;
   // 「…」の「削除する」が選ばれた
   onDelete: (video: VideoResponse) => void;
 };
@@ -85,6 +87,7 @@ export function ProjectBandMap({
   watchedOf,
   onPlay,
   onRename,
+  onReparent,
   onDelete,
 }: ProjectBandMapProps) {
   const rows = useBandMap(videos);
@@ -123,7 +126,7 @@ export function ProjectBandMap({
         };
       }),
       header: <LaneHeader row={row} playing={playing} watched={watched} />,
-      menu: <VideoMenu video={video} onRename={onRename} onDelete={onDelete} />,
+      menu: <VideoMenu video={video} onRename={onRename} onReparent={onReparent} onDelete={onDelete} />,
       playLabel: video.state === "ready" ? `「${video.title}」を再生する（${watchedText(video, watched)}）` : null,
     };
   });

@@ -51,6 +51,7 @@ type videoUsecase interface {
 	Delete(ctx context.Context, in usecase.DeleteVideoInput) (*usecase.DeleteVideoOutput, error)
 	Restore(ctx context.Context, in usecase.RestoreVideoInput) (*usecase.RestoreVideoOutput, error)
 	ListDeleted(ctx context.Context, in usecase.ListDeletedVideoInput) (*usecase.DeletedVideoListOutput, error)
+	Reparent(ctx context.Context, in usecase.ReparentVideoInput) (*usecase.VideoOutput, error)
 }
 
 // VideoService は、画面から呼ぶ動画の操作。
@@ -144,6 +145,23 @@ func (s *VideoService) ListDeleted(
 	res := newDeletedVideoListResponse(out)
 
 	return &res, nil
+}
+
+// Reparent は、派生の切り出し元を付け替える（設計書の「切り出し元を付け替える」）。
+func (s *VideoService) Reparent(ctx context.Context, req ReparentVideoRequest) (*ReparentVideoResponse, error) {
+	in := usecase.ReparentVideoInput{
+		VideoID:          req.VideoID,
+		ParentVideoID:    req.NewParentVideoID,
+		CutTimeMs:        req.NewCutTimeMs,
+		ExpectedRevision: req.ExpectedRevision,
+	}
+
+	out, err := s.uc.Reparent(ctx, in)
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &ReparentVideoResponse{Revision: out.Revision}, nil
 }
 
 // GuardRuntime は、画面以外から Wails の受け口への要求を 403 で断る。sandbox の再生の枠の動画の HTML が、

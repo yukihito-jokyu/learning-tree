@@ -404,6 +404,7 @@ func prepare(
 		usecase.VideoRecords{
 			Videos:    videoRepo,
 			Deletions: videoRepo,
+			Reparents: videoRepo,
 			Projects:  projectRepo,
 			Ranges:    watchedRangeRepo,
 			Requests:  requestRepo,

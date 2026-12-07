@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type {
   DeleteVideoRequest,
   RenameVideoRequest,
+  ReparentVideoRequest,
   RestoreVideoRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -112,6 +113,18 @@ export function useRestoreVideoMutation(handlers: {
         queryClient.invalidateQueries({ queryKey: videoKeys.lists() }),
         queryClient.invalidateQueries({ queryKey: videoKeys.deletedLists() }),
       ]);
+    },
+  });
+}
+
+// 派生の切り出し元を付け替える。結果がどうであれマップを読み直す（題を変えるときと同じく、版が違ったときと動画が消されていたときも、
+// 新しい版と一覧にする）
+export function useReparentVideoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ReparentVideoRequest) => VideoService.Reparent(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: videoKeys.all });
     },
   });
 }

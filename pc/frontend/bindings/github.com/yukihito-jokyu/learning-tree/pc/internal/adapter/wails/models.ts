@@ -362,6 +362,24 @@ export interface ReorderRequestResponse {
 }
 
 /**
+ * ReparentVideoRequest は、派生の切り出し元を付け替えるときの入力（設計書の「切り出し元を付け替える」の要求の項目）。
+ * NewCutTimeMs は新しい切り出し元の中の時刻（ミリ秒）。ExpectedRevision は画面が持っている版。
+ */
+export interface ReparentVideoRequest {
+    "videoId": string;
+    "newParentVideoId": string;
+    "newCutTimeMs": number;
+    "expectedRevision": number;
+}
+
+/**
+ * ReparentVideoResponse は画面に返す、付け替えた後の版（設計書の「切り出し元を付け替える」の success の項目）。
+ */
+export interface ReparentVideoResponse {
+    "revision": number;
+}
+
+/**
  * RequestListResponse は画面に返す作成キューの依頼の一覧。取り消し済みを除き、待ちの並びの順に並ぶ。
  */
 export interface RequestListResponse {
