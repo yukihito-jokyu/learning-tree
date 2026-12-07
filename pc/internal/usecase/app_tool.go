@@ -782,10 +782,7 @@ func (uc *AppToolUsecase) startJob(
 		defer close(job.done)
 
 		for _, w := range waits {
-			select {
-			case <-w.done:
-			case <-jobCtx.Done():
-			}
+			<-w.done
 		}
 
 		if jobCtx.Err() != nil {

@@ -245,6 +245,40 @@ func TestAppToolUsecase_Call_voiceSpeakReplace(t *testing.T) {
 	})
 }
 
+// TestAppToolUsecase_Call_voiceSpeakReplaceTwice は、同じ場所に違う文が3回続いても、2つ目が止められて先に終わったときに
+// 3つ目が1つ目の片付けを追い越さず、同時の合成が1つだけであることを確かめる。
+func TestAppToolUsecase_Call_voiceSpeakReplaceTwice(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		tts := &fakeLocalTTSClient{seconds: 1.25, release: make(chan struct{}), cleanup: 2 * time.Second}
+		f := newSpeakFixture(t, "voxcpm2:learner", nil, tts, &fakeFolderClient{})
+		f.uc.now = time.Now
+
+		// 呼出しはすぐ戻し（道具のサーバーとの接続が切れた）、1つ目の片付け（2秒）の間に3つを続ける
+		for _, text := range []string{"一つ目", "二つ目", "三つ目"} {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+			checkSpeakText(ctx, t, f.uc, speakInput(f.id, new(text), new("a.wav")), "作成中：")
+			cancel()
+		}
+
+		synctest.Wait()
+
+		if got := tts.mostActive(); got != 1 {
+			t.Errorf("同時の SpeakFile = %d, want 前の片付けを待って 1", got)
+		}
+
+		close(tts.release)
+		checkSpeakText(t.Context(), t, f.uc, speakInput(f.id, new("三つ目"), new("a.wav")), `{"out":"a.wav"`)
+
+		if got := tts.mostActive(); got != 1 {
+			t.Errorf("同時の SpeakFile = %d, want 1", got)
+		}
+
+		close(f.end)
+	})
+}
+
 // TestAppToolUsecase_Shutdown は、アプリの終了で続けている合成を止め、片付けが終わるまで待つことと、
 // 待つ上限を過ぎたら理由を返すことと、その後は新しい合成を始めないことを確かめる。
 func TestAppToolUsecase_Shutdown(t *testing.T) {
