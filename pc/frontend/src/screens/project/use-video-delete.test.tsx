@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { deleteText, useVideoDelete } from "./use-video-delete";
@@ -151,6 +151,55 @@ describe("useVideoDelete の削除", () => {
     expect(result.current.blocked).toBe(tt.wantBlocked);
     expect(result.current.bannerText).toEqual(tt.wantBanner);
     expect(result.current.confirmDisabled).toBe(tt.wantBlocked);
+  });
+});
+
+// 確かめの形だけを持つ小さな部品。断られたときだけ出る要素の ref に focusFirstButton を渡す（video-delete-dialog.tsx と同じ）
+function DeleteProbe() {
+  const { blocked, focusFirstButton, confirm, confirmDisabled } = useVideoDelete(video, ignoreDeleted);
+  return (
+    <dialog open>
+      <button type="button">やめる</button>
+      <button type="button" disabled={confirmDisabled} onClick={confirm}>
+        削除する
+      </button>
+      {blocked ? <div ref={focusFirstButton} /> : null}
+    </dialog>
+  );
+}
+
+describe("useVideoDelete のフォーカス", () => {
+  it("数えるときに断られたら、フォーカスを「やめる」へ移す", async () => {
+    answerPreviewDelete(appError("STATE_CONFLICT"));
+    const { wrapper } = queryWrapper();
+    render(<DeleteProbe />, { wrapper });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "やめる" }));
+    });
+  });
+
+  it.each([
+    { name: "消すときに断られたら、フォーカスを「やめる」へ移す", code: "STATE_CONFLICT", want: "やめる" },
+    { name: "ほかの誤りなら、フォーカスを押した「削除する」に残す", code: "SAVE_FAILED", want: "削除する" },
+  ])("$name", async ({ code, want }) => {
+    answerPreviewDelete({ descendantCount: 0 });
+    answerDelete(appError(code));
+    const { wrapper } = queryWrapper();
+    render(<DeleteProbe />, { wrapper });
+    const confirmButton = screen.getByRole("button", { name: "削除する" });
+    await waitFor(() => {
+      expect(confirmButton).toHaveProperty("disabled", false);
+    });
+
+    confirmButton.focus();
+    fireEvent.click(confirmButton);
+    await waitFor(() => {
+      expect(deleteCalls.at(-1)?.op).toBe("Delete");
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: want }));
+    });
   });
 });
 
