@@ -207,6 +207,31 @@ type fakeProjectRepository struct {
 	deleteErr        error // 設定すると Delete がこのエラーを返す
 	// defaultNames は、テンプレートごとの、それを既定にしているプロジェクトの名前
 	defaultNames map[template.ID][]string
+	// opened は UpdateOpenedAt で書いた、プロジェクトごとの最後に開いた時刻
+	opened map[project.ID]time.Time
+}
+
+// UpdateOpenedAt は、持っているプロジェクトなら書いた時刻を opened に残す。無ければ project.ErrNotFound を返す。
+func (r *fakeProjectRepository) UpdateOpenedAt(_ context.Context, id project.ID, openedAt time.Time) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	for _, p := range r.projects {
+		if p.ID() != id {
+			continue
+		}
+
+		if r.opened == nil {
+			r.opened = map[project.ID]time.Time{}
+		}
+
+		r.opened[id] = openedAt
+
+		return nil
+	}
+
+	return project.ErrNotFound
 }
 
 func (r *fakeProjectRepository) Create(ctx context.Context, p *project.Project) error {

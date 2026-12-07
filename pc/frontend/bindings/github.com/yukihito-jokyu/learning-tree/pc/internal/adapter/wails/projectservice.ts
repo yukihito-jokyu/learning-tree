@@ -36,6 +36,14 @@ export function List(): $CancellablePromise<$models.ProjectListResponse | null> 
 }
 
 /**
+ * Open は、PC の画面でプロジェクトを開いたことを記録する（設計書の「表示の記録を保存する」の op=open）。
+ * 画面がプロジェクトの画面に入ったときに1回だけ呼ぶ。
+ */
+export function Open(req: $models.OpenProjectRequest): $CancellablePromise<void> {
+    return $Call.ByID(3294234338, req);
+}
+
+/**
  * PreviewDelete は、削除すると一緒に消える元の動画と派生の本数を返す（設計書の「プロジェクトを削除する」の confirm=false）。
  */
 export function PreviewDelete(req: $models.PreviewDeleteProjectRequest): $CancellablePromise<$models.PreviewDeleteProjectResponse | null> {

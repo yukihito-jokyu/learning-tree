@@ -70,6 +70,11 @@ type ProjectOutput struct {
 	OpenedAt                time.Time
 }
 
+// OpenProjectInput は、PC の画面で開いたプロジェクト（設計書の「表示の記録を保存する」の op=open）。
+type OpenProjectInput struct {
+	ProjectID string
+}
+
 // ProjectListOutput は、プロジェクトの一覧。
 type ProjectListOutput struct {
 	Items []ProjectOutput
@@ -122,6 +127,22 @@ func NewProjectUsecase(
 		tx:              tx,
 		now:             time.Now,
 	}
+}
+
+// Open は、PC の画面でプロジェクトを開いてマップを読むときに、最後に開いた時刻（projects.opened_at）を中核の時計で書く
+// （設計書の「表示の記録を保存する」の op=open。人が決めた（2026-12-07、PR #197））。プロジェクトの一覧の「最近開いた順」に使う。
+// 知らせでマップを読み直すときとスマホから開いたときは呼ばない。名前や内容を直したのではないので、版と最後に変えた時刻は変えない。
+func (uc *ProjectUsecase) Open(ctx context.Context, in OpenProjectInput) error {
+	id, err := project.ParseID(in.ProjectID)
+	if err != nil {
+		return err
+	}
+
+	if err := uc.projects.UpdateOpenedAt(ctx, id, uc.now()); err != nil {
+		return fmt.Errorf("update opened at: %w", err)
+	}
+
+	return nil
 }
 
 // Create は、プロジェクトを作って保存する（設計書の「プロジェクトを作る・直す」の op=create）。

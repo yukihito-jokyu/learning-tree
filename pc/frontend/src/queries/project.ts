@@ -70,3 +70,15 @@ export function useDeleteProjectMutation() {
     },
   });
 }
+
+// PC の画面でプロジェクトを開いたことを記録する（設計書の「表示の記録を保存する」の op=open）。プロジェクトの画面へ移るときに
+// 経路の loader から1回だけ呼び、知らせでマップを読み直すときは呼ばない（人が決めた（2026-12-07、PR #197））。
+// 記録できなくてもプロジェクトの画面は開き、マップの読み込みが誤りを示すので、ここでは失敗を捨てる。
+// 一覧はプロジェクトの一覧の画面に戻ったときに読み直すので、ここでは読み直さない
+export async function recordProjectOpened(projectId: string): Promise<void> {
+  try {
+    await ProjectService.Open({ projectId });
+  } catch {
+    // 上のとおり捨てる
+  }
+}

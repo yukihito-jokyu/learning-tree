@@ -16,6 +16,7 @@ type projectUsecase interface {
 		in usecase.PreviewDeleteProjectInput,
 	) (*usecase.PreviewDeleteProjectOutput, error)
 	Delete(ctx context.Context, in usecase.DeleteProjectInput) error
+	Open(ctx context.Context, in usecase.OpenProjectInput) error
 }
 
 // ProjectService は画面から呼ぶプロジェクトの操作。
@@ -75,6 +76,16 @@ func (s *ProjectService) List(ctx context.Context) (*ProjectListResponse, error)
 	res := newProjectListResponse(out)
 
 	return &res, nil
+}
+
+// Open は、PC の画面でプロジェクトを開いたことを記録する（設計書の「表示の記録を保存する」の op=open）。
+// 画面がプロジェクトの画面に入ったときに1回だけ呼ぶ。
+func (s *ProjectService) Open(ctx context.Context, req OpenProjectRequest) error {
+	if err := s.uc.Open(ctx, usecase.OpenProjectInput{ProjectID: req.ProjectID}); err != nil {
+		return toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return nil
 }
 
 // PreviewDelete は、削除すると一緒に消える元の動画と派生の本数を返す（設計書の「プロジェクトを削除する」の confirm=false）。

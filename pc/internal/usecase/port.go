@@ -82,6 +82,9 @@ type ProjectRepository interface {
 	Update(ctx context.Context, p *project.Project) error
 	// List は、すべてのプロジェクトを最近開いた順に返す。
 	List(ctx context.Context) ([]*project.Project, error)
+	// UpdateOpenedAt は、ID のプロジェクトの最後に開いた時刻だけを書き換える（版と最後に変えた時刻は変えない）。
+	// 行が無ければ project.ErrNotFound を返す。
+	UpdateOpenedAt(ctx context.Context, id project.ID, openedAt time.Time) error
 	// Delete は、ID のプロジェクトの行を消す。行が無ければ project.ErrNotFound を返す。
 	Delete(ctx context.Context, id project.ID) error
 	// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を、名前の順に返す。

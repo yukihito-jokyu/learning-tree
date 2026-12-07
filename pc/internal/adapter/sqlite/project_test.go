@@ -216,6 +216,36 @@ func TestProjectRepository_FindByID(t *testing.T) {
 	}
 }
 
+func TestProjectRepository_UpdateOpenedAt(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	opened := base.Add(48 * time.Hour)
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	repo := NewProjectRepository(db)
+	p := createProject(t, repo, base)
+
+	if err := repo.UpdateOpenedAt(t.Context(), p.ID(), opened); err != nil {
+		t.Fatalf("UpdateOpenedAt() error = %v", err)
+	}
+
+	got, err := repo.FindByID(t.Context(), p.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !got.OpenedAt().Equal(opened) || got.Revision() != p.Revision() || !got.UpdatedAt().Equal(p.UpdatedAt()) {
+		t.Errorf("開いた後 = 開いた %v・版 %d・変えた %v, want 開いた %v で、版と変えた時刻はそのまま",
+			got.OpenedAt(), got.Revision(), got.UpdatedAt(), opened)
+	}
+
+	if err := repo.UpdateOpenedAt(t.Context(), project.NewID(), opened); !errors.Is(err, project.ErrNotFound) {
+		t.Errorf("無いプロジェクトの UpdateOpenedAt() error = %v, want %v", err, project.ErrNotFound)
+	}
+}
+
 func TestProjectRepository_Update(t *testing.T) {
 	t.Parallel()
 

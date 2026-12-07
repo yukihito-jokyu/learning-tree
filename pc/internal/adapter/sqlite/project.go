@@ -139,6 +139,32 @@ func (r *ProjectRepository) Update(ctx context.Context, p *project.Project) erro
 	return nil
 }
 
+// UpdateOpenedAt は、ID のプロジェクトの最後に開いた時刻だけを書き換える。行が無ければ project.ErrNotFound を返す。
+func (r *ProjectRepository) UpdateOpenedAt(ctx context.Context, id project.ID, openedAt time.Time) error {
+	const q = `
+		UPDATE projects
+		SET
+			opened_at = ?
+		WHERE id = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, openedAt.UnixMilli(), id.String())
+	if err != nil {
+		return fmt.Errorf("update project opened at: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count opened projects: %w", err)
+	}
+
+	if n == 0 {
+		return project.ErrNotFound
+	}
+
+	return nil
+}
+
 // List はすべてのプロジェクトを、最近開いた順（同じ時刻なら id の順）に返す。
 func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error) {
 	const q = `

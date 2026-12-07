@@ -192,6 +192,13 @@ export interface ListVideoRequest {
 }
 
 /**
+ * OpenProjectRequest は、PC の画面で開いたプロジェクト（設計書の「表示の記録を保存する」の op=open の project_id）。
+ */
+export interface OpenProjectRequest {
+    "projectId": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */

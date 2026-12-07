@@ -621,6 +621,11 @@ type AddVoiceResponse struct {
 	Sample  string  `json:"sample"`
 }
 
+// OpenProjectRequest は、PC の画面で開いたプロジェクト（設計書の「表示の記録を保存する」の op=open の project_id）。
+type OpenProjectRequest struct {
+	ProjectID string `json:"projectId"`
+}
+
 // ListVideoRequest は、動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=map の project_id）。
 type ListVideoRequest struct {
 	ProjectID string `json:"projectId"`
