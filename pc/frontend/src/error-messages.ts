@@ -23,7 +23,7 @@ const messages: Record<string, ErrorText> = {
   },
   PROJECT_INVALID_DEFAULT_ROOT_TEMPLATE_ID: {
     title: "このテンプレートは元の動画の既定にできません。",
-    description: "保存した、この種類のテンプレートを選び直してください。",
+    description: "保存した元の動画用のテンプレートを選び直してください。",
   },
   PROJECT_INVALID_DEFAULT_DERIVE_TEMPLATE_ID: {
     title: "このテンプレートは派生の既定にできません。",
