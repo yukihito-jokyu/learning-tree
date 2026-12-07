@@ -112,12 +112,12 @@ erDiagram
 | folder_name | TEXT | false | なし | videos/<id>。プロジェクトのフォルダからの相対パス。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'making' | CHECK(state IN ('making','ready','deleted'))。 | 参照先なし。 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す | — |
 | duration_ms | INTEGER | true | NULL | readyでは1以上。makingではNULL。 | 参照先なし。 | 非該当 | — |
-| content_revision | INTEGER | false | 0 | 完了時に1、手直しごとに1増える。 | 参照先なし。 | 非該当 | — |
+| content_revision | INTEGER | false | 0 | 完了時に1、手直しごとに1増える。完了時に1にする前に完了した行は、移行0014のUPDATE videos SET content_revision = 1 WHERE state <> 'making' AND content_revision = 0で1にする。making以外の行（削除済みを含む）で0のままの行だけを変える（人が決めた（2026-12-08、PR #214））。 | 参照先なし。 | 非該当 | — |
 | mp4_revision | INTEGER | true | NULL | 最後にMP4を書き出したときの内容の版。 | 参照先なし。 | 非該当 | — |
 | needs_cut_check | INTEGER | false | 0 | 0か1。切り出し元の長さが変わったら1。 | 参照先なし。 | 非該当 | — |
 | deleted_at | INTEGER | true | NULL | UTCミリ秒の整数。中核の時計で取る。state=deletedのときだけ値を持つ。 | 参照先なし。 | 非該当 | — |
 | delete_group_id | TEXT | true | NULL | state=deletedのときだけ値を持つ。 | 参照先なし。 | 非該当 | — |
-| revision | INTEGER | false | 0 | 0以上。更新ごとに1増やし、条件付き更新で比べる。 | 参照先なし。 | 非該当 | — |
+| revision | INTEGER | false | 0 | 0以上。更新ごとに1増やし、条件付き更新で比べる。ただし、MP4を書き出してmp4_revisionを書くときは、revisionもupdated_atも上げない（人が決めた（2026-12-08、PR #214））。 | 参照先なし。 | 非該当 | — |
 | created_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
 | updated_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
 | voice | TEXT | true | NULL | 最後にナレーションを作ったときの声の参照（projects.voiceと同じ形）。YouTubeの説明に入れるVOICEVOXの表記に使う（公開の設計）。作成中はNULL。 | 参照先なし。 | 非該当 | — |
