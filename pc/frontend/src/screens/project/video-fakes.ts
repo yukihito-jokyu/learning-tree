@@ -6,7 +6,8 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル）のフックのテストで使う、手書きの差し替え。bindings の RequestService・showToast・
+// プロジェクトの画面（動画を作るモーダルと再生した範囲）のフックのテストで使う、手書きの差し替え。bindings の RequestService・
+// WatchedRangeService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核へ送った依頼（一覧の読み直しは残さない）
@@ -52,12 +53,30 @@ export function answerCreate(value: unknown) {
   createAnswer = value;
 }
 
+// 中核へ送った再生した範囲（WatchedRangeService.Update の要求）
+export const savedRanges: unknown[] = [];
+// 再生した範囲の保存の答え。Error なら失敗として返す
+let watchedAnswer: Error | null = null;
+
+export const fakeWatchedRangeService = {
+  Update: (request: unknown) => {
+    savedRanges.push(request);
+    return watchedAnswer === null ? Promise.resolve() : Promise.reject(watchedAnswer);
+  },
+};
+
+export function answerWatched(value: Error | null) {
+  watchedAnswer = value;
+}
+
 export function resetFakes() {
   createdRequests.length = 0;
   shownToasts.length = 0;
   toastActions.length = 0;
   navigations.length = 0;
   createAnswer = null;
+  savedRanges.length = 0;
+  watchedAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

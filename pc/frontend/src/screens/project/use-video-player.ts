@@ -10,6 +10,16 @@ type FrameState = { hello: boolean; ready: boolean; failed: boolean; ms: number;
 // 選んだ動画と、その時刻（ミリ秒）。load は選び直すたびに増やし、前の読み込みから届いたものを捨てる
 type Selection = { videoId: string; startMs: number; load: number };
 
+// 再生の枠で開く動画。長さは作成中なら 0
+export type PlayTarget = { id: string; durationMs: number };
+
+// 再生の枠の中のことを、使う側（再生した範囲の記録）へ知らせる。onPosition は枠から位置が届いたとき、
+// onLeave は枠を閉じるか、別の動画や時刻へ移る直前
+export type VideoPlayerOptions = {
+  onPosition?: (videoId: string, durationMs: number, ms: number, playing: boolean) => void;
+  onLeave?: () => void;
+};
+
 // 読み込み終えてから、つなぎの台本が名乗るまで待つ長さ。名乗らなければ動画ではない（中核が 404 を返した）
 const helloWaitMs = 1000;
 // 名乗ってから、再生の部品がそろうまで待つ長さ。台本も10秒で諦めて motion:failed を送る
@@ -24,6 +34,10 @@ function freshState(startMs: number): FrameState {
 
 function noop() {
   // 動画を選ぶ前は、知らせる相手がいない
+}
+
+function isPositionMessage(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "type" in data && data.type === "motion:position";
 }
 
 // 動画のファイルは中核が /videos/<動画の ID>/ で配る（adapter/wails の VideoFileHandler）
@@ -78,6 +92,17 @@ function nextState(state: FrameState, data: unknown): FrameState | null {
   }
 }
 
+// 選んだ動画と枠から届いた状態から、再生の枠の状態を決める
+function statusOf(selection: Selection | null, current: FrameState): PlayerStatus {
+  if (selection === null) {
+    return "idle";
+  }
+  if (current.failed) {
+    return "failed";
+  }
+  return current.ready ? "ready" : "loading";
+}
+
 // 再生の枠の中のつなぎの台本へ送る。中は別のオリジン（sandbox）なので、送り先のオリジンは決められない。届く先は frame の window だけ
 function postTo(frame: HTMLIFrameElement | null, message: object) {
   frame?.contentWindow?.postMessage(message, "*");
@@ -86,31 +111,43 @@ function postTo(frame: HTMLIFrameElement | null, message: object) {
 // 再生の枠の判断（設計書の「動画を再生し再生した範囲を記録する」）。動画を選ぶとその時刻から再生し、
 // 再生中は中のつなぎの台本が0.5秒ごとに送る位置を受ける。再生の枠は sandbox で別のオリジンにしてあるので、
 // 中を直に読まず postMessage でやり取りする。部品は frameRef と onLoad を iframe に渡し、返す値を見せるだけにする
-export function useVideoPlayer() {
+export function useVideoPlayer({ onPosition, onLeave }: VideoPlayerOptions) {
   const [selection, setSelection] = useState<Selection | null>(null);
+  // 開いている動画。枠から届いた位置を、どの動画のものとして知らせるかに使う。選んだときに入れる
+  const target = useRef<PlayTarget | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const state = useRef<FrameState>(freshState(0));
   const changed = useRef<() => void>(noop);
   const loads = useRef(0);
 
-  const frameRef = useCallback((element: HTMLIFrameElement | null) => {
-    frame.current = element;
-  }, []);
+  // 枠が外れた（閉じた・読み込めなかった・別の動画で作り直した）ら、それまでに見た範囲を送らせる
+  const frameRef = useCallback(
+    (element: HTMLIFrameElement | null) => {
+      frame.current = element;
+      if (element === null) {
+        onLeave?.();
+      }
+    },
+    [onLeave],
+  );
 
   const update = (next: FrameState) => {
     state.current = next;
     changed.current();
   };
 
-  // 動画をその時刻から再生する。開いている動画なら読み込み直さずに時刻へ移す
-  const play = (videoId: string, startMs = 0) => {
-    if (selection?.videoId === videoId && state.current.ready) {
+  // 動画をその時刻から再生する。開いている動画なら読み込み直さずに時刻へ移す。
+  // 移る前に、それまでに見た範囲を送らせる（見ていなければ送るものは無い）
+  const play = (video: PlayTarget, startMs = 0) => {
+    onLeave?.();
+    target.current = video;
+    if (selection?.videoId === video.id && state.current.ready) {
       postTo(frame.current, { type: "motion:start", startMs });
       return;
     }
     loads.current += 1;
     state.current = freshState(startMs);
-    setSelection({ videoId, startMs, load: loads.current });
+    setSelection({ videoId: video.id, startMs, load: loads.current });
   };
 
   // 読み込み終えたら、つなぎの台本が名乗るのと、再生の部品がそろうのを待つ。どちらも来なければ読み込めなかったと示す
@@ -157,6 +194,9 @@ export function useVideoPlayer() {
         }
         state.current = next;
         onChange();
+        if (target.current !== null && isPositionMessage(event.data)) {
+          onPosition?.(target.current.id, target.current.durationMs, next.ms, next.playing);
+        }
       };
       globalThis.addEventListener("message", receive);
       return () => {
@@ -164,25 +204,16 @@ export function useVideoPlayer() {
         changed.current = noop;
       };
     },
-    [startMs],
+    [startMs, onPosition],
   );
   const current = useSyncExternalStore(subscribe, () => state.current);
-
-  let status: PlayerStatus = "loading";
-  if (selection === null) {
-    status = "idle";
-  } else if (current.failed) {
-    status = "failed";
-  } else if (current.ready) {
-    status = "ready";
-  }
 
   return {
     videoId: selection?.videoId,
     // 選び直すたびに iframe を作り直す key
     frameKey: selection === null ? undefined : `${selection.videoId}-${selection.load}`,
     src: selection === null ? undefined : videoSrc(selection.videoId),
-    status,
+    status: statusOf(selection, current),
     positionMs: current.ms,
     playing: current.playing,
     frameRef,

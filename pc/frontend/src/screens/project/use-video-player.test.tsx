@@ -10,6 +10,12 @@ const laterMs = 30_000;
 const helloWaitMs = 1000;
 const readyWaitMs = 11_000;
 const justBefore = 1;
+const durationMs = 180_000;
+
+// 再生の枠で開く動画
+function target(id: string) {
+  return { id, durationMs };
+}
 
 type Player = { current: ReturnType<typeof useVideoPlayer> };
 
@@ -27,7 +33,7 @@ afterEach(() => {
 function openVideo(result: Player, videoId: string, at: number) {
   const fake = fakeVideoFrame();
   act(() => {
-    result.current.play(videoId, at);
+    result.current.play(target(videoId), at);
   });
   act(() => {
     result.current.frameRef(fake.frame);
@@ -48,14 +54,14 @@ function openReady(result: Player, videoId: string, at: number) {
 
 describe("useVideoPlayer の開くとき", () => {
   it("選ぶ前は何も開かない", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
 
     expect(result.current.status).toBe("idle");
     expect(result.current.src).toBeUndefined();
   });
 
   it("選ぶと動画の HTML を開き、中の台本が名乗ったら選んだ時刻から再生を頼む", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
 
     const fake = openVideo(result, videoA, startMs);
     expect(result.current.status).toBe("loading");
@@ -107,7 +113,7 @@ describe("useVideoPlayer の開くとき", () => {
   ];
   for (const tt of failCases) {
     it(tt.name, () => {
-      const { result } = renderHook(() => useVideoPlayer());
+      const { result } = renderHook(() => useVideoPlayer({}));
       const fake = openVideo(result, videoA, 0);
 
       act(() => {
@@ -124,7 +130,7 @@ describe("useVideoPlayer の開くとき", () => {
 
 describe("useVideoPlayer の再生中", () => {
   it("中の台本が送る位置と再生中かを返す", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
     const fake = openReady(result, videoA, 0);
 
     act(() => {
@@ -136,7 +142,7 @@ describe("useVideoPlayer の再生中", () => {
   });
 
   it("ほかの window から届いたものと、知らない形のものは受けない", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
     const fake = openReady(result, videoA, 0);
 
     act(() => {
@@ -152,7 +158,7 @@ describe("useVideoPlayer の再生中", () => {
   });
 
   it("一時停止と再生の切り替えを中へ頼む", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
     const fake = openReady(result, videoA, 0);
 
     act(() => {
@@ -181,12 +187,12 @@ describe("useVideoPlayer の再生中", () => {
   ];
   for (const tt of againCases) {
     it(tt.name, () => {
-      const { result } = renderHook(() => useVideoPlayer());
+      const { result } = renderHook(() => useVideoPlayer({}));
       const fake = openReady(result, videoA, 0);
       const firstKey = result.current.frameKey;
 
       act(() => {
-        result.current.play(tt.second, laterMs);
+        result.current.play(target(tt.second), laterMs);
       });
 
       expect(fake.sent).toEqual(tt.wantSent);
@@ -196,11 +202,11 @@ describe("useVideoPlayer の再生中", () => {
   }
 
   it("前の動画の待ちの時間は、別の動画を選んだら効かない", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
     openVideo(result, videoA, 0);
 
     act(() => {
-      result.current.play(videoB, 0);
+      result.current.play(target(videoB), 0);
     });
     act(() => {
       vi.advanceTimersByTime(helloWaitMs);
@@ -219,7 +225,7 @@ describe("useVideoPlayer の位置の値", () => {
   ];
   for (const tt of brokenPositions) {
     it(tt.name, () => {
-      const { result } = renderHook(() => useVideoPlayer());
+      const { result } = renderHook(() => useVideoPlayer({}));
       const fake = openReady(result, videoA, 0);
 
       act(() => {
@@ -233,7 +239,7 @@ describe("useVideoPlayer の位置の値", () => {
   }
 
   it("0 は位置にする", () => {
-    const { result } = renderHook(() => useVideoPlayer());
+    const { result } = renderHook(() => useVideoPlayer({}));
     const fake = openReady(result, videoA, 0);
 
     act(() => {
@@ -244,6 +250,64 @@ describe("useVideoPlayer の位置の値", () => {
     expect(result.current.positionMs).toBe(0);
     expect(result.current.playing).toBe(false);
   });
+});
+
+describe("useVideoPlayer の使う側への知らせ", () => {
+  it("枠から位置が届くたびに、開いている動画とその長さと位置を知らせる", () => {
+    const positions: unknown[] = [];
+    const { result } = renderHook(() =>
+      useVideoPlayer({
+        onPosition: (...args) => {
+          positions.push(args);
+        },
+      }),
+    );
+    const fake = openReady(result, videoA, 0);
+
+    act(() => {
+      fake.receive({ type: "motion:position", ms: laterMs, playing: true });
+      fake.receive({ type: "motion:ready" });
+      fake.receive({ type: "motion:position", ms: Number.NaN, playing: false });
+    });
+
+    expect(positions).toEqual([[videoA, durationMs, laterMs, true]]);
+  });
+
+  const leaveCases: Array<{ name: string; next: () => { id: string; at: number } | null; wantLeaves: number }> = [
+    { name: "同じ動画の別の時刻へ移る前に知らせる", next: () => ({ id: videoA, at: laterMs }), wantLeaves: 1 },
+    {
+      name: "別の動画を選ぶ前に知らせる（作り直した枠が外れたときも知らせる）",
+      next: () => ({ id: videoB, at: 0 }),
+      wantLeaves: 2,
+    },
+    { name: "枠が外れたら知らせる", next: () => null, wantLeaves: 1 },
+  ];
+  for (const tt of leaveCases) {
+    it(tt.name, () => {
+      let leaves = 0;
+      const onLeave = () => {
+        leaves += 1;
+      };
+      const { result } = renderHook(() => useVideoPlayer({ onLeave }));
+      openReady(result, videoA, 0);
+      // 初めに開いたときの知らせは数えない
+      leaves = 0;
+
+      const next = tt.next();
+      act(() => {
+        if (next === null) {
+          result.current.frameRef(null);
+        } else {
+          result.current.play(target(next.id), next.at);
+          if (next.id !== videoA) {
+            result.current.frameRef(null);
+          }
+        }
+      });
+
+      expect(leaves).toBe(tt.wantLeaves);
+    });
+  }
 });
 
 describe("formatPlayTime", () => {

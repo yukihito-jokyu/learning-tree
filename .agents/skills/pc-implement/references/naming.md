@@ -139,6 +139,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キューの処理役（設計書の「処理役は1つだけ」。rules.md 3.7 の `QueueWorker`） | なし（中核のメモリの状態で保存しない） | `queue_worker` | pc |
 | 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
 | 声の登録（voice/data.md の `voice_registrations`） | `voice_registrations` | `voice_registration` | pc |
+| PCアプリで再生した範囲 | `watched_ranges` | `watched_range` | pc |
 
 ### 2.2 機能
 
@@ -191,6 +192,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動時に、止まったときの登録中の行を片付ける（回復「声の登録の途中で、PCアプリかOSが止まった」。人が決めた（2026-12-07、PR #182）） | `voice` | `Recover` | —（`main.go` が起動のときに呼ぶ） |
 | 記録を読み取る（`op=map`。#49 では再生に要る項目だけ） | `video` | `List` | —（`videoListQueryOptions` で読む） |
 | 再生の枠で開く動画を取る（features.md の「動画を再生し再生した範囲を記録する」の1。完了の動画のフォルダを返す） | `video` | `Get` | —（`adapter/wails` の動画のファイルを配る部品が呼ぶ） |
+| 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
+| 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
+| 再生した範囲と、保存してある同じ動画の重なる範囲と隣り合う範囲を1つにまとめる（domain の関数）。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRange.Merge` | — |
 
 ### 2.3 画面
 
@@ -253,6 +257,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
+| `WATCHED_RANGE_INVALID_START_MS` | `watchedrange.ErrInvalidStartMs` | —（再生した範囲の保存は画面に誤りを出さず、再生を続けて次に送り直す。features.md の F010 の「異常・競合・中断」） |
+| `WATCHED_RANGE_INVALID_END_MS` | `watchedrange.ErrInvalidEndMs` | —（同じ） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
@@ -317,3 +323,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `motion-bridge.js` | `adapter/wails` に埋め込み、動画の `index.html` に差し込む台本。motion-deck の再生の部品と画面を postMessage でつなぐ | 人が決めた（2026-12-07、PR #187） |
 | `motion:hello`・`motion:start`・`motion:toggle`・`motion:ready`・`motion:failed`・`motion:position` | 画面と `motion-bridge.js` の間の知らせの `type`。台本が名乗る・時刻から再生を頼む・一時停止と再生を切り替える・再生の部品がそろった・そろわなかった・位置（`ms`）と再生中か（`playing`） | 人が決めた（2026-12-07、PR #187） |
 | `GuardRuntime` | `adapter/wails` の、画面以外から Wails の受け口への要求を 403 で断る Middleware。`/wails/runtime` は `x-wails-client-id` 付きの POST だけを通す。`AssetOptions.Middleware` のいちばん外側に付ける | 人が決めた（2026-12-07、PR #187） |
+| `useWatchedRange`（`observe`・`leave`・`watchedOf`） | `screens/project/` の、再生した範囲の判断を持つフック。枠から届いた位置を受ける・枠を離れるときに今の範囲を閉じて送る・帯に見せる範囲を返す | 人が決めた（2026-12-07、PR #193） |
+| `VideoPlayerOptions`（`onPosition`・`onLeave`） | `useVideoPlayer` の引数。枠から位置が届いたときと、枠を閉じるか別の動画や時刻へ移る直前を使う側へ知らせる | 人が決めた（2026-12-07、PR #193） |
+| `PlayTarget` | `useVideoPlayer.play` に渡す、再生の枠で開く動画（`id` と `durationMs`） | 人が決めた（2026-12-07、PR #193） |
+| `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出す | 人が決めた（2026-12-07、PR #193） |

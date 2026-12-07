@@ -498,6 +498,17 @@ export interface UpdateTemplateResponse {
 }
 
 /**
+ * UpdateWatchedRangeRequest は、再生した範囲を保存するときの入力（設計書の「表示の記録を保存する」の op=watched）。
+ * StartMs と EndMs は 0 が正しい値なので、欠けたときと null を 0 と見分けられるようにポインタで受け、nil は断る。
+ */
+export interface UpdateWatchedRangeRequest {
+    "projectId": string;
+    "videoId": string;
+    "startMs": number | null;
+    "endMs": number | null;
+}
+
+/**
  * VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
  */
 export interface VideoListResponse {
@@ -505,14 +516,15 @@ export interface VideoListResponse {
 }
 
 /**
- * VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生に要るものだけを返す。
- * State は making・ready のどれか。DurationMs は作成中は 0。
+ * VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生と再生した範囲に要るものだけを返す。
+ * State は making・ready のどれか。DurationMs は作成中は 0。Watched は再生した範囲を始まりの順に並べたもの。
  */
 export interface VideoResponse {
     "id": string;
     "title": string;
     "state": string;
     "durationMs": number;
+    "watched": WatchedRangeResponse[] | null;
 }
 
 /**
@@ -593,4 +605,12 @@ export interface VoicevoxSpeakerResponse {
     "style": string;
     "credit": string;
     "nonCommercial": boolean;
+}
+
+/**
+ * WatchedRangeResponse は画面に返す、動画の中の再生した範囲（ミリ秒）。
+ */
+export interface WatchedRangeResponse {
+    "startMs": number;
+    "endMs": number;
 }

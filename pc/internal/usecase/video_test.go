@@ -3,12 +3,13 @@ package usecase
 import (
 	"errors"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 )
 
 var errVideoStore = errors.New("store failed")
@@ -23,21 +24,29 @@ func TestVideoUsecase_List(t *testing.T) {
 	making := videoFixture(p.ID(), "第2回 io", video.StateMaking, 0)
 	deleted := videoFixture(p.ID(), "消した", video.StateDeleted, 60000)
 	elsewhere := videoFixture(other.ID(), "別の動画", video.StateReady, 1000)
+	ranges := []*watchedrange.WatchedRange{
+		watchedrange.Reconstruct(ready.ID(), 0, 15000),
+		watchedrange.Reconstruct(ready.ID(), 60000, 90000),
+		watchedrange.Reconstruct(deleted.ID(), 0, 1000),
+		watchedrange.Reconstruct(elsewhere.ID(), 0, 1000),
+	}
 
 	tests := []struct {
 		name      string
 		videoErr  error
+		rangeErr  error
 		projectID string
 		want      []VideoOutput
 		wantErr   error
 	}{
 		{
-			name:      "削除していない動画を作った順に返す",
+			name:      "削除していない動画を作った順に、再生した範囲を付けて返す",
 			projectID: p.ID().String(),
 			want: []VideoOutput{
 				{
 					ID: ready.ID().String(), Title: "第1回 fmt", State: "ready", DurationMs: 180000,
-					Folder: filepath.Join(folder, "videos", ready.ID().String()),
+					Folder:  filepath.Join(folder, "videos", ready.ID().String()),
+					Watched: []WatchedRangeOutput{{StartMs: 0, EndMs: 15000}, {StartMs: 60000, EndMs: 90000}},
 				},
 				{
 					ID: making.ID().String(), Title: "第2回 io", State: "making",
@@ -51,14 +60,20 @@ func TestVideoUsecase_List(t *testing.T) {
 			name: "記録を読めなければ包んで返す", videoErr: errVideoStore, projectID: p.ID().String(),
 			wantErr: errVideoStore,
 		},
+		{
+			name: "再生した範囲を読めなければ包んで返す", rangeErr: errVideoStore, projectID: p.ID().String(),
+			wantErr: errVideoStore,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			videos := &fakeVideoRepository{videos: []*video.Video{ready, making, deleted, elsewhere}, err: tt.videoErr}
-			uc := NewVideoUsecase(videos, &fakeProjectRepository{projects: []*project.Project{p, other}})
+			all := []*video.Video{ready, making, deleted, elsewhere}
+			videos := &fakeVideoRepository{videos: all, err: tt.videoErr}
+			watched := &fakeWatchedRangeRepository{ranges: ranges, videos: all, err: tt.rangeErr}
+			uc := NewVideoUsecase(videos, &fakeProjectRepository{projects: []*project.Project{p, other}}, watched)
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: tt.projectID})
 			if !errors.Is(err, tt.wantErr) {
@@ -69,7 +84,7 @@ func TestVideoUsecase_List(t *testing.T) {
 				return
 			}
 
-			if !slices.Equal(got.Items, tt.want) {
+			if !reflect.DeepEqual(got.Items, tt.want) {
 				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
 			}
 		})
@@ -115,7 +130,11 @@ func TestVideoUsecase_Get(t *testing.T) {
 			t.Parallel()
 
 			videos := &fakeVideoRepository{videos: []*video.Video{ready, making, deleted, orphan}, err: tt.videoErr}
-			uc := NewVideoUsecase(videos, &fakeProjectRepository{projects: []*project.Project{p}})
+			uc := NewVideoUsecase(
+				videos,
+				&fakeProjectRepository{projects: []*project.Project{p}},
+				&fakeWatchedRangeRepository{},
+			)
 
 			got, err := uc.Get(t.Context(), GetVideoInput{VideoID: tt.videoID})
 			if tt.wantConflicts != "" {
@@ -132,7 +151,7 @@ func TestVideoUsecase_Get(t *testing.T) {
 				return
 			}
 
-			if *got != tt.want {
+			if !reflect.DeepEqual(*got, tt.want) {
 				t.Errorf("Get() = %+v, want %+v", *got, tt.want)
 			}
 		})

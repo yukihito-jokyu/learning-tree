@@ -229,6 +229,7 @@ func prepare(
 	videoRepo := sqlite.NewVideoRepository(db)
 	requestRepo := sqlite.NewRequestRepository(db)
 	requestLogRepo := sqlite.NewRequestLogRepository(db)
+	watchedRangeRepo := sqlite.NewWatchedRangeRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -350,7 +351,7 @@ func prepare(
 		slog.WarnContext(ctx, "recover voice registrations failed", "error", err)
 	}
 
-	videos := usecase.NewVideoUsecase(videoRepo, projectRepo)
+	videos := usecase.NewVideoUsecase(videoRepo, projectRepo, watchedRangeRepo)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
@@ -365,6 +366,9 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 	app.RegisterService(application.NewService(wails.NewVideoService(videos)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
+	app.RegisterService(application.NewService(wails.NewWatchedRangeService(
+		usecase.NewWatchedRangeUsecase(watchedRangeRepo, videoRepo, sqlite.NewTxManager(db)),
+	)))
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
 	// 作成の AI に渡したアプリの道具の呼出しを受ける。受け口は終了の手順8で、処理役と部品を止めた後に閉じる
