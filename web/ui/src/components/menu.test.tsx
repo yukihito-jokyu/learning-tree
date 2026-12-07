@@ -236,18 +236,43 @@ describe("Menu の形", () => {
 
 describe("Menu の一覧の向き", () => {
   it.each([
-    { align: undefined, side: "right-0" },
-    { align: "end" as const, side: "right-0" },
-    { align: "start" as const, side: "left-0" },
-  ])("align が $align なら一覧を $side にそろえる", async ({ align, side }) => {
+    { align: undefined, want: "300px" },
+    { align: "end" as const, want: "300px" },
+    { align: "start" as const, want: "256px" },
+  ])("align が $align なら一覧を開くボタンの下に置き、そろえる端を $want にする", async ({ align, want }) => {
     const user = userEvent.setup();
     render(
       <Menu label="Goのメニュー" icon={<EllipsisIcon />} align={align}>
         <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
       </Menu>,
     );
-    await user.click(screen.getByRole("button", { name: "Goのメニュー" }));
-    expect(screen.getByRole("menu").classList).toContain(side);
+    const trigger = screen.getByRole("button", { name: "Goのメニュー" });
+    // 開くボタンは左 256px・右 300px・下 64px。jsdom は一覧の幅を 0 にするので、end の左は開くボタンの右になる
+    trigger.getBoundingClientRect = () => DOMRect.fromRect({ x: 256, y: 20, width: 44, height: 44 });
+    await user.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(menu.style.left).toBe(want);
+    expect(menu.style.top).toBe("64px");
+  });
+
+  it.each([
+    { event: "scroll", name: "画面を送る" },
+    { event: "resize", name: "窓の大きさが変わる" },
+  ])("開いている間に$nameと閉じ、フォーカスを開くボタンへ戻す", async ({ event }) => {
+    const user = userEvent.setup();
+    render(
+      <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
+        <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
+      </Menu>,
+    );
+    const trigger = screen.getByRole("button", { name: "Goのメニュー" });
+    await user.click(trigger);
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+    act(() => {
+      globalThis.dispatchEvent(new Event(event));
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
@@ -279,6 +304,15 @@ describe("Menu を外から開く", () => {
     renderOpener();
     expect(screen.getByRole("button", { name: "Goのメニュー" }).getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+  });
+
+  it("画面を送って閉じると、開いた所へフォーカスを戻す", () => {
+    const { from } = renderOpener();
+    act(() => {
+      globalThis.dispatchEvent(new Event("scroll"));
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(from);
   });
 
   it.each([

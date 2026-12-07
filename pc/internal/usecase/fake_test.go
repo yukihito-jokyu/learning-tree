@@ -608,6 +608,7 @@ type fakeVideoRepository struct {
 	createErr        error // 設定すると Create がこのエラーを返す
 	deleteErr        error // 設定すると DeleteMaking がこのエラーを返す
 	renameErr        error // 設定すると Rename がこのエラーを返す
+	softDeleteErr    error // 設定すると Delete がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -759,6 +760,59 @@ func (r *fakeVideoRepository) DeleteMaking(_ context.Context, id video.ID) error
 	return nil
 }
 
+// ListDescendants は、切り出し元をたどって、id の動画の削除していない子孫を足した順に写しで返す。削除済みの先はたどらない。
+func (r *fakeVideoRepository) ListDescendants(_ context.Context, id video.ID) ([]*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	parents := map[video.ID]bool{id: true}
+
+	var out []*video.Video
+
+	for changed := true; changed; {
+		changed = false
+
+		for _, v := range r.videos {
+			cut, ok := v.Cut()
+			if !ok || !parents[cut.ParentID] || parents[v.ID()] || v.State() == video.StateDeleted {
+				continue
+			}
+
+			parents[v.ID()] = true
+			changed = true
+		}
+	}
+
+	for _, v := range r.videos {
+		if v.ID() != id && parents[v.ID()] {
+			out = append(out, copyVideo(v))
+		}
+	}
+
+	return out, nil
+}
+
+// Delete は、版が v.Revision() - 1 の動画を v の写しに置き換える。版が違えば ErrRevisionConflict を返す。
+func (r *fakeVideoRepository) Delete(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.softDeleteErr != nil {
+		return r.softDeleteErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
+	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
 // copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
 func copyVideo(v *video.Video) *video.Video {
 	var cut *video.Cut
@@ -776,6 +830,8 @@ func copyVideo(v *video.Video) *video.Video {
 		DurationMs:    v.DurationMs(),
 		NeedsCutCheck: v.NeedsCutCheck(),
 		TitleEdited:   v.TitleEdited(),
+		DeletedAt:     v.DeletedAt(),
+		DeleteGroupID: v.DeleteGroupID(),
 		Revision:      v.Revision(),
 		CreatedAt:     v.CreatedAt(),
 		UpdatedAt:     v.UpdatedAt(),
@@ -1373,6 +1429,23 @@ func (r *fakeRequestRepository) UpdateState(ctx context.Context, req *request.Re
 	}
 
 	return nil
+}
+
+// ListOpenByVideos は、requests のうち、videoIDs の動画の待ち・作成中・取り消し中・失敗の依頼を写しで返す。
+func (r *fakeRequestRepository) ListOpenByVideos(_ context.Context, videoIDs []video.ID) ([]*request.Request, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*request.Request
+
+	for _, req := range r.requests {
+		if slices.Contains(videoIDs, req.VideoID()) && (req.State().IsActive() || req.State() == request.StateFailed) {
+			out = append(out, copyRequest(req))
+		}
+	}
+
+	return out, nil
 }
 
 // fakeQueueCanceler は、処理役に止めるよう伝えた依頼の ID を順に残す。

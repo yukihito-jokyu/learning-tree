@@ -49,6 +49,8 @@ type Video struct {
 	durationMs    int64
 	needsCutCheck bool
 	titleEdited   bool
+	deletedAt     time.Time
+	deleteGroupID DeleteGroupID
 	revision      int64
 	createdAt     time.Time
 	updatedAt     time.Time
@@ -57,6 +59,7 @@ type Video struct {
 // Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
 // Cut は元の動画なら nil。NeedsCutCheck は、長さが変わって切り出し点を確かめてほしい派生か。
 // TitleEdited は、学習者が題を変えたか（設計書の videos.title_edited）。
+// DeletedAt と DeleteGroupID は削除済みのときだけ値を持ち、ほかはゼロの値と空にする。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -67,6 +70,8 @@ type Record struct {
 	DurationMs    int64
 	NeedsCutCheck bool
 	TitleEdited   bool
+	DeletedAt     time.Time
+	DeleteGroupID DeleteGroupID
 	Revision      int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -104,6 +109,8 @@ func Reconstruct(r Record) *Video {
 		durationMs:    r.DurationMs,
 		needsCutCheck: r.NeedsCutCheck,
 		titleEdited:   r.TitleEdited,
+		deletedAt:     r.DeletedAt,
+		deleteGroupID: r.DeleteGroupID,
 		revision:      r.Revision,
 		createdAt:     r.CreatedAt,
 		updatedAt:     r.UpdatedAt,
@@ -158,6 +165,28 @@ func (v *Video) Rename(title string, now time.Time) error {
 	return nil
 }
 
+// Delete は、削除の印を付けてマップから隠す（遷移「ready → deleted（削除する）」）。group は一緒に消す動画に同じ値を付ける
+// 削除のまとまりの ID で、削除した時刻と一緒に残し、元に戻すときにまとまりを選ぶのに使う。
+// 削除済みの動画は対象にせず ErrNotFound を、完了でなければ ErrInvalidTransition を返す（作成中の動画は依頼の取り消しで消す）。
+// 版を1つ上げ、最後に変えた時刻を now にする。
+func (v *Video) Delete(group DeleteGroupID, now time.Time) error {
+	if v.state == StateDeleted {
+		return ErrNotFound
+	}
+
+	if v.state != StateReady {
+		return ErrInvalidTransition
+	}
+
+	v.state = StateDeleted
+	v.deletedAt = now
+	v.deleteGroupID = group
+	v.revision++
+	v.updatedAt = now
+
+	return nil
+}
+
 // ID は識別子を返す。
 func (v *Video) ID() ID { return v.id }
 
@@ -181,6 +210,12 @@ func (v *Video) Title() string { return v.title }
 
 // TitleEdited は、学習者が題を変えたか（設計書の videos.title_edited）を返す。true なら作成の AI の題で上書きしない。
 func (v *Video) TitleEdited() bool { return v.titleEdited }
+
+// DeletedAt は削除した時刻を返す。削除済みでなければゼロの値。
+func (v *Video) DeletedAt() time.Time { return v.deletedAt }
+
+// DeleteGroupID は削除のまとまりの ID を返す。削除済みでなければ空。
+func (v *Video) DeleteGroupID() DeleteGroupID { return v.deleteGroupID }
 
 // FolderName は、プロジェクトのフォルダからの相対パス（videos/<id>）を返す。
 func (v *Video) FolderName() string { return v.folderName }

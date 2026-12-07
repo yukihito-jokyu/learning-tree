@@ -198,6 +198,55 @@ func TestVideo_Rename(t *testing.T) {
 	}
 }
 
+func TestVideo_Delete(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+	group := video.NewDeleteGroupID()
+
+	tests := []struct {
+		name    string
+		state   video.State
+		wantErr error
+	}{
+		{name: "完了の動画に削除の印とまとまりを付ける", state: video.StateReady},
+		{name: "作成中は ErrInvalidTransition", state: video.StateMaking, wantErr: video.ErrInvalidTransition},
+		{name: "削除済みは ErrNotFound", state: video.StateDeleted, wantErr: video.ErrNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{ID: video.NewID(), State: tt.state, Revision: 2, UpdatedAt: created})
+
+			err := v.Delete(group, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Delete() error = %v, want %v", err, tt.wantErr)
+			}
+
+			// 断ったときは何も変えない
+			want := fmt.Sprintf("%s %v %q 版 2 %v", tt.state, time.Time{}, "", created)
+			if tt.wantErr == nil {
+				want = fmt.Sprintf("deleted %v %q 版 3 %v", now, group, now)
+			}
+
+			got := fmt.Sprintf(
+				"%s %v %q 版 %d %v",
+				v.State(),
+				v.DeletedAt(),
+				v.DeleteGroupID(),
+				v.Revision(),
+				v.UpdatedAt(),
+			)
+			if got != want {
+				t.Errorf("Delete() の後 = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
 func TestParseID(t *testing.T) {
 	t.Parallel()
 

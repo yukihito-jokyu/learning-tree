@@ -178,6 +178,21 @@ export interface DeleteTemplateRequest {
 }
 
 /**
+ * DeleteVideoRequest は、動画を削除するときの入力（設計書の「動画を削除する」の confirm=true）。
+ */
+export interface DeleteVideoRequest {
+    "videoId": string;
+}
+
+/**
+ * DeleteVideoResponse は画面に返す、削除のまとまりの ID と、対象を含む本数（設計書の「動画を削除する」の success の項目）。
+ */
+export interface DeleteVideoResponse {
+    "deleteGroupId": string;
+    "deletedCount": number;
+}
+
+/**
  * DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
  */
 export interface DuplicateTemplateRequest {
@@ -228,6 +243,21 @@ export interface PreviewDeleteProjectRequest {
 export interface PreviewDeleteProjectResponse {
     "rootCount": number;
     "derivedCount": number;
+}
+
+/**
+ * PreviewDeleteVideoRequest は、動画を削除する前に一緒に消える本数を数えるときの入力（設計書の「動画を削除する」の confirm=false）。
+ * confirm の値で答えの形が変わるので、プロジェクトの削除と同じく confirm の値ごとに関数を分ける。
+ */
+export interface PreviewDeleteVideoRequest {
+    "videoId": string;
+}
+
+/**
+ * PreviewDeleteVideoResponse は画面に返す、削除していない子孫の本数（設計書の「動画を削除する」の preview の項目）。
+ */
+export interface PreviewDeleteVideoResponse {
+    "descendantCount": number;
 }
 
 /**

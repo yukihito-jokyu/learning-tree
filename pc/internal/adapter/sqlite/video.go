@@ -12,7 +12,10 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-var _ usecase.VideoRepository = (*VideoRepository)(nil)
+var (
+	_ usecase.VideoRepository         = (*VideoRepository)(nil)
+	_ usecase.VideoDeletionRepository = (*VideoRepository)(nil)
+)
 
 // VideoRepository は動画の記録の SQLite での実装。
 type VideoRepository struct {
@@ -81,6 +84,8 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			deleted_at,
+			delete_group_id,
 			revision,
 			created_at,
 			updated_at
@@ -92,14 +97,7 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 			id
 	`
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q, projectID.String())
-	if err != nil {
-		return nil, fmt.Errorf("select videos: %w", err)
-	}
-
-	videos, err := scanAll(rows, scanVideo)
-
-	return videos, errors.Join(err, closeRows(rows))
+	return r.list(ctx, q, projectID.String())
 }
 
 // ListFailedIDs は、プロジェクトの、作成の依頼（元の動画と派生）が失敗している動画の ID を返す（ui.md の「ツリー」の、
@@ -198,6 +196,8 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			deleted_at,
+			delete_group_id,
 			revision,
 			created_at,
 			updated_at
@@ -310,19 +310,115 @@ func (r *VideoRepository) DeleteMaking(ctx context.Context, id video.ID) error {
 	return nil
 }
 
-// scanVideo は、FindByID と ListByProject の1行を動画にする。切り出しの3列は、どれも NULL（元の動画）か、どれも値を持つ（表の CHECK）。
+// ListDescendants は、id の動画から切り出した派生と、その先の派生のうち、削除していないものを作った順に返す。
+// 削除済みの派生の先は、その派生と一緒に削除してあるので、たどらない。
+func (r *VideoRepository) ListDescendants(ctx context.Context, id video.ID) ([]*video.Video, error) {
+	const q = `
+		WITH RECURSIVE descendants (id) AS (
+			SELECT
+				id
+			FROM videos
+			WHERE parent_video_id = ?
+				AND state <> 'deleted'
+			UNION
+			SELECT
+				v.id
+			FROM videos v
+			JOIN descendants d ON v.parent_video_id = d.id
+			WHERE v.state <> 'deleted'
+		)
+		SELECT
+			id,
+			project_id,
+			parent_video_id,
+			cut_time_ms,
+			term,
+			title,
+			folder_name,
+			state,
+			duration_ms,
+			needs_cut_check,
+			title_edited,
+			deleted_at,
+			delete_group_id,
+			revision,
+			created_at,
+			updated_at
+		FROM videos
+		WHERE id IN (SELECT id FROM descendants)
+		ORDER BY
+			created_at,
+			id
+	`
+
+	return r.list(ctx, q, id.String())
+}
+
+// Delete は、保存した版が v.Revision() - 1 のときだけ、状態・削除した時刻・削除のまとまり・版・最後に変えた時刻を書き換える。
+// 版が違えば usecase.ErrRevisionConflict を返す。
+func (r *VideoRepository) Delete(ctx context.Context, v *video.Video) error {
+	const q = `
+		UPDATE videos
+		SET
+			state = ?,
+			deleted_at = ?,
+			delete_group_id = ?,
+			revision = ?,
+			updated_at = ?
+		WHERE id = ?
+			AND revision = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		string(v.State()),
+		v.DeletedAt().UnixMilli(),
+		v.DeleteGroupID().String(),
+		v.Revision(),
+		v.UpdatedAt().UnixMilli(),
+		v.ID().String(),
+		v.Revision()-1,
+	)
+	if err != nil {
+		return fmt.Errorf("update video deleted: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated videos: %w", err)
+	}
+
+	if n == 0 {
+		return usecase.ErrRevisionConflict
+	}
+
+	return nil
+}
+
+// list は、q で動画の行を読む。ListByProject と ListDescendants で使う。
+func (r *VideoRepository) list(ctx context.Context, q, arg string) ([]*video.Video, error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, arg)
+	if err != nil {
+		return nil, fmt.Errorf("select videos: %w", err)
+	}
+
+	videos, err := scanAll(rows, scanVideo)
+
+	return videos, errors.Join(err, closeRows(rows))
+}
+
+// scanVideo は、FindByID と ListByProject と ListDescendants の1行を動画にする。切り出しの3列は、どれも NULL（元の動画）か、どれも値を持つ（表の CHECK）。
 func scanVideo(s scanner) (*video.Video, error) {
 	var (
 		vid, projectID, title, folderName, state string
-		parentID, term                           sql.Null[string]
-		cutTimeMs, duration                      sql.Null[int64]
+		parentID, term, deleteGroupID            sql.Null[string]
+		cutTimeMs, duration, deletedAt           sql.Null[int64]
 		needsCutCheck, titleEdited               bool
 		revision, createdAt, updatedAt           int64
 	)
 
 	err := s.Scan(
 		&vid, &projectID, &parentID, &cutTimeMs, &term, &title, &folderName, &state, &duration, &needsCutCheck,
-		&titleEdited, &revision, &createdAt, &updatedAt,
+		&titleEdited, &deletedAt, &deleteGroupID, &revision, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan video: %w", err)
@@ -331,6 +427,11 @@ func scanVideo(s scanner) (*video.Video, error) {
 	var cut *video.Cut
 	if parentID.Valid {
 		cut = &video.Cut{ParentID: video.ID(parentID.V), TimeMs: cutTimeMs.V, Term: term.V}
+	}
+
+	var deletedTime time.Time
+	if deletedAt.Valid {
+		deletedTime = time.UnixMilli(deletedAt.V).UTC()
 	}
 
 	return video.Reconstruct(video.Record{
@@ -343,6 +444,8 @@ func scanVideo(s scanner) (*video.Video, error) {
 		DurationMs:    duration.V,
 		NeedsCutCheck: needsCutCheck,
 		TitleEdited:   titleEdited,
+		DeletedAt:     deletedTime,
+		DeleteGroupID: video.DeleteGroupID(deleteGroupID.V),
 		Revision:      revision,
 		CreatedAt:     time.UnixMilli(createdAt).UTC(),
 		UpdatedAt:     time.UnixMilli(updatedAt).UTC(),

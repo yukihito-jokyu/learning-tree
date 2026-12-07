@@ -396,7 +396,18 @@ func prepare(
 		slog.WarnContext(ctx, "recover voice registrations failed", "error", err)
 	}
 
-	videos := usecase.NewVideoUsecase(videoRepo, projectRepo, watchedRangeRepo, sqlite.NewTxManager(db))
+	videos := usecase.NewVideoUsecase(
+		usecase.VideoRecords{
+			Videos:    videoRepo,
+			Deletions: videoRepo,
+			Projects:  projectRepo,
+			Ranges:    watchedRangeRepo,
+			Requests:  requestRepo,
+		},
+		sqlite.NewTxManager(db),
+		notifier,
+		folders,
+	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))

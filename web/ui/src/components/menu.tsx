@@ -30,9 +30,9 @@ const itemSelector = '[role="menuitem"]';
 const itemClass =
   "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-left text-body text-foreground no-underline outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:bg-accent [&_svg]:size-5 [&_svg]:shrink-0";
 
-// 一覧の見た目。左右のそろえ方は align で足す
+// 一覧の見た目。一覧は popover で最上層に出し、置き場所は開いたときに開くボタンの位置から決める（placeList）
 const listClass =
-  "absolute top-full z-20 mt-1 flex min-w-55 flex-col rounded-lg border border-border bg-popover p-1 text-foreground shadow-card dark:shadow-none";
+  "fixed inset-auto z-20 m-0 mt-1 flex min-w-55 flex-col rounded-lg border border-border bg-popover p-1 text-foreground shadow-card dark:shadow-none";
 
 function isItem(target: EventTarget): boolean {
   return target instanceof Element && target.closest(itemSelector) !== null;
@@ -40,6 +40,72 @@ function isItem(target: EventTarget): boolean {
 
 function menuItems(menu: HTMLElement | null): HTMLElement[] {
   return menu === null ? [] : [...menu.querySelectorAll<HTMLElement>(itemSelector)];
+}
+
+// 開いた一覧 menu の中で、key（上下の矢印・Home・End）の向きの項目へフォーカスを移す。端からは反対の端へ回る
+function moveFocus(menu: HTMLElement | null, key: string) {
+  const items = menuItems(menu);
+  const index = items.findIndex((item) => item === document.activeElement);
+  const last = items.length - 1;
+  const next: Record<string, number> = {
+    ArrowDown: index >= last ? 0 : index + 1,
+    ArrowUp: index <= 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  };
+  items.at(next[key] ?? index)?.focus({ preventScroll: true });
+}
+
+// 一覧を最上層（popover）に出し、開くボタンの下に align の端をそろえて置く。画面の下に入りきらなければ上に置く。
+// 最上層に出すので、置く面（帯のマップの foreignObject やカード）の大きさで切れず、後に描くほかの段にも隠れない。
+// jsdom（テスト）は popover を開けないので、開けるときだけ最上層に出す
+function placeList(list: HTMLElement, trigger: HTMLElement, align: "start" | "end") {
+  if ("showPopover" in list) {
+    list.setAttribute("popover", "manual");
+    list.showPopover();
+  }
+  const button = trigger.getBoundingClientRect();
+  const left = align === "start" ? button.left : button.right - list.offsetWidth;
+  list.style.setProperty("left", `${Math.max(left, 0)}px`);
+  list.style.setProperty("top", `${button.bottom}px`);
+  // 開くボタンとの間は一覧の上の余白（mt-1）。上に置くときは、同じ間を開くボタンの上に空ける
+  const placed = list.getBoundingClientRect();
+  if (placed.bottom > window.innerHeight) {
+    const gap = placed.top - button.bottom;
+    list.style.setProperty("top", `${Math.max(button.top - placed.height - gap - gap, 0)}px`);
+  }
+}
+
+// 開いた一覧を置き、項目へフォーカスを移す。置いた後に画面か置く面が動くと開くボタンから離れるので、
+// 送り（scroll）と窓の大きさの変化で、フォーカスを開いた所へ戻してから onAway を呼ぶ。返す関数は見張りを外す
+type ShowListOptions = {
+  trigger: HTMLElement | null;
+  align: "start" | "end";
+  target: FocusTarget;
+  // 閉じたときにフォーカスを戻す所（開いた所）
+  returnTo: () => HTMLElement | null;
+  onAway: () => void;
+};
+
+function showList(list: HTMLElement, { trigger, align, target, returnTo, onAway }: ShowListOptions) {
+  if (trigger !== null) {
+    placeList(list, trigger, align);
+  }
+  const items = menuItems(list);
+  (target === "first" ? items.at(0) : items.at(-1))?.focus({ preventScroll: true });
+  // 閉じる前に、フォーカスが一覧の中なら送り直さずに開いた所へ戻す（項目が外れて body へ落ちないように）
+  const away = () => {
+    if (list.contains(document.activeElement)) {
+      returnTo()?.focus({ preventScroll: true });
+    }
+    onAway();
+  };
+  window.addEventListener("scroll", away, true);
+  window.addEventListener("resize", away);
+  return () => {
+    window.removeEventListener("scroll", away, true);
+    window.removeEventListener("resize", away);
+  };
 }
 
 // 晴天の Menu（rules 3.1）。アイコンだけのボタンで、操作の一覧を開く。PC だけで使う。
@@ -57,13 +123,24 @@ export function Menu({ label, icon, children, className, align = "end" }: MenuPr
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
 
-  // 一覧は開いたときだけ描くので、一覧が付いたときに項目へフォーカスを移す。同じ関数のままにして、開いている間に
-  // 描き直してもフォーカスを奪わない
-  const attachMenu = useCallback((menu: HTMLDivElement | null) => {
-    menuRef.current = menu;
-    const items = menuItems(menu);
-    (focusTarget.current === "first" ? items.at(0) : items.at(-1))?.focus();
-  }, []);
+  // 一覧は開いたときだけ描くので、一覧が付いたときに置いて項目へフォーカスを移し、画面が動いたら閉じる（showList）。
+  // 同じ関数のままにして、開いている間に描き直してもフォーカスを奪わない
+  const attachMenu = useCallback(
+    (menu: HTMLDivElement) => {
+      menuRef.current = menu;
+      // 返す関数は、一覧が外れたときに見張りを外す（menuRef は次に開いたときに付け替える）
+      return showList(menu, {
+        trigger: triggerRef.current,
+        align,
+        target: focusTarget.current,
+        returnTo: () => returnTo.current ?? triggerRef.current,
+        onAway: () => {
+          setOpen(false);
+        },
+      });
+    },
+    [align],
+  );
 
   const openWith = (target: FocusTarget, from: HTMLElement | null = null) => {
     focusTarget.current = target;
@@ -83,19 +160,6 @@ export function Menu({ label, icon, children, className, align = "end" }: MenuPr
     (returnTo.current ?? triggerRef.current)?.focus();
     returnTo.current = null;
     setOpen(false);
-  };
-
-  const moveFocus = (key: string) => {
-    const items = menuItems(menuRef.current);
-    const index = items.findIndex((item) => item === document.activeElement);
-    const last = items.length - 1;
-    const next: Record<string, number> = {
-      ArrowDown: index >= last ? 0 : index + 1,
-      ArrowUp: index <= 0 ? last : index - 1,
-      Home: 0,
-      End: last,
-    };
-    items.at(next[key] ?? index)?.focus();
   };
 
   return (
@@ -165,7 +229,7 @@ export function Menu({ label, icon, children, className, align = "end" }: MenuPr
               closeToTrigger();
             } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
               event.preventDefault();
-              moveFocus(event.key);
+              moveFocus(menuRef.current, event.key);
             }
           }}
           // 項目を選んだら、項目の操作より先に開くボタンへフォーカスを戻し、項目の操作が済んでから閉じる。
@@ -181,7 +245,7 @@ export function Menu({ label, icon, children, className, align = "end" }: MenuPr
               closeToTrigger();
             }
           }}
-          className={cn(listClass, align === "start" ? "left-0" : "right-0")}
+          className={listClass}
         >
           {children}
         </div>

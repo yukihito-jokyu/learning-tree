@@ -6,7 +6,7 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル）のフックのテストで使う、手書きの差し替え。
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ）のフックのテストで使う、手書きの差し替え。
 // bindings の RequestService・VideoService・WatchedRangeService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
@@ -58,13 +58,39 @@ export const renamedVideos: unknown[] = [];
 // 題の変更の答え。Error なら失敗として返す
 let renameAnswer: unknown = null;
 
+// 中核へ送った削除の前の数えと削除（VideoService.PreviewDelete・Delete の名前と要求）
+export const deleteCalls: Array<{ op: string; request: unknown }> = [];
+// 数えと削除の答え。Error なら失敗として返す
+let previewDeleteAnswer: unknown = null;
+let deleteAnswer: unknown = null;
+
+function settle(value: unknown) {
+  return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
+}
+
 export const fakeVideoService = {
   List: () => Promise.resolve(null),
   Rename: (request: unknown) => {
     renamedVideos.push(request);
-    return renameAnswer instanceof Error ? Promise.reject(renameAnswer) : Promise.resolve(renameAnswer);
+    return settle(renameAnswer);
+  },
+  PreviewDelete: (request: unknown) => {
+    deleteCalls.push({ op: "PreviewDelete", request });
+    return settle(previewDeleteAnswer);
+  },
+  Delete: (request: unknown) => {
+    deleteCalls.push({ op: "Delete", request });
+    return settle(deleteAnswer);
   },
 };
+
+export function answerPreviewDelete(value: unknown) {
+  previewDeleteAnswer = value;
+}
+
+export function answerDelete(value: unknown) {
+  deleteAnswer = value;
+}
 
 export function answerRename(value: unknown) {
   renameAnswer = value;
@@ -96,6 +122,9 @@ export function resetFakes() {
   watchedAnswer = null;
   renamedVideos.length = 0;
   renameAnswer = null;
+  deleteCalls.length = 0;
+  previewDeleteAnswer = null;
+  deleteAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

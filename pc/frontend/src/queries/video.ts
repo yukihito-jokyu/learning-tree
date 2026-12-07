@@ -1,11 +1,16 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { RenameVideoRequest } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import type {
+  DeleteVideoRequest,
+  RenameVideoRequest,
+} from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
 // キーは中核の知らせ map_changed で取り直す ["video"] の下に置く（notifications.ts）
 export const videoKeys = {
   all: ["video"] as const,
-  list: (projectId: string) => [...videoKeys.all, "list", projectId] as const,
+  lists: () => [...videoKeys.all, "list"] as const,
+  list: (projectId: string) => [...videoKeys.lists(), projectId] as const,
+  deletePreview: (videoId: string) => [...videoKeys.all, "delete-preview", videoId] as const,
 };
 
 // プロジェクトの削除していない動画を作った順に読む（設計書の「記録を読み取る」の op=map）
@@ -27,6 +32,34 @@ export function useRenameVideoMutation() {
     mutationFn: (request: RenameVideoRequest) => VideoService.Rename(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: videoKeys.all });
+    },
+  });
+}
+
+// 削除すると一緒に消える派生の本数（設計書の「動画を削除する」の confirm=false）。確かめを開くたびに数え直す
+export function videoDeletePreviewQueryOptions(videoId: string) {
+  return queryOptions({
+    queryKey: videoKeys.deletePreview(videoId),
+    queryFn: async () => {
+      const res = await VideoService.PreviewDelete({ videoId });
+      if (res === null) {
+        throw new Error("本数の答えが空だった");
+      }
+      return res;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+// 動画を削除する。結果がどうであれマップを読み直す（ui.md の「答えでマップを読み直す」。もう削除されていたときも一覧から消す）。
+// 消した動画の本数を数え直さないよう、読み直すのは一覧だけにする
+export function useDeleteVideoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: DeleteVideoRequest) => VideoService.Delete(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: videoKeys.lists() });
     },
   });
 }

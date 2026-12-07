@@ -21,3 +21,13 @@ func ParseID(s string) (ID, error) {
 }
 
 func (id ID) String() string { return string(id) }
+
+// DeleteGroupID は、一緒に削除した動画のまとまりの識別子（設計書の videos.delete_group_id）。UUID 形式。
+type DeleteGroupID string
+
+// NewDeleteGroupID は新しい削除のまとまりの ID をランダムに作る（UUID の版4）。
+func NewDeleteGroupID() DeleteGroupID {
+	return DeleteGroupID(uuid.NewV4().String())
+}
+
+func (id DeleteGroupID) String() string { return string(id) }

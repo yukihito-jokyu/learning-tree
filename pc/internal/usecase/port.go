@@ -129,6 +129,15 @@ type VideoRepository interface {
 	DeleteMaking(ctx context.Context, id video.ID) error
 }
 
+// VideoDeletionRepository は、動画を削除するときに使う動画の記録（設計書の「動画を削除する」）。
+type VideoDeletionRepository interface {
+	// ListDescendants は、id の動画から切り出した派生と、その先の派生のうち、削除していないものを作った順に返す。
+	ListDescendants(ctx context.Context, id video.ID) ([]*video.Video, error)
+	// Delete は、保存した版が v.Revision() - 1 のときだけ、状態・削除した時刻・削除のまとまり・版・最後に変えた時刻を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	Delete(ctx context.Context, v *video.Video) error
+}
+
 // WatchedRangeRepository は、PC アプリで再生した範囲の記録。
 type WatchedRangeRepository interface {
 	// ListByVideo は、動画の再生した範囲を始まりの順に返す。
@@ -164,6 +173,15 @@ type RequestRepository interface {
 	UpdateAgent(ctx context.Context, r *request.Request) error
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
 	// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば ErrRevisionConflict を返す。
+	UpdateState(ctx context.Context, r *request.Request) error
+}
+
+// RequestDeletionRepository は、動画を削除するときに使う依頼の記録。動画と子孫の依頼を読み、作成に失敗した子孫の依頼を取り消し済みにする。
+type RequestDeletionRepository interface {
+	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
+	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 

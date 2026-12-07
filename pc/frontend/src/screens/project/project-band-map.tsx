@@ -21,6 +21,8 @@ type ProjectBandMapProps = {
   onPlay: (video: VideoResponse, startMs: number) => void;
   // 「…」の「名前を変える」が選ばれた
   onRename: (video: VideoResponse) => void;
+  // 「…」の「削除する」が選ばれた
+  onDelete: (video: VideoResponse) => void;
 };
 
 function totalMs(spans: readonly WatchedSpan[]): number {
@@ -76,7 +78,15 @@ function LaneHeader({ row, playing, watched }: { row: BandRow; playing: boolean;
 
 // プロジェクトの帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。並べ方は useBandMap が決め、ここは帯の上の文と
 // 読み上げる名前と「…」を組んで共通の部品の BandMap に渡す。帯を押すとその時刻から、切り出し点を押すと親の動画をその時刻から再生する
-export function ProjectBandMap({ videos, playingId, positionMs, watchedOf, onPlay, onRename }: ProjectBandMapProps) {
+export function ProjectBandMap({
+  videos,
+  playingId,
+  positionMs,
+  watchedOf,
+  onPlay,
+  onRename,
+  onDelete,
+}: ProjectBandMapProps) {
   const rows = useBandMap(videos);
   if (rows.length === 0) {
     return (
@@ -113,7 +123,7 @@ export function ProjectBandMap({ videos, playingId, positionMs, watchedOf, onPla
         };
       }),
       header: <LaneHeader row={row} playing={playing} watched={watched} />,
-      menu: <VideoMenu video={video} onRename={onRename} />,
+      menu: <VideoMenu video={video} onRename={onRename} onDelete={onDelete} />,
       playLabel: video.state === "ready" ? `「${video.title}」を再生する（${watchedText(video, watched)}）` : null,
     };
   });
