@@ -6,7 +6,7 @@ import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jo
 import { voicePageQueryOptions } from "../../queries/voice";
 import { SettingsLoadError } from "./settings-load-error";
 import { VoiceContent } from "./voice-content";
-import { VoiceRecordingPanel } from "./voice-recording-panel";
+import { VoiceCreatePanel } from "./voice-create-panel";
 
 type VoiceBodyProps = {
   query: UseQueryResult<VoicePageResponse>;
@@ -29,13 +29,13 @@ function VoiceBody({ query, onRecheck }: VoiceBodyProps) {
   return (
     <>
       <VoiceContent page={query.data} onRecheck={onRecheck} />
-      <VoiceRecordingPanel />
+      {/* 声を作れない PC では区画を出さない（ui.md の「設定 › 声」）。中核も VoiceService.Add を断る */}
+      {query.data.recommended.clone ? <VoiceCreatePanel page={query.data} /> : null}
     </>
   );
 }
 
 // 設定 › 声の画面。開くたびに声の画面の値（VoiceService.Page）を読み、上の「設定」で設定の画面へ戻る（デザインの Voice.dc.html）。
-// 録音から声を作る（#46）は、その issue で足す
 export function VoiceScreen() {
   const query = useQuery({
     ...voicePageQueryOptions(),

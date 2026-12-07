@@ -79,6 +79,8 @@
 | （PCの性能を）調べる | `Inspect` | `VoiceUsecase.Inspect` |
 | （録音を）確かめる。設計書の境界の名前が `VoiceService.CheckRecording` と決めている | `CheckRecording` | `VoiceService.CheckRecording` |
 | （作成のAIの道具の呼出しに）答える。人が決めた（2026-12-07、PR #179） | `Call` | `AppToolUsecase.Call` |
+| （声を）登録する。設計書の境界の名前が `VoiceService.Add` と決めている | `Add` | `VoiceService.Add` |
+| （起動時に）片付ける。人が決めた（2026-12-07、PR #182） | `Recover` | `VoiceUsecase.Recover` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -136,6 +138,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キューの運転と実行枠 | `queue_control` | `queue_control` | pc |
 | 作成キューの処理役（設計書の「処理役は1つだけ」。rules.md 3.7 の `QueueWorker`） | なし（中核のメモリの状態で保存しない） | `queue_worker` | pc |
 | 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
+| 声の登録（voice/data.md の `voice_registrations`） | `voice_registrations` | `voice_registration` | pc |
 
 ### 2.2 機能
 
@@ -179,6 +182,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 | 録音を確かめる（VoiceService.CheckRecording） | `voice` | `CheckRecording` | `useCheckRecordingMutation` |
 | 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
+| 声を登録する（VoiceService.Add） | `voice` | `Add` | `useAddVoiceMutation` |
+| 起動時に、止まったときの登録中の行を片付ける（回復「声の登録の途中で、PCアプリかOSが止まった」。人が決めた（2026-12-07、PR #182）） | `voice` | `Recover` | —（`main.go` が起動のときに呼ぶ） |
 
 ### 2.3 画面
 
@@ -256,6 +261,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
 | `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |
 | `VOICE_INVALID_TEXT` | `voice.ErrInvalidText` | 試しに読む文が正しくありません。 |
+| `VOICE_REGISTRATION_INVALID_NAME` | `voiceregistration.ErrInvalidName`（名前の形が違うか、local-tts の声か消せない行に同じ名前がある） | この名前は使えません。 |
+| `VOICE_REGISTRATION_INVALID_TRANSCRIPT` | `voiceregistration.ErrInvalidTranscript` | 話した内容が正しくありません。 |
+| `VOICE_REGISTRATION_INVALID_CONSENT` | `voiceregistration.ErrInvalidConsent` | 許可の確認がありません。 |
+| `VOICE_ADD_FAILED` | 人が決めた（2026-12-07、PR #182）。設計書の「声を登録する（VoiceService.Add）」の応答 failed（`usecase.VoiceAddError`。voice add が失敗したか、10分で打ち切ったか、確認の文が無い）。local-tts の出力の末尾は登録の行の error とログにだけ残し、画面には返さない | 声を作れませんでした。 |
 | `TTS_NOT_READY` | 設計書の声の道具の「local-ttsを使えないとTTS_NOT_READY」（`usecase.ErrLocalTTSMissing`・`usecase.ErrUVMissing`・`usecase.ErrShellNoAnswer`） | local-tts がこの PC にまだ用意されていません。 |
 | `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（人が決めた（2026-12-07、PR #173）。設計書の IF010 は VOICEVOX ENGINE が答えないときも `TTS_NOT_READY` としているが、local-tts を使えないときと画面で分けるためにこの名前にした。IF010 と IF006 の「エラーと終了値」に足すことは #171 に残した。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |
 | `UNAUTHORIZED` | 設計書の「作成のAIにアプリの道具を提供する」（`usecase.ErrAppToolUnauthorized`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに isError で返す。画面に出さない） |

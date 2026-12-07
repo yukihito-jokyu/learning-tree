@@ -189,6 +189,7 @@ func TestVoiceUsecase_Page(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{TTS: tt.tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
 			)
@@ -239,6 +240,7 @@ func TestVoiceUsecase_Page_ttsReason(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{
 					TTS:      &fakeLocalTTSClient{err: tt.err},
@@ -361,6 +363,7 @@ func TestVoiceUsecase_Save(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{TTS: tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
 			)
@@ -517,6 +520,7 @@ func TestVoiceUsecase_Page_spec(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{
 					TTS:      &fakeLocalTTSClient{status: ttsStatus},
@@ -609,6 +613,7 @@ func TestVoiceUsecase_Inspect(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{
 					TTS:      &fakeLocalTTSClient{status: ttsStatus},
@@ -636,6 +641,7 @@ func TestVoiceUsecase_Inspect_readsOnce(t *testing.T) {
 	uc := NewVoiceUsecase(
 		t.Context(),
 		&fakeAppSettingRepository{settings: map[string]string{}},
+		newFakeVoiceRegistrationRepository(),
 		fakeTxManager{},
 		VoiceClients{
 			TTS:      &fakeLocalTTSClient{status: ttsStatus},
@@ -828,6 +834,7 @@ func TestVoiceUsecase_readSpec_appClosing(t *testing.T) {
 			uc := NewVoiceUsecase(
 				life,
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{
 					TTS:      &fakeLocalTTSClient{status: ttsStatus},
@@ -1011,6 +1018,7 @@ func TestVoiceUsecase_Try(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				repo,
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{TTS: tt.tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
 			)
@@ -1145,6 +1153,7 @@ func TestVoiceUsecase_CheckRecording(t *testing.T) {
 			uc := NewVoiceUsecase(
 				t.Context(),
 				&fakeAppSettingRepository{settings: map[string]string{}},
+				newFakeVoiceRegistrationRepository(),
 				fakeTxManager{},
 				VoiceClients{
 					TTS:        &fakeLocalTTSClient{err: errFake},
@@ -1208,6 +1217,7 @@ func newInspectedVoiceUsecase(
 	uc := NewVoiceUsecase(
 		t.Context(),
 		repo,
+		newFakeVoiceRegistrationRepository(),
 		fakeTxManager{},
 		VoiceClients{
 			TTS:      &fakeLocalTTSClient{status: ttsStatus},

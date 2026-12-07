@@ -6,9 +6,8 @@ import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { FileTextIcon } from "@learning-tree/ui/icons/file-text";
 import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { MicIcon } from "@learning-tree/ui/icons/mic";
-import { SettingsPanel } from "./settings-panel";
 import type { RecordingState } from "./use-voice-recording";
-import { clockText, useVoiceRecording } from "./use-voice-recording";
+import { clockText } from "./use-voice-recording";
 
 // ファイルの欄で選べる形。中核が受ける拡張子にそろえる（設計書の「録音を確かめる」）
 const acceptedFiles = ".wav,.mp3,.m4a,.aac,.ogg,.webm,.mp4,audio/*";
@@ -100,8 +99,8 @@ function RecordingRow({ onStop, stopButtonRef, elapsed, checking }: RecordingRow
   );
 }
 
-// 録音の今の状態に合わせた行
-function RecordingBody(props: RecordingBodyProps) {
+// 録音の今の状態に合わせた行（デザインの Voice.dc.html の「録音」）。判断は use-voice-recording.ts にある
+export function RecordingBody(props: RecordingBodyProps) {
   const { state, onStop, onPlay, onReset, stopButtonRef, playButtonRef, retryButtonRef } = props;
   switch (state.kind) {
     case "idle": {
@@ -156,52 +155,6 @@ function RecordingBody(props: RecordingBodyProps) {
 type FileInputProps = { inputRef: Ref<HTMLInputElement>; onChange: (event: ChangeEvent<HTMLInputElement>) => void };
 
 // 「ファイルを選ぶ」が開く、隠したファイルの欄
-function FileInput({ inputRef, onChange }: FileInputProps) {
+export function FileInput({ inputRef, onChange }: FileInputProps) {
   return <input ref={inputRef} type="file" accept={acceptedFiles} hidden tabIndex={-1} onChange={onChange} />;
-}
-
-// 録音から声を作る区画のうち、録音を受けて確かめるところ（デザインの Voice.dc.html の「録音」）。判断は use-voice-recording.ts にある。
-// 読み上げる文の例・話した内容・声の名前・同意・「声を作る」は #46、声を作れない PC で区画を出さないのは性能を調べる #47 で足す
-export function VoiceRecordingPanel() {
-  const {
-    state,
-    startRecording,
-    stopRecording,
-    pickFile,
-    fileChosen,
-    play,
-    reset,
-    sectionRef,
-    recordButtonRef,
-    stopButtonRef,
-    playButtonRef,
-    retryButtonRef,
-    fileInputRef,
-  } = useVoiceRecording();
-  return (
-    <SettingsPanel headingId="voice-recording-heading" title="録音から声を作る">
-      <div ref={sectionRef} className="flex flex-col gap-4">
-        <p className="text-label text-muted-foreground">
-          自分の声か、本人の許可を得た声だけを登録できます。静かな場所で、ほかの人の声や音楽が入らないように 5〜30
-          秒話してください。録音はこのPCの中だけで使います。
-        </p>
-        <div className="flex flex-col gap-2">
-          <span className="text-caption font-bold">録音</span>
-          <RecordingBody
-            state={state}
-            onStart={startRecording}
-            onStop={stopRecording}
-            onPickFile={pickFile}
-            onPlay={play}
-            onReset={reset}
-            recordButtonRef={recordButtonRef}
-            stopButtonRef={stopButtonRef}
-            playButtonRef={playButtonRef}
-            retryButtonRef={retryButtonRef}
-          />
-          <FileInput inputRef={fileInputRef} onChange={fileChosen} />
-        </div>
-      </div>
-    </SettingsPanel>
-  );
 }

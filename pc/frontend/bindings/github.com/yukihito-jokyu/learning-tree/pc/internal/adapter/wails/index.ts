@@ -19,6 +19,8 @@ export {
 };
 
 export type {
+    AddVoiceRequest,
+    AddVoiceResponse,
     AgentConnectionListResponse,
     AgentConnectionResponse,
     AppSettingListResponse,

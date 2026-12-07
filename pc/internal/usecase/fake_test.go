@@ -19,6 +19,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 )
 
 // errFake は、fake が返す失敗。
@@ -1334,9 +1335,22 @@ type fakeLocalTTSClient struct {
 	wav      []byte
 	speakErr error
 	spoken   []TTSSpeech
+	// sample と addErr は AddVoice の答え。added に受けた声を順に残す。addCtxErr は答えるときの ctx の誤り
+	sample    []byte
+	addErr    error
+	added     []TTSVoiceAddition
+	addCtxErr error
+	// adding があれば、AddVoice の中で呼ぶ（呼び手の取り消しや、アプリの終了を起こす）
+	adding func()
+	// statusHook があれば、Status の中で答える前に呼ぶ（読み取りの間に、ほかの登録を進める）
+	statusHook func()
 }
 
 func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
+	if c.statusHook != nil {
+		c.statusHook()
+	}
+
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -1352,6 +1366,144 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 	}
 
 	return c.wav, nil
+}
+
+func (c *fakeLocalTTSClient) AddVoice(ctx context.Context, addition TTSVoiceAddition) ([]byte, error) {
+	c.added = append(c.added, addition)
+
+	if c.adding != nil {
+		c.adding()
+	}
+
+	c.addCtxErr = ctx.Err()
+
+	if c.addErr != nil {
+		return nil, c.addErr
+	}
+
+	return c.sample, nil
+}
+
+// fakeVoiceRegistrationRepository は、声の登録の行を名前で持つ記録。err を決めると全メソッドがそれを返す。
+type fakeVoiceRegistrationRepository struct {
+	rows map[string]*voiceregistration.VoiceRegistration
+	err  error
+	// updateErr を決めると Update だけがそれを返す。updatedCtxErr は Update を呼んだときの ctx の誤り
+	updateErr     error
+	updatedCtxErr error
+	// onUpdate があれば、Update の初めに呼ぶ（行を書き換えに来たことを試しに知らせる）
+	onUpdate func()
+}
+
+func newFakeVoiceRegistrationRepository(rows ...*voiceregistration.VoiceRegistration) *fakeVoiceRegistrationRepository {
+	r := &fakeVoiceRegistrationRepository{rows: map[string]*voiceregistration.VoiceRegistration{}}
+	for _, v := range rows {
+		r.rows[v.Name()] = v
+	}
+
+	return r
+}
+
+// copyRegistration は、記録に書いた行の写しを作る（本物の記録のように、渡した値と読んだ値が別のものになる）。
+func copyRegistration(v *voiceregistration.VoiceRegistration) *voiceregistration.VoiceRegistration {
+	return voiceregistration.Reconstruct(voiceregistration.Record{
+		ID:               v.ID(),
+		Name:             v.Name(),
+		Engine:           v.Engine(),
+		RecordingSeconds: v.RecordingSeconds(),
+		Transcript:       v.Transcript(),
+		ConsentText:      v.ConsentText(),
+		ConsentedAt:      v.ConsentedAt(),
+		State:            v.State(),
+		Error:            v.Reason(),
+		CreatedAt:        v.CreatedAt(),
+		UpdatedAt:        v.UpdatedAt(),
+	})
+}
+
+func (r *fakeVoiceRegistrationRepository) Create(_ context.Context, v *voiceregistration.VoiceRegistration) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	r.rows[v.Name()] = copyRegistration(v)
+
+	return nil
+}
+
+func (r *fakeVoiceRegistrationRepository) FindByName(
+	_ context.Context,
+	name string,
+) (*voiceregistration.VoiceRegistration, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	v, ok := r.rows[name]
+	if !ok {
+		return nil, voiceregistration.ErrNotFound
+	}
+
+	return copyRegistration(v), nil
+}
+
+func (r *fakeVoiceRegistrationRepository) ListRegistering(
+	context.Context,
+) ([]*voiceregistration.VoiceRegistration, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	out := []*voiceregistration.VoiceRegistration{}
+
+	for _, v := range r.rows {
+		if v.State() == voiceregistration.StateRegistering {
+			out = append(out, copyRegistration(v))
+		}
+	}
+
+	slices.SortFunc(
+		out,
+		func(a, b *voiceregistration.VoiceRegistration) int { return strings.Compare(a.Name(), b.Name()) },
+	)
+
+	return out, nil
+}
+
+func (r *fakeVoiceRegistrationRepository) Update(ctx context.Context, v *voiceregistration.VoiceRegistration) error {
+	if r.onUpdate != nil {
+		r.onUpdate()
+	}
+
+	r.updatedCtxErr = ctx.Err()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+
+	r.rows[v.Name()] = copyRegistration(v)
+
+	return nil
+}
+
+func (r *fakeVoiceRegistrationRepository) Delete(_ context.Context, id voiceregistration.ID) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	for name, v := range r.rows {
+		if v.ID() == id {
+			delete(r.rows, name)
+
+			return nil
+		}
+	}
+
+	return voiceregistration.ErrNotFound
 }
 
 // fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。話者を聞かれた場所を asked に順に残す。
@@ -1435,6 +1587,7 @@ func (c *fakeMotionDeckClient) StillDeck(
 // fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。
 type fakeRecordingConverter struct {
 	seconds  float64
+	wav      []byte
 	err      error
 	measured []string
 }
@@ -1444,14 +1597,14 @@ func (c *fakeRecordingConverter) Measure(
 	data []byte,
 	ext string,
 	maxSeconds float64,
-) (float64, error) {
+) (*MeasuredRecording, error) {
 	c.measured = append(c.measured, fmt.Sprintf("%s %d %g", ext, len(data), maxSeconds))
 
 	if c.err != nil {
-		return 0, c.err
+		return nil, c.err
 	}
 
-	return c.seconds, nil
+	return &MeasuredRecording{Seconds: c.seconds, WAV: c.wav}, nil
 }
 
 // fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。

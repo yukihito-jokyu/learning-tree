@@ -28,7 +28,7 @@ export type RecordingState =
   | { kind: "idle" }
   | { kind: "recording"; elapsed: number }
   | { kind: "checking"; source: "mic" | "file"; elapsed: number }
-  | { kind: "ready"; seconds: number; audio: Blob }
+  | { kind: "ready"; seconds: number; audio: Blob; ext: string; source: "mic" | "file" }
   | { kind: "rejected"; text: ErrorText };
 
 const micErrorText: ErrorText = {
@@ -74,8 +74,8 @@ function rejectedSecondsText(seconds: number): string {
   return (rounded / tenthsPerSecond).toFixed(1);
 }
 
-// 確かめられなかったときの文。長さの誤りは測った長さを入れる（設計書の「録音を確かめる」）
-function rejectedText(error: unknown, source: "mic" | "file"): ErrorText {
+// 確かめられなかったときの文。長さの誤りは測った長さを入れる（設計書の「録音を確かめる」）。声の登録で録音を断られたときも同じ文にする
+export function rejectedText(error: unknown, source: "mic" | "file"): ErrorText {
   const code = errorCode(error);
   const seconds = errorSeconds(error);
   if (code === "VOICE_INVALID_RECORDING" && seconds !== undefined) {
@@ -94,7 +94,7 @@ function rejectedText(error: unknown, source: "mic" | "file"): ErrorText {
 }
 
 // 録音のバイト列を base64 にする（Wails の結び付けた関数はバイト列を base64 の文字列で受ける）
-function toBase64(audio: Blob): Promise<string> {
+export function toBase64(audio: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener("load", () => {
@@ -174,7 +174,7 @@ export function useVoiceRecording() {
     try {
       const recording = await toBase64(audio);
       const res = await mutation.mutateAsync({ recording, ext });
-      settle({ kind: "ready", seconds: res.seconds, audio }, playButton);
+      settle({ kind: "ready", seconds: res.seconds, audio, ext, source }, playButton);
     } catch (error) {
       settle({ kind: "rejected", text: rejectedText(error, source) }, retryButton);
     }
@@ -262,6 +262,8 @@ export function useVoiceRecording() {
         play(state.audio);
       }
     },
+    // 声の登録の確認の文を、録音と同じ鳴らし方で鳴らす（区画を閉じたら止める）
+    playSample: play,
     // 「録り直す」。録音を捨てて初めに戻し、「録音する」へ移す
     reset: () => {
       stopPlayer();

@@ -63,31 +63,37 @@ func NewFFmpegClient(shell string, environ []string, tmpDir string) *FFmpegClien
 	return &FFmpegClient{shell: shell, environ: environ, workDir: filepath.Join(tmpDir, "tts")}
 }
 
-// Measure は、録音を一時のフォルダに書き、FFmpeg で 24kHz・モノラル・16ビットの WAV にして、data の大きさから長さ（秒）を返す
-// （設計書の「録音を確かめる（VoiceService.CheckRecording）」）。一時のフォルダは返す前に消す。
+// Measure は、録音を一時のフォルダに書き、FFmpeg で 24kHz・モノラル・16ビットの WAV にして、data の大きさから求めた長さ（秒）と
+// WAV のバイト列を返す（設計書の「録音を確かめる（VoiceService.CheckRecording）」と、声の登録で voice add に渡す WAV）。
+// 一時のフォルダは返す前に消す。
 // 小さくても長い録音で一時のフォルダが膨らまないよう、先に同じ形の PCM を標準出力へ流して数え（ディスクに書かない）、
 // maxSeconds を超えるときは WAV を作らずにその長さを返す。範囲の中のときだけ、maxSeconds で切って WAV にする。
 // 2回の FFmpeg は、合わせて ffmpegTimeout で打ち切る。
-func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string, maxSeconds float64) (float64, error) {
+func (c *FFmpegClient) Measure(
+	ctx context.Context,
+	data []byte,
+	ext string,
+	maxSeconds float64,
+) (*usecase.MeasuredRecording, error) {
 	ffmpeg, err := c.lookupFFmpeg(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 
 	if err = os.MkdirAll(c.workDir, recordingDirPerm); err != nil {
-		return 0, fmt.Errorf("make recording work dir: %w", err)
+		return nil, fmt.Errorf("make recording work dir: %w", err)
 	}
 
 	dir, err := os.MkdirTemp(c.workDir, "recording-")
 	if err != nil {
-		return 0, fmt.Errorf("make recording dir: %w", err)
+		return nil, fmt.Errorf("make recording dir: %w", err)
 	}
 
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	input := recordingInput + "." + ext
 	if err = os.WriteFile(filepath.Join(dir, input), data, recordingFilePerm); err != nil {
-		return 0, fmt.Errorf("write recording: %w", err)
+		return nil, fmt.Errorf("write recording: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, ffmpegTimeout)
@@ -96,11 +102,11 @@ func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string, max
 	// 1回目：WAV の data と同じ PCM を標準出力へ流し、大きさだけを数える
 	pcm := &byteCounter{}
 	if err = c.runFFmpeg(ctx, ffmpeg, dir, recordingArgs(input, "-f", "s16le", "-"), pcm); err != nil {
-		return 0, err
+		return nil, err
 	}
 
 	if seconds := float64(pcm.n) / recordingBytesPerSecond; seconds > maxSeconds {
-		return seconds, nil
+		return &usecase.MeasuredRecording{Seconds: seconds}, nil
 	}
 
 	// 2回目：maxSeconds で切って WAV にする。-bitexact で、同じ録音なら同じ WAV にする
@@ -108,15 +114,23 @@ func (c *FFmpegClient) Measure(ctx context.Context, data []byte, ext string, max
 	wavArgs := recordingArgs(input, "-t", limit, "-bitexact", "-f", "wav", "-y", recordingOutput)
 
 	if err = c.runFFmpeg(ctx, ffmpeg, dir, wavArgs, io.Discard); err != nil {
-		return 0, err
+		return nil, err
 	}
 
-	size, err := wavDataSize(filepath.Join(dir, recordingOutput))
+	wavPath := filepath.Join(dir, recordingOutput)
+
+	size, err := wavDataSize(wavPath)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", usecase.ErrRecordingUnreadable, err)
+		return nil, fmt.Errorf("%w: %w", usecase.ErrRecordingUnreadable, err)
 	}
 
-	return float64(size) / recordingBytesPerSecond, nil
+	// maxSeconds で切った WAV なので、大きさは maxSeconds 分の PCM と見出しの分に収まる
+	wav, err := os.ReadFile(wavPath)
+	if err != nil {
+		return nil, fmt.Errorf("read recording wav: %w", err)
+	}
+
+	return &usecase.MeasuredRecording{Seconds: float64(size) / recordingBytesPerSecond, WAV: wav}, nil
 }
 
 // recordingArgs は、録音を 24kHz・モノラル・16ビットの PCM にする FFmpeg の引数に、出力の形の引数 out を足す。
