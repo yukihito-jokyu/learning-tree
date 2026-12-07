@@ -193,7 +193,7 @@ func (id ID) String() string { return string(id) }
 
 ### 2.3 エラー（`errors.go`）
 
-1つだけでも `var ( ... )` のブロックで書き、メッセージは `"<集約>: "` で始める。
+エラーが1つなら1行の `var` で書き、2つ以上なら `var ( ... )` のブロックで書く。gofumpt が整形したあとの形に合わせる。メッセージは `"<集約>: "` で始める。
 
 エラーの名前は次の5つの形だけにする。画面とスマホに返すコードは、この名前から機械的に決まる（4.3）。
 
@@ -207,6 +207,19 @@ func (id ID) String() string { return string(id) }
 
 - この5つの形に当たらないエラーが要るときは、作る前にユーザーに聞く（設計書の境界にコードがないため）
 - ID の形の誤りは、項目のパス（`project_id` なら `ErrInvalidProjectID`）で名付ける
+
+エラーが1つのとき：
+
+```go
+package <集約>
+
+import "errors"
+
+// ErrNotFound は、<集約>が無いことを表す。
+var ErrNotFound = errors.New("<集約>: not found")
+```
+
+エラーが2つ以上のとき：
 
 ```go
 package project
