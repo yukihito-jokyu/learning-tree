@@ -57,29 +57,30 @@ type narrationHash struct {
 }
 
 // SSMLDeck は、deck の build/ssml を消してから motion-deck の ssml を動かし、できた .ssml をシーンの ID（ファイルの名前）の
-// 順に返す。消すのと読むのはデッキを根にした os.Root の中で行い、デッキの外を指すリンクはたどらない。
-func (c *Client) SSMLDeck(ctx context.Context, deck string) ([]usecase.DeckSSML, error) {
+// 順に、ssml の出力の末尾と一緒に返す。消すのと読むのはデッキを根にした os.Root の中で行い、デッキの外を指すリンクはたどらない。
+func (c *Client) SSMLDeck(ctx context.Context, deck string) ([]usecase.DeckSSML, string, error) {
 	root, err := os.OpenRoot(deck)
 	if err != nil {
-		return nil, &usecase.StepError{Output: "デッキのフォルダを開けない: " + err.Error()}
+		return nil, "", &usecase.StepError{Output: "デッキのフォルダを開けない: " + err.Error()}
 	}
 	defer root.Close()
 
 	if err = root.RemoveAll(ssmlDir); err != nil {
-		return nil, &usecase.StepError{Output: "前の SSML を消せない: " + err.Error()}
+		return nil, "", &usecase.StepError{Output: "前の SSML を消せない: " + err.Error()}
 	}
 
-	if _, err = c.motion(ctx, "ssml", deck); err != nil {
-		return nil, err
+	output, err := c.motion(ctx, "ssml", deck)
+	if err != nil {
+		return nil, "", err
 	}
 
 	entries, err := fs.ReadDir(root.FS(), ssmlDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, output, nil
 	}
 
 	if err != nil {
-		return nil, &usecase.StepError{Output: "SSML のフォルダを読めない: " + err.Error()}
+		return nil, "", &usecase.StepError{Output: "SSML のフォルダを読めない: " + err.Error()}
 	}
 
 	var out []usecase.DeckSSML
@@ -92,13 +93,13 @@ func (c *Client) SSMLDeck(ctx context.Context, deck string) ([]usecase.DeckSSML,
 
 		data, readErr := readRootFile(root, path.Join(ssmlDir, e.Name()))
 		if readErr != nil {
-			return nil, &usecase.StepError{Output: "SSML を読めない: " + readErr.Error()}
+			return nil, "", &usecase.StepError{Output: "SSML を読めない: " + readErr.Error()}
 		}
 
 		out = append(out, usecase.DeckSSML{Scene: scene, SSML: string(data)})
 	}
 
-	return out, nil
+	return out, output, nil
 }
 
 // NarrationHash は、deck の narration/scenes/<scene>.json の motion.hash を返す。.json か同じ名前の .wav が無いか、

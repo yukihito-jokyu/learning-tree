@@ -657,7 +657,7 @@ func (uc *AppToolUsecase) await(ctx context.Context, key jobKey, job *toolJob, a
 // local-tts の speak にかけて narration/scenes に置き、最後に timeline で時間軸を作る（docs/detailed/voice/common.md の判断
 // 「デッキのナレーションは…」）。SSML の印が speak の記録に足りなければ、そのシーンを置かずに STEP_FAILED にする。
 func (uc *AppToolUsecase) narrate(ctx context.Context, sel voice.Selection, deck string) (*AppToolOutput, error) {
-	scenes, err := uc.clients.Decks.SSMLDeck(ctx, deck)
+	scenes, ssml, err := uc.clients.Decks.SSMLDeck(ctx, deck)
 	if err != nil {
 		return nil, fmt.Errorf("ssml: %w", err)
 	}
@@ -702,11 +702,12 @@ func (uc *AppToolUsecase) narrate(ctx context.Context, sel voice.Selection, deck
 		return nil, fmt.Errorf("timeline: %w", err)
 	}
 
-	return textOutput(narrationText(made, len(scenes), timeline)), nil
+	return textOutput(narrationText(made, len(scenes), "ssml の出力：\n"+ssml+"\ntimeline の出力：\n"+timeline)), nil
 }
 
-// narrationText は、声を作ったシーンと、前の声のままのシーンの数と、timeline の出力の末尾を、64KiB に収めた文にする。
-func narrationText(made []string, scenes int, timeline string) string {
+// narrationText は、声を作ったシーンと、前の声のままのシーンの数と、命令（ssml と timeline）の出力の末尾を、64KiB に
+// 収めた文にする。
+func narrationText(made []string, scenes int, outputs string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "ナレーションと時間軸を作った。声を作ったシーンは %d", len(made))
@@ -715,14 +716,14 @@ func narrationText(made []string, scenes int, timeline string) string {
 		fmt.Fprintf(&b, "（%s）", strings.Join(made, ", "))
 	}
 
-	fmt.Fprintf(&b, "、原稿が変わらず前の声のままのシーンは %d。\ntimeline の出力：\n", scenes-len(made))
+	fmt.Fprintf(&b, "、原稿が変わらず前の声のままのシーンは %d。\n", scenes-len(made))
 
 	// 長ければ、出力の先頭から行ごとに捨てて末尾を残す
-	for room := maxAppToolText - b.Len(); len(timeline) > room; {
-		_, timeline, _ = strings.Cut(timeline, "\n")
+	for room := maxAppToolText - b.Len(); len(outputs) > room; {
+		_, outputs, _ = strings.Cut(outputs, "\n")
 	}
 
-	return b.String() + timeline
+	return b.String() + outputs
 }
 
 // projectVoice は、依頼のプロジェクトの声の参照と VOICEVOX ENGINE の場所から、読ませる声を決める（voice_list の current と同じ）。

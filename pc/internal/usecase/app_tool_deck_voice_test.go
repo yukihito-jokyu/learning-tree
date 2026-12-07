@@ -52,7 +52,7 @@ func TestAppToolUsecase_Call_deckVoice(t *testing.T) {
 			},
 			wantCalls: []string{"ssml /work/v1", "place /work/v1 intro", "place /work/v1 end", "timeline /work/v1"},
 			wantText: "ナレーションと時間軸を作った。声を作ったシーンは 2（intro, end）、原稿が変わらず前の声のままのシーンは 0。\n" +
-				"timeline の出力：\ntimeline ok",
+				"ssml の出力：\nssml ok\ntimeline の出力：\ntimeline ok",
 			wantLog: "info app_tool deck_voice: ok: ナレーションと時間軸を作った。",
 		},
 		{

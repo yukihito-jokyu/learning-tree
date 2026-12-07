@@ -21,16 +21,18 @@ func TestClient_SSMLDeck(t *testing.T) {
 	// node の台本は、motion-deck の ssml の代わりに、デッキの build/ssml にシーンごとの SSML を書く
 	const wrote = "echo \"$@\" > \"$HOME/args\"\nmkdir -p \"$3/build/ssml\"\n" +
 		"printf '<speak><mark name=\"c0\"/><s>終わり</s><mark name=\"c0e\"/></speak>' > \"$3/build/ssml/end.ssml\"\n" +
-		"printf '<speak><s>A&amp;B</s></speak>\\n' > \"$3/build/ssml/intro.ssml\"\n"
+		"printf '<speak><s>A&amp;B</s></speak>\\n' > \"$3/build/ssml/intro.ssml\"\n" +
+		"echo '2 シーンの SSML を書いた'\n"
 
 	tests := []struct {
 		name string
 		node string
 		// linkBuild なら、デッキの build をデッキの外のフォルダへのリンクにする
-		linkBuild bool
-		want      []usecase.DeckSSML
-		wantArgs  string
-		wantErr   string
+		linkBuild  bool
+		want       []usecase.DeckSSML
+		wantOutput string
+		wantArgs   string
+		wantErr    string
 	}{
 		{
 			name: "前の SSML を消してから ssml を動かし、できた SSML をシーンの ID の順に全文のまま返す", node: wrote,
@@ -38,7 +40,8 @@ func TestClient_SSMLDeck(t *testing.T) {
 				{Scene: "end", SSML: `<speak><mark name="c0"/><s>終わり</s><mark name="c0e"/></speak>`},
 				{Scene: "intro", SSML: "<speak><s>A&amp;B</s></speak>\n"},
 			},
-			wantArgs: "ssml <deck>",
+			wantOutput: "2 シーンの SSML を書いた\n",
+			wantArgs:   "ssml <deck>",
 		},
 		{
 			name: "文のあるシーンが無く SSML のフォルダができなければ空", node: "echo \"$@\" > \"$HOME/args\"\n",
@@ -64,8 +67,12 @@ func TestClient_SSMLDeck(t *testing.T) {
 
 			deck, outside := prepareSSMLDeck(t, f.dir, tt.linkBuild)
 
-			got, err := f.client().SSMLDeck(t.Context(), deck)
+			got, output, err := f.client().SSMLDeck(t.Context(), deck)
 			checkStepErr(t, err, tt.wantErr)
+
+			if output != tt.wantOutput {
+				t.Errorf("ssml の出力 = %q, want %q", output, tt.wantOutput)
+			}
 
 			if _, statErr := os.Stat(filepath.Join(outside, "ssml", "keep.ssml")); statErr != nil {
 				t.Errorf("デッキの外のファイルが消えた: %v", statErr)

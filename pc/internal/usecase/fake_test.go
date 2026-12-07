@@ -1779,12 +1779,12 @@ func (c *fakeMotionDeckClient) CheckDeck(_ context.Context, deck string) (string
 	return c.text, c.err
 }
 
-func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckSSML, error) {
+func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckSSML, string, error) {
 	if err := c.step("ssml", "ssml "+deck); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	return c.ssml, nil
+	return c.ssml, "ssml ok", nil
 }
 
 func (c *fakeMotionDeckClient) NarrationHash(_ context.Context, _, scene string) (string, error) {
