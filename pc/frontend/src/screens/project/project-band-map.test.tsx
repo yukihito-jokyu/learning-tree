@@ -244,11 +244,18 @@ describe("ProjectBandMap の「…」の Tooltip", () => {
     expect(bubble()).toBeNull();
   });
 
-  it("帯の上の行の箱は上で切れるので、吹き出しは「…」の下に、左端をそろえて出す", () => {
+  it("吹き出しは最上層に出し、「…」の下に左端をそろえて置く（帯の上の行の箱で切れない）", () => {
+    // jsdom は配置を計算しないので、「…」を包む枠の位置だけを差し替える
+    const menuBox = DOMRect.fromRect({ x: 300, y: 100, width: 44, height: 44 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(this: HTMLElement) {
+      return this.dataset.slot === "tooltip" ? menuBox : new DOMRect();
+    });
     const trigger = renderMap();
     fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
     wait();
-    expect(bubble()?.classList).toContain("top-full");
-    expect(bubble()?.classList).toContain("left-0");
+    vi.restoreAllMocks();
+    expect(bubble()?.classList).toContain("fixed");
+    expect(bubble()?.style.getPropertyValue("left")).toBe("300px");
+    expect(bubble()?.style.getPropertyValue("top")).toBe("144px");
   });
 });

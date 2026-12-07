@@ -14,8 +14,8 @@ type VideoMenuProps = {
 // 帯の上の行の「…」（ui.md の「動画のメニュー」）。項目は、作った操作（名前を変える・削除する）だけを出す。
 // 削除はデザインのとおり区切りの下に危ない操作の色で置く。
 // 一覧は帯のマップの決まり（BandMapLane.menu）どおり「…」の左にそろえて右へ開く。
-// 「…」はアイコンだけなので、Menu の名前と同じ文の Tooltip で包む（rules 10.4）。帯の上の行の箱（foreignObject）は
-// 上で切れるので、吹き出しは下に出し、一覧と同じく「…」の左にそろえて右へ出す
+// 「…」はアイコンだけなので、Menu の名前と同じ文の Tooltip で包む（rules 10.4）。吹き出しは一覧と同じく「…」の下に、
+// 左端をそろえて出す
 export function VideoMenu({ video, onRename, onDelete }: VideoMenuProps) {
   const label = `${video.title}のメニュー`;
   return (
