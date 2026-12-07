@@ -1,4 +1,4 @@
-import { Button } from "@learning-tree/ui/components/button";
+import { Badge } from "@learning-tree/ui/components/badge";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { PauseIcon } from "@learning-tree/ui/icons/pause";
 import { PlayIcon } from "@learning-tree/ui/icons/play";
@@ -8,11 +8,12 @@ import { formatPlayTime } from "./use-video-player";
 
 type VideoPlayerProps = {
   player: Player;
-  // 開いている動画。題と長さを出す
+  // 開いている動画。枠の題と長さに使う
   video: VideoResponse | undefined;
 };
 
-// 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を同じオリジンの iframe で開き、下に再生の操作と位置を出す。
+// 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を sandbox の iframe で別のオリジンにして開き、
+// 画面は中を直に読まずに、中核が差し込む motion-bridge.js と postMessage でやり取りする。下に再生の操作と位置と種類の札を出す。
 // 判断は use-video-player.ts にあり、ここは見せるだけ
 export function VideoPlayer({ player, video }: VideoPlayerProps) {
   const { frameKey, src, status, positionMs, playing, frameRef, onLoad, togglePlay } = player;
@@ -53,16 +54,22 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
         ) : null}
       </div>
       <div className="flex items-center gap-3 border-t border-border px-3 py-2">
-        <Button variant="outline" disabled={status !== "ready"} onClick={togglePlay}>
+        {/* デザインの st-iconbtn。web/ui にアイコンだけのボタンの部品が無いので、Menu の開くボタンと同じ形で書く。
+            Tooltip は web/ui にまだ無い（#143） */}
+        <button
+          type="button"
+          aria-label={playing ? "一時停止する" : "再生する"}
+          disabled={status !== "ready"}
+          className="flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50"
+          onClick={togglePlay}
+        >
           {playing ? <PauseIcon /> : <PlayIcon />}
-          {playing ? "一時停止する" : "再生する"}
-        </Button>
+        </button>
         <span className="mr-auto text-body font-bold">
           {video === undefined ? "" : `${formatPlayTime(positionMs)} / ${formatPlayTime(video.durationMs)}`}
         </span>
-        {video === undefined ? null : (
-          <span className="truncate text-caption text-muted-foreground">{video.title}</span>
-        )}
+        {/* 種類の札。派生の動画はまだ作れず（#53）、VideoResponse に親が無いので、今は元の動画だけ。#53 で親を足して分ける */}
+        {video === undefined ? null : <Badge>元の動画</Badge>}
       </div>
     </section>
   );
