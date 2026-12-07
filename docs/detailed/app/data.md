@@ -965,7 +965,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | learning_tree_db | FILE | false | なし | learning-tree.db。SQLiteのアプリの記録（WALの形）。 | 参照先なし。 | 非該当 | — |
-| runtime | DIR | false | なし | runtime/motion-deck/<版>/とruntime/local-tts/<版>/。同梱のものを版ごとに展開する（判断「書き出しと声の作り直しは、作成のAIを通さず、motion-de…」）。 | 参照先なし。 | 非該当 | — |
+| runtime | DIR | false | なし | runtime/motion-deck/<版>/とruntime/local-tts/<版>/。同梱のものを版ごとに展開する（判断「書き出しと声の作り直しは、作成のAIを通さず、motion-de…」）。今の版を展開できた後に、今の版でない版のフォルダを消す（人が決めた、2026-12-07、PR #205）。 | 参照先なし。 | 非該当 | — |
 | agents | DIR | false | なし | agents/。接続の部品のpackage.json・package-lock.jsonとnpm ciで取り込んだnode_modules（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
 | deploy | DIR | true | なし | deploy/。wranglerのpackage.json・package-lock.json・node_modulesと、取り次ぎ役のまとめた中身と設定（表relay_wrangler_config）。配備の命令を初めて使うときに作る。 | 参照先なし。 | 非該当 | — |
 | codex_home | DIR | false | なし | codex-home/。Codexの設定のフォルダで、auth.jsonだけを学習者の~/.codex/auth.jsonへのリンクにする（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
