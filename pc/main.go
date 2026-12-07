@@ -299,11 +299,13 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		usecase.RequestClients{Waker: worker, Progress: worker, Canceler: worker, Folders: folders},
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
-	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
+	// 性能を読む命令は、声の画面・起動の Inspect・声の道具のどれが読み始めても、アプリの終了で止める（終了の手順8で取り消し、
+	// 止まるまで stopInspect が待つ）
 	voiceLife, stopVoice := context.WithCancel(ctx)
 	res.stopVoice = stopVoice
 	// 性能は起動のときに1回だけ読み、声の画面と声の道具で同じ結果を使う（設計書の判断「PCアプリは起動のときにPCの性能を調べ…」）
 	machine := command.NewOnceMachineClient(
+		voiceLife,
 		command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
 	)
 	voices := usecase.NewVoiceUsecase(

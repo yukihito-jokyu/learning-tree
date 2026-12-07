@@ -795,6 +795,8 @@ func newVoiceSpec(closing <-chan struct{}, probe func()) *voiceSpec {
 // readSpec は、性能をまだ読み始めていなければ読み始め、読み終えた結果を返す。読み取りは呼んだ側の取り消しではなく
 // アプリの終了で止まる（上限の時間は adapter の5秒）。取り消された呼び出しは待つのをやめて ctx の誤りを返す。
 // ただしアプリの終了のときは、読む命令が止まって読み取りが終わるまで待ってから返し、命令を残してプロセスが終わらないようにする。
+// MachineClient は声の道具（AppToolUsecase）と共有するので、声の道具が先に読み始めていても、main.go が渡す
+// OnceMachineClient が、終了でその命令を止めて止まるまで待つ。
 // 終了で止めた読み取りを「性能を読めなかった」として既定の声を保存しないよう、アプリの終了の後は結果を返さない。
 func (uc *VoiceUsecase) readSpec(ctx context.Context) (*specResult, error) {
 	uc.spec.once.Do(func() {

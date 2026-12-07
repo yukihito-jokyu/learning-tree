@@ -3,7 +3,11 @@ package command
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -45,7 +49,7 @@ func TestOnceMachineClient_Spec(t *testing.T) {
 			t.Parallel()
 
 			inner := &fakeMachine{answers: tt.answers}
-			c := NewOnceMachineClient(inner)
+			c := NewOnceMachineClient(t.Context(), inner)
 
 			got := make([]string, 0, tt.calls)
 			for i := 1; i <= tt.calls; i++ {
@@ -60,6 +64,69 @@ func TestOnceMachineClient_Spec(t *testing.T) {
 				if got[i] != tt.want[i] {
 					t.Errorf("call %d = %q, want %q", i+1, got[i], tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+func TestOnceMachineClient_Spec_closing(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		closeTool bool // 終了の手順8のとおり、先に道具の受け口を閉じて道具の呼び出しの ctx を取り消す
+	}{
+		{name: "道具の受け口を閉じてから終了しても、終了の側は読む命令が止まるまで待つ", closeTool: true},
+		{name: "道具の呼び出しが読んでいる間の終了だけで、読む命令が止まり、終了の側はそれを待つ"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			inner := &stoppingMachine{entered: make(chan struct{})}
+			life, stopVoice := context.WithCancel(t.Context())
+			c := NewOnceMachineClient(life, inner)
+
+			toolCtx, closeTool := context.WithCancel(t.Context())
+			defer closeTool()
+
+			toolDone := make(chan error, 1)
+
+			go func() {
+				_, err := c.Spec(toolCtx)
+				toolDone <- err
+			}()
+
+			<-inner.entered
+
+			probeDone := make(chan bool, 1)
+
+			go func() {
+				//nolint:errcheck // 終了で取り消された誤りを返すだけで、戻った時に命令が止まっていたかを見る
+				_, _ = c.Spec(life)
+
+				probeDone <- inner.finished.Load()
+			}()
+
+			if tt.closeTool {
+				closeTool()
+			}
+
+			stopVoice()
+
+			select {
+			case finished := <-probeDone:
+				if !finished {
+					t.Error("終了の側が、読む命令の止まる前に戻った")
+				}
+
+			case <-time.After(5 * time.Second):
+				t.Fatal("終了しても、読む命令が止まらない")
+			}
+
+			if err := <-toolDone; err == nil {
+				t.Error("道具の呼び出しが、止めた読み取りの結果を返した")
 			}
 		})
 	}
@@ -111,4 +178,22 @@ func (m *fakeMachine) Spec(context.Context) (*usecase.MachineSpec, error) {
 	}
 
 	return a.spec, nil
+}
+
+// stoppingMachine は、ctx が取り消されるまで読み、取り消されたら 100ms かけて止まる（命令が止まって Wait が戻るまでの代わり）。
+// 止まり終えたら finished を立てる。初めに読み始めたときに entered を閉じる。
+type stoppingMachine struct {
+	entered  chan struct{}
+	once     sync.Once
+	finished atomic.Bool
+}
+
+func (m *stoppingMachine) Spec(ctx context.Context) (*usecase.MachineSpec, error) {
+	m.once.Do(func() { close(m.entered) })
+
+	<-ctx.Done()
+	time.Sleep(100 * time.Millisecond)
+	m.finished.Store(true)
+
+	return nil, fmt.Errorf("read machine spec: %w", ctx.Err())
 }
