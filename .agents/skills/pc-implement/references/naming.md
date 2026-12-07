@@ -277,6 +277,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_CUT_TIME_MS` | `video.ErrInvalidCutTimeMs`（派生を頼むときの切り出し点が無いか、0 未満か、切り出し元の長さ以上） | 時刻が動画の長さの外です。 |
 | `VIDEO_INVALID_PARENT_VIDEO_ID` | `video.ErrInvalidParentVideoID`（派生を頼むときの切り出し元の ID の形が違う） | 切り出し元の動画が見つかりませんでした。 |
 | `PARENT_DELETED` | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成の、作る動画か切り出し元が無いか削除済み） | 切り出し元の動画が削除されています。 |
+| `PARENT_DELETED`（もう一度試す。元の動画の作成・書き出し） | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成でない依頼の、対象の動画が無いか削除済み。断ることは人が決めた（2026-12-08、#215）） | 動画が削除されています。（画面の `videoDeletedText`。切り出し元の無い依頼なので、共通の文の「切り出し元」を名指さない） |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |

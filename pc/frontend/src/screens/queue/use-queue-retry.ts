@@ -33,6 +33,26 @@ const stateConflictText: ErrorText = {
 // 一覧が古いことを表す答え。どれも「状態が変わりました」と示す
 const staleCodes = new Set(["STATE_CONFLICT", "REVISION_CONFLICT", "REQUEST_NOT_FOUND"]);
 
+// 派生の作成でない依頼（元の動画の作成・書き出し）の対象の動画が削除されていて試せなかったとき（PARENT_DELETED）の文。
+// 共通の PARENT_DELETED の文は切り出し元を名指すので、切り出し元の無い依頼にはこの文を出す
+const videoDeletedText: ErrorText = {
+  title: "動画が削除されています。",
+  description: "削除した動画を元に戻してから、もう一度お試しください。",
+};
+
+// 試せなかったときに出す文。一覧が古ければ「状態が変わりました」、派生の作成でない依頼の PARENT_DELETED なら videoDeletedText、
+// ほかはその誤りの文
+function retryErrorText(error: unknown, kind: string): ErrorText {
+  const code = errorCode(error);
+  if (code !== undefined && staleCodes.has(code)) {
+    return stateConflictText;
+  }
+  if (code === "PARENT_DELETED" && kind !== "derive_create") {
+    return videoDeletedText;
+  }
+  return errorMessage(error);
+}
+
 // もう一度試した後の知らせ（デザインの Queue.dc.html の文）
 export function retriedToast(title: string): string {
   return `「${title}」をもう一度キューに入れました`;
@@ -46,7 +66,7 @@ export function retryFocusId(filter: QueueFilter): string {
 }
 
 // 「もう一度試す」で中核を呼ぶ。確かめは出さない（待ちに戻すだけで、元に戻せない操作ではない）。
-// 試せたら知らせ、フォーカスを右の枠の題か画面の見出しへ移す（retryFocusId）。状態が変わっていたか依頼が無かったら「状態が変わりました」を、ほかの失敗はその誤りを、
+// 試せたら知らせ、フォーカスを右の枠の題か画面の見出しへ移す（retryFocusId）。試せなかったら retryErrorText の文を、
 // 作成キューの中身のいちばん上（取り消しが断られたときと同じ置き場）に出し、その文へフォーカスを移す。押したときに前の誤りは消す。
 // 送っている間はボタンを押せなくする。送っている間にほかの失敗した依頼を選んでも同じにし、答えが来るまで次を送らない。
 // フォーカスは flushSync で描いてから移す（rules 10.10）
@@ -68,10 +88,9 @@ export function useQueueRetry({ request, title, notice, filter }: QueueRetryOpti
       });
       document.querySelector<HTMLElement>(`#${retryFocusId(filter)}`)?.focus();
     } catch (error_) {
-      const code = errorCode(error_);
       flushSync(() => {
         setPending(false);
-        notice.show(code !== undefined && staleCodes.has(code) ? stateConflictText : errorMessage(error_));
+        notice.show(retryErrorText(error_, request.kind));
       });
       document.querySelector<HTMLElement>(`#${cancelNoticeId}`)?.focus();
     }
