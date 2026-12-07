@@ -78,6 +78,7 @@
 | （文を）試しに読む。設計書の境界の名前が `VoiceService.Try` と決めている | `Try` | `VoiceService.Try` |
 | （PCの性能を）調べる | `Inspect` | `VoiceUsecase.Inspect` |
 | （録音を）確かめる。設計書の境界の名前が `VoiceService.CheckRecording` と決めている | `CheckRecording` | `VoiceService.CheckRecording` |
+| （作成のAIの道具の呼出しに）答える。人が決めた（2026-12-07、PR #179） | `Call` | `AppToolUsecase.Call` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -171,6 +172,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 文を試しに読む（VoiceService.Try） | `voice` | `Try` | `useTryVoiceMutation` |
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 | 録音を確かめる（VoiceService.CheckRecording） | `voice` | `CheckRecording` | `useCheckRecordingMutation` |
+| 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
 
 ### 2.3 画面
 
@@ -250,3 +252,19 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VOICE_INVALID_TEXT` | `voice.ErrInvalidText` | 試しに読む文が正しくありません。 |
 | `TTS_NOT_READY` | 設計書の声の道具の「local-ttsを使えないとTTS_NOT_READY」（`usecase.ErrLocalTTSMissing`・`usecase.ErrUVMissing`・`usecase.ErrShellNoAnswer`） | local-tts がこの PC にまだ用意されていません。 |
 | `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（人が決めた（2026-12-07、PR #173）。設計書の IF010 は VOICEVOX ENGINE が答えないときも `TTS_NOT_READY` としているが、local-tts を使えないときと画面で分けるためにこの名前にした。IF010 と IF006 の「エラーと終了値」に足すことは #171 に残した。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |
+| `UNAUTHORIZED` | 設計書の「作成のAIにアプリの道具を提供する」（`usecase.ErrAppToolUnauthorized`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに isError で返す。画面に出さない） |
+| `NOT_RUNNING` | 同じ（`usecase.ErrAppToolNotRunning`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
+| `INVALID_ARGUMENT` | 同じ（`agentconnection.ErrInvalidTool`・`ErrInvalidSection`・`ErrInvalidDeck`・`ErrInvalidTitle`・`ErrInvalidScenes`・`ErrInvalidPage`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
+| `OUTSIDE_FOLDER` | 同じ（`usecase.ErrOutsideFolder`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
+| `STEP_FAILED` | 同じ（`*usecase.StepError` と、表に無い誤り。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
+
+### 2.7 アプリの道具のつなぎ
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `MotionDeckClient` | usecase の port。同梱の motion-deck の説明を読み、デッキに命令を実行する（`adapter/command`） | 人が決めた（2026-12-07、PR #179） |
+| `AppToolSessionReader` | usecase の port。作成の処理役が今のセッションに渡した鍵と出力先を読む（`QueueWorker` が満たす） | 人が決めた（2026-12-07、PR #179） |
+| `mcp` | アプリをアプリの道具のサーバー（MCP の stdio）として起動する引数 | 人が決めた（2026-12-07、PR #179） |
+| `LEARNING_TREE_TOOLS_URL` | 道具のサーバーが受ける環境変数。中核の受け口の住所 | 人が決めた（2026-12-07、PR #179） |
+| `LEARNING_TREE_TOOLS_KEY_FILE` | 道具のサーバーが受ける環境変数。一度だけの鍵を書いた 0600 のファイルのパス | 人が決めた（2026-12-07、PR #179） |
+| `LEARNING_TREE_REQUEST_ID` | 道具のサーバーが受ける環境変数。作成中の依頼の ID | 人が決めた（2026-12-07、PR #179） |
