@@ -3,9 +3,11 @@ package command
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -31,42 +33,94 @@ const (
 	speakInput  = "input.ssml"
 	speakOutput = "output.wav"
 	speakConfig = "config.toml"
+	// speakResult は、speak が WAV と同じ名前で書く、長さ（audio_seconds）と印の JSON。
+	speakResult = "output.json"
+	// maxSpeakResult は、speakResult を読む上限。印の多い文でも収まる。
+	maxSpeakResult = 1 << 20
 
 	// ttsDirPerm と ttsFilePerm は、一時のフォルダとその中のファイルの権限。学習者だけが読み書きする。
 	ttsDirPerm  = 0o750
 	ttsFilePerm = 0o600
 )
 
-var errSpeakTooLarge = errors.New("command: speak wav too large")
+var (
+	errSpeakTooLarge     = errors.New("command: speak wav too large")
+	errSpeakNoSeconds    = errors.New("command: speak result has no audio_seconds")
+	errSpeakResultTooBig = errors.New("command: speak result too large")
+)
 
 // Speak は、文を1つの SSML にし、tmp/tts の中の一時のフォルダで local-tts の speak を動かして、できた WAV を返す
 // （設計書の「試しに読む」「local-ttsの命令を呼ぶ」）。voicevox のときは --voice を渡さず、話者と場所を書いた設定を
 // --config で渡す（設計書の判断「VOICEVOXは…」）。一時のフォルダは返す前に消す。
 func (c *LocalTTSClient) Speak(ctx context.Context, speech usecase.TTSSpeech) ([]byte, error) {
-	project := filepath.Join(c.localTTS, "tools")
-	if _, err := os.Stat(project); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", usecase.ErrLocalTTSMissing, project)
-	}
+	var wav []byte
 
-	uv, path, err := c.lookupUV(ctx)
+	err := c.speakIn(ctx, speech, func(dir string) error {
+		read, readErr := readSpeakWAV(filepath.Join(dir, speakOutput))
+		wav = read
+
+		return readErr
+	})
 	if err != nil {
 		return nil, err
 	}
 
+	return wav, nil
+}
+
+// SpeakFile は、Speak と同じく一時のフォルダで speak を動かし、できた WAV を path に置いて、speak が WAV と同じ名前の
+// .json に書いた長さ（audio_seconds）を返す（docs/detailed/voice の「声の道具：短い文をこの依頼の声でWAVにする
+// （voice_speak）」）。path の足りない親のフォルダは作る。WAV は path と同じフォルダの一時のファイルに写してから
+// 名前を変えるので、途中で止まっても path に書きかけを残さない。speak が失敗したか止められたら *usecase.StepError を返す。
+func (c *LocalTTSClient) SpeakFile(ctx context.Context, speech usecase.TTSSpeech, path string) (float64, error) {
+	var seconds float64
+
+	err := c.speakIn(ctx, speech, func(dir string) error {
+		var readErr error
+		if seconds, readErr = readSpeakSeconds(filepath.Join(dir, speakResult)); readErr != nil {
+			return readErr
+		}
+
+		return placeWAV(filepath.Join(dir, speakOutput), path)
+	})
+	if run, ok := errors.AsType[*speakRunError](err); ok {
+		return 0, &usecase.StepError{Output: run.Error()}
+	}
+
+	if err != nil {
+		return 0, err
+	}
+
+	return seconds, nil
+}
+
+// speakIn は、tmp/tts の中の一時のフォルダで local-tts の speak を動かし、終わったらそのフォルダを use に渡す。
+// 一時のフォルダは返す前に消す。speak が0以外で終わったか起動できなかったか止められたら *speakRunError を返す。
+func (c *LocalTTSClient) speakIn(ctx context.Context, speech usecase.TTSSpeech, use func(dir string) error) error {
+	project := filepath.Join(c.localTTS, "tools")
+	if _, err := os.Stat(project); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: %s", usecase.ErrLocalTTSMissing, project)
+	}
+
+	uv, path, err := c.lookupUV(ctx)
+	if err != nil {
+		return err
+	}
+
 	if err = os.MkdirAll(c.workDir, ttsDirPerm); err != nil {
-		return nil, fmt.Errorf("make tts work dir: %w", err)
+		return fmt.Errorf("make tts work dir: %w", err)
 	}
 
 	dir, err := os.MkdirTemp(c.workDir, "speak-")
 	if err != nil {
-		return nil, fmt.Errorf("make speak dir: %w", err)
+		return fmt.Errorf("make speak dir: %w", err)
 	}
 
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	args, err := writeSpeakFiles(dir, project, speech)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, speakTimeout)
@@ -83,11 +137,26 @@ func (c *LocalTTSClient) Speak(ctx context.Context, speech usecase.TTSSpeech) ([
 	cmd.Stderr = out
 
 	if err = cmd.Run(); err != nil {
-		return nil, fmt.Errorf("local-tts speak: %w: %s", err, speakTail(out.Bytes()))
+		// 打ち切りか取り消しで止めたときは、signal: killed だけでは理由にならないので、止めた理由を足す
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+		}
+
+		return &speakRunError{err: err, tail: speakTail(out.Bytes())}
 	}
 
-	return readSpeakWAV(filepath.Join(dir, speakOutput))
+	return use(dir)
 }
+
+// speakRunError は、speak が0以外で終わったか起動できなかったか止められたことと、出力の末尾。
+type speakRunError struct {
+	err  error
+	tail string
+}
+
+func (e *speakRunError) Error() string { return "local-tts speak: " + e.err.Error() + ": " + e.tail }
+
+func (e *speakRunError) Unwrap() error { return e.err }
 
 // writeSpeakFiles は、一時のフォルダ dir に SSML と（voicevox なら）設定を書き、uv に渡す引数を返す。
 func writeSpeakFiles(dir, project string, speech usecase.TTSSpeech) ([]string, error) {
@@ -169,6 +238,81 @@ func readSpeakWAV(path string) ([]byte, error) {
 	}
 
 	return wav, nil
+}
+
+// readSpeakSeconds は、speak が書いた JSON から長さ（audio_seconds）を読む。
+func readSpeakSeconds(path string) (float64, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, fmt.Errorf("stat speak result: %w", err)
+	}
+
+	if info.Size() > maxSpeakResult {
+		return 0, fmt.Errorf("%w: %d bytes", errSpeakResultTooBig, info.Size())
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fmt.Errorf("read speak result: %w", err)
+	}
+
+	// local-tts の名前（snake_case）のまま読むので、構造体のタグではなくキーで引く
+	var result map[string]json.RawMessage
+	if err = json.Unmarshal(data, &result); err != nil {
+		return 0, fmt.Errorf("parse speak result: %w", err)
+	}
+
+	raw, ok := result["audio_seconds"]
+	if !ok {
+		return 0, errSpeakNoSeconds
+	}
+
+	var seconds float64
+	if err = json.Unmarshal(raw, &seconds); err != nil {
+		return 0, fmt.Errorf("parse audio_seconds: %w", err)
+	}
+
+	return seconds, nil
+}
+
+// placeWAV は、src の WAV を dst と同じフォルダの一時のファイルに写し、閉じてから dst に名前を変える。
+// dst の足りない親のフォルダは作る。失敗したら一時のファイルを消す。
+func placeWAV(src, dst string) (err error) {
+	if err = os.MkdirAll(filepath.Dir(dst), ttsDirPerm); err != nil {
+		return fmt.Errorf("make wav dir: %w", err)
+	}
+
+	in, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("open speak wav: %w", err)
+	}
+	defer in.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".voice_speak-*.wav")
+	if err != nil {
+		return fmt.Errorf("create wav: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+
+	if _, err = io.Copy(tmp, in); err != nil {
+		return fmt.Errorf("copy wav: %w", err)
+	}
+
+	if err = tmp.Close(); err != nil {
+		return fmt.Errorf("close wav: %w", err)
+	}
+
+	if err = os.Rename(tmp.Name(), dst); err != nil {
+		return fmt.Errorf("rename wav: %w", err)
+	}
+
+	return nil
 }
 
 // speakTail は、出力の末尾 speakTailRunes 文字を返す。

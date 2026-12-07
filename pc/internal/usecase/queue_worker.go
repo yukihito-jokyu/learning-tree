@@ -88,6 +88,8 @@ type runProgress struct {
 	notifiedAt time.Time
 	// cancel は、依頼の実行の ctx を、理由を ErrRequestCanceled にして止める（Cancel）。
 	cancel context.CancelCauseFunc
+	// done は、依頼の実行の ctx が止まると閉じる（実行の終わりと取り消し）。
+	done <-chan struct{}
 	// toolKey と folder は、このセッションのアプリの道具の鍵と出力先。セッションを開く前は空。
 	toolKey string
 	folder  string
@@ -216,7 +218,9 @@ func (w *QueueWorker) AppToolSession() AppToolSession {
 		return AppToolSession{}
 	}
 
-	return AppToolSession{RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder}
+	return AppToolSession{
+		RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder, Done: w.running.done,
+	}
 }
 
 // failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」・
@@ -352,7 +356,7 @@ func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
 	defer cancel(nil)
 
 	w.mu.Lock()
-	w.running = &runProgress{requestID: picked.ID(), stage: request.StageScript, cancel: cancel}
+	w.running = &runProgress{requestID: picked.ID(), stage: request.StageScript, cancel: cancel, done: runCtx.Done()}
 	w.mu.Unlock()
 
 	r, err := w.claim(

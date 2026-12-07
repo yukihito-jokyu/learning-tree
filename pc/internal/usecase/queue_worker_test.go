@@ -269,8 +269,18 @@ func TestQueueWorker_drain_done(t *testing.T) {
 	folder := "/work/p1/" + v.FolderName()
 
 	// アプリの道具の鍵は、作成中の間だけ、その依頼と出力先に結びつけて持つ
+	done := during.Done
+	during.Done = nil
+
 	if want := (AppToolSession{RequestID: r.ID(), Key: "key-1", Folder: folder}); during != want {
 		t.Errorf("作成中の道具のセッション = %+v, want %+v", during, want)
+	}
+
+	// 実行を終えたら、voice_speak が続ける合成を止められるよう Done が閉じている
+	select {
+	case <-done:
+	default:
+		t.Errorf("作り終えた後も道具のセッションの Done が閉じていない（nil なら %v）", done == nil)
 	}
 
 	if after := run.w.AppToolSession(); after != (AppToolSession{}) {

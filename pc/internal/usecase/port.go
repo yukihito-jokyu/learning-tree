@@ -317,6 +317,10 @@ type LocalTTSClient interface {
 	// Speak は、speech の文を1つの SSML にして local-tts の speak で読ませ、できた WAV のバイト列を返す。
 	// 一時のファイルは返す前に消す。local-tts を使えないときは、Status と同じ理由の分かるエラーを返す。
 	Speak(ctx context.Context, speech TTSSpeech) ([]byte, error)
+	// SpeakFile は、Speak と同じく speech の文を読ませ、できた WAV を path（足りない親のフォルダは作る）に置いて、
+	// 長さ（秒）を返す。一時のファイルは返す前に消す。local-tts を使えないときは Status と同じ理由の分かるエラーを、
+	// speak が失敗したか止められたときは、理由と出力の末尾を持つ *StepError を返す。
+	SpeakFile(ctx context.Context, speech TTSSpeech, path string) (float64, error)
 	// Plan は、SSML を local-tts の plan にかけ、声を作らずに発話の区間・間・印の JSON を返す。一時のファイルは返す前に消す。
 	// plan が失敗したときは、理由と出力の末尾を持つ *StepError を返す。
 	Plan(ctx context.Context, ssml string) (string, error)
@@ -390,6 +394,8 @@ type AppToolSession struct {
 	Key string
 	// Folder は、出力先のフォルダの絶対パス。
 	Folder string
+	// Done は、この依頼の実行が終わるか取り消されると閉じる。voice_speak が中核で続ける合成を止め、結果を捨てるのに使う。
+	Done <-chan struct{}
 }
 
 // AppToolSessionReader は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
