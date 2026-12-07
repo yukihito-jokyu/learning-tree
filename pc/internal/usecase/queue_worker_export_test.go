@@ -27,10 +27,9 @@ func TestQueueWorker_drain_export(t *testing.T) {
 		pptxErr   error
 		// mp4Err は、MP4 の内容の版を書くときの誤り（書き出しの間に動画が削除された）
 		mp4Err error
-		// cancel は、書き出しの間に依頼を取り消すか。shutdown は、2つ目の形式の書き出しの間に PCアプリを止めるか
-		cancel   bool
-		shutdown bool
-		want     exportCase
+		// stopAt は、いつ依頼を取り消すか PCアプリを止めるか（exportStop。空なら止めない）
+		stopAt exportStop
+		want   exportCase
 	}{
 		{
 			name:    "MP4 を書き出して完了にし、場所を持たせ、内容の版を写して知らせる",
@@ -95,9 +94,9 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			},
 		},
 		{
-			name:     "MP4 の後の PowerPoint の間に PCアプリが止まったら失敗にし、書き出せた MP4 の場所をログに残す",
-			formats:  both,
-			shutdown: true,
+			name:    "MP4 の後の PowerPoint の間に PCアプリが止まったら失敗にし、書き出せた MP4 の場所をログに残す",
+			formats: both,
+			stopAt:  shutdownAtSecondRender,
 			want: exportCase{
 				videoState:  video.StateReady,
 				wantState:   request.StateFailed,
@@ -121,6 +120,31 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			},
 		},
 		{
+			name:    "MP4 だけで、命令の後に PCアプリが止まっても、版を写して完了にする（#61 と同じ）",
+			formats: mp4,
+			stopAt:  shutdownAtRecord,
+			want: exportCase{
+				videoState:  video.StateReady,
+				wantState:   request.StateDone,
+				wantMP4:     "3",
+				wantNotice:  true,
+				wantRenders: []string{".mp4"},
+				wantLog:     "info 書き出した: ",
+			},
+		},
+		{
+			name:    "MP4 だけで、命令の後に取り消しても、できた MP4 の版は写して取り消し済みにする",
+			formats: mp4,
+			stopAt:  cancelAtRecord,
+			want: exportCase{
+				videoState:  video.StateReady,
+				wantState:   request.StateCanceled,
+				wantMP4:     "3",
+				wantRenders: []string{".mp4"},
+				wantLog:     "info 取り消した",
+			},
+		},
+		{
 			name:    "動画が削除されていたら書き出さずに失敗にする",
 			formats: mp4,
 			want: exportCase{
@@ -133,7 +157,7 @@ func TestQueueWorker_drain_export(t *testing.T) {
 		{
 			name:    "書き出しの間に取り消すと取り消し済みにし、残りの形式は書き出さず、完了の動画は消さない",
 			formats: both,
-			cancel:  true,
+			stopAt:  cancelAtRender,
 			want: exportCase{
 				videoState:  video.StateReady,
 				wantState:   request.StateCanceled,
@@ -187,27 +211,50 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			ctx, stop := context.WithCancel(t.Context())
 			defer stop()
 
-			calls := 0
-
-			switch {
-			case tt.cancel:
-				run.commands.renderHook = func(context.Context) {
-					cancelWhileRunning(t, run, r.ID())
-				}
-
-			case tt.shutdown:
-				run.commands.renderHook = func(context.Context) {
-					calls++
-					if calls == 2 {
-						stop()
-					}
-				}
-			}
+			tt.stopAt.arm(t, run, r.ID(), stop)
 
 			run.w.drain(ctx)
 
 			tt.want.check(t, run, v, r)
 		})
+	}
+}
+
+// exportStop は、書き出しの間に依頼を取り消すか PCアプリを止める時。
+type exportStop string
+
+const (
+	// cancelAtRender は、最初の書き出しの命令の間に依頼を取り消す。
+	cancelAtRender exportStop = "cancelAtRender"
+	// shutdownAtSecondRender は、2つ目の書き出しの命令の間に PCアプリを止める。
+	shutdownAtSecondRender exportStop = "shutdownAtSecondRender"
+	// cancelAtRecord・shutdownAtRecord は、MP4 の命令が終わった後、版を書く前に、依頼を取り消すか PCアプリを止める。
+	cancelAtRecord   exportStop = "cancelAtRecord"
+	shutdownAtRecord exportStop = "shutdownAtRecord"
+)
+
+// arm は、偽物の命令か動画の記録に、止める時の手当てを付ける。stop は PCアプリを止める（処理役の ctx を止める）。
+func (s exportStop) arm(t *testing.T, run *workerRun, id request.ID, stop context.CancelFunc) {
+	t.Helper()
+
+	cancel := func() { cancelWhileRunning(t, run, id) }
+
+	switch s {
+	case cancelAtRender:
+		run.commands.renderHook = func(context.Context) { cancel() }
+	case shutdownAtSecondRender:
+		calls := 0
+		run.commands.renderHook = func(context.Context) {
+			calls++
+			if calls == 2 {
+				stop()
+			}
+		}
+
+	case cancelAtRecord:
+		run.videos.mp4Hook = cancel
+	case shutdownAtRecord:
+		run.videos.mp4Hook = stop
 	}
 }
 

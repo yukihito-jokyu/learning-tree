@@ -620,6 +620,9 @@ type fakeVideoRepository struct {
 	restoreErr       error // 設定すると Restore がこのエラーを返す
 	reparentErr      error // 設定すると Reparent がこのエラーを返す
 	mp4Err           error // 設定すると UpdateMP4Revision がこのエラーを返す
+	// mp4Hook を設定すると、UpdateMP4Revision の初めに呼ぶ（MP4 の命令の後、版を書く前に止めるテストに使う）。
+	// UpdateMP4Revision は、SQLite と同じく止まった ctx では書かずに ctx の誤りを返す
+	mp4Hook func()
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -752,7 +755,15 @@ func (r *fakeVideoRepository) Rename(_ context.Context, v *video.Video) error {
 
 // UpdateMP4Revision は、完了の動画の最後に MP4 を書き出したときの内容の版を v のものにする。完了の動画が無ければ
 // video.ErrNotFound を返す。
-func (r *fakeVideoRepository) UpdateMP4Revision(_ context.Context, v *video.Video) error {
+func (r *fakeVideoRepository) UpdateMP4Revision(ctx context.Context, v *video.Video) error {
+	if r.mp4Hook != nil {
+		r.mp4Hook()
+	}
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("update mp4 revision: %w", err)
+	}
+
 	if r.err != nil {
 		return r.err
 	}

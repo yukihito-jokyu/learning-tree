@@ -74,7 +74,8 @@ func (w *QueueWorker) runExport(ctx context.Context, r *request.Request) outcome
 			continue
 		}
 
-		if err = w.markMP4Exported(ctx, v); err != nil {
+		// MP4 のファイルはもうできているので、この後に取り消しや停止が来ても版は写す（finish の saveCtx と同じ扱い）
+		if err = w.markMP4Exported(context.WithoutCancel(ctx), v); err != nil {
 			w.logExportFailure(ctx, r.ID(), err, outputs)
 
 			return failed("MP4を書き出したことを記録できない: " + lastLine(err.Error()))
