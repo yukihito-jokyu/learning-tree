@@ -1,10 +1,16 @@
-import { useMutationState } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorCode, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
-import { useRestoreVideoMutation, videoKeys } from "../../queries/video";
+import { useRestoreVideoMutation } from "../../queries/video";
 import type { RestoreTarget } from "../../queries/video";
+import {
+  forgetMissedRestore,
+  getMissedRestore,
+  markMissedRestoreShown,
+  recordMissedRestore,
+  subscribeMissedRestores,
+} from "./missed-restores";
 
 export type { RestoreTarget } from "../../queries/video";
 
@@ -15,12 +21,6 @@ export const missingGroupMessage: ErrorText = {
   description: "もう元に戻したか、30日を過ぎて消えたかもしれません。マップを確かめてください。",
 };
 
-// 誤りの文の ref に渡し、その文へフォーカスを移す（#196 の「誤りの文へフォーカスを移す」にそろえる）。
-// フックの外に置いて同じ関数のままにし、描き直すたびにフォーカスを奪わない
-const focusError = (node: HTMLDivElement | null) => {
-  node?.focus();
-};
-
 // 戻せたことの知らせ。useMutation の側で呼ぶので、プロジェクトの画面を離れた後に削除の知らせから戻したときも出る
 const showRestored = (target: RestoreTarget) => {
   showToast({ message: `「${target.title}」を元に戻しました` });
@@ -29,25 +29,49 @@ const showRestored = (target: RestoreTarget) => {
 // 削除した動画を元に戻す判断（ui.md の「ツリー」の「削除した動画」と、「動画のメニュー」の削除の後の知らせの「元に戻す」）。
 // 戻せたら知らせる。一覧の「元に戻す」から戻したときは、押した行が一覧から消えるので、フォーカスを「削除した動画」の見出しへ移す。
 // 失敗は知らせで済ませず、「削除した動画」の Banner に出してフォーカスを移す（知らせから戻したときも同じ所に出す）。
-// Banner は、このプロジェクトの最後の元に戻すの記録から読む。画面を離れた後に知らせから戻して断られたときも、
-// プロジェクトへ戻ると Banner に出る
+// 画面で断られた誤りはこの部品の mutation.error から出し、画面を離れると消える。画面を離れている間に知らせから戻して
+// 断られた誤りは missed-restores.ts に残し、次にそのプロジェクトへ入ったときに1回だけ出す
 export function useVideoRestore(projectId: string) {
-  const mutation = useRestoreVideoMutation(projectId, showRestored);
-  const latest = useMutationState({
-    filters: { mutationKey: videoKeys.restore(projectId) },
-    select: (m) => ({ status: m.state.status, error: m.state.error }),
-  }).at(-1);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const mutation = useRestoreVideoMutation({
+    onRestored: showRestored,
+    // 見出しが無ければ、この部品はもう外れている（画面を離れた後に知らせから押した）
+    onFailed: (error) => {
+      if (headingRef.current === null) {
+        recordMissedRestore(projectId, error);
+      }
+    },
+  });
+  // この部品が描かれている間の1回の訪れ（作り直すまで同じ値）
+  const visit = useRef(Symbol("visit")).current;
+  const missedError = useSyncExternalStore(subscribeMissedRestores, () => getMissedRestore(projectId, visit));
+  const shownError = mutation.error ?? missedError;
+
+  // 誤りの文の ref に渡し、その文へフォーカスを移す（#196 の「誤りの文へフォーカスを移す」にそろえる）。
+  // 離れている間の誤りを出したら、この訪れのものにする。出す誤りが替わるまで同じ関数にし、描き直すたびにフォーカスを奪わない
+  const focusError = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node === null) {
+        return;
+      }
+      if (missedError !== null && shownError === missedError) {
+        markMissedRestoreShown(projectId, visit);
+      }
+      node.focus();
+    },
+    [projectId, visit, missedError, shownError],
+  );
 
   const restore = (target: RestoreTarget, onRestored?: () => void) => {
+    forgetMissedRestore(projectId);
     mutation.mutate(target, { onSuccess: onRestored });
   };
 
   const banner = (): ErrorText | null => {
-    if (latest?.status !== "error" || latest.error === null) {
+    if (shownError === null) {
       return null;
     }
-    return errorCode(latest.error) === "VIDEO_NOT_FOUND" ? missingGroupMessage : errorMessage(latest.error);
+    return errorCode(shownError) === "VIDEO_NOT_FOUND" ? missingGroupMessage : errorMessage(shownError);
   };
 
   return {

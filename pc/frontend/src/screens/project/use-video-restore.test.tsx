@@ -15,6 +15,8 @@ beforeEach(resetFakes);
 afterEach(cleanup);
 
 const target = { deleteGroupId: "g1", title: "io.Reader" };
+// TanStack Query が観察者の無い mutation を消すまでの既定の時間（5分）を1ミリ秒過ぎた時間
+const pastMutationGcMs = 300_001;
 // 待たせる答えを作る前に呼ばれたら、テストの組み方の誤り
 function noAnswer(): never {
   throw new Error("戻すの答えをまだ待たせていない");
@@ -117,52 +119,9 @@ function mutationStatuses(queryClient: QueryClient): string[] {
     .map((m) => m.state.status);
 }
 
-// 削除の知らせはプロジェクトの画面を離れても残るので、フックを持つ部品が外れた後に「元に戻す」を押せる
-describe("useVideoRestore の、画面を離れた後の元に戻す", () => {
-  it("戻せたら、部品が外れていても知らせる", async () => {
-    answerRestore({ restoredCount: 1 });
-    const { wrapper } = queryWrapper();
-    const { result, unmount } = renderHook(() => useVideoRestore("p1"), { wrapper });
-    const { restore } = result.current;
-    unmount();
-
-    restore(target);
-    await waitFor(() => {
-      expect(shownToasts).toEqual([{ message: "「io.Reader」を元に戻しました" }]);
-    });
-    expect(restoredGroups).toEqual([{ deleteGroupId: "g1" }]);
-  });
-
-  it.each([
-    {
-      name: "同じプロジェクトへ戻ると、断られた誤りを Banner に出す",
-      projectId: "p1",
-      want: "30日を過ぎたため戻せません。",
-    },
-    { name: "ほかのプロジェクトには出さない", projectId: "p2", want: undefined },
-  ])("$name", async ({ projectId, want }) => {
-    answerRestore(appError("EXPIRED"));
-    const { queryClient, wrapper } = queryWrapper();
-    const first = renderHook(() => useVideoRestore("p1"), { wrapper });
-    const { restore } = first.result.current;
-    first.unmount();
-
-    restore(target);
-    await waitFor(() => {
-      expect(mutationStatuses(queryClient)).toEqual(["error"]);
-    });
-
-    const { result } = renderHook(() => useVideoRestore(projectId), { wrapper });
-    await waitFor(() => {
-      expect(result.current.bannerText?.title).toBe(want);
-    });
-    expect(shownToasts).toEqual([]);
-  });
-});
-
 // 「削除した動画」の形だけを持つ小さな部品。見出しと誤りの文に、フックの ref を渡す（deleted-videos.tsx と同じ）
-function RestoreProbe() {
-  const { restoreFromList, bannerText, focusError, headingRef } = useVideoRestore("p1");
+function RestoreProbe({ projectId = "p1" }: { projectId?: string }) {
+  const { restoreFromList, bannerText, focusError, headingRef } = useVideoRestore(projectId);
   return (
     <section>
       <h2 ref={headingRef} tabIndex={-1}>
@@ -210,5 +169,72 @@ describe("useVideoRestore のフォーカス", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole("alert"));
     });
+  });
+});
+
+// 削除の知らせはプロジェクトの画面を離れても残るので、フックを持つ部品が外れた後に「元に戻す」を押せる
+describe("useVideoRestore の、画面を離れた後の元に戻す", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("戻せたら、部品が外れていても知らせる", async () => {
+    answerRestore({ restoredCount: 1 });
+    const { wrapper } = queryWrapper();
+    const { result, unmount } = renderHook(() => useVideoRestore("p1"), { wrapper });
+    const { restore } = result.current;
+    unmount();
+
+    restore(target);
+    await waitFor(() => {
+      expect(shownToasts).toEqual([{ message: "「io.Reader」を元に戻しました" }]);
+    });
+    expect(restoredGroups).toEqual([{ deleteGroupId: "g1" }]);
+  });
+
+  // プロジェクトの ID はテストごとに替える（離れている間の誤りはテストをまたいで残るため）
+  it.each([
+    { name: "すぐ戻ったとき", projectId: "away-now", waitMs: 0 },
+    { name: "5分を過ぎて戻ったとき", projectId: "away-later", waitMs: pastMutationGcMs },
+  ])("断られた誤りは、$name に1回だけ出し、ほかのプロジェクトと次の訪れには出さない", async ({ projectId, waitMs }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    answerRestore(appError("EXPIRED"));
+    const { queryClient, wrapper } = queryWrapper();
+    const first = renderHook(() => useVideoRestore(projectId), { wrapper });
+    const { restore } = first.result.current;
+    first.unmount();
+
+    restore(target);
+    await waitFor(() => {
+      expect(mutationStatuses(queryClient)).toEqual(["error"]);
+    });
+    expect(shownToasts).toEqual([]);
+    vi.advanceTimersByTime(waitMs);
+
+    const other = render(<RestoreProbe projectId="elsewhere" />, { wrapper });
+    expect(screen.queryByRole("alert")).toBeNull();
+    other.unmount();
+
+    const back = render(<RestoreProbe projectId={projectId} />, { wrapper });
+    expect(screen.getByRole("alert").textContent).toBe("30日を過ぎたため戻せません。");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
+    back.unmount();
+
+    render(<RestoreProbe projectId={projectId} />, { wrapper });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("画面で断られて見た誤りは、離れて戻ると出さない", async () => {
+    answerRestore(appError("EXPIRED"));
+    const { wrapper } = queryWrapper();
+    const seen = render(<RestoreProbe projectId="seen" />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("30日を過ぎたため戻せません。");
+    });
+    seen.unmount();
+
+    render(<RestoreProbe projectId="seen" />, { wrapper });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
