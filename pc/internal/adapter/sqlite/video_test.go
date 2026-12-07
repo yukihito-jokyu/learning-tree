@@ -2,12 +2,14 @@
 package sqlite
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
 func TestVideoRepository_ListByProject(t *testing.T) {
@@ -79,5 +81,61 @@ func TestVideoRepository_ListFailedIDs(t *testing.T) {
 
 	if want := []video.ID{failed.request.VideoID()}; !slices.Equal(got, want) {
 		t.Errorf("ListFailedIDs() = %v, want このプロジェクトの失敗の依頼の動画だけ %v", got, want)
+	}
+}
+
+func TestVideoRepository_Rename(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := base.Add(time.Hour)
+
+	tests := []struct {
+		name         string
+		savedVersion int64 // 保存してある版。変える前の版（0）と違えば別の変更が先に保存されたことになる
+		want         string
+		wantErr      error
+	}{
+		{
+			name: "版が合えば、題と変えた印と版と時刻を書き換える",
+			want: fmt.Sprintf("%q 版 1 印 true %v", "fmt のしくみ", now),
+		},
+		{
+			name: "版が違えば ErrRevisionConflict で、行を変えない", savedVersion: 3,
+			want: fmt.Sprintf("%q 版 3 印 false %v", "第1回", base), wantErr: usecase.ErrRevisionConflict,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewVideoRepository(db)
+			p := createProject(t, NewProjectRepository(db), base)
+			v := createVideo(t, repo, p.ID(), "第1回", base)
+			execOrFatal(t, db, `UPDATE videos SET revision = ? WHERE id = ?`, tt.savedVersion, v.ID().String())
+
+			if err := v.Rename("fmt のしくみ", now); err != nil {
+				t.Fatal(err)
+			}
+
+			err := repo.Rename(t.Context(), v)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Rename() error = %v, want %v", err, tt.wantErr)
+			}
+
+			got, err := repo.FindByID(t.Context(), v.ID())
+			if err != nil {
+				t.Fatalf("FindByID() error = %v", err)
+			}
+
+			row := fmt.Sprintf("%q 版 %d 印 %v %v", got.Title(), got.Revision(), got.TitleEdited(), got.UpdatedAt())
+			if row != tt.want {
+				t.Errorf("保存した行 = %s, want %s", row, tt.want)
+			}
+		})
 	}
 }

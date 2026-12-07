@@ -85,7 +85,12 @@ func TestVideoUsecase_List(t *testing.T) {
 			failed := []video.ID{derived.ID(), elsewhere.ID()}
 			videos := &fakeVideoRepository{videos: all, failed: failed, err: tt.videoErr}
 			watched := &fakeWatchedRangeRepository{ranges: ranges, videos: all, err: tt.rangeErr}
-			uc := NewVideoUsecase(videos, &fakeProjectRepository{projects: []*project.Project{p, other}}, watched)
+			uc := NewVideoUsecase(
+				videos,
+				&fakeProjectRepository{projects: []*project.Project{p, other}},
+				watched,
+				fakeTxManager{},
+			)
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: tt.projectID})
 			if !errors.Is(err, tt.wantErr) {
@@ -146,6 +151,7 @@ func TestVideoUsecase_Get(t *testing.T) {
 				videos,
 				&fakeProjectRepository{projects: []*project.Project{p}},
 				&fakeWatchedRangeRepository{},
+				fakeTxManager{},
 			)
 
 			got, err := uc.Get(t.Context(), GetVideoInput{VideoID: tt.videoID})
@@ -167,6 +173,129 @@ func TestVideoUsecase_Get(t *testing.T) {
 				t.Errorf("Get() = %+v, want %+v", *got, tt.want)
 			}
 		})
+	}
+}
+
+func TestVideoUsecase_Rename(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+	pid := project.NewID()
+	ready := videoFixture(pid, "第1回 fmt", video.StateReady, 180000)
+	making := videoFixture(pid, "第2回 io", video.StateMaking, 0)
+	deleted := videoFixture(pid, "消した", video.StateDeleted, 60000)
+
+	tests := []struct {
+		name      string
+		videoErr  error
+		renameErr error
+		input     RenameVideoInput
+		want      VideoOutput
+		wantErr   error
+	}{
+		{
+			name:  "完了の動画の題を変えて、変えた後の版を返す",
+			input: RenameVideoInput{VideoID: ready.ID().String(), Title: " fmt のしくみ ", ExpectedRevision: 0},
+			want: VideoOutput{
+				ID: ready.ID().String(), Title: "fmt のしくみ", State: "ready", DurationMs: 180000, Revision: 1,
+			},
+		},
+		{
+			name:  "作成中の動画の題も変えられる",
+			input: RenameVideoInput{VideoID: making.ID().String(), Title: "io のしくみ", ExpectedRevision: 0},
+			want:  VideoOutput{ID: making.ID().String(), Title: "io のしくみ", State: "making", Revision: 1},
+		},
+		{
+			name:    "動画の ID の形が違えば ErrInvalidVideoID",
+			input:   RenameVideoInput{VideoID: "x", Title: "題"},
+			wantErr: video.ErrInvalidVideoID,
+		},
+		{
+			name:    "題が空なら、動画が無くても先に ErrInvalidTitle",
+			input:   RenameVideoInput{VideoID: video.NewID().String(), Title: "  "},
+			wantErr: video.ErrInvalidTitle,
+		},
+		{
+			name:    "動画が無ければ ErrNotFound",
+			input:   RenameVideoInput{VideoID: video.NewID().String(), Title: "題"},
+			wantErr: video.ErrNotFound,
+		},
+		{
+			name:    "削除済みは、版が違っても ErrNotFound",
+			input:   RenameVideoInput{VideoID: deleted.ID().String(), Title: "題", ExpectedRevision: 9},
+			wantErr: video.ErrNotFound,
+		},
+		{
+			name:    "版が違えば ErrRevisionConflict",
+			input:   RenameVideoInput{VideoID: ready.ID().String(), Title: "題", ExpectedRevision: 1},
+			wantErr: ErrRevisionConflict,
+		},
+		{
+			name:     "記録を読めなければ包んで返す",
+			videoErr: errVideoStore,
+			input:    RenameVideoInput{VideoID: ready.ID().String(), Title: "題"},
+			wantErr:  errVideoStore,
+		},
+		{
+			name:      "保存できなければ包んで返す",
+			renameErr: errVideoStore,
+			input:     RenameVideoInput{VideoID: ready.ID().String(), Title: "題"},
+			wantErr:   errVideoStore,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			videos := &fakeVideoRepository{
+				videos: []*video.Video{ready, making, deleted}, err: tt.videoErr, renameErr: tt.renameErr,
+			}
+			uc := NewVideoUsecase(videos, &fakeProjectRepository{}, &fakeWatchedRangeRepository{}, fakeTxManager{})
+			uc.now = func() time.Time { return now }
+
+			got, err := uc.Rename(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Rename() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				checkNothingRenamed(t, videos.videos)
+
+				return
+			}
+
+			if !reflect.DeepEqual(*got, tt.want) {
+				t.Errorf("Rename() = %+v, want %+v", *got, tt.want)
+			}
+
+			checkRenamed(t, videos, tt.want, now)
+		})
+	}
+}
+
+// checkNothingRenamed は、断った後にどの動画も題を変えて保存されていないことを確かめる。
+func checkNothingRenamed(t *testing.T, videos []*video.Video) {
+	t.Helper()
+
+	for _, v := range videos {
+		if v.Revision() != 0 || v.TitleEdited() {
+			t.Errorf("断った後に %q が版 %d 印 %v で保存された", v.Title(), v.Revision(), v.TitleEdited())
+		}
+	}
+}
+
+// checkRenamed は、want の動画が新しい題と変えた印と版と時刻で保存されたことを確かめる。
+func checkRenamed(t *testing.T, videos *fakeVideoRepository, want VideoOutput, now time.Time) {
+	t.Helper()
+
+	saved, err := videos.FindByID(t.Context(), video.ID(want.ID))
+	if err != nil {
+		t.Fatalf("FindByID() error = %v", err)
+	}
+
+	if saved.Title() != want.Title || !saved.TitleEdited() || saved.Revision() != 1 || !saved.UpdatedAt().Equal(now) {
+		t.Errorf("保存した動画 = %q 印 %v 版 %d %v", saved.Title(), saved.TitleEdited(), saved.Revision(), saved.UpdatedAt())
 	}
 }
 

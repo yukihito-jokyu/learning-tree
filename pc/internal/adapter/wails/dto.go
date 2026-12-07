@@ -636,6 +636,7 @@ type ListVideoRequest struct {
 // ParentVideoID・CutTimeMs・Term は派生の切り出し元で、元の動画は null。State は making・ready のどれか。
 // DurationMs は作成中は 0。NeedsCutCheck は切り出し点を確かめてほしい派生か。Watched は再生した範囲を始まりの順に並べたもの。
 // Failed は作成の依頼が失敗している作成中の動画か（ui.md の「ツリー」の、失敗した作成の帯に「失敗」を付ける）。
+// Revision は題を変えるとき（「動画の題を変える」の expected_revision）に送る版。op=map の項目には無く、#55 で足した。
 type VideoResponse struct {
 	ID            string                 `json:"id"`
 	ParentVideoID *string                `json:"parentVideoId"`
@@ -647,6 +648,19 @@ type VideoResponse struct {
 	NeedsCutCheck bool                   `json:"needsCutCheck"`
 	Watched       []WatchedRangeResponse `json:"watched"`
 	Failed        bool                   `json:"failed"`
+	Revision      int64                  `json:"revision"`
+}
+
+// RenameVideoRequest は、動画の題を変えるときの入力。ExpectedRevision は画面が持っている版。
+type RenameVideoRequest struct {
+	VideoID          string `json:"videoId"`
+	Title            string `json:"title"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+}
+
+// RenameVideoResponse は画面に返す、題を変えた後の版（設計書の「動画の題を変える」の success の項目）。
+type RenameVideoResponse struct {
+	Revision int64 `json:"revision"`
 }
 
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
@@ -665,6 +679,7 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 			NeedsCutCheck: item.NeedsCutCheck,
 			Watched:       newWatchedRangeResponses(item.Watched),
 			Failed:        item.Failed,
+			Revision:      item.Revision,
 		}
 
 		if item.ParentVideoID != "" {

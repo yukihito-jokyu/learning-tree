@@ -32,6 +32,10 @@ func (fakeVideoUsecase) List(context.Context, usecase.ListVideoInput) (*usecase.
 	return &usecase.VideoListOutput{}, nil
 }
 
+func (fakeVideoUsecase) Rename(context.Context, usecase.RenameVideoInput) (*usecase.VideoOutput, error) {
+	return &usecase.VideoOutput{}, nil
+}
+
 func TestGuardRuntime(t *testing.T) {
 	t.Parallel()
 

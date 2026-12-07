@@ -20,6 +20,7 @@ const root: VideoResponse = {
   needsCutCheck: false,
   watched: [],
   failed: false,
+  revision: 0,
 };
 
 describe("ProjectBandMap", () => {

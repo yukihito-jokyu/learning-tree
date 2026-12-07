@@ -253,6 +253,22 @@ export interface ReconnectAgentConnectionRequest {
 }
 
 /**
+ * RenameVideoRequest は、動画の題を変えるときの入力。ExpectedRevision は画面が持っている版。
+ */
+export interface RenameVideoRequest {
+    "videoId": string;
+    "title": string;
+    "expectedRevision": number;
+}
+
+/**
+ * RenameVideoResponse は画面に返す、題を変えた後の版（設計書の「動画の題を変える」の success の項目）。
+ */
+export interface RenameVideoResponse {
+    "revision": number;
+}
+
+/**
  * ReorderRequestRequest は、待ちの依頼の順番を隣の待ちの依頼と入れ替えるときの入力
  * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=move）。ExpectedRevision は画面が持っている版、Direction は up か down。
  */
@@ -528,6 +544,7 @@ export interface VideoListResponse {
  * ParentVideoID・CutTimeMs・Term は派生の切り出し元で、元の動画は null。State は making・ready のどれか。
  * DurationMs は作成中は 0。NeedsCutCheck は切り出し点を確かめてほしい派生か。Watched は再生した範囲を始まりの順に並べたもの。
  * Failed は作成の依頼が失敗している作成中の動画か（ui.md の「ツリー」の、失敗した作成の帯に「失敗」を付ける）。
+ * Revision は題を変えるとき（「動画の題を変える」の expected_revision）に送る版。op=map の項目には無く、#55 で足した。
  */
 export interface VideoResponse {
     "id": string;
@@ -540,6 +557,7 @@ export interface VideoResponse {
     "needsCutCheck": boolean;
     "watched": WatchedRangeResponse[] | null;
     "failed": boolean;
+    "revision": number;
 }
 
 /**

@@ -2,6 +2,7 @@ package video_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,65 @@ func TestVideo_MarkReady(t *testing.T) {
 			if v.State() != video.StateReady || v.DurationMs() != tt.duration || v.Revision() != 3 ||
 				!v.UpdatedAt().Equal(now) {
 				t.Errorf("MarkReady() の後 = %s %d 版 %d %v", v.State(), v.DurationMs(), v.Revision(), v.UpdatedAt())
+			}
+		})
+	}
+}
+
+func TestVideo_Rename(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name      string
+		state     video.State
+		title     string
+		wantTitle string
+		wantErr   error
+	}{
+		{name: "完了の動画の題を変え、前後の空白を除く", state: video.StateReady, title: "  第1回 fmt の基本  ", wantTitle: "第1回 fmt の基本"},
+		{name: "作成中の動画の題も変えられる", state: video.StateMaking, title: "io.Reader とは", wantTitle: "io.Reader とは"},
+		{name: "1文字は受ける", state: video.StateReady, title: "a", wantTitle: "a"},
+		{
+			name:      "100文字ちょうどは受ける",
+			state:     video.StateReady,
+			title:     strings.Repeat("あ", 100),
+			wantTitle: strings.Repeat("あ", 100),
+		},
+		{
+			name:    "101文字は ErrInvalidTitle",
+			state:   video.StateReady,
+			title:   strings.Repeat("あ", 101),
+			wantErr: video.ErrInvalidTitle,
+		},
+		{name: "空白だけは ErrInvalidTitle", state: video.StateReady, title: "   ", wantErr: video.ErrInvalidTitle},
+		{name: "削除済みは ErrNotFound", state: video.StateDeleted, title: "新しい題", wantErr: video.ErrNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{
+				ID: video.NewID(), Title: "元の題", State: tt.state, Revision: 2, UpdatedAt: created,
+			})
+
+			err := v.Rename(tt.title, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Rename() error = %v, want %v", err, tt.wantErr)
+			}
+
+			// 断ったときは何も変えない
+			want := fmt.Sprintf("%q 印 false 版 2 %v", "元の題", created)
+			if tt.wantErr == nil {
+				want = fmt.Sprintf("%q 印 true 版 3 %v", tt.wantTitle, now)
+			}
+
+			got := fmt.Sprintf("%q 印 %v 版 %d %v", v.Title(), v.TitleEdited(), v.Revision(), v.UpdatedAt())
+			if got != want {
+				t.Errorf("Rename() の後 = %s, want %s", got, want)
 			}
 		})
 	}

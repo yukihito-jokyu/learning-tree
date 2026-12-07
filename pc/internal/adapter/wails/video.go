@@ -42,13 +42,14 @@ const videoEntry = "index.html"
 //go:embed motion-bridge.js
 var motionBridge []byte
 
-// videoUsecase は VideoService と VideoFileHandler が使う、動画の読み取り。
+// videoUsecase は VideoService と VideoFileHandler が使う、動画の操作。
 type videoUsecase interface {
 	Get(ctx context.Context, in usecase.GetVideoInput) (*usecase.VideoOutput, error)
 	List(ctx context.Context, in usecase.ListVideoInput) (*usecase.VideoListOutput, error)
+	Rename(ctx context.Context, in usecase.RenameVideoInput) (*usecase.VideoOutput, error)
 }
 
-// VideoService は、画面から呼ぶ動画の読み取り。
+// VideoService は、画面から呼ぶ動画の操作。
 type VideoService struct {
 	uc videoUsecase
 }
@@ -79,6 +80,18 @@ func (s *VideoService) List(ctx context.Context, req ListVideoRequest) (*VideoLi
 	res := newVideoListResponse(out)
 
 	return &res, nil
+}
+
+// Rename は動画の題を変える（設計書の「動画の題を変える」）。
+func (s *VideoService) Rename(ctx context.Context, req RenameVideoRequest) (*RenameVideoResponse, error) {
+	in := usecase.RenameVideoInput{VideoID: req.VideoID, Title: req.Title, ExpectedRevision: req.ExpectedRevision}
+
+	out, err := s.uc.Rename(ctx, in)
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &RenameVideoResponse{Revision: out.Revision}, nil
 }
 
 // GuardRuntime は、画面以外から Wails の受け口への要求を 403 で断る。sandbox の再生の枠の動画の HTML が、
