@@ -18,6 +18,7 @@ func TestNewAppToolCall(t *testing.T) {
 		title   string
 		scenes  []string
 		page    int
+		ssml    string
 	}
 
 	tests := []struct {
@@ -136,7 +137,27 @@ func TestNewAppToolCall(t *testing.T) {
 			name: "voice_list は引数が無く、受けたキーは無視する", tool: "voice_list",
 			args: agentconnection.AppToolArguments{Deck: new("../x"), Page: new(int64(0))},
 		},
-		{name: "まだ作っていない voice_plan は知らない道具", tool: "voice_plan", wantErr: agentconnection.ErrInvalidTool},
+		{
+			name: "voice_plan は SSML をそのまま受け、ほかのキーは無視する", tool: "voice_plan",
+			args: agentconnection.AppToolArguments{SSML: new(" <speak>a</speak> "), Deck: new("../x")},
+			want: want{ssml: " <speak>a</speak> "},
+		},
+		{
+			name: "SSML は64KiBまで", tool: "voice_plan",
+			args: agentconnection.AppToolArguments{SSML: new(strings.Repeat("a", 64<<10))},
+			want: want{ssml: strings.Repeat("a", 64<<10)},
+		},
+		{
+			name: "SSML が64KiBを1バイト超えたら断る", tool: "voice_plan",
+			args:    agentconnection.AppToolArguments{SSML: new(strings.Repeat("a", 64<<10+1))},
+			wantErr: agentconnection.ErrInvalidSSML,
+		},
+		{
+			name: "SSML が空なら断る", tool: "voice_plan",
+			args: agentconnection.AppToolArguments{SSML: new("")}, wantErr: agentconnection.ErrInvalidSSML,
+		},
+		{name: "SSML が無ければ断る", tool: "voice_plan", wantErr: agentconnection.ErrInvalidSSML},
+		{name: "まだ作っていない voice_speak は知らない道具", tool: "voice_speak", wantErr: agentconnection.ErrInvalidTool},
 		{name: "まだ作っていない deck_voice は知らない道具", tool: "deck_voice", wantErr: agentconnection.ErrInvalidTool},
 		{name: "知らない道具は断る", tool: "deck_run", wantErr: agentconnection.ErrInvalidTool},
 	}
@@ -155,7 +176,8 @@ func TestNewAppToolCall(t *testing.T) {
 			}
 
 			same := string(got.Tool()) == tt.tool && got.Section() == tt.want.section && got.Deck() == tt.want.deck &&
-				got.Title() == tt.want.title && slices.Equal(got.Scenes(), tt.want.scenes) && got.Page() == tt.want.page
+				got.Title() == tt.want.title && slices.Equal(got.Scenes(), tt.want.scenes) &&
+				got.Page() == tt.want.page && got.SSML() == tt.want.ssml
 			if !same {
 				t.Errorf("NewAppToolCall() = %s %q %q %q %v %d, want %+v",
 					got.Tool(), got.Section(), got.Deck(), got.Title(), got.Scenes(), got.Page(), tt.want)
