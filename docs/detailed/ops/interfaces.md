@@ -35,7 +35,7 @@
 | --- | --- |
 | 呼出し元 | 学習者（ターミナル） |
 | 呼出し先 | PCアプリの実行ファイルとwrangler |
-| 通信経路 | 命令の行。pc deploy --public-host 公開の住所 [--rekey] [--dry-run]。中でwrangler whoamiとwrangler deploy --secrets-fileを呼ぶ。 |
+| 通信経路 | 命令の行。learning-tree deploy --public-host 公開の住所 [--rekey] [--dry-run]。中でwrangler whoamiとwrangler deploy --secrets-fileを呼ぶ。 |
 | 入力と制約 | 公開の住所と、鍵を作り直すかと、上げずに確かめるだけかを受ける。 |
 | 出力 | 配備した版のID、住所、pc_id、入れた秘密の値の名前（値は出さない）を表示する。 |
 | エラーと終了値 | USAGE（終了値1）、WRANGLER_LOGIN（2）、DOMAIN_NOT_FOUND（3）、DEPLOY_FAILED（4）、KEYRING_FAILED（5）。 |
