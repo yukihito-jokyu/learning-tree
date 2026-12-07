@@ -1,0 +1,46 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { ProjectBandMap } from "./project-band-map";
+import type { WatchedSpan } from "./use-watched-range";
+
+afterEach(cleanup);
+
+const tenMinutesMs = 600_000;
+const twoMinutesMs = 120_000;
+
+const root: VideoResponse = {
+  id: "r",
+  parentVideoId: null,
+  cutTimeMs: null,
+  term: null,
+  title: "Go の io を学ぶ",
+  state: "ready",
+  durationMs: tenMinutesMs,
+  needsCutCheck: false,
+  watched: [],
+  failed: false,
+};
+
+describe("ProjectBandMap", () => {
+  it.each([
+    { name: "再生していなければ 0:00", watched: [], want: "再生 0:00 / 10:00" },
+    {
+      name: "再生した範囲を足した長さを出す",
+      watched: [{ startMs: 0, endMs: twoMinutesMs }],
+      want: "再生 2:00 / 10:00",
+    },
+  ])("$name を帯の上の行と帯のボタンの名前に出す", ({ watched, want }: { watched: WatchedSpan[]; want: string }) => {
+    render(
+      <ProjectBandMap
+        videos={[root]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => watched}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+      />,
+    );
+    expect(screen.getByText(want)).toBeDefined();
+    expect(screen.getByRole("button", { name: `「Go の io を学ぶ」を再生する（${want}）` })).toBeDefined();
+  });
+});
