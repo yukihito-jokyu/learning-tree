@@ -91,3 +91,98 @@ func TestRunSession_requestCancel(t *testing.T) {
 	waitGone(t, agentPID)
 	waitGone(t, grandchild)
 }
+
+func TestWaitStopped(t *testing.T) {
+	t.Parallel()
+
+	const short = 300 * time.Millisecond
+
+	tests := []struct {
+		name  string
+		first time.Duration
+		// answerAt は答えが返る時。0 なら返らない
+		answerAt time.Duration
+		// shutdownAt は終了が来る時。0 なら来ない
+		shutdownAt time.Duration
+		wantMin    time.Duration
+		wantMax    time.Duration
+	}{
+		{
+			name: "答えが返れば、上限を待たずに戻る", first: requestCancelWait, answerAt: short,
+			wantMin: short, wantMax: cancelWait,
+		},
+		{
+			name: "答えも終了も来なければ、上限で戻る", first: short,
+			wantMin: short, wantMax: cancelWait,
+		},
+		{
+			name: "取り消しの10秒の間に終了が来たら、待ち始めてから5秒で戻る", first: requestCancelWait, shutdownAt: short,
+			wantMin: cancelWait, wantMax: cancelWait + 2*time.Second,
+		},
+		{
+			name: "上限が5秒より短ければ、終了が来ても延ばさない", first: short * 2, shutdownAt: short,
+			wantMin: short * 2, wantMax: cancelWait,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			answers := make(chan struct{}, 1)
+			shutdown := make(chan struct{})
+
+			if tt.answerAt > 0 {
+				time.AfterFunc(tt.answerAt, func() { answers <- struct{}{} })
+			}
+
+			if tt.shutdownAt > 0 {
+				time.AfterFunc(tt.shutdownAt, func() { close(shutdown) })
+			}
+
+			start := time.Now()
+
+			waitStopped(answers, make(chan struct{}), tt.first, shutdown)
+
+			if elapsed := time.Since(start); elapsed < tt.wantMin || elapsed > tt.wantMax {
+				t.Errorf("戻るまで %v, want %v〜%v", elapsed, tt.wantMin, tt.wantMax)
+			}
+		})
+	}
+}
+
+// 依頼の取り消しの10秒を待っている間に PC アプリを閉じると、取り消しを始めた時から5秒で部品と孫を止める（終了の手順8）。
+func TestRunSession_shutdownWhileCanceling(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	lc, _ := startFakeAgent(t, "hang", dir)
+	agentPID := lc.cmd.Process.Pid
+
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+
+	shutdown := make(chan struct{})
+
+	time.AfterFunc(300*time.Millisecond, func() { cancel(usecase.ErrRequestCanceled) })
+	time.AfterFunc(time.Second, func() { close(shutdown) })
+
+	start := time.Now()
+
+	in := usecase.AgentPrompt{Agent: agentconnection.AgentClaudeCode, Cwd: dir, Text: "行列を3分で", Shutdown: shutdown}
+	if _, err := runSession(ctx, lc, in, func(usecase.AgentUpdate) {}); err != nil {
+		t.Fatalf("runSession() error = %v", err)
+	}
+
+	if elapsed := time.Since(start); elapsed < cancelWait || elapsed >= requestCancelWait {
+		t.Errorf("返るまで %v, want 終了の待ち時間 %v 以上、取り消しの %v 未満", elapsed, cancelWait, requestCancelWait)
+	}
+
+	grandchild, err := strconv.Atoi(readRecord(t, dir, "child"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	waitGone(t, agentPID)
+	waitGone(t, grandchild)
+}

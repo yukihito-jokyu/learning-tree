@@ -240,6 +240,9 @@ type AgentPrompt struct {
 	OutputFolder string
 	// Text は指示文の写しと、出力先のフォルダを書いた決まった文をつなげたもの。
 	Text string
+	// Shutdown は PC アプリの終了で閉じる。依頼の取り消しで止めた後の10秒の待ちの間に閉じたら、取り消しを始めた時から
+	// 終了の手順8の5秒で打ち切る。nil なら見ない。
+	Shutdown <-chan struct{}
 }
 
 // AgentUpdateKind は、セッションの進み具合の知らせの種類。
@@ -274,6 +277,7 @@ type AgentSessionClient interface {
 	// Prompt は、新しいセッションを開いてモードを決め、指示文を送り、答えが返るまで待つ。進み具合は onUpdate で渡す。
 	// ctx を止めると session/cancel を送り、待ってから部品を止める。待つのは、ctx を止めた理由（context.Cause）が
 	// ErrRequestCanceled なら依頼の取り消しの10秒、ほかは PC アプリの終了の手順8の5秒（設計書の「作成のAIに取り消しを送る」）。
+	// 10秒の待ちの間に in.Shutdown が閉じたら、取り消しを始めた時から5秒で打ち切る。
 	// 答えを返せなかったときは *agentconnection.SessionError を返す。
 	Prompt(ctx context.Context, in AgentPrompt, onUpdate func(AgentUpdate)) (*AgentResult, error)
 }

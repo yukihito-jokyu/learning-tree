@@ -516,7 +516,7 @@ func (w *QueueWorker) claim(ctx context.Context, id request.ID, autoAdvance bool
 func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 	var o outcome
 	if r.Kind() == request.KindRootCreate {
-		o = w.runAgent(runCtx, r)
+		o = w.runAgent(runCtx, ctx.Done(), r)
 	} else {
 		o = outcome{kind: outcomeFailed, summary: summaryNoKind}
 	}
@@ -537,7 +537,7 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 
 // runAgent は、作成の AI のセッションで指示文を送り、作り終えたら出力先のフォルダを確かめる
 // （設計書の「作成のAIのセッションで指示文を送る」）。
-func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome {
+func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r *request.Request) outcome {
 	p, err := w.records.Projects.FindByID(ctx, r.ProjectID())
 	if err != nil {
 		return failed(fmt.Sprintf("プロジェクトを読めない: %v", err))
@@ -564,6 +564,7 @@ func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome 
 		Cwd:          p.FolderPath(),
 		OutputFolder: folder,
 		Text:         r.Prompt(folder, p.Voice()),
+		Shutdown:     shutdown,
 	}, func(u AgentUpdate) { w.recordUpdate(ctx, r.ID(), u) })
 
 	if ctx.Err() != nil {

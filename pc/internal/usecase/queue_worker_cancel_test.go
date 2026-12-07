@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -67,8 +68,25 @@ func TestQueueWorker_Cancel(t *testing.T) {
 		return run.requests.get(waiting[1].request.ID()).State() == request.StateRunning
 	})
 
+	run.agents.mu.Lock()
+	shutdown := run.agents.prompts[0].Shutdown
+	run.agents.mu.Unlock()
+
+	// 作成の AI には、処理役の終了で閉じる通り道を渡す（取り消しの10秒の待ちを、終了なら5秒に縮めるため）
+	select {
+	case <-shutdown:
+		t.Fatal("処理役を止める前に、終了の通り道が閉じている")
+	default:
+	}
+
 	cancel()
 	<-done
+
+	select {
+	case <-shutdown:
+	case <-time.After(time.Second):
+		t.Error("処理役を止めても、作成の AI に渡した終了の通り道が閉じない")
+	}
 }
 
 func TestQueueWorker_Cancel_notRunning(t *testing.T) {
