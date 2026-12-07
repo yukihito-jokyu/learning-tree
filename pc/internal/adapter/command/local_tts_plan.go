@@ -55,6 +55,11 @@ func (c *LocalTTSClient) Plan(ctx context.Context, ssml string) (string, error) 
 	cmd.Stderr = stderr
 
 	if err = cmd.Run(); err != nil {
+		// 打ち切り（40秒）か取り消しで止めたときは、signal: killed だけでは理由にならないので、止めた理由を足す
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+		}
+
 		return "", &usecase.StepError{Output: fmt.Sprintf("local-tts plan: %v: %s", err, speakTail(stderr.Bytes()))}
 	}
 

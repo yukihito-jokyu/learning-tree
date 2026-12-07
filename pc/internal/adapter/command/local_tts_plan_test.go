@@ -3,11 +3,13 @@
 package command
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -24,6 +26,9 @@ func TestLocalTTSClient_Plan(t *testing.T) {
 		want       string
 		wantErr    error
 		wantStep   string // 空でなければ、*usecase.StepError の Output に含む文
+		// stop なら、台本が plan を始めた（started を作った）ところで、cause を理由に ctx を止める
+		stop  bool
+		cause error
 	}{
 		{
 			name: "SSML をそのまま一時のファイルに書いて plan を呼び、字下げした JSON の空白を詰めて返す",
@@ -47,6 +52,20 @@ JSON
 			wantStep: "local-tts plan: exit status 2: ERROR: unsupported SSML element: <audio>",
 		},
 		{
+			name:     "打ち切りで止めたら、止めた理由を文に足す",
+			uv:       "touch started\nsleep 30\n",
+			stop:     true,
+			cause:    context.DeadlineExceeded,
+			wantStep: "local-tts plan: signal: killed: context deadline exceeded",
+		},
+		{
+			name:     "取り消しで止めたら、取り消しの理由（context.Cause）を文に足す",
+			uv:       "touch started\nsleep 30\n",
+			stop:     true,
+			cause:    usecase.ErrRequestCanceled,
+			wantStep: "local-tts plan: signal: killed: usecase: request canceled",
+		},
+		{
 			name:     "答えが JSON でなければ StepError にする",
 			uv:       "echo 'not json'\n",
 			wantStep: "local-tts plan の答えが JSON でない: not json",
@@ -65,7 +84,7 @@ JSON
 			rec := t.TempDir()
 			c := newTTSFixture(t, ttsFixture{noLocalTTS: tt.noLocalTTS, uv: speakRecorder(rec) + tt.uv})
 
-			got, err := c.Plan(t.Context(), ssml)
+			got, err := c.Plan(stoppingContext(t, c, tt.stop, tt.cause), ssml)
 
 			// 一時のフォルダは、成功しても失敗しても返す前に消す
 			checkNoSpeakDir(t, c)
@@ -85,6 +104,34 @@ JSON
 			checkPlanRun(t, c, rec, ssml)
 		})
 	}
+}
+
+// stoppingContext は、stop でなければ止まらない ctx を返す。stop なら、台本が tmp/tts の一時のフォルダに started を
+// 作ったところで、cause を理由に止める ctx を返す（シェルが uv を答える前に止めないため、時間では止めない）。
+func stoppingContext(t *testing.T, c *LocalTTSClient, stop bool, cause error) context.Context {
+	t.Helper()
+
+	if !stop {
+		return t.Context()
+	}
+
+	ctx, cancel := context.WithCancelCause(t.Context())
+	t.Cleanup(func() { cancel(nil) })
+
+	go func() {
+		for ctx.Err() == nil {
+			started, err := filepath.Glob(filepath.Join(c.workDir, "plan-*", "started"))
+			if err == nil && len(started) > 0 {
+				cancel(cause)
+
+				return
+			}
+
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+
+	return ctx
 }
 
 // matchPlanErr は、step が空でなければ Output に step を含む *usecase.StepError か、空なら errors.Is(err, want) かを返す。
