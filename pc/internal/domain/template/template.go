@@ -49,6 +49,11 @@ const (
 	placeholderLength        = "長さ"
 	placeholderVoice         = "声"
 	placeholderProjectName   = "プロジェクト名"
+	placeholderParentTitle   = "元の動画の題"
+	placeholderTime          = "時刻"
+	placeholderTerm          = "用語"
+	placeholderSubtitle      = "字幕"
+	placeholderNearby        = "前後の字幕"
 )
 
 // placeholderPattern は、指示文の中の差し込む項目（{名前}）。
@@ -70,9 +75,10 @@ var placeholderRules = map[Kind]placeholderRule{
 	},
 	KindDerive: {
 		allowed: []string{
-			"元の動画の題", "時刻", "用語", "字幕", "前後の字幕", placeholderLength, placeholderVoice, placeholderProjectName,
+			placeholderParentTitle, placeholderTime, placeholderTerm, placeholderSubtitle, placeholderNearby,
+			placeholderLength, placeholderVoice, placeholderProjectName,
 		},
-		required: []string{"元の動画の題", "時刻", "用語"},
+		required: []string{placeholderParentTitle, placeholderTime, placeholderTerm},
 	},
 }
 
@@ -120,6 +126,24 @@ type RootValues struct {
 	Description string
 	// PreviousTitle はプロジェクトで1つ前の元の動画の題。無いときは空。
 	PreviousTitle string
+	// ProjectName は動画を入れるプロジェクトの名前。
+	ProjectName string
+	// Voice はプロジェクトで選んだ声の参照。
+	Voice string
+}
+
+// DeriveValues は、派生用の指示文に差し込む値。長さはテンプレートの長さの文字を使う。
+type DeriveValues struct {
+	// ParentTitle は切り出し元の動画の題。
+	ParentTitle string
+	// Time は切り出し点の時刻（分:秒の2けたずつ）。
+	Time string
+	// Term は「ここから切り出す」で入れた用語。
+	Term string
+	// Subtitle は切り出し点の時刻を含む字幕の文。
+	Subtitle string
+	// NearbySubtitles は切り出し点の前後30秒に始まる字幕の文。
+	NearbySubtitles string
 	// ProjectName は動画を入れるプロジェクトの名前。
 	ProjectName string
 	// Voice はプロジェクトで選んだ声の参照。
@@ -216,21 +240,28 @@ func (t *Template) Duplicate(now time.Time) *Template {
 // FillRoot は、元の動画用の指示文の差し込む項目を v の値と長さに置き換えた文を返す（設計書の「元の動画の作成を頼む」の2）。
 // 置き換えは1回だけ行い、入れた値の中の {名前} はそのまま残す。差し込めない名前も、そのまま残す。
 func (t *Template) FillRoot(v RootValues) string {
-	values := map[string]string{
+	return t.fill(map[string]string{
 		placeholderTitle:         v.Title,
 		placeholderDescription:   v.Description,
 		placeholderPreviousTitle: v.PreviousTitle,
 		placeholderLength:        t.lengthLabel,
 		placeholderVoice:         v.Voice,
 		placeholderProjectName:   v.ProjectName,
-	}
+	})
+}
 
-	return placeholderPattern.ReplaceAllStringFunc(t.body, func(m string) string {
-		if value, ok := values[m[1:len(m)-1]]; ok {
-			return value
-		}
-
-		return m
+// FillDerive は、派生用の指示文の差し込む項目を v の値と長さに置き換えた文を返す（設計書の「用語と時刻から派生の作成を頼む」の2）。
+// 置き換え方は FillRoot と同じ。
+func (t *Template) FillDerive(v DeriveValues) string {
+	return t.fill(map[string]string{
+		placeholderParentTitle: v.ParentTitle,
+		placeholderTime:        v.Time,
+		placeholderTerm:        v.Term,
+		placeholderSubtitle:    v.Subtitle,
+		placeholderNearby:      v.NearbySubtitles,
+		placeholderLength:      t.lengthLabel,
+		placeholderVoice:       v.Voice,
+		placeholderProjectName: v.ProjectName,
 	})
 }
 
@@ -263,6 +294,17 @@ func (t *Template) CreatedAt() time.Time { return t.createdAt }
 
 // UpdatedAt は最後に保存した時刻を返す。
 func (t *Template) UpdatedAt() time.Time { return t.updatedAt }
+
+// fill は、指示文の {名前} のうち values にあるものを1回だけ値に置き換える。入れた値の中の {名前} と、values に無い名前はそのまま残す。
+func (t *Template) fill(values map[string]string) string {
+	return placeholderPattern.ReplaceAllStringFunc(t.body, func(m string) string {
+		if value, ok := values[m[1:len(m)-1]]; ok {
+			return value
+		}
+
+		return m
+	})
+}
 
 // ValidateContent は、中身の文字数が Update・UpdateDraft と同じ規則に合うかを確かめる。
 // 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数が revision より先）。

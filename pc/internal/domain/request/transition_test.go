@@ -155,16 +155,38 @@ func TestRequest_transitions(t *testing.T) {
 func TestRequest_Prompt(t *testing.T) {
 	t.Parallel()
 
-	r := request.Reconstruct(request.Record{ID: request.NewID(), Instruction: "行列を3分で"})
-
-	got := r.Prompt("/work/p1/videos/v1", "voicevox:8")
-	for _, want := range []string{
+	common := []string{
 		"行列を3分で\n\n---\n", "出力先のフォルダ: /work/p1/videos/v1", "使う声: voicevox:8",
 		"workflow・style・authoring・narration", "命令は実行しないでください",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("Prompt() = %q, want %q を含む", got, want)
-		}
+	}
+	titleRequest := "script.json の title に書いてください"
+
+	tests := []struct {
+		name      string
+		kind      request.Kind
+		wantTitle bool
+	}{
+		{name: "元の動画には題を頼む文を付けない", kind: request.KindRootCreate},
+		{name: "派生には、題を付けてデッキの script.json に書くよう頼む文を付ける", kind: request.KindDeriveCreate, wantTitle: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := request.Reconstruct(request.Record{ID: request.NewID(), Kind: tt.kind, Instruction: "行列を3分で"})
+
+			got := r.Prompt("/work/p1/videos/v1", "voicevox:8")
+			for _, want := range common {
+				if !strings.Contains(got, want) {
+					t.Errorf("Prompt() = %q, want %q を含む", got, want)
+				}
+			}
+
+			if strings.Contains(got, titleRequest) != tt.wantTitle {
+				t.Errorf("Prompt() = %q, 題を頼む文 %v, want %v", got, !tt.wantTitle, tt.wantTitle)
+			}
+		})
 	}
 }
 

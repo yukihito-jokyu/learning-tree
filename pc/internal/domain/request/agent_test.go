@@ -74,6 +74,12 @@ func TestRequest_SwitchAgent(t *testing.T) {
 			wantAgent: request.AgentCodex, wantModel: "gpt-6.2-astra", wantRevision: 4,
 		},
 		{
+			name: "派生の待ちの依頼も変えられる",
+			kind: request.KindDeriveCreate, agent: request.AgentClaudeCode, state: request.StateWaiting,
+			input: request.AgentCodex, inputModel: "gpt-6.2-sol",
+			wantAgent: request.AgentCodex, wantModel: "gpt-6.2-sol", wantRevision: 4,
+		},
+		{
 			name: "作成中なら ErrInvalidTransition で変えない",
 			kind: request.KindRootCreate, agent: request.AgentClaudeCode, state: request.StateRunning,
 			input: request.AgentCodex, wantAgent: request.AgentClaudeCode, wantModel: "opus", wantRevision: 3,

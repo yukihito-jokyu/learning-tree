@@ -458,6 +458,71 @@ func TestTemplate_FillRoot(t *testing.T) {
 	}
 }
 
+func TestTemplate_FillDerive(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	values := template.DeriveValues{
+		ParentTitle:     "第3回 io",
+		Time:            "05:10",
+		Term:            "io.Copy",
+		Subtitle:        "io.Copy で流し込みます。",
+		NearbySubtitles: "前の文。\nio.Copy で流し込みます。",
+		ProjectName:     "Go",
+		Voice:           "voicevox:3",
+	}
+
+	tests := []struct {
+		name        string
+		body        string
+		lengthLabel string
+		values      template.DeriveValues
+		want        string
+	}{
+		{
+			name:        "差し込める8つの項目を値と長さに置き換える",
+			body:        "{プロジェクト名}の「{元の動画の題}」の{時刻}の「{用語}」を{長さ}で{声}。字幕：{字幕}／前後：{前後の字幕}",
+			lengthLabel: "3分",
+			values:      values,
+			want: "Goの「第3回 io」の05:10の「io.Copy」を3分でvoicevox:3。字幕：io.Copy で流し込みます。／前後：" +
+				"前の文。\nio.Copy で流し込みます。",
+		},
+		{
+			name:   "字幕が無ければ空にする",
+			body:   "{元の動画の題}{時刻}{用語}[{字幕}]",
+			values: template.DeriveValues{ParentTitle: "元", Time: "00:00", Term: "語"},
+			want:   "元00:00語[]",
+		},
+		{
+			name:   "元の動画用の名前はそのまま残す",
+			body:   "{用語}{動画の題}",
+			values: values,
+			want:   "io.Copy{動画の題}",
+		},
+		{
+			name:   "入れた値の中の {名前} は置き換えない",
+			body:   "{用語}と{元の動画の題}",
+			values: template.DeriveValues{Term: "{元の動画の題}", ParentTitle: "{用語}"},
+			want:   "{元の動画の題}と{用語}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tpl := template.Reconstruct(template.Record{
+				ID: template.NewID(), Kind: template.KindDerive, Name: "派生", LengthLabel: tt.lengthLabel, Body: tt.body,
+				State: template.StateSaved, Revision: 1, CreatedAt: now, UpdatedAt: now,
+			})
+
+			if got := tpl.FillDerive(tt.values); got != tt.want {
+				t.Errorf("FillDerive() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // recordOf は、テンプレートのすべての値。
 func recordOf(tp *template.Template) template.Record {
 	return template.Record{

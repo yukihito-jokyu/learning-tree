@@ -178,6 +178,30 @@ func TestAutoAdvanceQueue(t *testing.T) {
 	}
 }
 
+func TestAddOriginScene(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{name: "保存していなければ入れる", input: "", want: true},
+		{name: "1 なら入れる", input: "1", want: true},
+		{name: "0 なら入れない", input: "0", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := appsetting.AddOriginScene(tt.input); got != tt.want {
+				t.Errorf("AddOriginScene(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestNewVoiceSettings(t *testing.T) {
 	t.Parallel()
 

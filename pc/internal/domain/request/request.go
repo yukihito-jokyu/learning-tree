@@ -13,16 +13,22 @@ import (
 // maxDescriptionLength は解説する内容の文字数の上限（設計書の文字数の上限の指示文 4000）。
 const maxDescriptionLength = 4000
 
-// kindRoot は、境界「作成キューに入れる依頼を作る」の kind のうち、元の動画を表す値。
-const kindRoot = "root"
+// parseKinds は、境界「作成キューに入れる依頼を作る」の kind と、依頼の種類の対応。
+// instruct_fix（指示での手直し）は、それを作る issue で足す。
+var parseKinds = map[string]Kind{
+	"root":   KindRootCreate,
+	"derive": KindDeriveCreate,
+}
 
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画だけ。ほかの種類は、それを作る issue で足す。
+// 依頼の種類。今作れるのは元の動画と派生だけ。ほかの種類は、それを作る issue で足す。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
+	// KindDeriveCreate は、用語と時刻から派生を作る。
+	KindDeriveCreate Kind = "derive_create"
 )
 
 // State は依頼の状態。値は設計書の「作成の依頼の状態」の状態名と同じ文字列。
@@ -123,14 +129,14 @@ type RootCreate struct {
 	QueuePosition int64
 }
 
-// ParseKind は、境界の kind を依頼の種類に変える。root でなければ ErrInvalidKind を返す。
-// derive（派生）と instruct_fix（指示での手直し）は、それを作る issue で受ける。
+// ParseKind は、境界の kind を依頼の種類に変える。root か derive でなければ ErrInvalidKind を返す。
 func ParseKind(s string) (Kind, error) {
-	if s != kindRoot {
+	k, ok := parseKinds[s]
+	if !ok {
 		return "", ErrInvalidKind
 	}
 
-	return KindRootCreate, nil
+	return k, nil
 }
 
 // ResolveAgent は依頼の作成の AI を決める。requested があればそれを、無ければ defaultAgent（設定の既定）にする。

@@ -44,6 +44,10 @@ const KeyDefaultAgent Key = "default_agent"
 // 保存はまだ受けない（設定の画面でキューを自動で進めるを選べるようにする issue で受ける名前に足す）。
 const KeyAutoAdvanceQueue Key = "auto_advance_queue"
 
+// KeyAddOriginScene は、派生の最初に「どこから来たか」の場面を入れるかの設定の名前。値は 0 か 1 で、派生の作成を頼むときに読む。
+// 保存はまだ受けない（設定の画面でこの設定を選べるようにする issue で受ける名前に足す）。
+const KeyAddOriginScene Key = "add_origin_scene"
+
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
 	themeSystem = "system"
@@ -107,6 +111,12 @@ func AutoAdvanceQueue(value string) bool {
 	return value != "0"
 }
 
+// AddOriginScene は、「どこから来たか」の場面の設定の値から、派生の最初にその場面を入れるかを返す。
+// 保存していない（空）か 1 なら入れ、0 なら入れない（設計書の app_settings.add_origin_scene。デザインの設定の画面の初めの値は入れる）。
+func AddOriginScene(value string) bool {
+	return value != "0"
+}
+
 // DefaultModelKey は、作成の AI（claude_code か codex）の既定のモデルの設定の名前を返す。ほかの名前なら空を返す。
 func DefaultModelKey(agent string) Key {
 	return modelKeys[agent]
@@ -150,7 +160,7 @@ func validateValue(key Key, value string) error {
 	case KeyDefaultModelClaudeCode, KeyDefaultModelCodex:
 		// モデルの値の形は作成の AI が決める。空の文字列は「指定しない」で、一覧にあるかは usecase が確かめる
 		return nil
-	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent, KeyAutoAdvanceQueue:
+	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent, KeyAutoAdvanceQueue, KeyAddOriginScene:
 		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}
 
