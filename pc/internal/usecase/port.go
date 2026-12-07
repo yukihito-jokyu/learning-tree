@@ -312,6 +312,9 @@ type LocalTTSClient interface {
 	// Speak は、speech の文を1つの SSML にして local-tts の speak で読ませ、できた WAV のバイト列を返す。
 	// 一時のファイルは返す前に消す。local-tts を使えないときは、Status と同じ理由の分かるエラーを返す。
 	Speak(ctx context.Context, speech TTSSpeech) ([]byte, error)
+	// Plan は、SSML を local-tts の plan にかけ、声を作らずに発話の区間・間・印の JSON を返す。一時のファイルは返す前に消す。
+	// plan が失敗したときは、理由と出力の末尾を持つ *StepError を返す。
+	Plan(ctx context.Context, ssml string) (string, error)
 	// AddVoice は、WAV にした録音と話した内容で local-tts の voice add を呼び、確認の文の WAV のバイト列を返す。
 	// 一時のフォルダは返す前に消す。local-tts を使えないときは Status と同じ理由の分かるエラーを、voice add が失敗したか、
 	// 打ち切ったか、確認の文が無いときは *VoiceAddError を返す。

@@ -1347,6 +1347,10 @@ type fakeLocalTTSClient struct {
 	adding func()
 	// statusHook があれば、Status の中で答える前に呼ぶ（読み取りの間に、ほかの登録を進める）
 	statusHook func()
+	// plan と planErr は Plan の答え。planned に受けた SSML を順に残す
+	plan    string
+	planErr error
+	planned []string
 }
 
 func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
@@ -1369,6 +1373,16 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 	}
 
 	return c.wav, nil
+}
+
+func (c *fakeLocalTTSClient) Plan(_ context.Context, ssml string) (string, error) {
+	c.planned = append(c.planned, ssml)
+
+	if c.planErr != nil {
+		return "", c.planErr
+	}
+
+	return c.plan, nil
 }
 
 func (c *fakeLocalTTSClient) AddVoice(ctx context.Context, addition TTSVoiceAddition) ([]byte, error) {

@@ -32,7 +32,7 @@
 | 通信経路 | MCPのstdioのtools/call。道具のサーバーは、実行中の中核にこのPCの中だけの接続で、依頼の一度だけの鍵をAuthorizationで、依頼のIDを本文で送る（本体の「作成のAIにアプリの道具を提供する」と同じ）。 |
 | 入力と制約 | 引数は無い。依頼のIDから声の参照を引き、local-ttsのdoctor、声のフォルダ、VOICEVOX ENGINEの/speakersを読む。 |
 | 出力 | textの内容に、current（声の参照）・recommended（エンジン・録音から作れるか・理由）・engines（名前・準備・録音から作れるか）・voices（名前・長さ・登録の日時・文字起こしの先頭40文字）・voicevoxSpeakers（ID・キャラクター名・スタイル・表記）をJSONで返す。VOICEVOX ENGINEが答えなければ、話者を省いてnotesにその旨を書く。 |
-| エラーと終了値 | 鍵が合わないとUNAUTHORIZED、依頼がrunningでないとNOT_RUNNING、local-ttsのdoctorが失敗するとTTS_NOT_READY、呼出しが64KiBを超えるか形が違うとINVALID_ARGUMENTを返す（本体の「作成のAIにアプリの道具を提供する」の一覧と同じ）。 |
+| エラーと終了値 | 鍵が合わないとUNAUTHORIZED、依頼がrunningでないとNOT_RUNNING、local-ttsのdoctorが失敗するとTTS_NOT_READY、呼出しの本文が132KiBを超えるか形が違うとINVALID_ARGUMENTを返す（本体の「作成のAIにアプリの道具を提供する」の一覧と同じ）。 |
 | 最大サイズ | 返す文字は64KiBまでとする。 |
 | 検査順 | 鍵、依頼がrunningか、道具の名前、の順とする。 |
 | 再送・重複 | 何度呼んでも、その時点の状態を返す。 |
@@ -77,9 +77,9 @@ sequenceDiagram
 | 呼出し先 | PCの中核：声の道具 |
 | 通信経路 | MCPのstdioのtools/call。道具のサーバーは、実行中の中核にこのPCの中だけの接続で、依頼の一度だけの鍵をAuthorizationで、依頼のIDを本文で送る（本体の「作成のAIにアプリの道具を提供する」と同じ）。 |
 | 入力と制約 | arguments.ssmlのSSMLを一時のファイルに書き、local-ttsのplanを呼ぶ。声を作らない。 |
-| 出力 | textの内容に、planのJSON（発話の区間・間・印）をそのまま返す。 |
-| エラーと終了値 | 鍵が合わないとUNAUTHORIZED、ssmlが無いか空ならINVALID_ARGUMENT、64KiBを超えるとINVALID_ARGUMENT、planが失敗するとSTEP_FAILEDを返す。 |
-| 最大サイズ | ssmlは64KiBまで、返す文字は64KiBまでとする。 |
+| 出力 | textの内容に、planのJSON（発話の区間・間・印）をそのまま返す（空白だけを詰める）。答えが64KiBを超えるときは途中で切らず、SSMLを分けて呼ぶよう書いたSTEP_FAILEDを返す。成功したplanのJSONは、ほかの道具と同じく命令の出力として依頼のログ（request_logs）に残す（人が決めた、2026-12-07、PR #186）。 |
+| エラーと終了値 | 鍵が合わないとUNAUTHORIZED、ssmlが無いか空ならINVALID_ARGUMENT、ssmlが64KiBを超えるとINVALID_ARGUMENT、planが失敗するか打ち切られるか、答えが64KiBを超えるとSTEP_FAILEDを返す。 |
+| 最大サイズ | ssmlは64KiBまで（ssmlそのもののUTF-8のバイト数で数える。呼出しの本文の上限は本体の「作成のAIにアプリの道具を提供する」の132KiBで、作成のAIがJSONにしたときssmlが2倍以内に収まる送り方である前提で、それを超える送り方（XMLで使えない制御文字を\u00XXにする、非ASCIIを\uに書き換えるなど）では、ssmlが64KiB以下でも本文の上限で断られることがある）、返す文字は64KiBまでとする（人が決めた、2026-12-07、PR #186）。 |
 | 検査順 | 鍵、依頼がrunningか、道具の名前、ssmlの形と大きさ、の順とする。 |
 | 再送・重複 | 同じssmlなら同じ結果を返す。 |
 | 切断後の扱い | 接続の部品が終わると道具のサーバーも終わる。道具のサーバーとの接続が切れても、中核で続けている合成は終わるまで続け、結果は捨てる。依頼の取り消し（本体の「作成のAIに取り消しを送る」）のときは止める（本体の「作成のAIにアプリの道具を提供する」と同じ）。 |

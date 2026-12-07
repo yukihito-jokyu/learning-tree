@@ -20,8 +20,14 @@ const (
 	toolServerName = "learning-tree"
 	// toolCallPath は、中核の道具の受け口の経路。
 	toolCallPath = "/tools/call"
-	// maxToolCall は、道具の呼出しの大きさの上限（設計書の「引数は64KiBまで」）。
-	maxToolCall = 64 << 10
+	// maxToolCall は、中核の受け口が受ける呼出しの本文の上限。voice_plan の ssml を本当に64KiBまで通すため、引数の文字列が
+	// JSON で書き換わる分（"・\・改行・タブは2バイトになる）として ssml の上限の2倍に、包み（依頼の ID・道具の名前・キー）の
+	// 分を足す。ssml そのものの大きさは domain（agentconnection.NewAppToolCall）が数える。作成の AI が JSON にしたとき ssml が
+	// 2倍以内に収まる送り方である前提で、それを超える送り方（XML で使えない制御文字を \u00XX にする、非 ASCII を \u に
+	// 書き換えるなど）では、ssml が64KiB以下でもこの上限で断られることがある（人が決めた、2026-12-07、PR #186）。
+	maxToolCall = 2*agentconnection.MaxSSMLBytes + toolCallEnvelope
+	// toolCallEnvelope は、呼出しの本文のうち、引数の文字列でない包みの分の余裕。
+	toolCallEnvelope = 4 << 10
 
 	// jsonNull は、JSON の null の文字。
 	jsonNull = "null"
@@ -79,6 +85,14 @@ var toolDefs = []toolDef{
 		Description: "この依頼の声（current）と、勧めるエンジン・エンジンの準備・登録した声・VOICEVOX の話者を JSON で返す。" +
 			"声を使う前に呼ぶ。",
 		InputSchema: objectSchema(map[string]any{}),
+	},
+	{
+		Name: string(agentconnection.AppToolVoicePlan),
+		Description: "声を作らずに、SSML が分かれる発話の区間・間・印を JSON で返す。数秒で終わる。" +
+			"ナレーションの区切りと間を、声を作る前に確かめるのに使う。",
+		InputSchema: objectSchema(map[string]any{
+			"ssml": map[string]any{schemaType: typeString, schemaDescription: "確かめる SSML（<speak> の文書）。64KiB まで"},
+		}, "ssml"),
 	},
 }
 

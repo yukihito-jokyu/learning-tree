@@ -127,6 +127,92 @@ func TestAppToolUsecase_Call_voiceList(t *testing.T) {
 	}
 }
 
+func TestAppToolUsecase_Call_voicePlan(t *testing.T) {
+	t.Parallel()
+
+	const plan = `{"profile":"local-tts-ssml-1.1-subset","warnings":[],"events":[{"type":"break","ms":500}]}`
+
+	tests := []struct {
+		name        string
+		ssml        *string
+		plan        string
+		planErr     error
+		wantText    string
+		wantPlanned []string
+		wantCode    string
+		wantMessage string // 空でなければ、*StepError の Output に含む文
+		wantLog     string
+	}{
+		{
+			name: "SSML を local-tts の plan に渡し、区切りの JSON をそのまま返して、ログにも残す",
+			ssml: new(`<speak><break time="500ms"/></speak>`), plan: plan,
+			wantText: plan, wantPlanned: []string{`<speak><break time="500ms"/></speak>`},
+			wantLog: "info app_tool voice_plan: ok: " + plan,
+		},
+		{
+			name: "SSML が空なら plan を呼ばずに INVALID_ARGUMENT にする", ssml: new(""),
+			wantCode: AppToolCodeInvalidArgument, wantLog: "warn app_tool voice_plan: INVALID_ARGUMENT: ",
+		},
+		{
+			name:     "SSML が無ければ INVALID_ARGUMENT にする",
+			wantCode: AppToolCodeInvalidArgument, wantLog: "warn app_tool voice_plan: INVALID_ARGUMENT: ",
+		},
+		{
+			name: "plan が失敗したら、命令の出力の末尾を持つ STEP_FAILED にする", ssml: new("<speak><audio/></speak>"),
+			planErr:     &StepError{Output: "local-tts plan: exit status 2: ERROR: unsupported"},
+			wantPlanned: []string{"<speak><audio/></speak>"},
+			wantCode:    AppToolCodeStepFailed, wantMessage: "ERROR: unsupported",
+			wantLog: "warn app_tool voice_plan: STEP_FAILED: ",
+		},
+		{
+			name: "local-tts を使えなくても、設計書どおり STEP_FAILED にする", ssml: new("<speak>a</speak>"),
+			planErr: ErrUVMissing, wantPlanned: []string{"<speak>a</speak>"},
+			wantCode: AppToolCodeStepFailed, wantLog: "warn app_tool voice_plan: STEP_FAILED: ",
+		},
+		{
+			name: "答えが64KiBを超えたら、SSML を分けて呼ぶよう書いた STEP_FAILED にする", ssml: new("<speak>a</speak>"),
+			plan: strings.Repeat("a", maxAppToolText+1), wantPlanned: []string{"<speak>a</speak>"},
+			wantCode: AppToolCodeStepFailed, wantMessage: "SSML を分けて呼ぶ",
+			wantLog: "warn app_tool voice_plan: STEP_FAILED: ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tts := &fakeLocalTTSClient{plan: tt.plan, planErr: tt.planErr}
+			uc, logs, id := newVoiceListUsecase(
+				"voxcpm2:learner",
+				nil,
+				&fakeAppSettingRepository{},
+				AppToolClients{TTS: tts},
+			)
+
+			got, err := uc.Call(
+				t.Context(),
+				CallAppToolInput{Key: "k", RequestID: id.String(), Tool: "voice_plan", SSML: tt.ssml},
+			)
+
+			checkVoicePlanCall(t, tts.planned, logs.of(id), tt.wantPlanned, tt.wantLog)
+
+			if tt.wantCode != "" {
+				checkVoicePlanError(t, err, tt.wantCode, tt.wantMessage)
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("Call() error = %v", err)
+			}
+
+			if fmt.Sprint(got.Content) != fmt.Sprint([]AppToolContent{{Text: tt.wantText}}) {
+				t.Errorf("Call() = %v, want %s", got.Content, tt.wantText)
+			}
+		})
+	}
+}
+
 func TestFitVoiceList(t *testing.T) {
 	t.Parallel()
 
@@ -177,6 +263,36 @@ func TestFitVoiceList(t *testing.T) {
 					speakers, voices, note, tt.wantSpeakers, tt.wantVoices, tt.wantNote)
 			}
 		})
+	}
+}
+
+// checkVoicePlanError は、誤りのコードと、message があれば StepError の Output に含むことを確かめる。
+func checkVoicePlanError(t *testing.T, err error, code, message string) {
+	t.Helper()
+
+	if err == nil || AppToolErrorCode(err) != code {
+		t.Fatalf("Call() error = %v (code %s), want code %s", err, AppToolErrorCode(err), code)
+	}
+
+	if message == "" {
+		return
+	}
+
+	if step, ok := errors.AsType[*StepError](err); !ok || !strings.Contains(step.Output, message) {
+		t.Errorf("Call() error = %v, want StepError containing %q", err, message)
+	}
+}
+
+// checkVoicePlanCall は、plan に渡した SSML と、依頼のログが1行で want で始まることを確かめる。
+func checkVoicePlanCall(t *testing.T, planned, logs, wantPlanned []string, wantLog string) {
+	t.Helper()
+
+	if !slices.Equal(planned, wantPlanned) {
+		t.Errorf("planned = %q, want %q", planned, wantPlanned)
+	}
+
+	if len(logs) != 1 || !strings.HasPrefix(logs[0], wantLog) {
+		t.Errorf("logs = %q, want 1 line starting with %q", logs, wantLog)
 	}
 }
 

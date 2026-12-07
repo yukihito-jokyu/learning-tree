@@ -16,6 +16,7 @@ var (
 	ErrInvalidTitle      = errors.New("agentconnection: invalid title")
 	ErrInvalidScenes     = errors.New("agentconnection: invalid scenes")
 	ErrInvalidPage       = errors.New("agentconnection: invalid page")
+	ErrInvalidSSML       = errors.New("agentconnection: invalid ssml")
 )
 
 // ConnectError は、つなげなかったことと、その理由。作成の AI とのつなぎ（adapter/acp）が返し、usecase が理由を読む。

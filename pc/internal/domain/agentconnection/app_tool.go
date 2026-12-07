@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_plan・
-// voice_speak は、声の作成を中核に作るときに足す。
+// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_speak は、
+// 声の作成を中核に作るときに足す。
 const (
 	// AppToolGuide は、作り方の説明の節を返す。
 	AppToolGuide AppTool = "guide"
@@ -21,6 +21,8 @@ const (
 	AppToolDeckStill AppTool = "deck_still"
 	// AppToolVoiceList は、この依頼の声と使える声を返す（docs/detailed/voice の声の道具）。引数は無い。
 	AppToolVoiceList AppTool = "voice_list"
+	// AppToolVoicePlan は、声を作らずに SSML の区切り・間・印を返す（docs/detailed/voice の声の道具）。
+	AppToolVoicePlan AppTool = "voice_plan"
 )
 
 // 作り方の説明の節。
@@ -42,10 +44,19 @@ const (
 	MaxStillPage = 1000
 	// StillsPerPage は、deck_still が1回に返す静止画の数（画像4枚）。
 	StillsPerPage = 24
+	// MaxSSMLBytes は、voice_plan の ssml の大きさの上限（設計書の「ssmlは64KiBまで」）。
+	MaxSSMLBytes = 64 << 10
 )
 
 var (
-	appTools      = []AppTool{AppToolGuide, AppToolDeckInit, AppToolDeckCheck, AppToolDeckStill, AppToolVoiceList}
+	appTools = []AppTool{
+		AppToolGuide,
+		AppToolDeckInit,
+		AppToolDeckCheck,
+		AppToolDeckStill,
+		AppToolVoiceList,
+		AppToolVoicePlan,
+	}
 	guideSections = []GuideSection{GuideWorkflow, GuideStyle, GuideAuthoring, GuideNarration}
 
 	// sceneID は、シーンの ID の形。命令の選択肢と取り違えないよう、- で始めない。
@@ -65,6 +76,7 @@ type AppToolArguments struct {
 	Title   *string
 	Scenes  *string
 	Page    *int64
+	SSML    *string
 }
 
 // AppToolCall は、検査を通った道具の呼出し。使わない引数は空にする。
@@ -75,6 +87,7 @@ type AppToolCall struct {
 	title   string
 	scenes  []string
 	page    int
+	ssml    string
 }
 
 // AppTools は、作成の AI に渡す道具を、一覧に並べる順で返す。
@@ -105,6 +118,8 @@ func NewAppToolCall(tool string, args AppToolArguments) (*AppToolCall, error) {
 		err = errors.Join(c.withDeck(args.Deck), c.withScenes(args.Scenes), c.withPage(args.Page))
 	case AppToolVoiceList:
 		// 引数は無い。受けたキーは使わない引数として無視する
+	case AppToolVoicePlan:
+		err = c.withSSML(args.SSML)
 	default:
 		err = ErrInvalidTool
 	}
@@ -133,6 +148,9 @@ func (c *AppToolCall) Scenes() []string { return append([]string(nil), c.scenes.
 
 // Page は deck_still の何回目の24枚かを返す。1 から始まる。
 func (c *AppToolCall) Page() int { return c.page }
+
+// SSML は voice_plan の SSML を返す。
+func (c *AppToolCall) SSML() string { return c.ssml }
 
 func (c *AppToolCall) withSection(section *string) error {
 	if section == nil {
@@ -213,6 +231,17 @@ func (c *AppToolCall) withPage(page *int64) error {
 	}
 
 	c.page = int(*page)
+
+	return nil
+}
+
+// withSSML は、voice_plan の SSML を受ける。中身は変えずに local-tts の plan に渡すので、形は plan が確かめる。
+func (c *AppToolCall) withSSML(ssml *string) error {
+	if ssml == nil || *ssml == "" || len(*ssml) > MaxSSMLBytes {
+		return ErrInvalidSSML
+	}
+
+	c.ssml = *ssml
 
 	return nil
 }

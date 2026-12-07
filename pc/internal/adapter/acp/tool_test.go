@@ -63,10 +63,31 @@ func TestServeTools(t *testing.T) {
 			},
 		},
 		{
-			name:     "tools/list は5つの道具を返し、引数の無い voice_list の required は空の配列にする",
+			name:     "tools/list は6つの道具を返し、引数の無い voice_list の required は空の配列にする",
 			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
-			// 答えは1通なので、最後の道具（voice_list）の説明の末尾と引数の形で確かめる
-			want: []string{`声を使う前に呼ぶ。","inputSchema":{"properties":{},"required":[],"type":"object"}}]}}`},
+			// 答えは1通なので、voice_list の引数の形と、最後の道具（voice_plan）の ssml が要ることで確かめる
+			want: []string{
+				`声を使う前に呼ぶ。","inputSchema":{"properties":{},"required":[],"type":"object"}},{"name":"voice_plan"`,
+			},
+		},
+		{
+			name:     "tools/list の voice_plan は ssml を要る引数にする",
+			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
+			want:     []string{`"required":["ssml"],"type":"object"}}]}}`},
+		},
+		{
+			name: "voice_plan の ssml を中核に渡し、区切りの JSON を文で返す",
+			tools: &fakeAppTools{
+				out: &usecase.AppToolOutput{Content: []usecase.AppToolContent{{Text: `{"events":[]}`}}},
+			},
+			requests: []string{
+				`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"voice_plan",` +
+					`"arguments":{"ssml":"<speak>a</speak>","deck":"x"}}}`,
+			},
+			want: []string{`"id":8,"result":{"content":[{"type":"text","text":"{\"events\":[]}"}],"isError":false}`},
+			wantInput: &usecase.CallAppToolInput{
+				Key: "key-1", RequestID: "req-1", Tool: "voice_plan", Deck: new("x"), SSML: new("<speak>a</speak>"),
+			},
 		},
 		{
 			name: "tools/call は鍵と依頼の ID を付けて中核に送り、画像は base64 で返す",
@@ -89,6 +110,25 @@ func TestServeTools(t *testing.T) {
 				Scenes:    new("intro"),
 				Page:      new(int64(2)),
 			},
+		},
+		{
+			name: "引数の文字列の <・>・& は書き換えずに中核へ渡す",
+			requests: []string{
+				`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"deck_init",` +
+					`"arguments":{"deck":"a<b>","title":"Q&A <入門>"}}}`,
+			},
+			want: []string{`"id":9,"result":{"content":[],"isError":false}`},
+			wantInput: &usecase.CallAppToolInput{
+				Key: "key-1", RequestID: "req-1", Tool: "deck_init", Deck: new("a<b>"), Title: new("Q&A <入門>"),
+			},
+		},
+		{
+			name: "引数の無い voice_list も、今までどおり中核へ渡す",
+			requests: []string{
+				`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"voice_list","arguments":{}}}`,
+			},
+			want:      []string{`"id":10,"result":{"content":[],"isError":false}`},
+			wantInput: &usecase.CallAppToolInput{Key: "key-1", RequestID: "req-1", Tool: "voice_list"},
 		},
 		{
 			name:  "型の違う引数は無いものとして渡し、道具の誤りはコード付きの isError で返す",
@@ -243,7 +283,7 @@ func sameInput(a, b usecase.CallAppToolInput) bool {
 	eq := func(x, y *string) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
 
 	return a.Key == b.Key && a.RequestID == b.RequestID && a.Tool == b.Tool && eq(a.Section, b.Section) &&
-		eq(a.Deck, b.Deck) && eq(a.Title, b.Title) && eq(a.Scenes, b.Scenes) &&
+		eq(a.Deck, b.Deck) && eq(a.Title, b.Title) && eq(a.Scenes, b.Scenes) && eq(a.SSML, b.SSML) &&
 		(a.Page == nil) == (b.Page == nil) && (a.Page == nil || *a.Page == *b.Page)
 }
 

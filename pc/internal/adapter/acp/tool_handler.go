@@ -17,7 +17,7 @@ const (
 	bearerPrefix = "Bearer "
 
 	// 中核の受け口が断るときの理由。
-	reasonTooLarge = "呼出しが64KiBを超えた"
+	reasonTooLarge = "呼出しが132KiBを超えた（ssml は64KiBまで）"
 	reasonNotJSON  = "呼出しが JSON でない"
 )
 
@@ -101,6 +101,7 @@ func inputOf(req toolCallRequest) usecase.CallAppToolInput {
 	in.Section = stringArg(args, "section")
 	in.Deck = stringArg(args, "deck")
 	in.Title = stringArg(args, "title")
+	in.SSML = stringArg(args, "ssml")
 
 	if raw, ok := args["scenes"]; ok {
 		in.Scenes = stringArg(args, "scenes")
