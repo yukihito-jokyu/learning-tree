@@ -12,7 +12,8 @@ const ringSpace = 4;
 // 真ん中を求めるときに割る数
 const sides = 2;
 
-// 枝の開き閉じのボタン。x は切り出し点の位置、y はボタンの上端（帯の下）で、切り出し点の真下に枝の線に重ねて置く。
+// 枝の開き閉じのボタン。x はボタンの中心（ふだんは切り出し点の位置。近い切り出し点と重なるときの寄せ方は foldPlaces）、
+// y はボタンの上端（帯の下）で、枝の線に重ねて置く。
 // 開いているときは下向きの矢印、閉じているときは隠れている本数（「+3」）を出す。
 // 枠は枝の線と同じ muted-foreground にする（切り出し点のそばに黒を使わない。設計書の「マップの色」）
 export function BandMapFoldButton({ fold, x, y }: { fold: BandMapFold; x: number; y: number }) {

@@ -5,6 +5,8 @@ import type { MenuHandle } from "@learning-tree/ui/components/menu";
 import { MenuHandleContext } from "@learning-tree/ui/components/menu";
 import { cn } from "@learning-tree/ui/lib/utils";
 import { BandMapFoldButton } from "@learning-tree/ui/map/band-map-fold";
+import type { FoldPlace } from "@learning-tree/ui/lib/band-map-fold-place";
+import { cutTimeBox, foldPlaces } from "@learning-tree/ui/lib/band-map-fold-place";
 
 // 動画の中の範囲（ミリ秒）。終わりは始まりより後
 export type BandMapSpan = { startMs: number; endMs: number };
@@ -13,6 +15,7 @@ export type BandMapSpan = { startMs: number; endMs: number };
 // fold は枝の開き閉じで、出さなければ null
 export type { BandMapFold };
 
+// 1つの帯の cuts は時刻の順に渡す（開き閉じのボタンが重なるときに、後のボタンを右へ寄せる順）
 export type BandMapCut = { id: string; atMs: number; time: string; label: string; fold: BandMapFold | null };
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
@@ -76,11 +79,6 @@ const headerMinWidth = 480;
 // 帯の上の行の右に空ける「…」の一覧の幅（一覧の min-w-55 と間の gap-1 で 14rem。ブラウザの既定の 1rem の 16px で数える）。行の幅の下限はこれとは別に取る
 const menuListSpace = 224;
 const mapPadding = 24;
-// 切り出し点の時刻の文の箱。輪の右下、帯の下に置く
-const cutTime = { gap: 4, offset: 6, width: 64, height: 20 } as const;
-// 枝の開き閉じのボタン（BandMapFoldButton）の大きさ。時刻の文をボタンの右に、ボタンの上下の真ん中にそろえて置くのに使う
-const foldSize = 28;
-
 // 再生位置の印の幅と、帯からはみ出す長さ
 const headWidth = 4;
 const headOverhang = 8;
@@ -196,21 +194,17 @@ function PlayHead({ box, headMs }: { box: Box; headMs: number }) {
   );
 }
 
+type CutButtonProps = { cut: BandMapCut; box: Box; place: FoldPlace | null; onPlay: () => void };
+
 // 切り出し点のボタン。押せる所は切り出し点に重ねた輪（18px）とその周りの 24px だけにし、輪の右の帯は帯のボタンが受ける。
-// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す。枝の開き閉じがあれば、そのボタンを切り出し点の真下に置き
-// （Tab では切り出し点の次に移る）、時刻の文はその右に出す
-function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: () => void }) {
+// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す。枝の開き閉じがあれば、そのボタンを place の位置（ふだんは
+// 切り出し点の真下）に置き（Tab では切り出し点の次に移る）、時刻の文はその右に出す（置き方は cutTimeBox）
+function CutButton({ cut, box, place, onPlay }: CutButtonProps) {
   const x = box.x + px(cut.atMs);
-  const below = box.y + box.height + cutTime.gap;
+  const time = cutTimeBox(x, box.y + box.height, place);
   return (
     <>
-      <foreignObject
-        x={x + (cut.fold === null ? cutTime.offset : half(foldSize) + cutTime.gap)}
-        y={cut.fold === null ? below : below + half(foldSize - cutTime.height)}
-        width={cutTime.width}
-        height={cutTime.height}
-        className="pointer-events-none"
-      >
+      <foreignObject x={time.x} y={time.y} width={time.width} height={time.height} className="pointer-events-none">
         <span aria-hidden="true" className="text-caption font-bold text-link">
           {cut.time}
         </span>
@@ -232,7 +226,7 @@ function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: ()
           <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
         </button>
       </foreignObject>
-      {cut.fold === null ? null : <BandMapFoldButton fold={cut.fold} x={x} y={below} />}
+      {cut.fold === null || place === null ? null : <BandMapFoldButton fold={cut.fold} x={place.x} y={time.foldY} />}
     </>
   );
 }
@@ -284,6 +278,9 @@ type LaneProps = {
 function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
   const menuRef = useRef<MenuHandle>(null);
   const box = bandBox(index, lane);
+  const folds = foldPlaces(
+    lane.cuts.filter((cut) => cut.fold !== null).map((cut) => ({ id: cut.id, x: box.x + px(cut.atMs) })),
+  );
   const headerX = Math.max(box.x + (lane.parentId === null ? rootHeaderShift : childHeaderGap), 0);
   const openMenu = (event: React.KeyboardEvent<SVGGElement>) => {
     const from = event.target;
@@ -309,6 +306,7 @@ function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
           key={cut.id}
           cut={cut}
           box={box}
+          place={folds.get(cut.id) ?? null}
           onPlay={() => {
             onPlay(lane.id, cut.atMs);
           }}
