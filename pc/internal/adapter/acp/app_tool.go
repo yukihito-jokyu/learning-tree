@@ -22,7 +22,9 @@ const (
 	toolCallPath = "/tools/call"
 	// maxToolCall は、中核の受け口が受ける呼出しの本文の上限。voice_plan の ssml を本当に64KiBまで通すため、引数の文字列が
 	// JSON で書き換わる分（"・\・改行・タブは2バイトになる）として ssml の上限の2倍に、包み（依頼の ID・道具の名前・キー）の
-	// 分を足す。ssml そのものの大きさは domain（agentconnection.NewAppToolCall）が数える（人が決めた、2026-12-07、PR #186）。
+	// 分を足す。ssml そのものの大きさは domain（agentconnection.NewAppToolCall）が数える。作成の AI が JSON にしたとき ssml が
+	// 2倍以内に収まる送り方である前提で、それを超える送り方（XML で使えない制御文字を \u00XX にする、非 ASCII を \u に
+	// 書き換えるなど）では、ssml が64KiB以下でもこの上限で断られることがある（人が決めた、2026-12-07、PR #186）。
 	maxToolCall = 2*agentconnection.MaxSSMLBytes + toolCallEnvelope
 	// toolCallEnvelope は、呼出しの本文のうち、引数の文字列でない包みの分の余裕。
 	toolCallEnvelope = 4 << 10
