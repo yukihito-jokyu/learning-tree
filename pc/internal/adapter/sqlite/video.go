@@ -66,6 +66,37 @@ func (r *VideoRepository) Create(ctx context.Context, v *video.Video) error {
 	return nil
 }
 
+// ListByProject は、プロジェクトの削除していない動画を、作った順に返す。
+func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.ID) ([]*video.Video, error) {
+	const q = `
+		SELECT
+			id,
+			project_id,
+			title,
+			folder_name,
+			state,
+			duration_ms,
+			revision,
+			created_at,
+			updated_at
+		FROM videos
+		WHERE project_id = ?
+			AND state <> 'deleted'
+		ORDER BY
+			created_at,
+			id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, projectID.String())
+	if err != nil {
+		return nil, fmt.Errorf("select videos: %w", err)
+	}
+
+	videos, err := scanAll(rows, scanVideo)
+
+	return videos, errors.Join(err, closeRows(rows))
+}
+
 // LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
 func (r *VideoRepository) LatestRootTitle(ctx context.Context, projectID project.ID) (string, error) {
 	const q = `
@@ -132,30 +163,7 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 		WHERE id = ?
 	`
 
-	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), func(s scanner) (*video.Video, error) {
-		var (
-			vid, projectID, title, folderName, state string
-			duration                                 sql.Null[int64]
-			revision, createdAt, updatedAt           int64
-		)
-
-		err := s.Scan(&vid, &projectID, &title, &folderName, &state, &duration, &revision, &createdAt, &updatedAt)
-		if err != nil {
-			return nil, fmt.Errorf("scan video: %w", err)
-		}
-
-		return video.Reconstruct(video.Record{
-			ID:         video.ID(vid),
-			ProjectID:  project.ID(projectID),
-			Title:      title,
-			FolderName: folderName,
-			State:      video.State(state),
-			DurationMs: duration.V,
-			Revision:   revision,
-			CreatedAt:  time.UnixMilli(createdAt).UTC(),
-			UpdatedAt:  time.UnixMilli(updatedAt).UTC(),
-		}), nil
-	}, video.ErrNotFound)
+	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanVideo, video.ErrNotFound)
 }
 
 // MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
@@ -220,4 +228,30 @@ func (r *VideoRepository) DeleteMaking(ctx context.Context, id video.ID) error {
 	}
 
 	return nil
+}
+
+// scanVideo は、FindByID と ListByProject の1行を動画にする。
+func scanVideo(s scanner) (*video.Video, error) {
+	var (
+		vid, projectID, title, folderName, state string
+		duration                                 sql.Null[int64]
+		revision, createdAt, updatedAt           int64
+	)
+
+	err := s.Scan(&vid, &projectID, &title, &folderName, &state, &duration, &revision, &createdAt, &updatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("scan video: %w", err)
+	}
+
+	return video.Reconstruct(video.Record{
+		ID:         video.ID(vid),
+		ProjectID:  project.ID(projectID),
+		Title:      title,
+		FolderName: folderName,
+		State:      video.State(state),
+		DurationMs: duration.V,
+		Revision:   revision,
+		CreatedAt:  time.UnixMilli(createdAt).UTC(),
+		UpdatedAt:  time.UnixMilli(updatedAt).UTC(),
+	}), nil
 }

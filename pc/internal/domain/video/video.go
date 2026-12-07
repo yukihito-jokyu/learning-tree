@@ -139,6 +139,10 @@ func (v *Video) CreatedAt() time.Time { return v.createdAt }
 // UpdatedAt は最後に変えた時刻を返す。
 func (v *Video) UpdatedAt() time.Time { return v.updatedAt }
 
+// Playable は、再生できるかを返す。再生できるのは完了（ready）の動画だけ（設計書の「動画の状態」）。
+// 作成中はフォルダが作りかけで、削除済みはマップから隠すため。
+func (v *Video) Playable() bool { return v.state == StateReady }
+
 // ValidateTitle は、題が NewRoot と同じ規則に合うかを確かめる。
 // 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数がテンプレートの有無より先）。
 func ValidateTitle(title string) error {

@@ -568,6 +568,23 @@ func (r *fakeVideoRepository) Create(ctx context.Context, v *video.Video) error 
 	return nil
 }
 
+// ListByProject は、足した順のうち、そのプロジェクトの削除していない動画を写しで返す。
+func (r *fakeVideoRepository) ListByProject(_ context.Context, projectID project.ID) ([]*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*video.Video
+
+	for _, v := range r.videos {
+		if v.ProjectID() == projectID && v.State() != video.StateDeleted {
+			out = append(out, copyVideo(v))
+		}
+	}
+
+	return out, nil
+}
+
 func (r *fakeVideoRepository) LatestRootTitle(context.Context, project.ID) (string, error) {
 	if r.err != nil {
 		return "", r.err

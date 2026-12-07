@@ -110,6 +110,8 @@ type VideoRepository interface {
 	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	MarkReady(ctx context.Context, v *video.Video) error
+	// ListByProject は、プロジェクトの削除していない動画を、作った順に返す。
+	ListByProject(ctx context.Context, projectID project.ID) ([]*video.Video, error)
 	// LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
 	LatestRootTitle(ctx context.Context, projectID project.ID) (string, error)
 	// CountByProject は、プロジェクトの削除していない元の動画と派生の本数を、この順に返す。
