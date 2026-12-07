@@ -196,6 +196,31 @@ func (v *Video) Delete(group DeleteGroupID, now time.Time) error {
 	return nil
 }
 
+// Restore は、削除の印を外して完了に戻す（遷移「deleted → ready（元に戻す）」）。関係と位置（切り出し元と時刻）はそのまま残る。
+// 削除済みでなければ ErrInvalidTransition を、今が元に戻せる期限（RestoreDeadline）と等しいかその後なら ErrExpired を返す。
+// 版を1つ上げ、最後に変えた時刻を now にする。最上位の動画の親が削除されていないかは、親を読む使う側が確かめる。
+func (v *Video) Restore(now time.Time) error {
+	if v.state != StateDeleted {
+		return ErrInvalidTransition
+	}
+
+	if !now.Before(v.RestoreDeadline()) {
+		return ErrExpired
+	}
+
+	v.state = StateReady
+	v.deletedAt = time.Time{}
+	v.deleteGroupID = ""
+	v.revision++
+	v.updatedAt = now
+
+	return nil
+}
+
+// RestoreDeadline は、元に戻せる期限（削除した時刻の30日後）を返す。今がこれより前なら元に戻せる（設計書の「時刻と等号」）。
+// 削除済みでなければ意味を持たない。
+func (v *Video) RestoreDeadline() time.Time { return v.deletedAt.Add(keepDeleted) }
+
 // ID は識別子を返す。
 func (v *Video) ID() ID { return v.id }
 
