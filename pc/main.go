@@ -123,6 +123,15 @@ func run() error {
 		MinWidth:  windowMinWidth,
 		MinHeight: windowMinHeight,
 		URL:       start,
+		// 声の画面の「録音する」でマイクを使う。WebKit の許可の問いは出さず、OS（macOS の TCC）の許可の問いだけにする
+		// （設計書の「録音から声を登録する」の試作の結果）
+		Permissions: map[application.PermissionType]application.Permission{
+			application.PermissionMicrophone:    application.PermissionAllow,
+			application.PermissionCamera:        application.PermissionDefault,
+			application.PermissionGeolocation:   application.PermissionDefault,
+			application.PermissionNotifications: application.PermissionDefault,
+			application.PermissionClipboardRead: application.PermissionDefault,
+		},
 	})
 
 	runErr := app.Run()
@@ -249,9 +258,10 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		settingRepo,
 		sqlite.NewTxManager(db),
 		usecase.VoiceClients{
-			TTS:      tts,
-			Voicevox: voicevoxClient,
-			Machine:  command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+			TTS:        tts,
+			Voicevox:   voicevoxClient,
+			Machine:    command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+			Recordings: command.NewFFmpegClient(agentEnv.Shell, agentEnv.Environ, cfg.TmpDir),
 		},
 	)
 

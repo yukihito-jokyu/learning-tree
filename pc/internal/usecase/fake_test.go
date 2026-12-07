@@ -1368,6 +1368,28 @@ func (c *fakeVoicevoxClient) Version(context.Context, string) (string, error) {
 	return c.version, nil
 }
 
+// fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。
+type fakeRecordingConverter struct {
+	seconds  float64
+	err      error
+	measured []string
+}
+
+func (c *fakeRecordingConverter) Measure(
+	_ context.Context,
+	data []byte,
+	ext string,
+	maxSeconds float64,
+) (float64, error) {
+	c.measured = append(c.measured, fmt.Sprintf("%s %d %g", ext, len(data), maxSeconds))
+
+	if c.err != nil {
+		return 0, c.err
+	}
+
+	return c.seconds, nil
+}
+
 // fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。
 // wait があれば、閉じるか ctx が取り消されるまで答えを止める。entered があれば、読み始めたときに閉じる。
 // ctxErr は答えるときの ctx の誤り（取り消されていなければ nil）。

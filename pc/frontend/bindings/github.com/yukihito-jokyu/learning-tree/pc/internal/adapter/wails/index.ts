@@ -25,6 +25,8 @@ export type {
     AppSettingResponse,
     CancelRequestRequest,
     CancelRequestResponse,
+    CheckRecordingRequest,
+    CheckRecordingResponse,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,

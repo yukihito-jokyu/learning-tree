@@ -264,7 +264,8 @@ func TestQueueWorker_drain_done(t *testing.T) {
 	folder := "/work/p1/" + v.FolderName()
 
 	prompts := run.agents.promptsSent()
-	if len(prompts) != 1 || prompts[0].Cwd != "/work/p1" || prompts[0].Agent != agentconnection.AgentClaudeCode ||
+	if len(prompts) != 1 || prompts[0].Cwd != "/work/p1" || prompts[0].OutputFolder != folder ||
+		prompts[0].Agent != agentconnection.AgentClaudeCode ||
 		!strings.HasPrefix(prompts[0].Text, "行列を3分で") || !strings.Contains(prompts[0].Text, folder) ||
 		!strings.Contains(prompts[0].Text, "voicevox:8") {
 		t.Errorf("送った指示文 = %+v", prompts)

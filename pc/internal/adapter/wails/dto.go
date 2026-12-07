@@ -572,3 +572,15 @@ func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 
 	return res
 }
+
+// CheckRecordingRequest は、録音を確かめるときの入力（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。
+// Recording は録音のバイト列の base64（20MiBまで）、Ext は webm・mp4・m4a・wav・mp3・ogg・aac のどれか（先頭の . を除く）。
+type CheckRecordingRequest struct {
+	Recording string `json:"recording"`
+	Ext       string `json:"ext"`
+}
+
+// CheckRecordingResponse は、WAV にした録音の長さ（秒。5以上30以下）。
+type CheckRecordingResponse struct {
+	Seconds float64 `json:"seconds"`
+}

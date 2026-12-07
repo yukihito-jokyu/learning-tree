@@ -48,6 +48,22 @@ export interface CancelRequestResponse {
 }
 
 /**
+ * CheckRecordingRequest は、録音を確かめるときの入力（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。
+ * Recording は録音のバイト列の base64（20MiBまで）、Ext は webm・mp4・m4a・wav・mp3・ogg・aac のどれか（先頭の . を除く）。
+ */
+export interface CheckRecordingRequest {
+    "recording": string;
+    "ext": string;
+}
+
+/**
+ * CheckRecordingResponse は、WAV にした録音の長さ（秒。5以上30以下）。
+ */
+export interface CheckRecordingResponse {
+    "seconds": number;
+}
+
+/**
  * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。

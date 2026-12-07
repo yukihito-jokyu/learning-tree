@@ -23,6 +23,8 @@
             <string>true</string>
         <key>NSHumanReadableCopyright</key>
             <string> </string>
+        <key>NSMicrophoneUsageDescription</key>
+            <string>声の画面で、声を作るための録音にマイクを使います。録音はこのPCの中だけで使います。</string>
         <key>NSAppTransportSecurity</key>
         <dict>
             <key>NSAllowsLocalNetworking</key>

@@ -560,9 +560,10 @@ func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome 
 	}
 
 	res, err := w.clients.Agents.Prompt(ctx, AgentPrompt{
-		Agent: agentconnection.Agent(r.Agent()),
-		Cwd:   p.FolderPath(),
-		Text:  r.Prompt(folder, p.Voice()),
+		Agent:        agentconnection.Agent(r.Agent()),
+		Cwd:          p.FolderPath(),
+		OutputFolder: folder,
+		Text:         r.Prompt(folder, p.Voice()),
 	}, func(u AgentUpdate) { w.recordUpdate(ctx, r.ID(), u) })
 
 	if ctx.Err() != nil {

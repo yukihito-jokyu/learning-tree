@@ -95,14 +95,51 @@ func TestRunSession(t *testing.T) {
 			wantReason:  agentconnection.ReasonLoginRequired,
 		},
 		{
-			name:       "許可の要求は断り、セッションを止め、取り消しの終わり方で返っても断ったことを返す",
-			scenario:   "reject",
-			wantResult: &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled), Rejected: "execute rm -rf /"},
+			name:       "出力先のフォルダの中の書き込みとアプリの道具の呼出しは、一度だけ許して作成を続ける",
+			scenario:   "allow",
+			wantResult: &usecase.AgentResult{StopReason: "end_turn"},
 			wantUpdates: []string{
-				"permission 断った: execute rm -rf /",
+				"tool mcp.learning-tree.voice_speak",
+				"permission 許した: edit Write deck/a.md",
+				"permission 許した: other mcp__learning-tree__deck_run {\"step\":\"check\"}",
+				"permission 許した: execute mcp.learning-tree.voice_speak",
 			},
-			wantKilled: true,
-			wantReason: agentconnection.ReasonExited,
+			wantAnswers: []string{`"optionId":"yes"`, `"optionId":"yes"`, `"optionId":"yes"`},
+		},
+		{
+			name:     "命令の実行は断り、セッションを止め、取り消しの終わり方で返っても断った操作と理由を返す",
+			scenario: "reject",
+			wantResult: &usecase.AgentResult{
+				StopReason: string(sdk.StopReasonCancelled),
+				Rejected:   `execute motion-deck render {"command":"motion-deck render"}（命令の実行は許さない）`,
+			},
+			wantUpdates: []string{
+				`permission 断った: execute motion-deck render {"command":"motion-deck render"}（命令の実行は許さない）`,
+			},
+			wantAnswers: []string{`"optionId":"no"`},
+			wantKilled:  true,
+			wantReason:  agentconnection.ReasonExited,
+		},
+		{
+			name:     "出力先のフォルダの中のシンボリックリンクを通して外へ書く要求は、リンクを解いて断る",
+			scenario: "outside_link",
+			wantResult: &usecase.AgentResult{
+				StopReason: string(sdk.StopReasonCancelled),
+				Rejected:   "edit Write link/a.md（出力先のフォルダの外: " + "<outside>/a.md）",
+			},
+			wantUpdates: []string{"permission 断った: edit Write link/a.md（出力先のフォルダの外: <outside>/a.md）"},
+			wantAnswers: []string{`"optionId":"no"`},
+			wantKilled:  true,
+			wantReason:  agentconnection.ReasonExited,
+		},
+		{
+			name:        "取り消し中に届いた許可の要求には、許す範囲でも取り消しで答える",
+			scenario:    "cancel_permission",
+			cancelAfter: 300 * time.Millisecond,
+			wantResult:  &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled)},
+			wantAnswers: []string{cancelledAnswer()},
+			wantKilled:  true,
+			wantReason:  agentconnection.ReasonExited,
 		},
 		{
 			name:        "ctx を止めると session/cancel を送り、返らなければ待ってから、別のグループの命令ごと部品を止める",
@@ -123,10 +160,10 @@ func TestRunSession(t *testing.T) {
 
 			got, updates, err := tt.run(t, lc, dir)
 
-			tt.checkOutcome(t, got, err)
+			tt.checkOutcome(t, got, err, dir)
 
-			if !slices.Equal(updates, tt.wantUpdates) {
-				t.Errorf("onUpdate = %q, want %q", updates, tt.wantUpdates)
+			if want := tt.updatesIn(dir); !slices.Equal(updates, want) {
+				t.Errorf("onUpdate = %q, want %q", updates, want)
 			}
 
 			tt.checkRecords(t, dir)
@@ -205,8 +242,10 @@ type sessionCase struct {
 	wantResult  *usecase.AgentResult
 	wantFailure agentconnection.SessionFailure
 	wantResetAt time.Time
-	// wantUpdates は、onUpdate に渡した「<種類> <文>」
+	// wantUpdates は、onUpdate に渡した「<種類> <文>」。<outside> は、出力先の外のフォルダの実体に置き換える
 	wantUpdates []string
+	// wantAnswers は、台本の部品が受けた許可の要求への答えに、順に含まれる文
+	wantAnswers []string
 	// wantKilled なら、部品は止められ、部品が別のグループで起こした命令も止まる
 	wantKilled bool
 	wantReason agentconnection.Reason
@@ -228,13 +267,23 @@ func (tt sessionCase) run(t *testing.T, lc *liveConn, dir string) (*usecase.Agen
 	var updates []string
 
 	got, err := runSession(ctx, lc, usecase.AgentPrompt{
-		Agent: agentconnection.AgentClaudeCode, Cwd: dir, Text: "行列を3分で",
+		Agent: agentconnection.AgentClaudeCode, Cwd: dir, OutputFolder: outputFolder(dir), Text: "行列を3分で",
 	}, func(u usecase.AgentUpdate) { updates = append(updates, string(u.Kind)+" "+u.Text) })
 
 	return got, updates, err
 }
 
-func (tt sessionCase) checkOutcome(t *testing.T, got *usecase.AgentResult, err error) {
+// updatesIn は、wantUpdates の <outside> を、dir の出力先の外のフォルダの実体に置き換える。
+func (tt sessionCase) updatesIn(dir string) []string {
+	want := make([]string, 0, len(tt.wantUpdates))
+	for _, u := range tt.wantUpdates {
+		want = append(want, strings.ReplaceAll(u, "<outside>", realOutside(dir)))
+	}
+
+	return want
+}
+
+func (tt sessionCase) checkOutcome(t *testing.T, got *usecase.AgentResult, err error, dir string) {
 	t.Helper()
 
 	if tt.wantFailure != "" {
@@ -250,8 +299,11 @@ func (tt sessionCase) checkOutcome(t *testing.T, got *usecase.AgentResult, err e
 		t.Fatalf("runSession() error = %v", err)
 	}
 
-	if *got != *tt.wantResult {
-		t.Errorf("runSession() = %+v, want %+v", got, tt.wantResult)
+	want := *tt.wantResult
+	want.Rejected = strings.ReplaceAll(want.Rejected, "<outside>", realOutside(dir))
+
+	if *got != want {
+		t.Errorf("runSession() = %+v, want %+v", got, want)
 	}
 }
 
@@ -264,9 +316,19 @@ func (tt sessionCase) checkRecords(t *testing.T, dir string) {
 		t.Errorf("送った指示文 = %s", prompt)
 	}
 
-	permission := readRecord(t, dir, "permission")
-	if tt.scenario == "reject" && !strings.Contains(permission, `"optionId":"no"`) {
-		t.Errorf("許可の要求への答え = %s, want 断る選択肢（no）", permission)
+	answers := strings.Split(readRecord(t, dir, "permission"), "\n")
+	if len(answers) == 1 && answers[0] == "" {
+		answers = nil
+	}
+
+	if len(answers) != len(tt.wantAnswers) {
+		t.Fatalf("許可の要求への答え = %q, want %q", answers, tt.wantAnswers)
+	}
+
+	for i, want := range tt.wantAnswers {
+		if !strings.Contains(answers[i], want) {
+			t.Errorf("許可の要求への答え[%d] = %s, want %s を含む", i, answers[i], want)
+		}
 	}
 }
 
@@ -331,6 +393,34 @@ func startFakeAgent(t *testing.T, scenario, dir string) (*liveConn, <-chan agent
 	return c.liveConn(agentconnection.AgentClaudeCode), reasons
 }
 
+// cancelledAnswer は、取り消しで答えた許可の要求の答えの JSON の中身。
+func cancelledAnswer() string {
+	b, err := json.Marshal(sdk.NewRequestPermissionOutcomeCancelled())
+	mustFake(err)
+
+	return string(b)
+}
+
+// outputFolder は、台本の出力先のフォルダ（作業の場所の videos/v1）。
+func outputFolder(dir string) string {
+	return filepath.Join(dir, "videos", "v1")
+}
+
+// outsideFolder は、作業の場所の中で出力先のフォルダの外にあるフォルダ。台本の部品がリンクの先にする。
+func outsideFolder(dir string) string {
+	return filepath.Join(dir, "outside")
+}
+
+// realOutside は、outsideFolder のシンボリックリンクを解いた実体（macOS の一時フォルダは /private の下に解ける）。
+func realOutside(dir string) string {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return outsideFolder(dir)
+	}
+
+	return outsideFolder(resolved)
+}
+
 func readRecord(t *testing.T, dir, name string) string {
 	t.Helper()
 
@@ -386,39 +476,7 @@ var promptAnswers = map[string]struct{ line, stopReason string }{
 
 // runFakeAgent は、台本どおりに答える接続の部品として、標準入出力で JSON-RPC をやり取りする。
 func runFakeAgent(scenario, dir string) {
-	out := bufio.NewWriter(os.Stdout)
-	send := func(m rpcMessage) {
-		m.JSONRPC = "2.0"
-		b, err := json.Marshal(m)
-		mustFake(err)
-
-		_, err = out.Write(append(b, '\n'))
-		mustFake(err)
-
-		_ = out.Flush()
-	}
-	notify := func(method string, params any) {
-		b, err := json.Marshal(params)
-		mustFake(err)
-		send(rpcMessage{Method: method, Params: b})
-	}
-	chunk := func(text string) {
-		notify("session/update", map[string]any{
-			"sessionId": "s1",
-			"update": map[string]any{
-				"sessionUpdate": "agent_message_chunk",
-				"content":       map[string]any{"type": "text", "text": text},
-			},
-		})
-	}
-	record := func(name, body string) {
-		path := filepath.Join(dir, name)
-		// dir はテストが渡した t.TempDir() で、名前は台本の決まった名前
-		err := os.WriteFile(path, []byte(body), 0o600) //nolint:gosec // G703: テストの一時フォルダ
-		mustFake(err)
-	}
-
-	var promptID *int
+	a := &fakeAgent{scenario: scenario, dir: dir, out: bufio.NewWriter(os.Stdout), reqID: 100}
 
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 1<<20), 1<<20)
@@ -431,86 +489,214 @@ func runFakeAgent(scenario, dir string) {
 
 		switch m.Method {
 		case "initialize":
-			send(
-				rpcMessage{
-					ID:     m.ID,
-					Result: map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{}},
-				},
-			)
-			notify("_auth/status_update", map[string]any{"authStatus": map[string]any{"kind": "account"}})
+			a.send(rpcMessage{
+				ID:     m.ID,
+				Result: map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{}},
+			})
+			a.notify("_auth/status_update", map[string]any{"authStatus": map[string]any{"kind": "account"}})
 
 		case "session/new":
 			if scenario == "auth" {
-				send(rpcMessage{ID: m.ID, Error: map[string]any{"code": -32000, "message": "Authentication required"}})
+				a.send(
+					rpcMessage{ID: m.ID, Error: map[string]any{"code": -32000, "message": "Authentication required"}},
+				)
 
 				continue
 			}
 
-			send(rpcMessage{ID: m.ID, Result: map[string]any{"sessionId": "s1"}})
+			a.send(rpcMessage{ID: m.ID, Result: map[string]any{"sessionId": "s1"}})
 
 		case "session/set_mode":
-			send(rpcMessage{ID: m.ID, Result: map[string]any{}})
+			a.send(rpcMessage{ID: m.ID, Result: map[string]any{}})
 		case "session/prompt":
-			record("prompt", string(m.Params))
+			a.record("prompt", string(m.Params))
 
-			promptID = m.ID
-
-			switch scenario {
-			case "end":
-				chunk("台本を")
-				chunk("書きます\n続き")
-				notify("session/update", map[string]any{
-					"sessionId": "s1",
-					"update": map[string]any{
-						"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "mcp__learning-tree__voice_speak",
-					},
-				})
-				chunk("終わり")
-				send(rpcMessage{ID: m.ID, Result: map[string]any{"stopReason": "end_turn"}})
-
-			case "limit", "limit_end", "rate_end", "rate_max":
-				a := promptAnswers[scenario]
-				chunk(a.line)
-				send(rpcMessage{ID: m.ID, Result: map[string]any{"stopReason": a.stopReason}})
-
-			case "limit_rpc", "rate_rpc":
-				a := promptAnswers[scenario]
-				send(
-					rpcMessage{
-						ID:    m.ID,
-						Error: map[string]any{"code": -32603, "message": "Internal error", "data": a.line},
-					},
-				)
-
-			case "reject":
-				id := 100
-				b, err := json.Marshal(map[string]any{
-					"sessionId": "s1",
-					"options": []map[string]any{
-						{"optionId": "yes", "name": "許す", "kind": "allow_once"},
-						{"optionId": "no", "name": "断る", "kind": "reject_once"},
-					},
-					"toolCall": map[string]any{"toolCallId": "t1", "kind": "execute", "title": "rm -rf /"},
-				})
-				mustFake(err)
-				send(rpcMessage{ID: &id, Method: "session/request_permission", Params: b})
-
-			case "hang":
-				child := exec.Command("sleep", "30")
-				child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-				mustFake(child.Start())
-				record("child", strconv.Itoa(child.Process.Pid))
-			}
+			a.promptID = m.ID
+			a.onPrompt()
 
 		case "session/cancel":
-			if scenario == "reject" && promptID != nil {
-				send(rpcMessage{ID: promptID, Result: map[string]any{"stopReason": sdk.StopReasonCancelled}})
-			}
-
+			a.onCancel()
 		case "":
-			// 許可の要求への答え
-			record("permission", in.Text())
+			a.onAnswer(in.Text())
 		}
+	}
+}
+
+// fakeAgent は、台本の部品の状態。
+type fakeAgent struct {
+	scenario string
+	dir      string
+	out      *bufio.Writer
+	reqID    int
+	promptID *int
+	// answers は、受けた許可の要求への答え。pending は、答えを受けてから順に送る許可の要求。
+	answers []string
+	pending []map[string]any
+}
+
+func (a *fakeAgent) send(m rpcMessage) {
+	m.JSONRPC = "2.0"
+	b, err := json.Marshal(m)
+	mustFake(err)
+
+	_, err = a.out.Write(append(b, '\n'))
+	mustFake(err)
+
+	_ = a.out.Flush()
+}
+
+func (a *fakeAgent) notify(method string, params any) {
+	b, err := json.Marshal(params)
+	mustFake(err)
+	a.send(rpcMessage{Method: method, Params: b})
+}
+
+func (a *fakeAgent) update(update map[string]any) {
+	a.notify("session/update", map[string]any{"sessionId": "s1", "update": update})
+}
+
+func (a *fakeAgent) chunk(text string) {
+	a.update(map[string]any{
+		"sessionUpdate": "agent_message_chunk",
+		"content":       map[string]any{"type": "text", "text": text},
+	})
+}
+
+func (a *fakeAgent) record(name, body string) {
+	// dir はテストが渡した t.TempDir() で、名前は台本の決まった名前
+	mustFake(os.WriteFile(filepath.Join(a.dir, name), []byte(body), 0o600))
+}
+
+func (a *fakeAgent) answerPrompt(stopReason sdk.StopReason) {
+	a.send(rpcMessage{ID: a.promptID, Result: map[string]any{"stopReason": stopReason}})
+}
+
+// askPermission は、許可の要求を送る。選択肢は、一度だけ許す・いつも許す・一度だけ断るの3つ。
+func (a *fakeAgent) askPermission(toolCall map[string]any) {
+	b, err := json.Marshal(map[string]any{
+		"sessionId": "s1",
+		"options": []map[string]any{
+			{"optionId": "yes", "name": "許す", "kind": "allow_once"},
+			{"optionId": "always", "name": "いつも許す", "kind": "allow_always"},
+			{"optionId": "no", "name": "断る", "kind": "reject_once"},
+		},
+		"toolCall": toolCall,
+	})
+	mustFake(err)
+
+	id := a.reqID
+	a.reqID++
+	a.send(rpcMessage{ID: &id, Method: "session/request_permission", Params: b})
+}
+
+// editIn は、出力先のフォルダの中の rel へ書く Claude Code の許可の要求の toolCall を返す。
+func (a *fakeAgent) editIn(rel string) map[string]any {
+	return map[string]any{
+		"toolCallId": "e-" + rel, "kind": "edit", "title": "Write " + rel,
+		"locations": []map[string]any{{"path": filepath.Join(outputFolder(a.dir), rel)}},
+	}
+}
+
+// askNext は、答えを待つ許可の要求の次の1つを送る。無ければ false を返す。
+func (a *fakeAgent) askNext() bool {
+	if len(a.pending) == 0 {
+		return false
+	}
+
+	a.askPermission(a.pending[0])
+
+	a.pending = a.pending[1:]
+
+	return true
+}
+
+// onPrompt は、session/prompt に台本どおりに答える。
+func (a *fakeAgent) onPrompt() {
+	switch a.scenario {
+	case "end":
+		a.chunk("台本を")
+		a.chunk("書きます\n続き")
+		a.update(map[string]any{
+			"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "mcp__learning-tree__voice_speak",
+		})
+		a.chunk("終わり")
+		a.answerPrompt(sdk.StopReasonEndTurn)
+
+	case "limit", "limit_end", "rate_end", "rate_max":
+		p := promptAnswers[a.scenario]
+		a.chunk(p.line)
+		a.answerPrompt(sdk.StopReason(p.stopReason))
+
+	case "limit_rpc", "rate_rpc":
+		p := promptAnswers[a.scenario]
+		a.send(rpcMessage{
+			ID:    a.promptID,
+			Error: map[string]any{"code": -32603, "message": "Internal error", "data": p.line},
+		})
+
+	case "allow":
+		a.update(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "t2",
+			"title":         "mcp.learning-tree.voice_speak",
+			"kind":          "execute",
+		})
+		// 答えを受けてから次を送り、答えの順を決める
+		a.pending = []map[string]any{
+			a.editIn("deck/a.md"),
+			{
+				"toolCallId": "t1", "kind": "other", "name": "mcp__learning-tree__deck_run",
+				"title": "mcp__learning-tree__deck_run", "rawInput": map[string]any{"step": "check"},
+			},
+			{"toolCallId": "t2", "kind": "execute"},
+		}
+		a.askNext()
+
+	case "reject":
+		a.askPermission(map[string]any{
+			"toolCallId": "t1", "kind": "execute", "title": "motion-deck render",
+			"rawInput": map[string]any{"command": "motion-deck render"},
+		})
+
+	case "outside_link":
+		mustFake(os.MkdirAll(outputFolder(a.dir), 0o750))
+		mustFake(os.MkdirAll(outsideFolder(a.dir), 0o750))
+		mustFake(os.Symlink(outsideFolder(a.dir), filepath.Join(outputFolder(a.dir), "link")))
+		a.askPermission(a.editIn("link/a.md"))
+
+	case "hang":
+		child := exec.Command("sleep", "30")
+		child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		mustFake(child.Start())
+		a.record("child", strconv.Itoa(child.Process.Pid))
+	}
+}
+
+// onCancel は、session/cancel に台本どおりに答える。
+func (a *fakeAgent) onCancel() {
+	switch a.scenario {
+	case "reject", "outside_link":
+		a.answerPrompt(sdk.StopReasonCancelled)
+	case "cancel_permission":
+		// 取り消しの後に、許す範囲の許可の要求が届く
+		a.askPermission(a.editIn("deck/a.md"))
+	}
+}
+
+// onAnswer は、許可の要求への答えを記録し、次の要求か session/prompt の答えを送る。
+func (a *fakeAgent) onAnswer(line string) {
+	a.answers = append(a.answers, line)
+	a.record("permission", strings.Join(a.answers, "\n"))
+
+	if a.askNext() {
+		return
+	}
+
+	switch a.scenario {
+	case "allow":
+		a.answerPrompt(sdk.StopReasonEndTurn)
+	case "cancel_permission":
+		a.answerPrompt(sdk.StopReasonCancelled)
 	}
 }
 
