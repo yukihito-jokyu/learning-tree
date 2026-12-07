@@ -41,8 +41,9 @@ const (
 
 var sheetBackground = color.RGBA{R: sheetGray, G: sheetGray, B: sheetGray, A: math.MaxUint8}
 
-// timeline は、motion-deck の timeline.js の、静止画の時刻を決める項目。
+// timeline は、motion-deck の timeline.js の、静止画の時刻と字幕（Cues）を決める項目。
 type timeline struct {
+	FPS    float64         `json:"fps"`
 	Scenes []timelineScene `json:"scenes"`
 }
 
@@ -56,7 +57,9 @@ type timelineScene struct {
 
 // timelineCue は、シーンの中の文1つ。
 type timelineCue struct {
+	Text  string `json:"text"`
 	Start int    `json:"start"`
+	End   int    `json:"end"`
 	Name  string `json:"name"`
 }
 

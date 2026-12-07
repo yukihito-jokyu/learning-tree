@@ -327,9 +327,17 @@ type AgentSessionClient interface {
 	Prompt(ctx context.Context, in AgentPrompt, onUpdate func(AgentUpdate)) (*AgentResult, error)
 }
 
-// VideoInspection は、作り終えた動画のフォルダを motion-deck で確かめた結果。デッキの題は、派生の作成（#53）で足す。
+// VideoInspection は、作り終えた動画のフォルダを motion-deck で確かめた結果。
+// Title はデッキの script.json の title で、無いか読めなければ空（派生の題に使う。設計書の「作成のAIのセッションで指示文を送る」の title）。
 type VideoInspection struct {
 	DurationMs int64
+	Title      string
+}
+
+// DeckCueReader は、完了した動画のデッキの字幕を読む（設計書の「用語と時刻から派生の作成を頼む」の2の {字幕}・{前後の字幕}）。
+type DeckCueReader interface {
+	// Cues は、deck（デッキのフォルダの絶対パス）の timeline.js の scenes[].cues を、動画の始まりからのミリ秒にして並びの順に返す。
+	Cues(ctx context.Context, deck string) ([]request.Cue, error)
 }
 
 // CommandRunner は、motion-deck・local-tts の命令を実行し、このPCに要る道具を確かめる。

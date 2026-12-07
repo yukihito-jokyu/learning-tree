@@ -21,6 +21,10 @@ var ErrRevisionConflict = errors.New("usecase: revision conflict")
 // （context.Cause）にし、作成の AI のつなぎが、PC アプリの終了と見分けて待ち時間を決める（AgentSessionClient の Prompt）。
 var ErrRequestCanceled = errors.New("usecase: request canceled")
 
+// ErrParentDeleted は、派生の作成の依頼をもう一度試すときに、切り出し元の動画が削除済みか無いことを表す
+// （設計書の「失敗した依頼をもう一度試す」の PARENT_DELETED）。
+var ErrParentDeleted = errors.New("usecase: parent deleted")
+
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
 // 設計書の声の道具（「声の道具：この依頼の声と使える声を返す」など）の TTS_NOT_READY と同じ意味なので、名前をそのまま使う。
 const codeTTSNotReady = "TTS_NOT_READY"
@@ -138,6 +142,9 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidVideoID, code: "VIDEO_INVALID_VIDEO_ID"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: video.ErrNotFound, code: "VIDEO_NOT_FOUND"},
+	{err: video.ErrInvalidParentVideoID, code: "VIDEO_INVALID_PARENT_VIDEO_ID"},
+	{err: video.ErrInvalidCutTimeMs, code: "VIDEO_INVALID_CUT_TIME_MS"},
+	{err: video.ErrInvalidTerm, code: "VIDEO_INVALID_TERM"},
 	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},
 	{err: watchedrange.ErrInvalidEndMs, code: "WATCHED_RANGE_INVALID_END_MS"},
 	{err: voice.ErrInvalidRecording, code: "VOICE_INVALID_RECORDING"},
@@ -157,6 +164,7 @@ var errorCodes = []struct {
 	{err: ErrVoicevoxNotRunning, code: "VOICEVOX_NOT_RUNNING"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
+	{err: ErrParentDeleted, code: "PARENT_DELETED"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。

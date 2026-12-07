@@ -113,7 +113,7 @@ func (c *Client) MissingTools(ctx context.Context) ([]string, error) {
 }
 
 // InspectVideo は、folder で motion-deck の check を動かして動画がそろっているかを確かめ、
-// timeline.js の totalFrames ÷ fps で長さを読む。
+// timeline.js の totalFrames ÷ fps で長さを、script.json の title でデッキの題を読む。
 func (c *Client) InspectVideo(ctx context.Context, folder string) (*usecase.VideoInspection, error) {
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%w: %s", errNotFolder, folder)
@@ -152,7 +152,7 @@ func (c *Client) InspectVideo(ctx context.Context, folder string) (*usecase.Vide
 		return nil, err
 	}
 
-	return &usecase.VideoInspection{DurationMs: duration}, nil
+	return &usecase.VideoInspection{DurationMs: duration, Title: readDeckTitle(folder)}, nil
 }
 
 // StopVoiceServer は、local-tts の音声のサーバーを server stop で止める。local-tts を展開していなければ何もしない。

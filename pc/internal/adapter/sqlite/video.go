@@ -24,12 +24,16 @@ func NewVideoRepository(db *sql.DB) *VideoRepository {
 	return &VideoRepository{db: db}
 }
 
-// Create は動画の行を1つ足す。切り出し元・長さなど、作成中に持たない列は表の既定値（NULL か 0）にする。
+// Create は動画の行を1つ足す。切り出し元の3列は、派生なら値を、元の動画なら NULL にする。
+// 長さなど、作成中に持たない列は表の既定値（NULL か 0）にする。
 func (r *VideoRepository) Create(ctx context.Context, v *video.Video) error {
 	const q = `
 		INSERT INTO videos (
 			id,
 			project_id,
+			parent_video_id,
+			cut_time_ms,
+			term,
 			title,
 			folder_name,
 			state,
@@ -45,13 +49,21 @@ func (r *VideoRepository) Create(ctx context.Context, v *video.Video) error {
 			?,
 			?,
 			?,
+			?,
+			?,
+			?,
 			?
 		)
 	`
 
+	cut, derived := v.Cut()
+
 	_, err := conn(ctx, r.db).ExecContext(ctx, q,
 		v.ID().String(),
 		v.ProjectID().String(),
+		sql.Null[string]{V: cut.ParentID.String(), Valid: derived},
+		sql.Null[int64]{V: cut.TimeMs, Valid: derived},
+		sql.Null[string]{V: cut.Term, Valid: derived},
 		v.Title(),
 		v.FolderName(),
 		string(v.State()),
@@ -208,7 +220,8 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanVideo, video.ErrNotFound)
 }
 
-// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
+// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・版・最後に変えた時刻を書き換える。
+// 題は、派生で作成の AI が付けた題を同じ書き込みで保存するため（設計書の遷移「making → ready（作成の依頼が完了する）」）。
 // 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 	const q = `
@@ -216,6 +229,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 		SET
 			state = ?,
 			duration_ms = ?,
+			title = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
@@ -225,6 +239,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 	res, err := conn(ctx, r.db).ExecContext(ctx, q,
 		string(v.State()),
 		v.DurationMs(),
+		v.Title(),
 		v.Revision(),
 		v.UpdatedAt().UnixMilli(),
 		v.ID().String(),

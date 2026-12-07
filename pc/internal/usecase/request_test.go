@@ -129,8 +129,8 @@ func TestRequestUsecase_Create(t *testing.T) {
 			wantErr: request.ErrInvalidModel,
 		},
 		{
-			name:    "kind が root でなければ ErrInvalidKind",
-			input:   with(func(in *CreateRequestInput) { in.Kind = "derive" }),
+			name:    "kind が root でも derive でもなければ ErrInvalidKind",
+			input:   with(func(in *CreateRequestInput) { in.Kind = "instruct_fix" }),
 			wantErr: request.ErrInvalidKind,
 		},
 		{

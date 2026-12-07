@@ -365,6 +365,7 @@ func prepare(
 			Canceler: worker,
 			Folders:  folders,
 			Models:   connections,
+			Cues:     commands,
 		},
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
