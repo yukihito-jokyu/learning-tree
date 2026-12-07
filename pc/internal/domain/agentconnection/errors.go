@@ -10,6 +10,12 @@ var (
 	ErrInvalidAgent      = errors.New("agentconnection: invalid agent")
 	ErrInvalidReason     = errors.New("agentconnection: invalid reason")
 	ErrInvalidTransition = errors.New("agentconnection: invalid transition")
+	ErrInvalidTool       = errors.New("agentconnection: invalid tool")
+	ErrInvalidSection    = errors.New("agentconnection: invalid section")
+	ErrInvalidDeck       = errors.New("agentconnection: invalid deck")
+	ErrInvalidTitle      = errors.New("agentconnection: invalid title")
+	ErrInvalidScenes     = errors.New("agentconnection: invalid scenes")
+	ErrInvalidPage       = errors.New("agentconnection: invalid page")
 )
 
 // ConnectError は、つなげなかったことと、その理由。作成の AI とのつなぎ（adapter/acp）が返し、usecase が理由を読む。

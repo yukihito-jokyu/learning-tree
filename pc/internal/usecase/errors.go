@@ -31,6 +31,23 @@ var (
 	ErrVoicevoxNotRunning = errors.New("usecase: voicevox not running")
 )
 
+// アプリの道具の呼出しで返す誤り（設計書の「作成のAIにアプリの道具を提供する」のエラーと終了値）。
+var (
+	// ErrAppToolUnauthorized は、鍵か依頼の ID が今のセッションのものと合わないことを表す。
+	ErrAppToolUnauthorized = errors.New("usecase: app tool unauthorized")
+	// ErrAppToolNotRunning は、依頼が作成中でないことを表す。
+	ErrAppToolNotRunning = errors.New("usecase: app tool request not running")
+	// ErrOutsideFolder は、パスが出力先のフォルダの外を指すことを表す。
+	ErrOutsideFolder = errors.New("usecase: outside output folder")
+)
+
+// StepError は、命令が0以外で終わったか起動できなかったことを表す。Output は理由と命令の出力の末尾。
+type StepError struct {
+	Output string
+}
+
+func (e *StepError) Error() string { return "usecase: step failed: " + e.Output }
+
 // FolderError は、フォルダを作れなかったことを表す。Reason は OS の返した理由。
 type FolderError struct {
 	Reason string

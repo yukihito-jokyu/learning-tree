@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -48,6 +49,13 @@ const (
 	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
 	voicevoxTimeout = 3 * time.Second
 
+	// toolServerArg は、アプリをアプリの道具のサーバー（MCP の stdio）として起動する引数。作成の AI の接続の部品が起動する。
+	toolServerArg = "mcp"
+	// toolCallTimeout は、道具のサーバーが中核の答えを待つ上限。中核は道具に40秒までに答えるので、それより少し長くする。
+	toolCallTimeout = 50 * time.Second
+	// toolReadHeaderTimeout は、中核の道具の受け口が要求の見出しを待つ上限。
+	toolReadHeaderTimeout = 10 * time.Second
+
 	// specTimeout は、PC の性能を読む命令の答えを待つ上限（設計書の「PCの性能を調べてエンジンを勧める」の1）。
 	specTimeout = 5 * time.Second
 	// sysctlPath と nvidiaSMIName は、性能を読む命令。nvidia-smi は NVIDIA のドライバーが PATH に入れる。
@@ -59,10 +67,35 @@ const (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == toolServerArg {
+		if err := runToolServer(); err != nil {
+			slog.Error("tool server failed", "error", err)
+			os.Exit(1)
+		}
+
+		return
+	}
+
 	if err := run(); err != nil {
 		slog.Error("app run failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+// runToolServer は、アプリの道具のサーバーとして、標準入出力の MCP を中核の受け口に取り次ぐ。窓もデータのフォルダも開かない。
+// 中核の受け口は同じ PC の中なので、プロキシを通さない。
+func runToolServer() error {
+	env := config.LoadToolServerEnv()
+	hc := &http.Client{Timeout: toolCallTimeout, Transport: &http.Transport{Proxy: nil}}
+
+	err := acp.ServeTools(context.Background(), os.Stdin, os.Stdout, acp.ToolServerConfig{
+		URL: env.URL, KeyFile: env.KeyFile, RequestID: env.RequestID,
+	}, hc)
+	if err != nil {
+		return fmt.Errorf("serve tools: %w", err)
+	}
+
+	return nil
 }
 
 // run は、起動の手順1〜3（二重起動の止め・データのフォルダとログ・記録の移行）を行い、窓を開いて動かす。
@@ -187,8 +220,30 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		return fmt.Errorf("load agent env: %w", envErr)
 	}
 
+	// アプリの道具の受け口は、このPCの中だけ（127.0.0.1 の空いているポート）で開く
+	toolListener, listenErr := net.Listen("tcp", "127.0.0.1:0")
+	if listenErr != nil {
+		return fmt.Errorf("listen app tools: %w", listenErr)
+	}
+
+	res.toolListener = toolListener
+
+	exe, exeErr := os.Executable()
+	if exeErr != nil {
+		return fmt.Errorf("find executable: %w", exeErr)
+	}
+
 	notifier := wails.NewNotifier(app.Event)
-	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ)
+	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ, acp.ToolServer{
+		Command: exe, Args: []string{toolServerArg}, URL: "http://" + toolListener.Addr().String(), KeyDir: cfg.TmpDir,
+	})
+	commands := command.NewClient(
+		agentEnv.Shell,
+		agentEnv.Environ,
+		cfg.MotionDeckDir,
+		cfg.LocalTTSDir,
+		command.DefaultBrowsers(agentEnv.HomeDir),
+	)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
 			Requests:     requestRepo,
@@ -199,15 +254,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 			Logs:         requestLogRepo,
 		},
 		usecase.QueueWorkerClients{
-			Agents: agents,
-			Commands: command.NewClient(
-				agentEnv.Shell,
-				agentEnv.Environ,
-				cfg.MotionDeckDir,
-				cfg.LocalTTSDir,
-				command.DefaultBrowsers(agentEnv.HomeDir),
-			),
-			Folders: folders,
+			Agents:   agents,
+			Commands: commands,
+			Folders:  folders,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -276,6 +325,23 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 
+	// 作成の AI に渡したアプリの道具の呼出しを受ける。受け口は終了の手順8で、処理役と部品を止めた後に閉じる
+	appTools := usecase.NewAppToolUsecase(worker, requestRepo, requestLogRepo, folders, commands)
+	toolServer := &http.Server{Handler: acp.NewToolHandler(appTools), ReadHeaderTimeout: toolReadHeaderTimeout}
+	res.stopTools = runUntilStopped(ctx, func(ctx context.Context) error {
+		go func() {
+			<-ctx.Done()
+
+			_ = toolServer.Close()
+		}()
+
+		if err := toolServer.Serve(toolListener); !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve app tools: %w", err)
+		}
+
+		return nil
+	})
+
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
 	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
@@ -326,10 +392,12 @@ func openDatabase(ctx context.Context, path string) (*sql.DB, error) {
 
 // resources は、起動の手順で開き、終了の手順8で閉じるもの。開いていないものは nil。
 type resources struct {
-	db         io.Closer
-	log        io.Closer
-	stopAgents func()
-	stopWorker func()
+	db           io.Closer
+	log          io.Closer
+	toolListener io.Closer
+	stopAgents   func()
+	stopWorker   func()
+	stopTools    func()
 	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
 	stopVoice context.CancelFunc
 	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
@@ -348,6 +416,12 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	if r.stopTools != nil {
+		r.stopTools()
+	} else if r.toolListener != nil {
+		_ = r.toolListener.Close()
 	}
 
 	// 先にアプリの終了の取り消しをしておくと、Inspect は性能を読む命令が止まるのを待ってから返る
