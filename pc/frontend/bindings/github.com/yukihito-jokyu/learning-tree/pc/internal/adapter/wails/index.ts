@@ -8,6 +8,7 @@ import * as QueueControlService from "./queuecontrolservice.js";
 import * as RequestLogService from "./requestlogservice.js";
 import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
+import * as VideoService from "./videoservice.js";
 import * as VoiceService from "./voiceservice.js";
 export {
     AgentConnectionService,
@@ -17,6 +18,7 @@ export {
     RequestLogService,
     RequestService,
     TemplateService,
+    VideoService,
     VoiceService
 };
 
@@ -42,6 +44,7 @@ export type {
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
     ListRequestLogRequest,
+    ListVideoRequest,
     PreviewDeleteProjectRequest,
     PreviewDeleteProjectResponse,
     ProjectListResponse,
@@ -72,6 +75,8 @@ export type {
     UpdateRequestResponse,
     UpdateTemplateRequest,
     UpdateTemplateResponse,
+    VideoListResponse,
+    VideoResponse,
     VoiceEngineResponse,
     VoicePageResponse,
     VoiceRecommendationResponse,

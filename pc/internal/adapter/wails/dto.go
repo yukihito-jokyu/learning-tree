@@ -620,3 +620,36 @@ type AddVoiceResponse struct {
 	Engine  string  `json:"engine"`
 	Sample  string  `json:"sample"`
 }
+
+// ListVideoRequest は、動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=map の project_id）。
+type ListVideoRequest struct {
+	ProjectID string `json:"projectId"`
+}
+
+// VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生に要るものだけを返す。
+// State は making・ready のどれか。DurationMs は作成中は 0。
+type VideoResponse struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	State      string `json:"state"`
+	DurationMs int64  `json:"durationMs"`
+}
+
+// VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
+type VideoListResponse struct {
+	Items []VideoResponse `json:"items"`
+}
+
+func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
+	res := VideoListResponse{Items: make([]VideoResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(res.Items, VideoResponse{
+			ID:         item.ID,
+			Title:      item.Title,
+			State:      item.State,
+			DurationMs: item.DurationMs,
+		})
+	}
+
+	return res
+}

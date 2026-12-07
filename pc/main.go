@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -107,6 +108,9 @@ func run() error {
 	var (
 		window *application.WebviewWindow
 		res    resources
+		// videoFiles は、再生の枠で開く動画のファイルを配る部品。記録を開いた後に prepare が入れる。
+		// 入る前と起動に失敗したときは、/videos/ の住所もほかの住所と同じに画面のファイルから配る
+		videoFiles atomic.Pointer[wails.VideoFileHandler]
 	)
 
 	// 8. 終了の後片付けは、どの終わり方でも1回だけ行う。メニューの終了・Cmd+Q・最後の窓を閉じる・
@@ -120,6 +124,17 @@ func run() error {
 		Name: "学習ツリー",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if h := videoFiles.Load(); h != nil {
+						h.Middleware(next).ServeHTTP(w, r)
+
+						return
+					}
+
+					next.ServeHTTP(w, r)
+				})
+			},
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -143,7 +158,7 @@ func run() error {
 
 	start := "/"
 
-	if err := prepare(ctx, app, &res); err != nil {
+	if err := prepare(ctx, app, &res, &videoFiles); err != nil {
 		slog.ErrorContext(ctx, "startup failed", "error", err)
 
 		start = startupErrorURL + url.QueryEscape(err.Error())
@@ -174,7 +189,10 @@ func run() error {
 
 // prepare は、データのフォルダとログを用意し、記録を開いて移行し、画面から呼ぶサービスを登録する。
 // 開いた記録とログは res に入れる。失敗しても、それまでに開いたものは res に残る。
-func prepare(ctx context.Context, app *application.App, res *resources) error {
+// 動画のファイルを配る部品は、サービスと一緒に videoFiles に入れる。
+func prepare(
+	ctx context.Context, app *application.App, res *resources, videoFiles *atomic.Pointer[wails.VideoFileHandler],
+) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -328,6 +346,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		slog.WarnContext(ctx, "recover voice registrations failed", "error", err)
 	}
 
+	videos := usecase.NewVideoUsecase(videoRepo, projectRepo)
+
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
@@ -339,7 +359,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
 	)
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
+	app.RegisterService(application.NewService(wails.NewVideoService(videos)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
+	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
 	// 作成の AI に渡したアプリの道具の呼出しを受ける。受け口は終了の手順8で、処理役と部品を止めた後に閉じる
 	appTools := usecase.NewAppToolUsecase(
