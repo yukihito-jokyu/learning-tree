@@ -273,6 +273,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `OUTSIDE_FOLDER` | 同じ（`usecase.ErrOutsideFolder`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
 | `STEP_FAILED` | 同じ（`*usecase.StepError` と、表に無い誤り。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
 | `TTS_NOT_READY`（声の道具） | 設計書の声の道具の「local-ttsのdoctorが失敗するとTTS_NOT_READY」（`usecase.ErrAppToolTTSNotReady`。人が決めた（2026-12-07、PR #184）） | —（作成のAIに返す） |
+| `INVALID_ARGUMENT`（voice_plan） | 設計書の voice_plan の「ssmlが無いか空なら・64KiBを超えるとINVALID_ARGUMENT」（`agentconnection.ErrInvalidSSML`。名前は引数 `arguments.ssml` から 1.4 の規則で導いた） | —（作成のAIに返す） |
 
 ### 2.7 アプリの道具のつなぎ
 
@@ -288,3 +289,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `AppToolClients` | `AppToolUsecase` が呼ぶ外とのつなぎをまとめた型（フォルダ・motion-deck・local-tts・VOICEVOX ENGINE・PC の性能） | 人が決めた（2026-12-07、PR #184） |
 | `OnceMachineClient` | `adapter/command` の、PC の性能を1回だけ読んで覚える `MachineClient`。`VoiceUsecase` と `AppToolUsecase` に同じものを渡す | 人が決めた（2026-12-07、PR #184） |
 | `voice.Engines`・`voice.Engine.Clones` | domain/voice の、選べるエンジンを画面の順で返す関数と、録音から声を作れるエンジンかを返すメソッド（voice_list の engines） | 人が決めた（2026-12-07、PR #184） |
+| `agentconnection.AppToolVoicePlan`・`LocalTTSClient.Plan` | voice_plan の道具の名前と、usecase の port の、SSML を local-tts の plan にかけて区切りの JSON を返すメソッド（`adapter/command`） | 設計書の名前（道具 `voice_plan`・local-tts の `plan`）から導いた |
