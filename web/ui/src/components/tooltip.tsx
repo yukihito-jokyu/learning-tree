@@ -60,13 +60,16 @@ export function Tooltip({ label, children, side, align, className }: TooltipProp
   }, []);
 
   // 出ている間だけ、文書で Esc を受けて消す。吹き出しは出ている間だけ描くので、付いたときに張り、外れるときの片付けで外す。
-  // 周りの dialog が一緒に閉じないよう、既定の動きを止める
+  // Esc が枠の中（キーボードのフォーカスで出したボタン）から来たときだけ、周りの dialog が一緒に閉じないよう既定の動きを止める。
+  // 外から来た Esc（マウスで出したまま検索欄で押したときなど）は、消すだけで本来の行き先（検索欄の文字を消す・dialog を閉じる）にも届ける
   const attachBubble = useCallback((bubble: HTMLSpanElement | null) => {
     // 片付けを返すので、React 19 は外れるときに null では呼ばない
     const doc = bubble?.ownerDocument;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.preventDefault();
+        if (event.target instanceof Node && wrapperRef.current?.contains(event.target) === true) {
+          event.preventDefault();
+        }
         clearTimeout(timer.current);
         setOpen(false);
       }

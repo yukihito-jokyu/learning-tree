@@ -132,7 +132,11 @@ describe("Tooltip", () => {
   });
 
   it.each([
-    { name: "マウスで出した吹き出しを消し、既定の動きを止める", hovered: true, wantPrevented: true },
+    {
+      name: "マウスで出した吹き出しを消し、既定の動きは止めない（周りの dialog も閉じる）",
+      hovered: true,
+      wantPrevented: false,
+    },
     { name: "出ていないときは何もしない（周りの dialog は閉じる）", hovered: false, wantPrevented: false },
   ])("フォーカスが外にあるときの Esc は、$name", ({ hovered, wantPrevented }) => {
     const { button } = renderButton();
@@ -144,6 +148,32 @@ describe("Tooltip", () => {
     expect(document.activeElement).toBe(document.body);
     expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(!wantPrevented);
     wait(showDelayMs);
+    expect(shown()).toBe(false);
+  });
+
+  it.each([
+    { name: "吹き出しを消し、検索欄の文字を消す既定の動きは止めない", hovered: true },
+    { name: "吹き出しが出ていなくても、既定の動きは止めない", hovered: false },
+  ])("マウスを乗せたまま検索欄で Esc を押すと、$name", ({ hovered }) => {
+    render(
+      <>
+        <input type="search" aria-label="さがす" defaultValue="abc" />
+        <Tooltip label="Goのメニュー">
+          <button type="button" aria-label="Goのメニュー">
+            …
+          </button>
+        </Tooltip>
+      </>,
+    );
+    const search = screen.getByRole("searchbox", { name: "さがす" });
+    focus(search);
+    if (hovered) {
+      hover(screen.getByRole("button", { name: "Goのメニュー" }));
+      wait(showDelayMs);
+      expect(shown()).toBe(true);
+    }
+    // fireEvent は既定の動きが止められなかったときに true を返す（jsdom は検索欄の文字を消さないので、止めていないことを見る）
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true);
     expect(shown()).toBe(false);
   });
 });
