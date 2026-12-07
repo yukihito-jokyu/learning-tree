@@ -10,7 +10,7 @@ import { ProjectNotFound } from "./project-not-found";
 import { ProjectVideos } from "./project-videos";
 
 // プロジェクトの画面。一覧の読み取り（op=projects）からこの ID の行を探して名前を出す
-// 帯のマップは #51 で作る。今は見出しの行と「動画を作る」と、再生の枠と動画の一覧を出す
+// 見出しの行と「動画を作る」と、再生の枠と帯のマップを出す
 export function ProjectScreen() {
   const { projectId } = useParams({ from: "/projects/$projectId/" });
   const { data, error, isPending, refetch } = useQuery(projectListQueryOptions());
