@@ -189,6 +189,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
 | 声を登録する（VoiceService.Add） | `voice` | `Add` | `useAddVoiceMutation` |
 | 起動時に、止まったときの登録中の行を片付ける（回復「声の登録の途中で、PCアプリかOSが止まった」。人が決めた（2026-12-07、PR #182）） | `voice` | `Recover` | —（`main.go` が起動のときに呼ぶ） |
+| 記録を読み取る（`op=map`。#49 では再生に要る項目だけ） | `video` | `List` | —（`videoListQueryOptions` で読む） |
+| 再生の枠で開く動画を取る（features.md の「動画を再生し再生した範囲を記録する」の1。完了の動画のフォルダを返す） | `video` | `Get` | —（`adapter/wails` の動画のファイルを配る部品が呼ぶ） |
 
 ### 2.3 画面
 
@@ -249,6 +251,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
+| `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
+| `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
