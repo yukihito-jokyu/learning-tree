@@ -94,6 +94,19 @@ const messages: Record<string, ErrorText> = {
     title: "既定のテンプレートは削除できません。",
     description: "先に別のテンプレートを既定にしてから、削除してください。",
   },
+  VOICE_INVALID_RECORDING: {
+    title: "この録音は使えません。",
+    description: "音声の入った 20MiB までの録音にするか、録り直してください。",
+  },
+  VOICE_INVALID_EXT: {
+    title: "この形式のファイルは使えません。",
+    description: "WAV・MP3・M4A・AAC・OGG・WebM・MP4 の音声のファイルを選んでください。",
+  },
+  FFMPEG_NOT_READY: {
+    title: "録音を確かめる FFmpeg を使えません。",
+    description:
+      "FFmpeg を入れてから、もう一度お試しください。入れてあるときは、ターミナルが開くかを確かめてください。",
+  },
   VOICE_INVALID_SELECTION_ENGINE: {
     title: "このエンジンは選べません。",
     // 声を作れない PC で VoxCPM2・OmniVoice を断ったときにも出るので、エンジンの名前を並べない
@@ -208,4 +221,16 @@ export function errorMessage(error: unknown): ErrorText {
     return fallback;
   }
   return codeMessage(code);
+}
+
+// errorSeconds は、中核が返した AppError の測った長さ（error.cause.seconds。VOICE_INVALID_RECORDING のうち長さが範囲の外のとき）を
+// 返す。無ければ undefined
+export function errorSeconds(error: unknown): number | undefined {
+  if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "seconds" in error.cause) {
+    const { seconds } = error.cause;
+    if (typeof seconds === "number") {
+      return seconds;
+    }
+  }
+  return undefined;
 }

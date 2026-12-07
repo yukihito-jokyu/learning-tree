@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"math"
@@ -73,19 +74,22 @@ type VoicevoxSpeakerOutput struct {
 
 // VoiceUsecase は声の画面の操作。
 type VoiceUsecase struct {
-	settings AppSettingRepository
-	tx       TxManager
-	tts      LocalTTSClient
-	voicevox VoicevoxClient
-	machine  MachineClient
-	spec     *voiceSpec
+	settings   AppSettingRepository
+	tx         TxManager
+	tts        LocalTTSClient
+	voicevox   VoicevoxClient
+	machine    MachineClient
+	recordings RecordingConverter
+	spec       *voiceSpec
 }
 
-// VoiceClients は、VoiceUsecase が聞く外の相手。local-tts・VOICEVOX ENGINE・PC の性能を読む命令を、引数を1つにまとめて受け取る。
+// VoiceClients は、VoiceUsecase が聞く外の相手。local-tts・VOICEVOX ENGINE・PC の性能を読む命令・録音を WAV にする FFmpeg を、
+// 引数を1つにまとめて受け取る。
 type VoiceClients struct {
-	TTS      LocalTTSClient
-	Voicevox VoicevoxClient
-	Machine  MachineClient
+	TTS        LocalTTSClient
+	Voicevox   VoicevoxClient
+	Machine    MachineClient
+	Recordings RecordingConverter
 }
 
 // NewVoiceUsecase は VoiceUsecase を作る。life はアプリの終了で取り消される ctx で、性能の読み取りはこの下で行う。
@@ -96,11 +100,12 @@ func NewVoiceUsecase(
 	clients VoiceClients,
 ) *VoiceUsecase {
 	uc := &VoiceUsecase{
-		settings: settings,
-		tx:       tx,
-		tts:      clients.TTS,
-		voicevox: clients.Voicevox,
-		machine:  clients.Machine,
+		settings:   settings,
+		tx:         tx,
+		tts:        clients.TTS,
+		voicevox:   clients.Voicevox,
+		machine:    clients.Machine,
+		recordings: clients.Recordings,
 	}
 	uc.spec = newVoiceSpec(life.Done(), func() { uc.probeSpec(life) })
 
@@ -187,6 +192,53 @@ func (uc *VoiceUsecase) Save(ctx context.Context, in SaveVoiceInput) error {
 	}
 
 	return nil
+}
+
+// CheckRecordingInput は、録音を確かめるときの入力（設計書の「録音を確かめる（VoiceService.CheckRecording）」の recording と ext）。
+// Recording は録音のバイト列の base64。
+type CheckRecordingInput struct {
+	Recording string
+	Ext       string
+}
+
+// CheckRecordingOutput は、WAV にした録音の長さ（秒）。
+type CheckRecordingOutput struct {
+	Seconds float64
+}
+
+// CheckRecording は、録音を拡張子・大きさ・変換・長さの順に確かめ、WAV にした長さを返す（設計書の「録音を確かめる」）。
+// 状態は変えない。base64 として読めない録音は、空の録音と同じく断る。
+func (uc *VoiceUsecase) CheckRecording(ctx context.Context, in CheckRecordingInput) (*CheckRecordingOutput, error) {
+	data, err := base64.StdEncoding.DecodeString(in.Recording)
+	if err != nil {
+		data = nil
+	}
+
+	rec, err := voice.NewRecording(data, in.Ext)
+	if err != nil {
+		return nil, err
+	}
+
+	seconds, err := uc.recordings.Measure(ctx, rec.Data(), rec.Ext(), voice.MaxRecordingSeconds)
+	if err != nil {
+		if errors.Is(err, ErrRecordingUnreadable) {
+			return nil, fmt.Errorf("measure recording: %w: %w", voice.ErrInvalidRecording, err)
+		}
+
+		// シェルが答えないときは、FFmpeg を使えないときと同じく FFMPEG_NOT_READY にする。ErrShellNoAnswer は local-tts を
+		// 使えない誤り（TTS_NOT_READY）にも当たるので、鎖に残さずに文だけを残す
+		if errors.Is(err, ErrShellNoAnswer) {
+			return nil, fmt.Errorf("measure recording: %w: %s", ErrFFmpegMissing, err.Error())
+		}
+
+		return nil, fmt.Errorf("measure recording: %w", err)
+	}
+
+	if err = voice.CheckSeconds(seconds); err != nil {
+		return nil, err
+	}
+
+	return &CheckRecordingOutput{Seconds: seconds}, nil
 }
 
 // Try は、文と声を検査し、local-tts の speak で読ませた WAV を返す（設計書の「試しに読む（VoiceService.Try）」）。
