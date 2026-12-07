@@ -137,3 +137,71 @@ func TestVideo_MarkReady(t *testing.T) {
 		})
 	}
 }
+
+func TestParseID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    video.ID
+		wantErr error
+	}{
+		{
+			name:  "小文字の UUID はそのまま ID になる",
+			input: "0f8fad5b-d9cb-469f-a165-70867728950e",
+			want:  video.ID("0f8fad5b-d9cb-469f-a165-70867728950e"),
+		},
+		{
+			name:  "大文字の UUID は小文字にそろえる",
+			input: "0F8FAD5B-D9CB-469F-A165-70867728950E",
+			want:  video.ID("0f8fad5b-d9cb-469f-a165-70867728950e"),
+		},
+		{name: "空なら ErrInvalidVideoID", input: "", wantErr: video.ErrInvalidVideoID},
+		{name: "UUID の形でなければ ErrInvalidVideoID", input: "../index.html", wantErr: video.ErrInvalidVideoID},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := video.ParseID(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseID() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if got != tt.want {
+				t.Errorf("ParseID() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestVideo_Playable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		state video.State
+		want  bool
+	}{
+		{name: "完了なら再生できる", state: video.StateReady, want: true},
+		{name: "作成中なら再生できない", state: video.StateMaking, want: false},
+		{name: "削除済みなら再生できない", state: video.StateDeleted, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{ID: video.NewID(), ProjectID: project.NewID(), State: tt.state})
+			if got := v.Playable(); got != tt.want {
+				t.Errorf("Playable() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

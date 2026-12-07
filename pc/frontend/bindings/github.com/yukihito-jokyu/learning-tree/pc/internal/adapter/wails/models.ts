@@ -185,6 +185,13 @@ export interface ListRequestLogRequest {
 }
 
 /**
+ * ListVideoRequest は、動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=map の project_id）。
+ */
+export interface ListVideoRequest {
+    "projectId": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */
@@ -488,6 +495,24 @@ export interface UpdateTemplateResponse {
     "templateId": string;
     "revision": number;
     "state": string;
+}
+
+/**
+ * VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
+ */
+export interface VideoListResponse {
+    "items": VideoResponse[] | null;
+}
+
+/**
+ * VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生に要るものだけを返す。
+ * State は making・ready のどれか。DurationMs は作成中は 0。
+ */
+export interface VideoResponse {
+    "id": string;
+    "title": string;
+    "state": string;
+    "durationMs": number;
 }
 
 /**

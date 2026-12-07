@@ -189,6 +189,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
 | 声を登録する（VoiceService.Add） | `voice` | `Add` | `useAddVoiceMutation` |
 | 起動時に、止まったときの登録中の行を片付ける（回復「声の登録の途中で、PCアプリかOSが止まった」。人が決めた（2026-12-07、PR #182）） | `voice` | `Recover` | —（`main.go` が起動のときに呼ぶ） |
+| 記録を読み取る（`op=map`。#49 では再生に要る項目だけ） | `video` | `List` | —（`videoListQueryOptions` で読む） |
+| 再生の枠で開く動画を取る（features.md の「動画を再生し再生した範囲を記録する」の1。完了の動画のフォルダを返す） | `video` | `Get` | —（`adapter/wails` の動画のファイルを配る部品が呼ぶ） |
 
 ### 2.3 画面
 
@@ -249,6 +251,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
+| `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
+| `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
@@ -295,3 +299,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `OnceMachineClient` | `adapter/command` の、PC の性能を1回だけ読んで覚える `MachineClient`。`VoiceUsecase` と `AppToolUsecase` に同じものを渡す | 人が決めた（2026-12-07、PR #184） |
 | `voice.Engines`・`voice.Engine.Clones` | domain/voice の、選べるエンジンを画面の順で返す関数と、録音から声を作れるエンジンかを返すメソッド（voice_list の engines） | 人が決めた（2026-12-07、PR #184） |
 | `agentconnection.AppToolVoicePlan`・`LocalTTSClient.Plan` | voice_plan の道具の名前と、usecase の port の、SSML を local-tts の plan にかけて区切りの JSON を返すメソッド（`adapter/command`） | 設計書の名前（道具 `voice_plan`・local-tts の `plan`）から導いた |
+
+### 2.8 再生の枠
+
+再生の枠は、動画の HTML を sandbox の iframe（`sandbox="allow-scripts"`）で別のオリジンにして開き、画面は中を直に読まずに postMessage でやり取りする。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `/videos/<動画のID>/<動画のフォルダの中のパス>` | 再生の枠で開く動画のファイルの住所。入口は `index.html` | 人が決めた（2026-12-07、PR #187） |
+| `VideoFileHandler` | `adapter/wails` の、完了の動画のファイルを動画のフォルダから配る部品。`AssetOptions.Middleware` に付ける | 人が決めた（2026-12-07、PR #187） |
+| `Video.Playable` | domain/video の、再生の枠で開ける（完了の）動画かを返すメソッド | 人が決めた（2026-12-07、PR #187） |
+| `motion-bridge.js` | `adapter/wails` に埋め込み、動画の `index.html` に差し込む台本。motion-deck の再生の部品と画面を postMessage でつなぐ | 人が決めた（2026-12-07、PR #187） |
+| `motion:hello`・`motion:start`・`motion:toggle`・`motion:ready`・`motion:failed`・`motion:position` | 画面と `motion-bridge.js` の間の知らせの `type`。台本が名乗る・時刻から再生を頼む・一時停止と再生を切り替える・再生の部品がそろった・そろわなかった・位置（`ms`）と再生中か（`playing`） | 人が決めた（2026-12-07、PR #187） |
+| `GuardRuntime` | `adapter/wails` の、画面以外から Wails の受け口への要求を 403 で断る Middleware。`/wails/runtime` は `x-wails-client-id` 付きの POST だけを通す。`AssetOptions.Middleware` のいちばん外側に付ける | 人が決めた（2026-12-07、PR #187） |
