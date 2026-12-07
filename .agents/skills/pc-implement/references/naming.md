@@ -395,3 +395,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | `watchSystemTheme`（`web/ui/src/lib/system-theme.ts`） | web/ui の、`<html>` の `data-theme` を端末の明暗（`prefers-color-scheme`）に合わせ、端末の明暗が変わるたびに当て直す関数。設定を持たないスマホアプリと公開ページが `main.tsx` で1回だけ呼ぶ。返す関数で見るのをやめる | 人が決めた（2026-12-07、PR #209） |
 | `theme.js`（`web/public/public/theme.js`） | 公開ページの、最初の描画の前に端末の明暗を当てる script。`index.html` が `<script src="/theme.js">` で読む（CSP の `script-src 'self'` に通すため、インラインにしない） | 人が決めた（2026-12-07、PR #209） |
+
+### 2.11 派生の作成
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `add_origin_scene`（行が無いとき） | `app_settings` の行が無ければ「どこから来たか」の場面を入れる（1 として扱う）。`appsetting.AddOriginScene` | 人が決めた（2026-12-07、PR #210） |
+| `DeckCueReader`・`Cues` | usecase の port。切り出し元のデッキの timeline.js から字幕を読む口。読めなければ依頼を作らない | 人が決めた（2026-12-07、PR #210） |
+| `VideoInspection.Title` | usecase。作り終えたデッキの script.json の title | 人が決めた（2026-12-07、PR #210） |
+| `Video.CheckCuttable`・`AdoptDeckTitle` | domain/video。切り出せる動画かと切り出し点の検査、作成の AI が付けた題を学習者が変えていなければ使う操作 | 人が決めた（2026-12-07、PR #210） |
+| `request.KindDeriveCreate`・`DeriveCreate` | domain/request。派生の作成の依頼の種類と、`NewDeriveCreate` に渡す材料 | 人が決めた（2026-12-07、PR #210） |
+| `VideoCutDialog`・`useVideoCut`・`useVideoCutForm` | pc の画面。ここから切り出すモーダルと、その判断のフック | 人が決めた（2026-12-07、PR #210） |
+| `useAgentModel` | pc の画面。動画を作る・ここから切り出すモーダルの、作成の AI とモデルの欄の判断 | 人が決めた（2026-12-07、PR #210） |
+| `ProjectPlayer` | pc の画面。再生の枠と、その横の「ここから切り出す」 | 人が決めた（2026-12-07、PR #210） |
