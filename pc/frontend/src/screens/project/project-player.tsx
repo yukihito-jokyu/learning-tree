@@ -21,7 +21,7 @@ export type ProjectPlayerProps = {
 // 開いている切り出しのモーダルの、切り出し元と時刻の初めの値
 type CutOpen = { video: VideoResponse; startMs: number };
 
-// 再生の枠と、その横の「ここから切り出す」（ui.md の「ツリー」の「切り出し点から「ここから切り出す」」。デザインの
+// 再生の枠と、その横の「ここから切り出す」（ui.md の「ツリー」の「再生の枠の横の「ここから切り出す」」。デザインの
 // BandMapD.dc.html の再生の枠の横の主ボタン）。開いている完了の動画の、再生している時刻から派生を頼めるようにする
 export function ProjectPlayer({ project, player, video }: ProjectPlayerProps) {
   const [cut, setCut] = useState<CutOpen | null>(null);
