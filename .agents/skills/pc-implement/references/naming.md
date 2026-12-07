@@ -201,7 +201,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画を削除する（`confirm=true`） | `video` | `Delete` | `useDeleteVideoMutation` |
 | 削除した動画を元に戻す | `video` | `Restore` | `useRestoreVideoMutation` |
 | 記録を読み取る（`op=deleted_videos`。プロジェクトの元に戻せる削除のまとまりを、削除した時刻の新しい順に返す。人が決めた（2026-12-08、PR #216）。`op=map` の `List` と分けるため `ListDeleted` にした） | `video` | `ListDeleted` | —（`deletedVideoListQueryOptions` で読む） |
-| 書き出しを頼む（features.md の「MP4とPowerPointに書き出す」の1〜2。集約は動画、動詞は 1.3 の「書き出す」。依頼の記録は `RequestExportRepository` で足す。作業役の案（人の確認待ち、#61）） | `video` | `Export` | `useExportVideoMutation` |
+| 書き出しを頼む（features.md の「MP4とPowerPointに書き出す」の1〜2。集約は動画、動詞は 1.3 の「書き出す」。依頼の記録は `RequestExportRepository` で足す。人が決めた（2026-12-08、PR #214）） | `video` | `Export` | `useExportVideoMutation` |
 | 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
 | 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
 | 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
@@ -227,7 +227,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | ここから切り出す（ui.md の「動画を作る・ここから切り出す」のここから切り出す） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCutDialog`） | `screens/project/` | なし（`/projects/$projectId` の再生の枠の横の「ここから切り出す」） |
 | 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 動画を削除する（ui.md の「動画のメニュー」の削除の確認） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoDeleteDialog`） | `screens/project/` | なし（帯の上の行の「…」の「削除する」） |
-| 動画を書き出す（ui.md の「動画のメニュー」の書き出す。作業役の案（人の確認待ち、#61）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4を書き出す」。完了の動画だけに出す） |
+| 動画を書き出す（ui.md の「動画のメニュー」の書き出す。メニューの文「MP4を書き出す」は人が決めた（2026-12-08、PR #214）。住所と `VideoExportDialog` は作業役の案（人の確認待ち、#61）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4を書き出す」。完了の動画だけに出す） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
@@ -284,7 +284,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `WATCHED_RANGE_INVALID_START_MS` | `watchedrange.ErrInvalidStartMs` | —（再生した範囲の保存は画面に誤りを出さず、再生を続けて次に送り直す。features.md の F010 の「異常・競合・中断」） |
 | `WATCHED_RANGE_INVALID_END_MS` | `watchedrange.ErrInvalidEndMs` | —（同じ） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
-| `REQUEST_INVALID_FORMATS` | `request.ErrInvalidFormats`（設計書の「書き出しを頼む」の INVALID_INPUT（field=formats）から 1.4 の規則で導いた） | 書き出す形式が正しくありません。 |
+| `REQUEST_INVALID_FORMATS` | `request.ErrInvalidFormats`（設計書の「書き出しを頼む」の INVALID_INPUT（field=formats）から 1.4 の規則で導いた。人が決めた（2026-12-08、PR #214）） | 書き出す形式が正しくありません。 |
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
 | `REQUEST_INVALID_AGENT` | `request.ErrInvalidAgent` | 作成のAIが正しくありません。 |
@@ -404,9 +404,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `request.Export`・`NewExport`・`Request.CompleteExport`・`Request.Formats`・`Request.Outputs`（`Record.Formats`・`Record.Outputs`） | domain/request の、書き出しの依頼を作る値と関数、書き出し終えて完了にする操作、形式（requests.params_json の `formats`）と書き出したファイルの場所（requests.result_json の `outputs`） | 作業役の案（人の確認待ち、#61） |
 | `Request.MakesVideo`・`Request.FirstStage` | domain/request の、動画を作る依頼か（取り消しで作成中の動画を消すのはこの依頼だけ）と、作成の処理役が最初に置く段階（書き出しは `export`） | 作業役の案（人の確認待ち、#61） |
 | `Video.MarkMP4Exported`・`Video.ContentRevision`・`Video.MP4Revision`（`Record.ContentRevision`・`Record.MP4Revision`）・`VideoRepository.UpdateMP4Revision` | domain/video の、MP4 を書き出した内容の版を写す操作と、data.md の videos の列 `content_revision`・`mp4_revision` の値と、それを書く port のメソッド | 列の名前は 1.1 から導いた。操作とメソッドの名前は作業役の案（人の確認待ち、#61） |
-| `RequestExportRepository`（`MaxQueuePosition`・`Create`） | usecase の port の、動画の usecase が書き出しの依頼を足すときに使う依頼の記録 | 作業役の案（人の確認待ち、#61）（`VideoDeletionRepository` にならった） |
-| `VideoClients`（`Folders`・`Waker`） | `NewVideoUsecase` の引数の、動画の usecase に渡す外とのつなぎをまとめた型（`RequestClients` と同じ形） | 作業役の案（人の確認待ち、#61） |
-| `CommandRunner.RenderMP4` | usecase の port の、motion-deck の render で動画のフォルダを MP4 に書き出すメソッド（`adapter/command`。一時のファイルに書いてから名前を変える） | 作業役の案（人の確認待ち、#61） |
+| `RequestExportRepository`（`MaxQueuePosition`・`Create`） | usecase の port の、動画の usecase が書き出しの依頼を足すときに使う依頼の記録 | 人が決めた（2026-12-08、PR #214）（`VideoDeletionRepository` にならった） |
+| `VideoClients`（`Folders`・`Waker`） | `NewVideoUsecase` の引数の、動画の usecase に渡す外とのつなぎをまとめた型（`RequestClients` と同じ形） | 人が決めた（2026-12-08、PR #214） |
+| `CommandRunner.RenderMP4` | usecase の port の、motion-deck の render で動画のフォルダを MP4 に書き出すメソッド（`adapter/command`。一時のファイルに書いてから名前を変える） | 人が決めた（2026-12-08、PR #214） |
 | `useVideoExport`・`exportFormats`・`formatsRuleText` | `screens/project/` の、書き出すモーダルの判断を持つフックと、形式の選択肢と、形式を選んでいないときの文 | 作業役の案（人の確認待ち、#61）（`useVideoRename` にならった） |
 | `DownloadIcon` | web/ui の、書き出すの項目のアイコン（Lucide の Download） | 作業役の案（人の確認待ち、#61） |
 
