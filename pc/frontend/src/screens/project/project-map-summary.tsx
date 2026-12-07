@@ -1,3 +1,4 @@
+import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import type { ErrorText } from "../../error-messages";
 
@@ -11,7 +12,7 @@ type ProjectMapSummaryProps = {
 };
 
 // 帯のマップの上の行。派生の本数と表示中の本数（要件定義の「隠れた本数が分かる」）と、「すべて閉じる」（派生があるときだけ）。
-// 開き閉じを保存できなかったときは、その下に誤りの文を出す
+// 開き閉じを保存できなかったときは、その下に Banner で誤りを出す（pc rules 10.7）
 export function ProjectMapSummary({ derivedCount, shownCount, onCollapseAll, branchError }: ProjectMapSummaryProps) {
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
@@ -24,9 +25,7 @@ export function ProjectMapSummary({ derivedCount, shownCount, onCollapseAll, bra
         </Button>
       )}
       {branchError === null ? null : (
-        <p role="alert" className="w-full text-caption text-destructive">
-          {`${branchError.title}${branchError.description}`}
-        </p>
+        <Banner kind="destructive" title={branchError.title} description={branchError.description} className="w-full" />
       )}
     </div>
   );

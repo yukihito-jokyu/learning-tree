@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -87,11 +87,13 @@ describe("ProjectBandMap の枝の開き閉じ", () => {
     expect(screen.queryByRole("button", { name: "すべて閉じる" })).toBeNull();
   });
 
-  it("開き閉じを保存できなかったときは、上の行に誤りの文を出す", () => {
+  it("開き閉じを保存できなかったときは、上の行の下に要点と次にすることを分けた Banner を出す", () => {
     renderBranches(branchVideos(false), {
       ...branchHandlers(),
       branchError: { title: "保存できませんでした。", description: "もう一度お試しください。" },
     });
-    expect(screen.getByRole("alert").textContent).toBe("保存できませんでした。もう一度お試しください。");
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("保存できませんでした。").dataset.slot).toBe("alert-title");
+    expect(within(alert).getByText("もう一度お試しください。").dataset.slot).toBe("alert-description");
   });
 });
