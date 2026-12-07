@@ -229,19 +229,17 @@ func cancelWaitOf(ctx context.Context) time.Duration {
 	return cancelWait
 }
 
-// openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決める。
-// Claude Code には、学習者の設定（フック・CLAUDE.md・プラグイン）を読ませないよう settingSources を空にして渡す。
+// openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決め、
+// 依頼のモデルがあれば session/set_config_option で変える（selectModel）。
 // mcpServers には、アプリの道具のサーバーを、依頼の ID と一度だけの鍵のファイルのパスを環境変数に載せて渡す。
 func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt, keyFile string) (sdk.SessionId, error) {
 	setupCtx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 
-	req := sdk.NewSessionRequest{Cwd: in.Cwd, McpServers: mcpServers(lc.tools, in.RequestID, keyFile)}
-	if lc.agent == agentconnection.AgentClaudeCode {
-		req.Meta = sdk.Meta{"claudeCode": json.RawMessage(`{"options":{"settingSources":[]}}`)}
-	}
-
-	sess, err := lc.conv.conn.NewSession(setupCtx, req)
+	sess, err := lc.conv.conn.NewSession(
+		setupCtx,
+		newSessionRequest(lc.agent, in.Cwd, mcpServers(lc.tools, in.RequestID, keyFile)),
+	)
 	if err != nil {
 		return "", sessionErrorOf(lc, fmt.Errorf("session/new: %w", err), "")
 	}
@@ -254,7 +252,22 @@ func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt, keyF
 		return "", sessionErrorOf(lc, fmt.Errorf("session/set_mode: %w", err), "")
 	}
 
+	if err := selectModel(setupCtx, lc, sess.SessionId, sess.ConfigOptions, in.Model); err != nil {
+		return "", err
+	}
+
 	return sess.SessionId, nil
+}
+
+// newSessionRequest は、session/new の要求を作る。Claude Code には、学習者の設定（フック・CLAUDE.md・プラグイン）を
+// 読ませないよう settingSources を空にして渡す。
+func newSessionRequest(agent agentconnection.Agent, cwd string, servers []sdk.McpServer) sdk.NewSessionRequest {
+	req := sdk.NewSessionRequest{Cwd: cwd, McpServers: servers}
+	if agent == agentconnection.AgentClaudeCode {
+		req.Meta = sdk.Meta{"claudeCode": json.RawMessage(`{"options":{"settingSources":[]}}`)}
+	}
+
+	return req
 }
 
 // writeToolKey は、一度だけの鍵を、自分だけが読める 0700 のフォルダの 0600 のファイルに書き、そのパスと消す関数を返す。

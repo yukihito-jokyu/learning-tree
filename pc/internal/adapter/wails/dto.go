@@ -150,6 +150,8 @@ type CreateRequestRequest struct {
 	Title       string  `json:"title"`
 	Description string  `json:"description"`
 	Agent       *string `json:"agent"`
+	// Model は作成の AI のモデルの値。null は「指定しない」（作成の AI の既定のモデル）
+	Model *string `json:"model"`
 }
 
 // CreateRequestResponse は、作った依頼と動画の ID。
@@ -172,10 +174,12 @@ type RequestResponse struct {
 	Revision      int64   `json:"revision"`
 	Origin        string  `json:"origin"`
 	Agent         *string `json:"agent"`
-	Instruction   *string `json:"instruction"`
-	ErrorSummary  *string `json:"errorSummary"`
-	CreatedAt     int64   `json:"createdAt"`
-	Stage         *string `json:"stage"`
+	// Model は作成の AI のモデルの値。null は「指定しない」
+	Model        *string `json:"model"`
+	Instruction  *string `json:"instruction"`
+	ErrorSummary *string `json:"errorSummary"`
+	CreatedAt    int64   `json:"createdAt"`
+	Stage        *string `json:"stage"`
 	// StartedAt は処理役が取り出した日時（UTC のミリ秒）
 	StartedAt *int64  `json:"startedAt"`
 	LastLine  *string `json:"lastLine"`
@@ -200,6 +204,7 @@ func newRequestListResponse(out *usecase.RequestListOutput) RequestListResponse 
 			Revision:      item.Revision,
 			Origin:        item.Origin,
 			Agent:         nilIfEmpty(item.Agent),
+			Model:         nilIfEmpty(item.Model),
 			Instruction:   nilIfEmpty(item.Instruction),
 			ErrorSummary:  nilIfEmpty(item.ErrorSummary),
 			CreatedAt:     item.CreatedAt.UnixMilli(),
@@ -429,10 +434,19 @@ type ReconnectAgentConnectionRequest struct {
 
 // AgentConnectionResponse は画面に返す、1つの作成の AI とのつながり。State は disconnected・connecting・connected、
 // Reason はつながっていない理由（node_not_found・install_failed・start_failed・handshake_failed・login_required・exited）で、ほかは空。
+// Models は、つないだときに読んだモデルの一覧（設計書の「記録を読み取る」の op=agent_models）。connected でないときと
+// 読めなかったときは空。
 type AgentConnectionResponse struct {
-	Agent  string `json:"agent"`
-	State  string `json:"state"`
-	Reason string `json:"reason"`
+	Agent  string               `json:"agent"`
+	State  string               `json:"state"`
+	Reason string               `json:"reason"`
+	Models []AgentModelResponse `json:"models"`
+}
+
+// AgentModelResponse は、作成の AI のモデルの1つ。Value は依頼と設定に持つ値、Name は画面に示す表示名。
+type AgentModelResponse struct {
+	Value string `json:"value"`
+	Name  string `json:"name"`
 }
 
 // AgentConnectionListResponse は画面に返す、作成の AI とのつながりの一覧。

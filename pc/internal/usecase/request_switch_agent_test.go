@@ -21,20 +21,33 @@ func TestRequestUsecase_SwitchAgent(t *testing.T) {
 	tests := []struct {
 		name      string
 		updateErr error
-		target    string // 変える依頼の名前。「AIの要らない待ち」は作成の AI が要らない種類の待ちの依頼。空なら requestID をそのまま使う
+		settings  map[string]string // 設定の記録。nil なら Codex の既定のモデルだけを保存している
+		listErr   error             // 設定を読むと返すエラー
+		target    string            // 変える依頼の名前。「AIの要らない待ち」は作成の AI が要らない種類の待ちの依頼。空なら requestID をそのまま使う
 		requestID string
 		revision  int64
 		agent     string
 		wantAgent request.Agent
+		wantModel string
 		wantErr   error
 	}{
 		{
-			name:   "待ちの依頼は、Codex に変え、版を上げて知らせる",
-			target: "待ち", revision: 1, agent: "codex", wantAgent: request.AgentCodex,
+			name:   "待ちの依頼は、Codex に変え、モデルを Codex の既定にし、版を上げて知らせる",
+			target: "待ち", revision: 1, agent: "codex", wantAgent: request.AgentCodex, wantModel: "gpt-6.2-sol",
 		},
 		{
-			name:   "今と同じ AI でも、版を上げて書く",
+			name:   "今と同じ AI でも、版を上げて書き、既定を保存していなければモデルは指定しない（空）にする",
 			target: "待ち", revision: 1, agent: "claude_code", wantAgent: request.AgentClaudeCode,
+		},
+		{
+			name:     "既定のモデルが空の文字列なら、指定しない（空）にする",
+			settings: map[string]string{"default_model_codex": ""},
+			target:   "待ち", revision: 1, agent: "codex", wantAgent: request.AgentCodex,
+		},
+		{
+			name:   "設定を読めなければエラーを包んで返し、書かない",
+			target: "待ち", revision: 1, agent: "codex", listErr: errFake,
+			wantErr: errFake,
 		},
 		{
 			name:   "作成中の依頼は、今の状態 running の StateConflictError",
@@ -97,14 +110,7 @@ func TestRequestUsecase_SwitchAgent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			byName, requests := buildReorderQueue(queue, tt.updateErr)
-			noAgent := request.Reconstruct(request.Record{
-				ID: request.NewID(), ProjectID: project.NewID(), Kind: request.Kind("export"),
-				Origin: request.OriginPC, State: request.StateWaiting, QueuePosition: 4, Revision: 1,
-				CreatedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
-			})
-			byName["AIの要らない待ち"] = noAgent
-			requests.requests = append(requests.requests, noAgent)
+			byName, requests := buildSwitchQueue(queue, tt.updateErr)
 
 			requestID := tt.requestID
 			if tt.target != "" {
@@ -113,7 +119,10 @@ func TestRequestUsecase_SwitchAgent(t *testing.T) {
 
 			notifier := &fakeNotifier{}
 			uc := NewRequestUsecase(
-				RequestRecords{Requests: requests},
+				RequestRecords{
+					Requests: requests,
+					Settings: &fakeAppSettingRepository{settings: savedOrCodexModel(tt.settings), err: tt.listErr},
+				},
 				recordingTxManager{},
 				notifier,
 				RequestClients{Waker: &fakeQueueWaker{}, Progress: &fakeQueueWaker{}},
@@ -138,8 +147,43 @@ func TestRequestUsecase_SwitchAgent(t *testing.T) {
 
 			target := byName[tt.target]
 			checkAgentSwitched(t, requests, target, got, tt.wantAgent)
+
+			checkModelSaved(t, requests, target, tt.wantModel)
+
 			checkNotified(t, notifier, []string{"queue_changed:" + target.ID().String()})
 		})
+	}
+}
+
+// buildSwitchQueue は、queue の並びに、作成の AI が要らない種類の待ちの依頼（「AIの要らない待ち」）を足す。
+func buildSwitchQueue(queue []reorderFixture, updateErr error) (map[string]*request.Request, *fakeRequestRepository) {
+	byName, requests := buildReorderQueue(queue, updateErr)
+	noAgent := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: project.NewID(), Kind: request.Kind("export"),
+		Origin: request.OriginPC, State: request.StateWaiting, QueuePosition: 4, Revision: 1,
+		CreatedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+	})
+	byName["AIの要らない待ち"] = noAgent
+	requests.requests = append(requests.requests, noAgent)
+
+	return byName, requests
+}
+
+// savedOrCodexModel は、settings が nil なら Codex の既定のモデルだけを保存した設定を返す。
+func savedOrCodexModel(settings map[string]string) map[string]string {
+	if settings == nil {
+		return map[string]string{"default_model_codex": "gpt-6.2-sol"}
+	}
+
+	return settings
+}
+
+// checkModelSaved は、UpdateAgent で target のモデルを want にしたことを確かめる。
+func checkModelSaved(t *testing.T, requests *fakeRequestRepository, target *request.Request, want string) {
+	t.Helper()
+
+	if w := map[request.ID]string{target.ID(): want}; !maps.Equal(requests.savedModels, w) {
+		t.Errorf("書いたモデル = %v, want %v", requests.savedModels, w)
 	}
 }
 

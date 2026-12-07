@@ -177,6 +177,17 @@ func TestQueueWorker_drain(t *testing.T) {
 			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
 		},
 		{
+			name:   "依頼のモデルに変えられないと、別のモデルで作らずに失敗にする",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.agents.err = &agentconnection.SessionError{Failure: agentconnection.FailureModelUnavailable}
+			},
+			wantStates:  []request.State{request.StateFailed},
+			wantSummary: summaryModelUnavailable,
+			wantPrompts: 1,
+			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
+		},
+		{
 			name:   "接続が切れると失敗にする",
 			agents: []request.Agent{request.AgentClaudeCode},
 			prepare: func(run *workerRun) {
@@ -245,6 +256,39 @@ func TestQueueWorker_drain(t *testing.T) {
 
 			tt.checkRecords(t, run, waiting)
 			tt.checkSignals(t, run)
+		})
+	}
+}
+
+func TestQueueWorker_drain_model(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		model string
+	}{
+		{name: "依頼のモデルを作成の AI に渡す", model: "haiku"},
+		{name: "モデルを指定しない依頼は空で渡す（AIの既定のまま）", model: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			run, waiting := newWorkerRun(t, request.AgentClaudeCode)
+			r := waiting[0].request
+			run.requests.requests[0] = request.Reconstruct(request.Record{
+				ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
+				TemplateID: r.TemplateID(), Agent: r.Agent(), Model: tt.model, Instruction: r.Instruction(),
+				State: r.State(), QueuePosition: r.QueuePosition(), CreatedAt: r.CreatedAt(),
+			})
+
+			run.w.drain(t.Context())
+
+			prompts := run.agents.promptsSent()
+			if len(prompts) != 1 || prompts[0].Model != tt.model {
+				t.Fatalf("送った指示 = %+v, want モデル %q の1つ", prompts, tt.model)
+			}
 		})
 	}
 }

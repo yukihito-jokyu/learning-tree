@@ -38,11 +38,14 @@ const (
 	summaryShutdown     = "PCアプリを終了したため中断した"
 	summaryDisconnected = "作成のAIとの接続が切れた"
 	summaryLoginNeeded  = "作成のAIにログインが要る"
-	summaryNoKind       = "この種類の依頼はまだ作れない"
-	summaryCanceled     = "取り消したため止めた"
-	noticeMissingTools  = "作成に要る道具が足りないため、作成を止めています。"
-	noticeToolCheck     = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
-	noticeWorkerFailed  = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
+	// summaryModelUnavailable は、依頼のモデルに変えられなかったとき（設計書の「作成のAIのセッションで指示文を送る」の
+	// model_unavailable。error_summary は「選んだモデルが使えません」）。
+	summaryModelUnavailable = "選んだモデルが使えません"
+	summaryNoKind           = "この種類の依頼はまだ作れない"
+	summaryCanceled         = "取り消したため止めた"
+	noticeMissingTools      = "作成に要る道具が足りないため、作成を止めています。"
+	noticeToolCheck         = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
+	noticeWorkerFailed      = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
 )
 
 // QueueWorkerRecords は、QueueWorker が読み書きする記録。
@@ -596,6 +599,7 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 		Cwd:          p.FolderPath(),
 		OutputFolder: folder,
 		Text:         r.Prompt(folder, p.Voice()),
+		Model:        r.Model(),
 		Shutdown:     shutdown,
 		RequestID:    r.ID().String(),
 		ToolKey:      key,
@@ -655,6 +659,9 @@ func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder strin
 		return failed(summaryLoginNeeded)
 	case agentconnection.FailureDisconnected:
 		return failed(summaryDisconnected)
+	case agentconnection.FailureModelUnavailable:
+		// 黙って別のモデルで作らない（設計書の判断「作成のAIのモデルは依頼ごとに選び…」）
+		return failed(summaryModelUnavailable)
 	case agentconnection.FailureRPCError:
 		return failed("作成のAIがエラーを返した: " + se.Error())
 	}

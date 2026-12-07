@@ -29,6 +29,7 @@ export type {
     AddVoiceResponse,
     AgentConnectionListResponse,
     AgentConnectionResponse,
+    AgentModelResponse,
     AppSettingListResponse,
     AppSettingResponse,
     CancelRequestRequest,

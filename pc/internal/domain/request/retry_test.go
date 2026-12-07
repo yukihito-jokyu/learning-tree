@@ -18,7 +18,7 @@ func TestRequest_Retry(t *testing.T) {
 		state   request.State
 		wantErr error
 	}{
-		{name: "失敗は待ちに戻り、並びを最後にして、要約と時刻を消す", state: request.StateFailed},
+		{name: "失敗は待ちに戻り、並びを最後にして、要約と時刻を消す。作成の AI とモデルはそのまま", state: request.StateFailed},
 		{name: "待ちは試せず ErrInvalidTransition", state: request.StateWaiting, wantErr: request.ErrInvalidTransition},
 		{name: "作成中は試せず ErrInvalidTransition", state: request.StateRunning, wantErr: request.ErrInvalidTransition},
 		{name: "取り消し中は試せず ErrInvalidTransition", state: request.StateCanceling, wantErr: request.ErrInvalidTransition},
@@ -31,8 +31,16 @@ func TestRequest_Retry(t *testing.T) {
 			t.Parallel()
 
 			r := request.Reconstruct(request.Record{
-				ID: request.NewID(), Kind: request.KindRootCreate, Agent: request.AgentClaudeCode, State: tt.state,
-				ErrorSummary: "声を作れなかった", QueuePosition: 2, Revision: 4, StartedAt: at, FinishedAt: at,
+				ID:            request.NewID(),
+				Kind:          request.KindRootCreate,
+				Agent:         request.AgentClaudeCode,
+				Model:         "haiku",
+				State:         tt.state,
+				ErrorSummary:  "声を作れなかった",
+				QueuePosition: 2,
+				Revision:      4,
+				StartedAt:     at,
+				FinishedAt:    at,
 			})
 
 			err := r.Retry(7)
@@ -49,6 +57,10 @@ func TestRequest_Retry(t *testing.T) {
 			}
 
 			got := view(r.State(), r.Revision(), r.ErrorSummary(), !r.StartedAt().IsZero(), !r.FinishedAt().IsZero())
+			if r.Agent() != request.AgentClaudeCode || r.Model() != "haiku" {
+				t.Errorf("作成の AI = %s モデル %q, want claude_code モデル haiku", r.Agent(), r.Model())
+			}
+
 			if got != want || r.QueuePosition() != wantPosition {
 				t.Errorf("依頼 = %s 並び %d, want %s 並び %d", got, r.QueuePosition(), want, wantPosition)
 			}

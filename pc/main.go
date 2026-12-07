@@ -257,9 +257,18 @@ func prepare(
 	}
 
 	notifier := wails.NewNotifier(app.Event)
-	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ, acp.ToolServer{
-		Command: exe, Args: []string{toolServerArg}, URL: "http://" + toolListener.Addr().String(), KeyDir: cfg.TmpDir,
-	})
+	agents := acp.NewClient(
+		acp.Dirs{Agents: cfg.AgentsDir, Data: cfg.DataDir},
+		agentEnv.Shell,
+		agentEnv.HomeDir,
+		agentEnv.Environ,
+		acp.ToolServer{
+			Command: exe,
+			Args:    []string{toolServerArg},
+			URL:     "http://" + toolListener.Addr().String(),
+			KeyDir:  cfg.TmpDir,
+		},
+	)
 	commands := command.NewClient(
 		agentEnv.Shell,
 		agentEnv.Environ,
@@ -287,7 +296,8 @@ func prepare(
 	)
 
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
-	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
+	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
+	settings := usecase.NewAppSettingUsecase(settingRepo, folders, connections)
 	tts := command.NewLocalTTSClient(
 		agentEnv.Shell,
 		agentEnv.Environ,
@@ -320,7 +330,13 @@ func prepare(
 		},
 		sqlite.NewTxManager(db),
 		notifier,
-		usecase.RequestClients{Waker: worker, Progress: worker, Canceler: worker, Folders: folders},
+		usecase.RequestClients{
+			Waker:    worker,
+			Progress: worker,
+			Canceler: worker,
+			Folders:  folders,
+			Models:   connections,
+		},
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 	// 性能を読む命令は、声の画面・起動の Inspect・声の道具のどれが読み始めても、アプリの終了で止める（終了の手順8で取り消し、

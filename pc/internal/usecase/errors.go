@@ -128,6 +128,7 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidTemplateID, code: "REQUEST_INVALID_TEMPLATE_ID"},
 	{err: request.ErrInvalidDescription, code: "REQUEST_INVALID_DESCRIPTION"},
 	{err: request.ErrInvalidAgent, code: "REQUEST_INVALID_AGENT"},
+	{err: request.ErrInvalidModel, code: "REQUEST_INVALID_MODEL"},
 	{err: request.ErrInvalidRequestID, code: "REQUEST_INVALID_REQUEST_ID"},
 	{err: request.ErrInvalidDirection, code: "REQUEST_INVALID_DIRECTION"},
 	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},

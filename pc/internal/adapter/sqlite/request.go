@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -37,6 +38,7 @@ func (r *RequestRepository) Create(ctx context.Context, req *request.Request) er
 			origin,
 			template_id,
 			agent,
+			model,
 			instruction,
 			state,
 			queue_position,
@@ -44,6 +46,7 @@ func (r *RequestRepository) Create(ctx context.Context, req *request.Request) er
 			created_at
 		)
 		VALUES (
+			?,
 			?,
 			?,
 			?,
@@ -67,6 +70,7 @@ func (r *RequestRepository) Create(ctx context.Context, req *request.Request) er
 		string(req.Origin()),
 		req.TemplateID().String(),
 		string(req.Agent()),
+		nullIfEmpty(req.Model()),
 		req.Instruction(),
 		string(req.State()),
 		req.QueuePosition(),
@@ -135,6 +139,7 @@ func (r *RequestRepository) ListQueue(ctx context.Context) ([]usecase.QueuedRequ
 			r.origin,
 			r.template_id,
 			r.agent,
+			r.model,
 			r.instruction,
 			r.state,
 			r.queue_position,
@@ -172,6 +177,7 @@ func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*reque
 			r.origin,
 			r.template_id,
 			r.agent,
+			r.model,
 			r.instruction,
 			r.state,
 			r.queue_position,
@@ -205,6 +211,7 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.origin,
 			r.template_id,
 			r.agent,
+			r.model,
 			r.instruction,
 			r.state,
 			r.queue_position,
@@ -233,6 +240,7 @@ func (r *RequestRepository) FindAdjacentWaiting(
 			r.origin,
 			r.template_id,
 			r.agent,
+			r.model,
 			r.instruction,
 			r.state,
 			r.queue_position,
@@ -273,7 +281,7 @@ func (r *RequestRepository) UpdatePosition(ctx context.Context, req *request.Req
 			AND revision = ?
 	`
 
-	return r.updateWaiting(ctx, q, req.QueuePosition(), req)
+	return r.updateWaiting(ctx, q, req, req.QueuePosition())
 }
 
 // UpdateInstruction は、待ちのままで保存した版が req.Revision() - 1 のときだけ、指示文と版を書き換える。
@@ -289,34 +297,33 @@ func (r *RequestRepository) UpdateInstruction(ctx context.Context, req *request.
 			AND revision = ?
 	`
 
-	return r.updateWaiting(ctx, q, req.Instruction(), req)
+	return r.updateWaiting(ctx, q, req, req.Instruction())
 }
 
-// UpdateAgent は、待ちのままで保存した版が req.Revision() - 1 のときだけ、作成の AI と版を書き換える。
-// 処理役が先に取り出した（待ちでなくなった）ときと版が違うときは、書かずに usecase.ErrRevisionConflict を返す。
+// UpdateAgent は、待ちのままで保存した版が req.Revision() - 1 のときだけ、作成の AI・モデル・版を書き換える。
+// モデルの空は NULL（指定しない）にする。処理役が先に取り出した（待ちでなくなった）ときと版が違うときは、
+// 書かずに usecase.ErrRevisionConflict を返す。
 func (r *RequestRepository) UpdateAgent(ctx context.Context, req *request.Request) error {
 	const q = `
 		UPDATE requests
 		SET
 			agent = ?,
+			model = ?,
 			revision = ?
 		WHERE id = ?
 			AND state = 'waiting'
 			AND revision = ?
 	`
 
-	return r.updateWaiting(ctx, q, string(req.Agent()), req)
+	return r.updateWaiting(ctx, q, req, string(req.Agent()), nullIfEmpty(req.Model()))
 }
 
-// updateWaiting は、待ちの依頼の1つの列と版を書き換える条件付きの更新 q を、value・新しい版・ID・保存した版の順の値で流す。
+// updateWaiting は、待ちの依頼の列と版を書き換える条件付きの更新 q を、values・新しい版・ID・保存した版の順の値で流す。
 // 1行も変わらなければ（待ちでないか版が違えば）usecase.ErrRevisionConflict を返す。
-func (r *RequestRepository) updateWaiting(ctx context.Context, q string, value any, req *request.Request) error {
-	res, err := conn(ctx, r.db).ExecContext(ctx, q,
-		value,
-		req.Revision(),
-		req.ID().String(),
-		req.Revision()-1,
-	)
+func (r *RequestRepository) updateWaiting(ctx context.Context, q string, req *request.Request, values ...any) error {
+	args := append(slices.Clone(values), req.Revision(), req.ID().String(), req.Revision()-1)
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, args...)
 	if err != nil {
 		return fmt.Errorf("update waiting request: %w", err)
 	}
@@ -349,11 +356,12 @@ func findRequest(row *sql.Row) (*request.Request, error) {
 
 func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 	var (
-		id, projectID, kind, origin, state                    string
-		videoID, templateID, agent, instruction, errorSummary sql.Null[string]
-		title                                                 sql.Null[string]
-		position, revision, createdAt                         int64
-		startedAt, finishedAt                                 sql.Null[int64]
+		id, projectID, kind, origin, state             string
+		videoID, templateID, agent, model, instruction sql.Null[string]
+		errorSummary                                   sql.Null[string]
+		title                                          sql.Null[string]
+		position, revision, createdAt                  int64
+		startedAt, finishedAt                          sql.Null[int64]
 	)
 
 	err := row.Scan(
@@ -364,6 +372,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		&origin,
 		&templateID,
 		&agent,
+		&model,
 		&instruction,
 		&state,
 		&position,
@@ -387,6 +396,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Origin:        request.Origin(origin),
 			TemplateID:    template.ID(templateID.V),
 			Agent:         request.Agent(agent.V),
+			Model:         model.V,
 			Instruction:   instruction.V,
 			State:         request.State(state),
 			QueuePosition: position,
@@ -398,4 +408,9 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 		}),
 		Title: title.V,
 	}, nil
+}
+
+// nullIfEmpty は、空の文字列を NULL にする（requests.model の NULL は「指定しない」）。
+func nullIfEmpty(s string) sql.Null[string] {
+	return sql.Null[string]{V: s, Valid: s != ""}
 }

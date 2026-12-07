@@ -15,7 +15,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * List は、作成の AI ごとの今のつながりを返す（左のメニューの下と設定の接続の表示）。
+ * List は、作成の AI ごとの今のつながりと、つないだときに読んだモデルの一覧を返す
+ * （左のメニューの下と設定の接続の表示、設計書の「記録を読み取る」の op=agent_models）。
+ * 一覧を読めなかったときは、その理由をログに残す。
  */
 export function List(): $CancellablePromise<$models.AgentConnectionListResponse | null> {
     return $Call.ByID(2280074126);

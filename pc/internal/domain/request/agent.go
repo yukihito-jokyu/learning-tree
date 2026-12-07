@@ -31,12 +31,13 @@ func (r *Request) CheckAgentSwitchable() error {
 	return nil
 }
 
-// SwitchAgent は、待ちの依頼の作成の AI を agent に変え、版を1つ上げる
+// SwitchAgent は、待ちの依頼の作成の AI を agent に、モデルを model（新しい AI の設定の既定。空は「指定しない」）に変え、版を1つ上げる
 // （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。
 // 今と同じ AI でも版を上げる（画面が持っている版で送り直すと REVISION_CONFLICT になり、二重に動かないようにするため）。
 // 選んだ AI とつながっていなくても変える。つながるまで待ちのまま残り、もう一方へは移さない（設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
 // 変えられなければ CheckAgentSwitchable と同じエラーを、agent が正しくなければ ErrInvalidAgent を返し、どちらも変えない。
-func (r *Request) SwitchAgent(agent Agent) error {
+// モデルだけを変える操作は無い。AI を変えたら、モデルは新しい AI の既定に戻す（設計書の判断「作成のAIのモデルは依頼ごとに選び…」）。
+func (r *Request) SwitchAgent(agent Agent, model string) error {
 	if err := r.CheckAgentSwitchable(); err != nil {
 		return err
 	}
@@ -46,6 +47,7 @@ func (r *Request) SwitchAgent(agent Agent) error {
 	}
 
 	r.agent = agent
+	r.model = model
 	r.revision++
 
 	return nil
