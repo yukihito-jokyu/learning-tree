@@ -100,8 +100,8 @@ func (s *VoiceService) CheckRecording(ctx context.Context, req CheckRecordingReq
 	return &CheckRecordingResponse{Seconds: out.Seconds}, nil
 }
 
-// Add は声を登録する（設計書の「声を登録する（VoiceService.Add）」）。voice add が失敗したときは、local-tts の出力の末尾を
-// reason に付けて返す（設計書の failed）。ほかの誤りの中身（パス・FFmpeg の出力）はログにだけ残す。
+// Add は声を登録する（設計書の「声を登録する（VoiceService.Add）」）。voice add が失敗したときは VOICE_ADD_FAILED のコードだけを
+// 返し、local-tts の出力の末尾はログと登録の行にだけ残す（設計書の failed）。ほかの誤りの中身（パス・FFmpeg の出力）もログにだけ残す。
 func (s *VoiceService) Add(ctx context.Context, req AddVoiceRequest) (*AddVoiceResponse, error) {
 	out, err := s.uc.Add(ctx, usecase.AddVoiceInput{
 		Name:       req.Name,

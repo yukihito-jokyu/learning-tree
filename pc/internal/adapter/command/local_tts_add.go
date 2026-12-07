@@ -24,7 +24,11 @@ const (
 	addOutputs = "outputs"
 
 	// 打ち切ったときと確認の文が無いときの理由の文。local-tts の出力の末尾を続けて付ける。
-	addTimeoutText  = "声を作る処理が10分で終わらなかったため、打ち切りました。"
+	addTimeoutText = "声を作る処理が10分で終わらなかったため、打ち切りました。"
+	// addNoOutputText は、出力を残さずに0以外で終わったときの理由。%d は終了値
+	addNoOutputText = "local-tts が理由を出さずに終わりました（終了値 %d）。"
+	// addNoStartText は、出力を残さず、終了値も無いまま終わったとき（起動できなかったなど）の理由
+	addNoStartText  = "local-tts を動かせませんでした。"
 	addNoSampleText = "声を作る処理は終わりましたが、確認の文ができませんでした。"
 )
 
@@ -125,10 +129,19 @@ func addError(ctx, runCtx context.Context, err error, tail string) error {
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		reason = joinReason(addTimeoutText, tail)
 	} else if reason == "" {
-		reason = err.Error()
+		reason = noOutputText(err)
 	}
 
 	return fmt.Errorf("local-tts voice add: %w: %w", &usecase.VoiceAddError{Reason: reason}, err)
+}
+
+// noOutputText は、出力を残さずに終わった voice add の理由を、終了値の分かる日本語の文にする（英語の誤りの文を残さない）。
+func noOutputText(err error) string {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return fmt.Sprintf(addNoOutputText, exit.ExitCode())
+	}
+
+	return addNoStartText
 }
 
 // joinReason は、理由の文に出力の末尾を改行でつなぐ。末尾が無ければ文だけにする。

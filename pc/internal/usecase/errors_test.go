@@ -22,11 +22,10 @@ func TestDescribeError(t *testing.T) {
 		wantKnown        bool
 	}{
 		{
-			name:       "voice add の失敗は、local-tts の出力の末尾を付けて VOICE_ADD_FAILED",
-			err:        fmt.Errorf("add voice: %w", &VoiceAddError{Reason: "engine voxcpm2 is not installed"}),
-			wantCode:   "VOICE_ADD_FAILED",
-			wantReason: "engine voxcpm2 is not installed",
-			wantKnown:  true,
+			name:      "voice add の失敗は、local-tts の出力の末尾を付けずに VOICE_ADD_FAILED",
+			err:       fmt.Errorf("add voice: %w", &VoiceAddError{Reason: "engine voxcpm2 is not installed"}),
+			wantCode:  "VOICE_ADD_FAILED",
+			wantKnown: true,
 		},
 		{
 			name: "既定のテンプレートは、既定にしているプロジェクトの名前を付けて TEMPLATE_IS_DEFAULT",

@@ -140,10 +140,10 @@ const messages: Record<string, ErrorText> = {
     title: "許可の確認がありません。",
     description: "自分の声か、本人から使う許可を得た声であることを確かめてください。",
   },
-  // 説明は local-tts の出力の末尾（error.cause.reason）に置き換えて出す
+  // local-tts の出力の末尾は画面に出さない（中核が登録の行とログに残す）
   VOICE_ADD_FAILED: {
     title: "声を作れませんでした。",
-    description: "入力はそのまま残しています。理由を確かめてから、もう一度お試しください。",
+    description: "入力はそのまま残しています。「使うエンジン」の準備の状態を確かめてから、もう一度お試しください。",
   },
   TTS_NOT_READY: {
     title: "local-tts がこの PC にまだ用意されていません。",

@@ -51,6 +51,13 @@ func TestLocalTTSClient_AddVoice(t *testing.T) {
 			wantRecords: true,
 		},
 		{
+			name:        "出力を残さずに0以外で終われば、英語の誤りの文でなく終了値の分かる文を理由にする",
+			uv:          "exit 1\n",
+			wantErr:     &usecase.VoiceAddError{},
+			wantReason:  "local-tts が理由を出さずに終わりました（終了値 1）。",
+			wantRecords: true,
+		},
+		{
 			name:        "確認の文が無ければ、そのことを理由にする",
 			uv:          "echo 'done'\n",
 			wantErr:     &usecase.VoiceAddError{},

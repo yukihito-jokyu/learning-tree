@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import type { ErrorText } from "../../error-messages";
-import { codeMessage, errorCode, errorReason } from "../../error-messages";
+import { codeMessage, errorCode } from "../../error-messages";
 import { useAddVoiceMutation, useSaveVoiceMutation } from "../../queries/voice";
 import { isCloneEngine } from "./use-voice-default";
 import type { RecordingState } from "./use-voice-recording";
@@ -40,14 +40,12 @@ export type VoiceCreateOptions = {
   resetRecording: () => void;
 };
 
-// 声の登録で断られたときに Banner に出す文。名前の誤りは欄の下に出すので null にする
+// 声の登録で断られたときに Banner に出す文。名前の誤りは欄の下に出すので null にする。voice add の失敗（VOICE_ADD_FAILED）も
+// 日本語の文だけを出し、local-tts の出力の末尾は中核が登録の行とログに残す（試しの読み上げと同じ扱い）
 function bannerOf(error: unknown, source: "mic" | "file"): ErrorText | null {
   const code = errorCode(error);
   if (code === "VOICE_REGISTRATION_INVALID_NAME") {
     return null;
-  }
-  if (code === "VOICE_ADD_FAILED") {
-    return { title: codeMessage(code).title, description: errorReason(error) ?? codeMessage(code).description };
   }
   if (code === "STATE_CONFLICT") {
     return busyText;

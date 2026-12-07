@@ -135,7 +135,7 @@ describe("useVoiceCreate", () => {
 describe("useVoiceCreate の失敗", () => {
   const failCases: Array<{ name: string; error: Error; title: string; focus: string }> = [
     {
-      name: "声を作れなかったら、local-tts の理由を出す",
+      name: "声を作れなかったら、日本語の文と次にすることを出し、local-tts の出力は出さない",
       error: recordingError("VOICE_ADD_FAILED", undefined, "engine not installed"),
       title: "声を作れませんでした。",
       focus: "声を作る",
@@ -172,7 +172,8 @@ describe("useVoiceCreate の失敗", () => {
         expect(screen.getByText(tt.title)).toBeTruthy();
       });
       if (tt.name.startsWith("声を作れなかったら")) {
-        expect(screen.getByText("engine not installed")).toBeTruthy();
+        expect(screen.getByText(/「使うエンジン」の準備の状態を確かめてから/u)).toBeTruthy();
+        expect(screen.queryByText(/engine not installed/u)).toBeNull();
       }
       expect(screen.getByLabelText<HTMLInputElement>("声の名前").value).toBe("my-voice-2");
       expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);

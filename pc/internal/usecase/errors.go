@@ -70,7 +70,8 @@ var (
 )
 
 // VoiceAddError は、local-tts の voice add が失敗したか、打ち切ったか、確認の文が無かったことを表す（設計書の「声を登録する
-// （VoiceService.Add）」の failed）。Reason は local-tts の出力の末尾か、打ち切った・確認の文が無いことの文で、画面にそのまま示す。
+// （VoiceService.Add）」の failed）。Reason は local-tts の出力の末尾か、打ち切った・確認の文が無いことの文で、登録の行の error と
+// ログにだけ残し、画面には返さない（画面は日本語の文だけを示す。試しの読み上げと同じ扱い）。
 type VoiceAddError struct {
 	Reason string
 }
@@ -85,7 +86,7 @@ type StateConflictError struct {
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
-// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED と VOICE_ADD_FAILED、CurrentState は STATE_CONFLICT、
+// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
 // Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT、
 // Seconds は VOICE_INVALID_RECORDING のうち長さが範囲の外のとき（測った長さ）だけ入る。
 type ErrorInfo struct {
@@ -164,8 +165,8 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
 	}
 
-	if failed, ok := errors.AsType[*VoiceAddError](err); ok {
-		return ErrorInfo{Code: "VOICE_ADD_FAILED", Reason: failed.Reason}, true
+	if _, ok := errors.AsType[*VoiceAddError](err); ok {
+		return ErrorInfo{Code: "VOICE_ADD_FAILED"}, true
 	}
 
 	var names, projectNames []string
