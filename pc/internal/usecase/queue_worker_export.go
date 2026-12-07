@@ -16,7 +16,8 @@ import (
 
 // formatNames は、書き出しの形式の、失敗の要約と知らせに出す名前。
 var formatNames = map[request.Format]string{
-	request.FormatMP4: "MP4",
+	request.FormatMP4:  "MP4",
+	request.FormatPPTX: "PowerPoint",
 }
 
 // runExport は、書き出しの依頼の形式ごとに、motion-deck の書き出しの命令を動画のフォルダに対して直接実行する
@@ -69,13 +70,16 @@ func (w *QueueWorker) runExport(ctx context.Context, r *request.Request) outcome
 	return outcome{kind: outcomeDone, outputs: outputs, title: v.Title()}
 }
 
-// export は、形式 f の書き出しの命令を実行し、出力の末尾を返す。
+// export は、形式 f の書き出しの命令（MP4 は render、PowerPoint は pptx）を実行し、出力の末尾を返す。
 func (w *QueueWorker) export(ctx context.Context, f request.Format, folder, out string) (string, error) {
-	if f == request.FormatMP4 {
+	switch f {
+	case request.FormatMP4:
 		return w.clients.Commands.RenderMP4(ctx, folder, out)
+	case request.FormatPPTX:
+		return w.clients.Commands.RenderPPTX(ctx, folder, out)
+	default:
+		return "", fmt.Errorf("%w: %s", request.ErrInvalidFormats, f)
 	}
-
-	return "", fmt.Errorf("%w: %s", request.ErrInvalidFormats, f)
 }
 
 // logExportFailure は、書き出しの命令の失敗の出力と、それより前に書き出せたファイルの場所をログに残す。

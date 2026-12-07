@@ -30,7 +30,7 @@ const (
 	KindRootCreate Kind = "root_create"
 	// KindDeriveCreate は、用語と時刻から派生を作る。
 	KindDeriveCreate Kind = "derive_create"
-	// KindExport は、完了の動画を MP4 に書き出す（設計書の「MP4とPowerPointに書き出す」）。作成の AI を通さない。
+	// KindExport は、完了の動画を MP4 と PowerPoint の一方か両方に書き出す（設計書の「MP4とPowerPointに書き出す」）。作成の AI を通さない。
 	KindExport Kind = "export"
 )
 

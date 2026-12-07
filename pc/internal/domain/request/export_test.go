@@ -26,8 +26,15 @@ func TestParseFormats(t *testing.T) {
 		{name: "空は ErrInvalidFormats", input: []string{}, wantErr: request.ErrInvalidFormats},
 		{name: "nil は ErrInvalidFormats", input: nil, wantErr: request.ErrInvalidFormats},
 		{name: "知らない形式は ErrInvalidFormats", input: []string{"gif"}, wantErr: request.ErrInvalidFormats},
-		{name: "まだ作っていない pptx は ErrInvalidFormats", input: []string{"pptx"}, wantErr: request.ErrInvalidFormats},
+		{name: "PowerPoint を受ける", input: []string{"pptx"}, want: []request.Format{request.FormatPPTX}},
+		{
+			name:  "両方を送られた順のまま受ける",
+			input: []string{"pptx", "mp4"},
+			want:  []request.Format{request.FormatPPTX, request.FormatMP4},
+		},
 		{name: "重なりは ErrInvalidFormats", input: []string{"mp4", "mp4"}, wantErr: request.ErrInvalidFormats},
+		{name: "3つ以上は ErrInvalidFormats", input: []string{"mp4", "pptx", "mp4"}, wantErr: request.ErrInvalidFormats},
+		{name: "大文字の PowerPoint は ErrInvalidFormats", input: []string{"PPTX"}, wantErr: request.ErrInvalidFormats},
 		{name: "大文字は ErrInvalidFormats", input: []string{"MP4"}, wantErr: request.ErrInvalidFormats},
 	}
 
@@ -71,6 +78,10 @@ func TestNewExport(t *testing.T) {
 		wantErr error
 	}{
 		{name: "完了の動画の MP4 の書き出しを待ちで作る", video: videoOf(video.StateReady), formats: mp4},
+		{
+			name: "完了の動画の MP4 と PowerPoint の書き出しを待ちで作る", video: videoOf(video.StateReady),
+			formats: []request.Format{request.FormatMP4, request.FormatPPTX},
+		},
 		{
 			name:    "形式が空なら ErrInvalidFormats",
 			video:   videoOf(video.StateReady),
@@ -120,8 +131,8 @@ func TestNewExport(t *testing.T) {
 			got := fmt.Sprintf("%s %s %s %s %q %q %v %s %d %v %v %v %s %v",
 				r.ProjectID(), r.VideoID(), r.Kind(), r.Origin(), r.Agent(), r.Instruction(), r.Formats(), r.State(),
 				r.QueuePosition(), r.Revision(), r.CreatedAt(), r.NeedsAgent(), r.FirstStage(), r.MakesVideo())
-			want := fmt.Sprintf("%s %s export pc %q %q [mp4] waiting 7 0 %v false export false",
-				projectID, tt.video.ID(), "", "", now)
+			want := fmt.Sprintf("%s %s export pc %q %q %v waiting 7 0 %v false export false",
+				projectID, tt.video.ID(), "", "", tt.formats, now)
 
 			if got != want {
 				t.Errorf("NewExport() = %s, want %s", got, want)
@@ -135,9 +146,27 @@ func TestFormat_OutputPath(t *testing.T) {
 
 	folder := filepath.Join(string(filepath.Separator)+"p", "videos", "v-1")
 
-	got := request.FormatMP4.OutputPath(folder)
-	if want := filepath.Join(folder, "out", "v-1.mp4"); got != want {
-		t.Errorf("OutputPath() = %s, want %s", got, want)
+	tests := []struct {
+		name   string
+		format request.Format
+		want   string
+	}{
+		{name: "MP4 は out/<フォルダ名>.mp4", format: request.FormatMP4, want: filepath.Join(folder, "out", "v-1.mp4")},
+		{
+			name:   "PowerPoint は out/<フォルダ名>.pptx",
+			format: request.FormatPPTX,
+			want:   filepath.Join(folder, "out", "v-1.pptx"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.format.OutputPath(folder); got != tt.want {
+				t.Errorf("OutputPath() = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 
