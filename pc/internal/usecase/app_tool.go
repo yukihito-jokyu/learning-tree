@@ -379,12 +379,33 @@ func (uc *AppToolUsecase) log(ctx context.Context, id request.ID, tool, output s
 	_ = uc.records.Logs.Append(context.WithoutCancel(ctx), l)
 }
 
+// logStep は、deck_voice が動かした命令 name の、うまくいったときの出力を依頼のログに1行残す（設計書の「motion-deck・
+// local-ttsの命令を実行する」の「標準出力と標準エラーはrequest_logsに残す」。命令ごとに1行。人が決めた、2026-12-07、
+// PR #198）。答えの行より先に残すので、後の命令が失敗しても残る。書けなくても作業は続ける。
+func (uc *AppToolUsecase) logStep(ctx context.Context, id request.ID, name, output string) {
+	l, err := requestlog.New(id, requestlog.LevelInfo,
+		"app_tool "+string(agentconnection.AppToolDeckVoice)+" "+name+": "+output, uc.now())
+	if err != nil {
+		return
+	}
+
+	//nolint:errcheck // ログの1行で、書けなくても声の作業は変わらないので返す
+	_ = uc.records.Logs.Append(context.WithoutCancel(ctx), l)
+}
+
 // commandOutput は、ログに残す命令の出力を返す。deck_ の道具は答えの文（deck_still は静止画の並び）で、
 // guide は命令ではなく説明の文なので、voice_list は今の声の一覧で長く、録音の文字起こしを含むので残さない。
 func commandOutput(tool string, out *AppToolOutput) string {
 	if out == nil || len(out.Content) == 0 || tool == string(agentconnection.AppToolGuide) ||
 		tool == string(agentconnection.AppToolVoiceList) {
 		return ""
+	}
+
+	// deck_voice の命令の出力は logStep が命令ごとの行に残したので、答えの1行目（要約）だけにする
+	if tool == string(agentconnection.AppToolDeckVoice) {
+		first, _, _ := strings.Cut(out.Content[0].Text, "\n")
+
+		return first
 	}
 
 	return out.Content[0].Text
@@ -626,7 +647,7 @@ func (uc *AppToolUsecase) deckVoice(
 
 	key := jobKey{RequestID: sess.RequestID, Tool: agentconnection.AppToolDeckVoice, Path: deck}
 	job := uc.startJob(ctx, sess.Done, key, "", func(ctx context.Context) (*AppToolOutput, error) {
-		return uc.narrate(ctx, sel, deck)
+		return uc.narrate(ctx, sess.RequestID, sel, deck)
 	})
 
 	return uc.await(ctx, key, job, "同じ deck で deck_voice")
@@ -656,8 +677,17 @@ func (uc *AppToolUsecase) await(ctx context.Context, key jobKey, job *toolJob, a
 // narrate は、deck の SSML を motion-deck の ssml で作り直し、motion.hash が今の値と違うか WAV の無いシーンだけを sel の声で
 // local-tts の speak にかけて narration/scenes に置き、最後に timeline で時間軸を作る（docs/detailed/voice/common.md の判断
 // 「デッキのナレーションは…」）。SSML の印が speak の記録に足りなければ、そのシーンを置かずに STEP_FAILED にする。
-func (uc *AppToolUsecase) narrate(ctx context.Context, sel voice.Selection, deck string) (*AppToolOutput, error) {
+func (uc *AppToolUsecase) narrate(
+	ctx context.Context,
+	id request.ID,
+	sel voice.Selection,
+	deck string,
+) (*AppToolOutput, error) {
 	scenes, ssml, err := uc.clients.Decks.SSMLDeck(ctx, deck)
+	if ssml != "" {
+		uc.logStep(ctx, id, "ssml", ssml)
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("ssml: %w", err)
 	}
@@ -701,6 +731,8 @@ func (uc *AppToolUsecase) narrate(ctx context.Context, sel voice.Selection, deck
 	if err != nil {
 		return nil, fmt.Errorf("timeline: %w", err)
 	}
+
+	uc.logStep(ctx, id, "timeline", timeline)
 
 	return textOutput(narrationText(made, len(scenes), "ssml の出力：\n"+ssml+"\ntimeline の出力：\n"+timeline)), nil
 }

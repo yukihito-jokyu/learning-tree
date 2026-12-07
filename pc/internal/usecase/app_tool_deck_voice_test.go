@@ -150,6 +150,80 @@ func TestAppToolUsecase_Call_deckVoice(t *testing.T) {
 	}
 }
 
+// TestAppToolUsecase_Call_deckVoiceLogs は、ssml と timeline の出力を命令ごとに依頼のログへ1行ずつ残し、ssml の出力が
+// 長くても timeline の行が残ることと、後の命令が失敗しても ssml の行が残ることを確かめる。
+func TestAppToolUsecase_Call_deckVoiceLogs(t *testing.T) {
+	t.Parallel()
+
+	longSSML := strings.Repeat("シーンの SSML を書いた（長い出力の行）\n", 80)
+
+	tests := []struct {
+		name        string
+		ssmlOut     string
+		ssmlReadErr error
+		ssmlErr     error // local-tts の speak の誤り
+		stepErrs    map[string]error
+		wantLogs    []string // 行ごとの始まり
+	}{
+		{
+			name: "ssml の出力が長くても、timeline の出力を別の行に残し、答えの行は要約だけにする", ssmlOut: longSSML,
+			wantLogs: []string{
+				"info app_tool deck_voice ssml: シーンの SSML を書いた",
+				"info app_tool deck_voice timeline: end: 印を使う（2 個）",
+				"info app_tool deck_voice: ok: ナレーションと時間軸を作った。声を作ったシーンは 2（intro, end）、" +
+					"原稿が変わらず前の声のままのシーンは 0。",
+			},
+		},
+		{
+			name: "timeline が失敗しても、ssml の出力の行は残る", ssmlOut: "2 シーンの SSML を書いた",
+			stepErrs: map[string]error{"timeline": &StepError{Output: "motion timeline: exit status 1\ntimeline の誤り"}},
+			wantLogs: []string{
+				"info app_tool deck_voice ssml: 2 シーンの SSML を書いた",
+				"warn app_tool deck_voice: STEP_FAILED: timeline: ",
+			},
+		},
+		{
+			name: "speak が失敗しても、ssml の出力の行は残る", ssmlOut: "2 シーンの SSML を書いた",
+			ssmlErr: &StepError{Output: "local-tts speak: exit status 1: ERROR"},
+			wantLogs: []string{
+				"info app_tool deck_voice ssml: 2 シーンの SSML を書いた",
+				"warn app_tool deck_voice: STEP_FAILED: speak scene intro: ",
+			},
+		},
+		{
+			name: "ssml の後に SSML を読めなくても、ssml の出力の行は残る", ssmlOut: "2 シーンの SSML を書いた",
+			ssmlReadErr: &StepError{Output: "SSML のフォルダを読めない: permission denied"},
+			wantLogs: []string{
+				"info app_tool deck_voice ssml: 2 シーンの SSML を書いた",
+				"warn app_tool deck_voice: STEP_FAILED: ssml: ",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			decks := &fakeMotionDeckClient{
+				text:        "end: 印を使う（2 個）",
+				ssml:        []DeckSSML{{Scene: "intro", SSML: introSSML}, {Scene: "end", SSML: endSSML}},
+				ssmlOut:     tt.ssmlOut,
+				ssmlReadErr: tt.ssmlReadErr,
+				stepErrs:    tt.stepErrs,
+			}
+			f := newSpeakFixture(t, "voicevox:3", nil, &fakeLocalTTSClient{ssmlErr: tt.ssmlErr}, &fakeFolderClient{})
+			f.uc.clients.Decks = decks
+
+			if _, err := f.uc.Call(t.Context(), deckVoiceInput(f, "")); err != nil && len(tt.stepErrs) == 0 &&
+				tt.ssmlErr == nil && tt.ssmlReadErr == nil {
+				t.Fatalf("Call() error = %v", err)
+			}
+
+			checkLogLines(t, f.logs.of(f.id), tt.wantLogs)
+		})
+	}
+}
+
 // TestAppToolUsecase_Call_deckVoiceRunning は、40秒で終わらない deck_voice を中核で続け、作成中はその動画のほかの deck_ の
 // 道具と voice_speak を BUSY で断り、呼び直しで結果を1回返すことを、時間を進めずに確かめる。
 func TestAppToolUsecase_Call_deckVoiceRunning(t *testing.T) {
@@ -233,6 +307,26 @@ func TestAppToolUsecase_Call_deckVoiceWaitsSpeak(t *testing.T) {
 	})
 }
 
+// checkLogLines は、ログの行が want と同じ数で、それぞれ want の行で始まり、答えの行に命令の出力を重ねていないことを確かめる。
+func checkLogLines(t *testing.T, got, want []string) {
+	t.Helper()
+
+	for _, l := range got {
+		if strings.Contains(l, "の出力：") {
+			t.Errorf("答えの行に命令の出力が重なっている: %q", l)
+		}
+	}
+
+	same := len(got) == len(want)
+	for i := 0; same && i < len(got); i++ {
+		same = strings.HasPrefix(got[i], want[i])
+	}
+
+	if !same {
+		t.Errorf("logs = %q, want 始まりが %q", got, want)
+	}
+}
+
 // checkBusy は、deck_voice の作成中に、同じ依頼の deck_ の道具と voice_speak を、デッキの場所によらず BUSY で断り、
 // 命令を呼ばないことを確かめる。
 func checkBusy(t *testing.T, f speakFixture, decks *fakeMotionDeckClient) {
@@ -292,8 +386,8 @@ func checkDeckVoice(t *testing.T, run deckVoiceRun, want deckVoiceWant) {
 		t.Errorf("motion-deck の命令 = %q, want %q", got, want.calls)
 	}
 
-	if l := run.f.logs.of(run.f.id); want.log != "" && (len(l) != 1 || !strings.HasPrefix(l[0], want.log)) {
-		t.Errorf("logs = %q, want 1 line starting with %q", l, want.log)
+	if l := run.f.logs.of(run.f.id); want.log != "" && (len(l) == 0 || !strings.HasPrefix(l[len(l)-1], want.log)) {
+		t.Errorf("logs = %q, want 最後の行が %q で始まる", l, want.log)
 	}
 
 	if want.code != "" {

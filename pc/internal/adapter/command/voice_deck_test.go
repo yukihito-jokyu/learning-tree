@@ -52,6 +52,14 @@ func TestClient_SSMLDeck(t *testing.T) {
 			wantArgs: "ssml <deck>", wantErr: "英字が残る文",
 		},
 		{
+			name: "ssml の後に SSML のフォルダを読めなければ、命令の出力を誤りと一緒に返す",
+			node: "echo \"$@\" > \"$HOME/args\"\nmkdir -p \"$3/build\"\n" +
+				"printf x > \"$3/build/ssml\"\necho 'SSML を書いた'\n",
+			wantArgs:   "ssml <deck>",
+			wantOutput: "SSML を書いた\n",
+			wantErr:    "SSML のフォルダを読めない",
+		},
+		{
 			name: "build がデッキの外へのリンクなら、外を消さずに命令の失敗にする", node: wrote, linkBuild: true,
 			wantErr: "前の SSML を消せない",
 		},

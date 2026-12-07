@@ -1748,17 +1748,20 @@ func (r fakeAppToolSessionReader) AppToolSession() AppToolSession { return r.ses
 
 // fakeMotionDeckClient は、呼ばれた命令を calls に「命令 引数」の形で残し、決まった答えを返す。
 // deck_voice では、ssml が SSMLDeck の答え、hashes がシーンごとの前の motion.hash、placed が置いた声、
-// stepErrs が命令（ssml・timeline・place）ごとの誤り。mu で守る。
+// stepErrs が命令（ssml・timeline・place）ごとの誤り。ssmlOut は ssml の出力（空なら ssml ok）、ssmlReadErr は ssml の後に
+// SSML を読めない誤り（出力と一緒に返す）。mu で守る。
 type fakeMotionDeckClient struct {
-	text     string
-	stills   *DeckStills
-	err      error // 設定すると全メソッドがこのエラーを返す
-	ssml     []DeckSSML
-	hashes   map[string]string
-	stepErrs map[string]error
-	mu       sync.Mutex
-	calls    []string
-	placed   []DeckNarration
+	text        string
+	stills      *DeckStills
+	err         error // 設定すると全メソッドがこのエラーを返す
+	ssml        []DeckSSML
+	hashes      map[string]string
+	stepErrs    map[string]error
+	ssmlOut     string
+	ssmlReadErr error
+	mu          sync.Mutex
+	calls       []string
+	placed      []DeckNarration
 }
 
 func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.GuideSection) (string, error) {
@@ -1784,7 +1787,16 @@ func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckS
 		return nil, "", err
 	}
 
-	return c.ssml, "ssml ok", nil
+	out := c.ssmlOut
+	if out == "" {
+		out = "ssml ok"
+	}
+
+	if c.ssmlReadErr != nil {
+		return nil, out, c.ssmlReadErr
+	}
+
+	return c.ssml, out, nil
 }
 
 func (c *fakeMotionDeckClient) NarrationHash(_ context.Context, _, scene string) (string, error) {

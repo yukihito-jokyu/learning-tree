@@ -471,7 +471,7 @@ type MotionDeckClient interface {
 	// StillDeck は、scenes（空ならすべて）の各文の終わりの静止画のうち、page 回目の24枚を返す。
 	StillDeck(ctx context.Context, deck string, scenes []string, page int) (*DeckStills, error)
 	// SSMLDeck は、deck の build/ssml を消してから ssml を動かし、できたシーンごとの SSML をシーンの ID の順に、命令の出力と
-	// 一緒に返す。
+	// 一緒に返す。ssml がうまくいった後に SSML を読めないときも、命令の出力を誤りと一緒に返す。
 	SSMLDeck(ctx context.Context, deck string) ([]DeckSSML, string, error)
 	// NarrationHash は、deck の narration/scenes/<scene>.json の motion.hash を返す。.json か同じ名前の .wav が無いか、
 	// hash を読めなければ空を返す。
