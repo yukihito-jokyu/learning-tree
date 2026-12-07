@@ -272,6 +272,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `INVALID_ARGUMENT` | 同じ（`agentconnection.ErrInvalidTool`・`ErrInvalidSection`・`ErrInvalidDeck`・`ErrInvalidTitle`・`ErrInvalidScenes`・`ErrInvalidPage`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
 | `OUTSIDE_FOLDER` | 同じ（`usecase.ErrOutsideFolder`。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
 | `STEP_FAILED` | 同じ（`*usecase.StepError` と、表に無い誤り。人が決めた（2026-12-07、PR #179）） | —（作成のAIに返す） |
+| `TTS_NOT_READY`（声の道具） | 設計書の声の道具の「local-ttsのdoctorが失敗するとTTS_NOT_READY」（`usecase.ErrAppToolTTSNotReady`。名前は `ErrAppTool<コード>` の前例から導いた） | —（作成のAIに返す） |
 
 ### 2.7 アプリの道具のつなぎ
 
@@ -283,3 +284,5 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `LEARNING_TREE_TOOLS_URL` | 道具のサーバーが受ける環境変数。中核の受け口の住所 | 人が決めた（2026-12-07、PR #179） |
 | `LEARNING_TREE_TOOLS_KEY_FILE` | 道具のサーバーが受ける環境変数。一度だけの鍵を書いた 0600 のファイルのパス | 人が決めた（2026-12-07、PR #179） |
 | `LEARNING_TREE_REQUEST_ID` | 道具のサーバーが受ける環境変数。作成中の依頼の ID | 人が決めた（2026-12-07、PR #179） |
+| `AppToolRecords` | `AppToolUsecase` が読み書きするアプリの記録をまとめた型（依頼・プロジェクト・設定・ログ） | `QueueWorkerRecords`・`ProjectRecords` の前例から導いた |
+| `AppToolClients` | `AppToolUsecase` が呼ぶ外とのつなぎをまとめた型（フォルダ・motion-deck・local-tts・VOICEVOX ENGINE・PC の性能） | `QueueWorkerClients`・`VoiceClients` の前例から導いた |
