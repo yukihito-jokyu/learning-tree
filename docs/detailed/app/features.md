@@ -467,7 +467,7 @@ flowchart TD
   n4["作成中の取り消しは、確認の後で遷移「running → canceling（作成中を取り消す）」によりcancelingにし、処理役へ止めるよう伝える。処理役が止まったのを確かめてから遷移「c…"]
   n5["失敗の取り消しは遷移「failed → canceled（失敗をやめる）」でcanceledにする。もう一度試すは、遷移「failed → waiting（もう一度試す）」でwaitingに戻…"]
   n6["キューを止めるとき、作成中があれば遷移「active → stopping（キューを止める）」でstopping、無ければ遷移「active → stopped（キューを止める）」でstopp…"]
-  n7["結果: 操作の後の依頼の状態とrevisionを返し、画面へqueue_changedを知らせる。"]
+  n7["結果: 操作の後の依頼の状態とrevisionを返し、画面へqueue_changedを知らせる。帯が変わる操作（作成中の動画の行を消す取り消しと、もう一度試す）では、map_changedも知らせる。"]
   n0 --> n1
   n1 --> n2
   n2 --> n3
@@ -484,7 +484,7 @@ flowchart TD
 
 ### 結果
 
-操作の後の依頼の状態とrevisionを返し、画面へqueue_changedを知らせる。
+操作の後の依頼の状態とrevisionを返し、画面へqueue_changedを知らせる。帯が変わる操作（作成中の動画の行を消す取り消しと、もう一度試す）では、map_changedも知らせる。
 [作成キュー](ui.md#UI008) — STATE_CONFLICTは「状態が変わりました」と示して読み直す。 / 作成中は、段階（台本・声・書き出し）と始まってからの時間と、作成のAIの最後の1行を示す（学習者が決めた）。段階は、アプリの道具の呼出しから中核が決める（声の道具なら声、書き出しの命令なら書き出し、ほかは台本）。失敗はerror_summaryを、依頼のAIとつながっていないときと上限のときはその旨と戻る時刻を示す。各依頼にClaude CodeかCodexかを示す。<br>[スマホアプリ キューと設定](ui.md#UI013) — CODE_INVALIDは「コードが違うか期限が切れています」と示す。 / 失敗した依頼があれば印を付ける。
 
 ### 異常・競合・中断

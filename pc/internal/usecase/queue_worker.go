@@ -229,19 +229,19 @@ func (w *QueueWorker) AppToolSession() AppToolSession {
 // 確定の後に、取り消し済みにした依頼の作りかけのフォルダを消す。
 func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 	var (
-		ids      []string
+		failed   []failedLeft
 		canceled []canceledLeft
 	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
 		now := w.now()
 
-		failedIDs, err := w.failInterrupted(ctx, now)
+		left, err := w.failInterrupted(ctx, now)
 		if err != nil {
 			return err
 		}
 
-		ids = failedIDs
+		failed = left
 
 		canceled, err = w.cancelLeftCanceling(ctx, now)
 		if err != nil {
@@ -254,8 +254,11 @@ func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 		return err
 	}
 
-	for _, id := range ids {
-		w.notifier.QueueChanged(ctx, id)
+	// 失敗にした依頼は、作成の処理役の失敗（finish）と同じく、帯の「失敗」を付けるために map_changed も出す
+	// （common.md の TR003）
+	for _, f := range failed {
+		w.notifier.QueueChanged(ctx, f.requestID)
+		w.notifier.MapChanged(ctx, f.projectID)
 	}
 
 	for _, c := range canceled {
@@ -265,6 +268,12 @@ func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// failedLeft は、起動の回復処理で失敗にした依頼と、その依頼のプロジェクト。
+type failedLeft struct {
+	requestID string
+	projectID string
 }
 
 // canceledLeft は、起動の回復処理で取り消し済みにした依頼と、確定の後に消す作りかけのフォルダ。
@@ -433,14 +442,14 @@ func (w *QueueWorker) toolsReady(ctx context.Context) (bool, error) {
 	return message == "", nil
 }
 
-// failInterrupted は、作成中のまま残った依頼を失敗にし、ログに中断の理由を書いて、その ID を返す。
-func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]string, error) {
+// failInterrupted は、作成中のまま残った依頼を失敗にし、ログに中断の理由を書いて、その ID とプロジェクトを返す。
+func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]failedLeft, error) {
 	running, err := w.records.Requests.ListByState(ctx, request.StateRunning)
 	if err != nil {
 		return nil, fmt.Errorf("list running requests: %w", err)
 	}
 
-	ids := make([]string, 0, len(running))
+	out := make([]failedLeft, 0, len(running))
 
 	for _, r := range running {
 		if err = r.Fail(summaryInterrupted, now); err != nil {
@@ -455,10 +464,10 @@ func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]str
 			return nil, err
 		}
 
-		ids = append(ids, r.ID().String())
+		out = append(out, failedLeft{requestID: r.ID().String(), projectID: r.ProjectID().String()})
 	}
 
-	return ids, nil
+	return out, nil
 }
 
 // releaseHeldSlot は、実行枠が埋まったままなら空ける。
