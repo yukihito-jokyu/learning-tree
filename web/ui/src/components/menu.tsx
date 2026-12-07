@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { createContext, use, useCallback, useId, useImperativeHandle, useRef, useState } from "react";
+import { showInTopLayer, watchViewportMove } from "@learning-tree/ui/lib/top-layer";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 type MenuProps = {
@@ -57,13 +58,9 @@ function moveFocus(menu: HTMLElement | null, key: string) {
 }
 
 // 一覧を最上層（popover）に出し、開くボタンの下に align の端をそろえて置く。画面の下に入りきらなければ上に置く。
-// 最上層に出すので、置く面（帯のマップの foreignObject やカード）の大きさで切れず、後に描くほかの段にも隠れない。
-// jsdom（テスト）は popover を開けないので、開けるときだけ最上層に出す
+// 最上層に出すので、置く面（帯のマップの foreignObject やカード）の大きさで切れず、後に描くほかの段にも隠れない
 function placeList(list: HTMLElement, trigger: HTMLElement, align: "start" | "end") {
-  if ("showPopover" in list) {
-    list.setAttribute("popover", "manual");
-    list.showPopover();
-  }
+  showInTopLayer(list);
   const button = trigger.getBoundingClientRect();
   const left = align === "start" ? button.left : button.right - list.offsetWidth;
   list.style.setProperty("left", `${Math.max(left, 0)}px`);
@@ -100,12 +97,7 @@ function showList(list: HTMLElement, { trigger, align, target, returnTo, onAway 
     }
     onAway();
   };
-  window.addEventListener("scroll", away, true);
-  window.addEventListener("resize", away);
-  return () => {
-    window.removeEventListener("scroll", away, true);
-    window.removeEventListener("resize", away);
-  };
+  return watchViewportMove(away);
 }
 
 // 晴天の Menu（rules 3.1）。アイコンだけのボタンで、操作の一覧を開く。PC だけで使う。

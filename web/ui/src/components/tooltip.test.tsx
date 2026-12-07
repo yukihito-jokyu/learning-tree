@@ -35,11 +35,13 @@ function hover(element: HTMLElement) {
   fireEvent.pointerEnter(element, { pointerType: "mouse" });
 }
 
-function renderButton() {
+type Placement = { side?: "top" | "bottom"; align?: "start" | "center" | "end" };
+
+function renderButton(placement: Placement = {}) {
   render(
     <>
       <button type="button">前</button>
-      <Tooltip label="順番を1つ上げる">
+      <Tooltip label="順番を1つ上げる" {...placement}>
         <button type="button" aria-label="順番を1つ上げる">
           ↑
         </button>
@@ -189,34 +191,20 @@ describe("Tooltip の見た目と読み上げ", () => {
     expect(button.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it.each([
-    { name: "既定は上の真ん中", props: {}, want: ["bottom-full", "left-1/2", "-translate-x-1/2"] },
-    { name: "下の右端", props: { side: "bottom", align: "end" } as const, want: ["top-full", "right-0"] },
-    { name: "上の左端", props: { align: "start" } as const, want: ["bottom-full", "left-0"] },
-  ])("吹き出しの見た目（$name）", ({ props, want }) => {
-    render(
-      <Tooltip label="再生する" {...props}>
-        <button type="button" aria-label="再生する">
-          ▶
-        </button>
-      </Tooltip>,
-    );
-    focus(screen.getByRole("button", { name: "再生する" }));
+  it("吹き出しの見た目", () => {
+    const { button } = renderButton();
+    focus(button);
     wait(showDelayMs);
-    const tooltip = bubble();
-    if (tooltip === null) {
-      throw new Error("吹き出しが出ていない");
-    }
     for (const name of [
-      ...want,
       "bg-foreground",
       "text-background",
       "text-caption",
       "rounded-sm",
       "max-w-60",
       "z-20",
+      "fixed",
     ]) {
-      expect(tooltip.classList).toContain(name);
+      expect(bubble()?.classList).toContain(name);
     }
   });
 
@@ -241,5 +229,101 @@ describe("Tooltip の見た目と読み上げ", () => {
     hover(trigger);
     wait(showDelayMs);
     expect(shown()).toBe(true);
+  });
+});
+
+// 置き場所の確かめに使う窓と吹き出しの大きさと、吹き出しと包む枠の間（mt-1・-mt-1 の 4px）。jsdom は配置を計算しないので差し替える
+const view = { width: 1280, height: 720 } as const;
+const bubbleSize = { width: 120, height: 30 } as const;
+const gapPx = 4;
+
+type Rect = { left: number; top: number; width: number; height: number };
+
+// 包む枠は wrapper の位置に置き、吹き出しは style の left と top に、side の余白（mt-1 か -mt-1）を足した所にあるとみなす
+function fakeLayout(wrapper: Rect) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(bubbleSize.width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(bubbleSize.height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(this: HTMLElement) {
+    if (this.dataset.slot === "tooltip-content") {
+      const margin = this.classList.contains("mt-1") ? gapPx : -gapPx;
+      const left = Number(this.style.getPropertyValue("left").replace("px", ""));
+      const top = Number(this.style.getPropertyValue("top").replace("px", "")) + margin;
+      return DOMRect.fromRect({ x: left, y: top, ...bubbleSize });
+    }
+    return DOMRect.fromRect({ x: wrapper.left, y: wrapper.top, width: wrapper.width, height: wrapper.height });
+  });
+  vi.spyOn(globalThis, "innerWidth", "get").mockReturnValue(view.width);
+  vi.spyOn(globalThis, "innerHeight", "get").mockReturnValue(view.height);
+}
+
+function renderPlaced(placement: Placement) {
+  focus(renderButton(placement).button);
+  wait(showDelayMs);
+  const placed = bubble()?.getBoundingClientRect();
+  return { left: placed?.left, top: placed?.top };
+}
+
+const middle = { left: 600, top: 300, width: 44, height: 44 } as const;
+
+describe("Tooltip の置き場所", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    { name: "既定は上の真ん中", props: {}, wrapper: middle, want: { left: 562, top: 266 } },
+    {
+      name: "下の左端",
+      props: { side: "bottom", align: "start" } as const,
+      wrapper: middle,
+      want: { left: 600, top: 348 },
+    },
+    {
+      name: "下の右端",
+      props: { side: "bottom", align: "end" } as const,
+      wrapper: middle,
+      want: { left: 524, top: 348 },
+    },
+    {
+      name: "窓の右の端からはみ出すときは、右の端に寄せる",
+      props: { side: "bottom", align: "start" } as const,
+      wrapper: { ...middle, left: 1236 },
+      want: { left: 1160, top: 348 },
+    },
+    {
+      name: "窓の左の端からはみ出すときは、左の端に寄せる",
+      props: {},
+      wrapper: { ...middle, left: 0 },
+      want: { left: 0, top: 266 },
+    },
+    {
+      name: "下の窓の端に入りきらないときは、上に置く",
+      props: { side: "bottom", align: "start" } as const,
+      wrapper: { ...middle, top: 676 },
+      want: { left: 600, top: 642 },
+    },
+    {
+      name: "上の窓の端に入りきらないときは、下に置く",
+      props: {},
+      wrapper: { ...middle, top: 0 },
+      want: { left: 562, top: 48 },
+    },
+  ])("$name", ({ props, wrapper, want }) => {
+    fakeLayout(wrapper);
+    expect(renderPlaced(props)).toEqual(want);
+  });
+
+  it.each([
+    { name: "画面を送る", event: "scroll" },
+    { name: "窓の大きさが変わる", event: "resize" },
+  ])("$name と消える", ({ event }) => {
+    const { button } = renderButton();
+    hover(button);
+    wait(showDelayMs);
+    expect(shown()).toBe(true);
+    act(() => {
+      (event === "scroll" ? document : globalThis).dispatchEvent(new Event(event));
+    });
+    expect(shown()).toBe(false);
   });
 });

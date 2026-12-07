@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectBandMap } from "./project-band-map";
 import type { WatchedSpan } from "./use-watched-range";
@@ -169,5 +169,93 @@ describe("ProjectBandMap の帯の上の行", () => {
     for (const text of kept) {
       expect(screen.getByText(text).classList).toContain("shrink-0");
     }
+  });
+});
+
+// Tooltip が出るまでの待ち
+const showDelayMs = 500;
+
+// 元の動画1本の帯のマップを描き、その「…」を返す
+function renderMap() {
+  render(
+    <ProjectBandMap
+      videos={[root]}
+      playingId={undefined}
+      positionMs={0}
+      watchedOf={() => []}
+      onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+      onRename={vi.fn<(video: VideoResponse) => void>()}
+      onDelete={vi.fn<(video: VideoResponse) => void>()}
+    />,
+  );
+  return screen.getByRole("button", { name: "Go の io を学ぶのメニュー" });
+}
+
+function wait() {
+  act(() => {
+    vi.advanceTimersByTime(showDelayMs);
+  });
+}
+
+// 吹き出しは aria-hidden なので、role ではなく data-slot で探す
+function bubble(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-slot=tooltip-content]");
+}
+
+// userEvent は Testing Library の待ち（setTimeout）が偽の時計で進まず止まるので、操作は fireEvent と focus で起こす。
+// jsdom の :focus-visible は :focus と同じに当たるので、focus をキーボードで移ったフォーカスとして扱う
+describe("ProjectBandMap の「…」の Tooltip", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    {
+      name: "マウスを乗せる",
+      start: (trigger: HTMLElement) => {
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+      },
+    },
+    {
+      name: "キーボードでフォーカスする",
+      start: (trigger: HTMLElement) => {
+        act(() => {
+          trigger.focus();
+        });
+      },
+    },
+  ])("$name と、0.5秒後に「…」の名前と同じ文を出す", ({ start }) => {
+    const trigger = renderMap();
+    start(trigger);
+    wait();
+    expect(bubble()?.textContent).toBe(trigger.getAttribute("aria-label"));
+  });
+
+  it("一覧が開いている間は、乗せても出さない", () => {
+    const trigger = renderMap();
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+    wait();
+    expect(bubble()).toBeNull();
+  });
+
+  it("吹き出しは最上層に出し、「…」の下に左端をそろえて置く（帯の上の行の箱で切れない）", () => {
+    // jsdom は配置を計算しないので、「…」を包む枠の位置だけを差し替える
+    const menuBox = DOMRect.fromRect({ x: 300, y: 100, width: 44, height: 44 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(this: HTMLElement) {
+      return this.dataset.slot === "tooltip" ? menuBox : new DOMRect();
+    });
+    const trigger = renderMap();
+    fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+    wait();
+    vi.restoreAllMocks();
+    expect(bubble()?.classList).toContain("fixed");
+    expect(bubble()?.style.getPropertyValue("left")).toBe("300px");
+    expect(bubble()?.style.getPropertyValue("top")).toBe("144px");
   });
 });
