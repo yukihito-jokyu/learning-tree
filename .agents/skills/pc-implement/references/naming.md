@@ -367,9 +367,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `tooltipVariants` | web/ui の Tooltip の吹き出しの見た目の組（`side`・`align`） | 人が決めた（2026-12-07、PR #206） |
 | 「<名前>のメニュー」 | プロジェクトのカードの「…」の Tooltip の文。Menu の `label` と同じ | 人が決めた（2026-12-07、PR #206） |
 | `Video.Delete`・`Video.DeletedAt`・`Video.DeleteGroupID`（`Record.DeletedAt`・`Record.DeleteGroupID`）・`video.DeleteGroupID`（`NewDeleteGroupID`） | domain/video の、削除の印を付ける操作（遷移「ready → deleted（削除する）」）と、data.md の videos の列 `deleted_at`・`delete_group_id` の値 | 1.1 の列の名前と 1.3 の「削除する」から導いた（#56） |
-| `VideoDeletionRepository`（`ListDescendants`・`Delete`）・`RequestDeletionRepository`（`ListOpenByVideos`・`UpdateState`） | usecase の port の、動画を削除するときに使う動画の記録と依頼の記録。削除していない子孫を読む・削除の印を版付きの UPDATE で書く・動画ごとに取り消していない依頼を読む | #56 の案（`VideoRepository`・`RequestRepository` は interfacebloat の上限の10に達したので分けた。人の確認待ち） |
-| `VideoRecords` | `NewVideoUsecase` の引数の、動画の usecase が読み書きする記録をまとめた型（`RequestRecords` と同じ形） | #56 の案（人の確認待ち） |
-| `useVideoDelete`・`deleteText` | `screens/project/` の、動画の削除の確かめの判断を持つフックと、確かめの文を作る関数 | #56 の案（`useProjectDelete` にならった。人の確認待ち） |
+| `VideoDeletionRepository`（`ListDescendants`・`Delete`）・`RequestDeletionRepository`（`ListOpenByVideos`・`UpdateState`） | usecase の port の、動画を削除するときに使う動画の記録と依頼の記録。削除していない子孫を読む・削除の印を版付きの UPDATE で書く・動画ごとに取り消していない依頼を読む | 人が決めた（2026-12-07、PR #208）（`VideoRepository`・`RequestRepository` は interfacebloat の上限の10に達したので分けた） |
+| `VideoRecords` | `NewVideoUsecase` の引数の、動画の usecase が読み書きする記録をまとめた型（`RequestRecords` と同じ形） | 人が決めた（2026-12-07、PR #208） |
+| `useVideoDelete`・`deleteText` | `screens/project/` の、動画の削除の確かめの判断を持つフックと、確かめの文を作る関数 | 人が決めた（2026-12-07、PR #208）（`useProjectDelete` にならった） |
 
 ### 2.9 作成のAIのモデル
 
