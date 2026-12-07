@@ -23,6 +23,8 @@ const (
 	// cancelWait は、session/cancel を送ってから session/prompt が返るのを待つ上限（終了の手順8の5秒）。
 	// 過ぎても返らなければ部品を止める。
 	cancelWait = 5 * time.Second
+	// requestCancelWait は、学習者が依頼を取り消したときに待つ上限（設計書の「作成のAIに取り消しを送る」の10秒）。
+	requestCancelWait = 10 * time.Second
 	// setupTimeout は、session/new と session/set_mode の答えを待つ上限。
 	setupTimeout = 60 * time.Second
 
@@ -168,7 +170,7 @@ func runSession(
 	//nolint:errcheck // 送れなくても、この後に待ってから部品を止めるので結果は同じ
 	_ = lc.conv.conn.Cancel(context.WithoutCancel(ctx), sdk.CancelNotification{SessionId: id})
 
-	wait := time.NewTimer(cancelWait)
+	wait := time.NewTimer(cancelWaitOf(ctx))
 	defer wait.Stop()
 
 	select {
@@ -181,6 +183,16 @@ func runSession(
 	lc.kill()
 
 	return &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled), Rejected: s.rejected()}, nil
+}
+
+// cancelWaitOf は、セッションを止めてから返るのを待つ上限を返す。ctx を止めた理由が依頼の取り消しなら10秒、
+// ほか（PC アプリの終了・許可の要求を断った）は5秒にする。
+func cancelWaitOf(ctx context.Context) time.Duration {
+	if errors.Is(context.Cause(ctx), usecase.ErrRequestCanceled) {
+		return requestCancelWait
+	}
+
+	return cancelWait
 }
 
 // openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決める。
