@@ -262,6 +262,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
+| `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
 | `WATCHED_RANGE_INVALID_START_MS` | `watchedrange.ErrInvalidStartMs` | —（再生した範囲の保存は画面に誤りを出さず、再生を続けて次に送り直す。features.md の F010 の「異常・競合・中断」） |
 | `WATCHED_RANGE_INVALID_END_MS` | `watchedrange.ErrInvalidEndMs` | —（同じ） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
@@ -340,6 +341,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `useBandMap`（`layoutBands`・`BandRow`） | `screens/project/` の、動画を帯の並びと位置に置くフックと、並べる関数と、1本の帯の値 | 人が決めた（2026-12-07、PR #197） |
 | `ProjectBandMap` | `screens/project/` の、プロジェクトの動画を帯のマップに出す部品 | 人が決めた（2026-12-07、PR #197） |
 | `ProjectService.Open`・`ProjectUsecase.Open`・`OpenProjectInput`・`ProjectRepository.UpdateOpenedAt` | 表示の記録を保存する（op=open）の窓口と、projects.opened_at だけを書くメソッド | 人が決めた（2026-12-07、PR #197） |
+| `VideoRepository.Rename` | usecase の port の、動画の題を変える（IF008）メソッド。題・`title_edited`・版・更新の時刻を、版付きの UPDATE で書く | 人が決めた（2026-12-07、PR #201） |
+| `Video.TitleEdited`（`Record.TitleEdited`） | domain/video の、人が題を変えたかの印。派生の作成の AI が題を書くときに見る | data.md の videos の列 `title_edited` から 1.1 の規則で導いた（`needs_cut_check` → `NeedsCutCheck` と同じ） |
+| `BandMapLane.menu` | `BandMapLane` の、帯の上の行の題の右に出す「…」の Menu | 人が決めた（2026-12-07、PR #201） |
+| `VideoMenu` | `screens/project/` の、帯の上の行の「…」（ui.md の「動画のメニュー」）の部品 | 人が決めた（2026-12-07、PR #201） |
+| `ProjectMap` | `screens/project/` の、`ProjectBandMap` と「名前を変える」のモーダルをまとめる部品 | 人が決めた（2026-12-07、PR #201） |
+| `useVideoRename` | `screens/project/` の、題を変えるモーダルの判断を持つフック | 人が決めた（2026-12-07、PR #201） |
 
 ### 2.9 作成のAIのモデル
 
