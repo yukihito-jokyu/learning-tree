@@ -124,7 +124,7 @@ func runSession(
 		return nil, err
 	}
 
-	s := newActiveSession(id, onUpdate)
+	s := newActiveSession(id, in.OutputFolder, ctx.Done(), onUpdate)
 	lc.conv.handler.session.Store(s)
 
 	defer lc.conv.handler.session.Store(nil)
@@ -296,20 +296,38 @@ func dataText(data json.RawMessage) string {
 	return string(data)
 }
 
-// activeSession は、開いているセッション。作成の AI の文のかけらを行にまとめ、許可の要求を断ったことを覚える。
+// activeSession は、開いているセッション。作成の AI の文のかけらを行にまとめ、道具の呼出しの名前と、
+// 許可の要求を断ったことを覚える。
 type activeSession struct {
-	id       sdk.SessionId
+	id sdk.SessionId
+	// folder は、許可の要求で読み書きを許す出力先のフォルダ。
+	folder string
+	// done は、取り消しか終了でセッションを止めると閉じる。
+	done     <-chan struct{}
 	onUpdate func(usecase.AgentUpdate)
 
 	mu         sync.Mutex
 	buf        strings.Builder
 	lastLine   string
+	toolNames  map[sdk.ToolCallId]string
 	rejection  string
 	rejectedCh chan struct{}
 }
 
-func newActiveSession(id sdk.SessionId, onUpdate func(usecase.AgentUpdate)) *activeSession {
-	return &activeSession{id: id, onUpdate: onUpdate, rejectedCh: make(chan struct{})}
+func newActiveSession(
+	id sdk.SessionId,
+	folder string,
+	done <-chan struct{},
+	onUpdate func(usecase.AgentUpdate),
+) *activeSession {
+	return &activeSession{
+		id:         id,
+		folder:     folder,
+		done:       done,
+		onUpdate:   onUpdate,
+		toolNames:  map[sdk.ToolCallId]string{},
+		rejectedCh: make(chan struct{}),
+	}
 }
 
 // update は、進み具合の知らせを読む。文のかけらは改行までためて1行ずつ渡し、道具の呼出しはその前にためた文を渡してから渡す。
@@ -324,6 +342,10 @@ func (s *activeSession) update(u sdk.SessionUpdate) {
 		if u.ToolCall.Name != nil && *u.ToolCall.Name != "" {
 			name = *u.ToolCall.Name
 		}
+
+		s.mu.Lock()
+		s.toolNames[u.ToolCall.ToolCallId] = name
+		s.mu.Unlock()
 
 		s.onUpdate(usecase.AgentUpdate{Kind: usecase.AgentUpdateTool, Text: name})
 	}
@@ -371,6 +393,11 @@ func (s *activeSession) emit(line string) {
 	s.onUpdate(usecase.AgentUpdate{Kind: usecase.AgentUpdateMessage, Text: line})
 }
 
+// allow は、許可の要求を許したことを渡す。
+func (s *activeSession) allow(what string) {
+	s.onUpdate(usecase.AgentUpdate{Kind: usecase.AgentUpdatePermission, Text: "許した: " + what})
+}
+
 // reject は、許可の要求を断ったことを覚えて渡す。最初の1回だけ、セッションを止める合図を送る。
 func (s *activeSession) reject(what string) {
 	s.mu.Lock()
@@ -388,6 +415,26 @@ func (s *activeSession) reject(what string) {
 	}
 }
 
+// canceling は、取り消しか終了か、許可の要求を断ったことでセッションを止めているかを返す。
+func (s *activeSession) canceling() bool {
+	select {
+	case <-s.done:
+		return true
+	case <-s.rejectedCh:
+		return true
+	default:
+		return false
+	}
+}
+
+// toolName は、tool_call の知らせで受けた道具の名前を返す。受けていなければ空を返す。
+func (s *activeSession) toolName(id sdk.ToolCallId) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.toolNames[id]
+}
+
 func (s *activeSession) rejected() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -403,7 +450,8 @@ func (s *activeSession) last() string {
 }
 
 // describeToolCall は、許可を求められた操作を、ログに残す1行にする（種類・題・命令かパス）。
-func describeToolCall(tc sdk.ToolCallUpdate) string {
+// 題が無ければ、道具の名前（toolName）を題にする。
+func describeToolCall(tc sdk.ToolCallUpdate, toolName string) string {
 	parts := []string{}
 
 	if kind, ok := tc.Kind.Value(); ok {
@@ -412,6 +460,8 @@ func describeToolCall(tc sdk.ToolCallUpdate) string {
 
 	if title, ok := tc.Title.Value(); ok && title != "" {
 		parts = append(parts, title)
+	} else if toolName != "" {
+		parts = append(parts, toolName)
 	}
 
 	if raw, ok := tc.RawInput.Value(); ok && len(raw) > 0 {
