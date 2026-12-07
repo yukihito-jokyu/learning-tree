@@ -26,6 +26,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/voicevox"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/bundle"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/config"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/database"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/logger"
@@ -238,6 +239,17 @@ func prepare(
 		slog.WarnContext(ctx, "retry folder deletions failed", "error", err)
 	}
 
+	// 4. 同梱の motion-deck と local-tts を版ごとに展開する（設計書の「PCアプリを起動し、終了する」の手順4）
+	motionDeckDir, extractErr := bundle.ExtractMotionDeck(cfg.RuntimeDir)
+	if extractErr != nil {
+		return fmt.Errorf("extract motion-deck: %w", extractErr)
+	}
+
+	localTTSDir, extractErr := bundle.ExtractLocalTTS(cfg.RuntimeDir)
+	if extractErr != nil {
+		return fmt.Errorf("extract local-tts: %w", extractErr)
+	}
+
 	agentEnv, envErr := config.LoadAgentEnv()
 	if envErr != nil {
 		return fmt.Errorf("load agent env: %w", envErr)
@@ -272,8 +284,8 @@ func prepare(
 	commands := command.NewClient(
 		agentEnv.Shell,
 		agentEnv.Environ,
-		cfg.MotionDeckDir,
-		cfg.LocalTTSDir,
+		motionDeckDir,
+		localTTSDir,
 		command.DefaultBrowsers(agentEnv.HomeDir),
 	)
 	queueControlRepo := sqlite.NewQueueControlRepository(db)
@@ -301,7 +313,7 @@ func prepare(
 	tts := command.NewLocalTTSClient(
 		agentEnv.Shell,
 		agentEnv.Environ,
-		cfg.LocalTTSDir,
+		localTTSDir,
 		filepath.Join(cfg.TmpDir, "tts"),
 	)
 	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）

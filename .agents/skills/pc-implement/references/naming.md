@@ -321,6 +321,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `LocalTTSClient.SpeakFile` | usecase の port の、文を local-tts の speak で読ませ、できた WAV を指定の場所に置いて長さ（秒）を返すメソッド（`adapter/command`。voice_speak） | 人が決めた（2026-12-07、PR #189） |
 | `AppToolSession.Done` | `AppToolSession` の、依頼の実行が終わるか取り消されると閉じる channel。voice_speak が続ける合成を止めて結果を捨てるのに使う | 人が決めた（2026-12-07、PR #189） |
 | `AppToolUsecase.Shutdown` | voice_speak が中核で続けている合成をすべて止め、子のプロセスと一時のフォルダの片付けまで待つメソッド。`main.go` の終了の手順8で、処理役を止めた後に5秒までで呼ぶ | 人が決めた（2026-12-07、PR #189） |
+| `bundle.ExtractMotionDeck`・`bundle.ExtractLocalTTS`・`bundle.Extract` | `infra/bundle` の、実行ファイルに組み込んだ motion-deck と local-tts を `runtime/<名前>/<版>/` に展開して場所を返す関数。版は中身の SHA-256 の先頭12桁。`main.go` の起動の手順4で呼ぶ | 設計書の表 `app_data_folder` の `runtime` と、起動の手順4の「版ごとに展開する」から導いた |
+| `Config.RuntimeDir` | `infra/config` の、展開した motion-deck と local-tts を置く `runtime/` の場所 | 設計書の表 `app_data_folder` の `runtime` から導いた |
 
 ### 2.8 再生の枠
 
