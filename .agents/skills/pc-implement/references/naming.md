@@ -219,6 +219,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
 | 動画を作る（ui.md の「動画を作る・ここから切り出す」の動画を作る） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCreateDialog`） | `screens/project/` | なし（`/projects/$projectId` の「動画を作る」） |
+| ここから切り出す（ui.md の「動画を作る・ここから切り出す」のここから切り出す） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCutDialog`） | `screens/project/` | なし（`/projects/$projectId` の再生の枠の横の「ここから切り出す」） |
 | 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 動画を削除する（ui.md の「動画のメニュー」の削除の確認） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoDeleteDialog`） | `screens/project/` | なし（帯の上の行の「…」の「削除する」） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
@@ -263,6 +264,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `UNKNOWN_PLACEHOLDER` | 設計書の「テンプレートを作る・保存する・複製する」（`template.ErrUnknownPlaceholder`） | 差し込めない項目があります。 |
 | `STATE_CONFLICT` | 設計書の「テンプレートを作る・保存する・複製する」（`usecase.StateConflictError`） | 今の状態ではこの操作はできません。 |
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
+| `VIDEO_INVALID_TERM` | `video.ErrInvalidTerm`（派生を頼むときの用語） | 用語が正しくありません。 |
+| `VIDEO_INVALID_CUT_TIME_MS` | `video.ErrInvalidCutTimeMs`（派生を頼むときの切り出し点が無いか、0 未満か、切り出し元の長さ以上） | 時刻が動画の長さの外です。 |
+| `VIDEO_INVALID_PARENT_VIDEO_ID` | `video.ErrInvalidParentVideoID`（派生を頼むときの切り出し元の ID の形が違う） | 切り出し元の動画が見つかりませんでした。 |
+| `PARENT_DELETED` | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成の、作る動画か切り出し元が無いか削除済み） | 切り出し元の動画が削除されています。 |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
@@ -403,3 +408,17 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | `watchSystemTheme`（`web/ui/src/lib/system-theme.ts`） | web/ui の、`<html>` の `data-theme` を端末の明暗（`prefers-color-scheme`）に合わせ、端末の明暗が変わるたびに当て直す関数。設定を持たないスマホアプリと公開ページが `main.tsx` で1回だけ呼ぶ。返す関数で見るのをやめる | 人が決めた（2026-12-07、PR #209） |
 | `theme.js`（`web/public/public/theme.js`） | 公開ページの、最初の描画の前に端末の明暗を当てる script。`index.html` が `<script src="/theme.js">` で読む（CSP の `script-src 'self'` に通すため、インラインにしない） | 人が決めた（2026-12-07、PR #209） |
+
+### 2.11 派生の作成
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `add_origin_scene`（行が無いとき） | `app_settings` の行が無ければ「どこから来たか」の場面を入れる（1 として扱う）。`appsetting.AddOriginScene` | 人が決めた（2026-12-07、PR #210） |
+| `DeckCueReader`・`Cues` | usecase の port。切り出し元のデッキの timeline.js から字幕を読む口。読めなければ依頼を作らない | 人が決めた（2026-12-07、PR #210） |
+| `VideoInspection.Title` | usecase。作り終えたデッキの script.json の title | 人が決めた（2026-12-07、PR #210） |
+| `Video.CheckCuttable`・`AdoptDeckTitle` | domain/video。切り出せる動画かと切り出し点の検査、作成の AI が付けた題を学習者が変えていなければ使う操作 | 人が決めた（2026-12-07、PR #210） |
+| `request.KindDeriveCreate`・`DeriveCreate` | domain/request。派生の作成の依頼の種類と、`NewDeriveCreate` に渡す材料 | 人が決めた（2026-12-07、PR #210） |
+| `request.CheckDeriveTemplate` | domain/request。テンプレートが派生の作成に使える（派生用の保存済みの）ものかの検査。字幕を読む前とトランザクションの中の両方で使う | 人が決めた `Video.CheckCuttable`（PR #210）の「Check＋確かめる対象」の形から導いた |
+| `VideoCutDialog`・`useVideoCut`・`useVideoCutForm` | pc の画面。ここから切り出すモーダルと、その判断のフック | 人が決めた（2026-12-07、PR #210） |
+| `useAgentModel` | pc の画面。動画を作る・ここから切り出すモーダルの、作成の AI とモデルの欄の判断 | 人が決めた（2026-12-07、PR #210） |
+| `ProjectPlayer` | pc の画面。再生の枠と、その横の「ここから切り出す」 | 人が決めた（2026-12-07、PR #210） |

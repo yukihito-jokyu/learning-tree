@@ -122,7 +122,8 @@ export interface CreateProjectResponse {
 
 /**
  * CreateRequestRequest は、作成キューに入れる依頼を作るときの入力（設計書の「作成キューに入れる依頼を作る」）。
- * 今受ける kind は root（元の動画）だけなので、派生と指示での手直しの項目は、それを作る issue で足す。
+ * 今受ける kind は root（元の動画）と derive（派生）。指示での手直しの項目は、それを作る issue で足す。
+ * title・description は root だけ、parentVideoId・cutTimeMs・term は derive だけで使う。使わない kind では空（cutTimeMs は null）にする。
  * device_id と client_request_id は「スマホの操作を取り次ぐ」が付けるもので、PC の画面からは送らない。
  */
 export interface CreateRequestRequest {
@@ -131,6 +132,9 @@ export interface CreateRequestRequest {
     "templateId": string;
     "title": string;
     "description": string;
+    "parentVideoId": string;
+    "cutTimeMs": number | null;
+    "term": string;
     "agent": string | null;
 
     /**

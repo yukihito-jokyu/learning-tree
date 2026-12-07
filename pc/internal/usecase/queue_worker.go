@@ -98,11 +98,12 @@ type runProgress struct {
 	folder  string
 }
 
-// outcome は、1本の実行の結果。
+// outcome は、1本の実行の結果。deckTitle は、作り終えたデッキの script.json の title（無ければ空）。
 type outcome struct {
 	kind       outcomeKind
 	summary    string
 	durationMs int64
+	deckTitle  string
 	resetAt    time.Time
 }
 
@@ -549,10 +550,12 @@ func (w *QueueWorker) claim(ctx context.Context, id request.ID, autoAdvance bool
 // runCtx は ctx から作った依頼の実行の ctx で、取り消しで止まる。
 func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 	var o outcome
-	if r.Kind() == request.KindRootCreate {
+
+	switch r.Kind() {
+	case request.KindRootCreate, request.KindDeriveCreate:
 		o = w.runAgent(runCtx, ctx.Done(), r)
-	} else {
-		o = outcome{kind: outcomeFailed, summary: summaryNoKind}
+	default:
+		o = failed(summaryNoKind)
 	}
 
 	saveCtx := context.WithoutCancel(ctx)
@@ -640,7 +643,7 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 		return failed("出力先のフォルダに動画がそろっていない: " + err.Error())
 	}
 
-	return outcome{kind: outcomeDone, durationMs: got.DurationMs}
+	return outcome{kind: outcomeDone, durationMs: got.DurationMs, deckTitle: got.Title}
 }
 
 // sessionFailed は、セッションが答えを返せなかったときの結果を決める。上限なら待ちに戻し、作りかけのフォルダを消す。
@@ -798,6 +801,9 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		if err != nil {
 			return fmt.Errorf("find video: %w", err)
 		}
+
+		// 派生は、学習者がまだ題を変えていなければ、作成の AI がデッキに書いた題にする（設計書の「用語と時刻から派生の作成を頼む」の4）
+		v.AdoptDeckTitle(o.deckTitle)
 
 		if err := v.MarkReady(o.durationMs, now); err != nil {
 			return err

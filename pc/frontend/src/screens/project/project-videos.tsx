@@ -5,15 +5,16 @@ import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { videoListQueryOptions } from "../../queries/video";
 import { ProjectMap } from "./project-map";
+import { ProjectPlayer } from "./project-player";
+import type { ProjectPlayerProps } from "./project-player";
 import { useVideoPlayer } from "./use-video-player";
 import { useWatchedRange } from "./use-watched-range";
-import { VideoPlayer } from "./video-player";
 
 // プロジェクトの画面の再生の枠と帯のマップ。動画の一覧は map_changed で読み直す（作り終えた動画が押せるようになる）。
 // 再生の枠から届いた位置で再生した範囲を記録し、帯の再生した部分に見せる
-export function ProjectVideos({ projectId }: { projectId: string }) {
-  const { data, error, isPending, refetch } = useQuery(videoListQueryOptions(projectId));
-  const watched = useWatchedRange(projectId);
+export function ProjectVideos({ project }: Pick<ProjectPlayerProps, "project">) {
+  const { data, error, isPending, refetch } = useQuery(videoListQueryOptions(project.id));
+  const watched = useWatchedRange(project.id);
   const player = useVideoPlayer({ onPosition: watched.observe, onLeave: watched.leave });
 
   if (isPending) {
@@ -34,7 +35,7 @@ export function ProjectVideos({ projectId }: { projectId: string }) {
   }
   return (
     <>
-      <VideoPlayer player={player} video={data.find((video) => video.id === player.videoId)} />
+      <ProjectPlayer project={project} player={player} video={data.find((video) => video.id === player.videoId)} />
       <ProjectMap
         videos={data}
         playingId={player.videoId}

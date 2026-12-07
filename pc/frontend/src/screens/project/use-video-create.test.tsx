@@ -64,7 +64,9 @@ describe("useVideoCreate", () => {
     const field = await submit();
 
     expect(field).toBeUndefined();
-    expect(createdRequests).toEqual([{ kind: "root", projectId: "p1", ...values }]);
+    expect(createdRequests).toEqual([
+      { kind: "root", projectId: "p1", ...values, parentVideoId: "", cutTimeMs: null, term: "" },
+    ]);
     expect(shownToasts).toEqual([{ message: "「第6回 bytes」を作成キューに入れました", action: "キューを見る" }]);
     expect(closed).toEqual(["closed"]);
 

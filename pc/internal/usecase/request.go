@@ -16,15 +16,20 @@ import (
 )
 
 // CreateRequestInput は、作成キューに入れる依頼を作るときの入力（設計書の「作成キューに入れる依頼を作る」）。
-// 今受ける kind は root（元の動画）だけ。Agent は nil なら設定の既定にする。Model は nil なら「指定しない」にする。
+// 今受ける kind は root（元の動画）と derive（派生）。Title・Description は root だけ、ParentVideoID・CutTimeMs・Term は
+// derive だけで使い、ほかの kind では見ない。CutTimeMs は nil なら切り出し点が無いとして断る。
+// Agent は nil なら設定の既定にする。Model は nil なら「指定しない」にする。
 type CreateRequestInput struct {
-	Kind        string
-	ProjectID   string
-	TemplateID  string
-	Title       string
-	Description string
-	Agent       *string
-	Model       *string
+	Kind          string
+	ProjectID     string
+	TemplateID    string
+	Title         string
+	Description   string
+	ParentVideoID string
+	CutTimeMs     *int64
+	Term          string
+	Agent         *string
+	Model         *string
 }
 
 // CreateRequestOutput は、作った依頼と動画の ID。
@@ -137,6 +142,7 @@ type RequestUsecase struct {
 	canceler  QueueCanceler
 	folders   FolderClient
 	models    AgentModelReader
+	cues      DeckCueReader
 	now       func() time.Time
 }
 
@@ -152,6 +158,8 @@ type RequestClients struct {
 	Folders FolderClient
 	// Models は、頼むときに、選んだモデルが作成の AI の今の一覧にあるかを確かめるのに読む。
 	Models AgentModelReader
+	// Cues は、派生を頼むときに、切り出し元の字幕を読む。
+	Cues DeckCueReader
 }
 
 // RequestRecords は、RequestUsecase が読み書きする記録。
@@ -184,16 +192,17 @@ func NewRequestUsecase(
 		canceler:  clients.Canceler,
 		folders:   clients.Folders,
 		models:    clients.Models,
+		cues:      clients.Cues,
 		now:       time.Now,
 	}
 }
 
-// Create は、元の動画の作成の依頼を作って作成キューに入れる（設計書の「元の動画の作成を頼む」）。
-// 設計書の検査順（題 → 解説する内容 → テンプレート）のとおり、テンプレートは ID の形も題と内容の後に確かめる。入力だけで決まる検査を先にし、
-// その後に1つのトランザクションの中で、プロジェクトとテンプレートを確かめ、作成中の動画と待ちの依頼を足し、確定の後に画面へ知らせる。
-// テンプレートの ID の形が違うときと、テンプレートが無いときは、選べないものを選んだとして request.ErrInvalidTemplateID を返す。
+// Create は、依頼を作って作成キューに入れる（設計書の「作成キューに入れる依頼を作る」）。kind ごとに作り方を分ける。
+// 作った後は、どの kind でも、確定の後に作成キューとマップが変わったことを知らせ、処理役を起こす。
+// スマホから頼んだときも PC の画面が取り直せるようにするため。
 func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*CreateRequestOutput, error) {
-	if _, err := request.ParseKind(in.Kind); err != nil {
+	kind, err := request.ParseKind(in.Kind)
+	if err != nil {
 		return nil, err
 	}
 
@@ -202,56 +211,24 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 		return nil, err
 	}
 
-	if err = video.ValidateTitle(in.Title); err != nil {
-		return nil, err
+	var out *CreateRequestOutput
+
+	switch kind {
+	case request.KindDeriveCreate:
+		out, err = uc.createDerive(ctx, projectID, in)
+	default:
+		out, err = uc.createRoot(ctx, projectID, in)
 	}
 
-	if err = request.ValidateDescription(in.Description); err != nil {
-		return nil, err
-	}
-
-	templateID, err := template.ParseID(in.TemplateID)
-	if err != nil {
-		return nil, request.ErrInvalidTemplateID
-	}
-
-	if in.Agent != nil {
-		if _, err = request.ResolveAgent(in.Agent, ""); err != nil {
-			return nil, err
-		}
-	}
-
-	var out CreateRequestOutput
-
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		r, v, txErr := uc.newRootCreate(ctx, projectID, templateID, in)
-		if txErr != nil {
-			return txErr
-		}
-
-		if txErr = uc.videos.Create(ctx, v); txErr != nil {
-			return fmt.Errorf("create video: %w", txErr)
-		}
-
-		if txErr = uc.requests.Create(ctx, r); txErr != nil {
-			return fmt.Errorf("create request: %w", txErr)
-		}
-
-		out = CreateRequestOutput{RequestID: r.ID().String(), VideoID: v.ID().String()}
-
-		return nil
-	})
 	if err != nil {
 		return nil, err
 	}
 
-	// 確定の後に、作成キューに依頼が加わったことと、マップに作成中の帯が加わったことを知らせる。
-	// スマホから頼んだときも PC の画面が取り直せるようにするため。続けて、取り出せるように処理役を起こす
 	uc.notifier.QueueChanged(ctx, out.RequestID)
 	uc.notifier.MapChanged(ctx, projectID.String())
 	uc.waker.Wake()
 
-	return &out, nil
+	return out, nil
 }
 
 // List は、作成キューの依頼を、取り消し済みを除いて待ちの並びの順で返す（設計書の「記録を読み取る」の op=queue）。記録は変えない。
@@ -452,7 +429,8 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // 状態は版を見た条件付きの更新で書くので、読んだ後にほかの操作（スマホからの取り消しなど）が先に状態を変えていたら
 // ErrRevisionConflict を返し、記録を変えない。作成中の動画の行は失敗の間も残しているので、動画の行は変えない。
 // 確定の後に、作成キューと、マップ（帯の「失敗」が外れる）が変わったことを知らせ、取り出せるように処理役を起こす。
-// 派生の作成と手直しの、切り出し元か対象の動画が削除済みかの検査（PARENT_DELETED）は、それらの種類を作る issue で足す。
+// 派生の作成は、失敗かを確かめた後に、対象の動画か切り出し元が無いか削除済みなら ErrParentDeleted を返し、記録を変えない。
+// 指示での手直しの対象の動画の検査は、その種類を作る issue で足す。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
 	if err != nil {
@@ -472,6 +450,10 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 
 		if r.State() != request.StateFailed {
 			return &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		if txErr = uc.checkParentKept(ctx, r); txErr != nil {
+			return txErr
 		}
 
 		maxPosition, txErr := uc.requests.MaxQueuePosition(ctx)
@@ -501,6 +483,50 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 	uc.waker.Wake()
 
 	return &RetryRequestOutput{QueuePosition: position}, nil
+}
+
+// checkParentKept は、派生の作成の依頼の、対象の動画と切り出し元がどちらも残っているかを確かめる。
+// どちらかが無いか削除済みなら ErrParentDeleted を返す。派生の作成でなければ何も確かめない。
+func (uc *RequestUsecase) checkParentKept(ctx context.Context, r *request.Request) error {
+	if r.Kind() != request.KindDeriveCreate {
+		return nil
+	}
+
+	v, err := uc.findKept(ctx, r.VideoID())
+	if err != nil {
+		return err
+	}
+
+	cut, ok := v.Cut()
+	if !ok {
+		return nil
+	}
+
+	_, err = uc.findKept(ctx, cut.ParentID)
+
+	return err
+}
+
+// findKept は、削除していない動画を取る。ID が空か、無いか、削除済みなら ErrParentDeleted を返す。
+func (uc *RequestUsecase) findKept(ctx context.Context, id video.ID) (*video.Video, error) {
+	if id == "" {
+		return nil, ErrParentDeleted
+	}
+
+	v, err := uc.videos.FindByID(ctx, id)
+	if errors.Is(err, video.ErrNotFound) {
+		return nil, ErrParentDeleted
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("find video: %w", err)
+	}
+
+	if v.State() == video.StateDeleted {
+		return nil, ErrParentDeleted
+	}
+
+	return v, nil
 }
 
 // discardMakingVideo は、取り消し済みにした作成の依頼の、作成中の動画の行を消し、作りかけのフォルダの絶対パスを返す
@@ -716,16 +742,7 @@ func (uc *RequestUsecase) newRootCreate(
 		return nil, nil, fmt.Errorf("list app settings: %w", err)
 	}
 
-	agent, err := request.ResolveAgent(in.Agent, findSetting(settings, appsetting.KeyDefaultAgent))
-	if err != nil {
-		return nil, nil, err
-	}
-
-	model, err := request.ResolveModel(
-		in.Model,
-		modelValues(uc.models.Models(agentconnection.Agent(agent))),
-		findSetting(settings, appsetting.DefaultModelKey(string(agent))),
-	)
+	agent, model, err := uc.resolveAgentModel(settings, in.Agent, in.Model)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -778,6 +795,40 @@ func (uc *RequestUsecase) findTemplate(ctx context.Context, id template.ID) (*te
 	return t, nil
 }
 
+// checkRequestedAgent は、頼んだ作成の AI があれば、決まった値かを確かめる。無ければ（設定の既定にする）確かめない。
+func checkRequestedAgent(agent *string) error {
+	if agent == nil {
+		return nil
+	}
+
+	_, err := request.ResolveAgent(agent, "")
+
+	return err
+}
+
+// resolveAgentModel は、依頼の作成の AI とモデルを決める（設計書の「元の動画の作成を頼む」の2。派生も同じ決め方）。
+// AI は頼んだものか設定の既定、モデルは頼んだものを、その AI の今の一覧か設定の既定と照らして決める。
+func (uc *RequestUsecase) resolveAgentModel(
+	settings []*appsetting.AppSetting,
+	requestedAgent, requestedModel *string,
+) (request.Agent, string, error) {
+	agent, err := request.ResolveAgent(requestedAgent, findSetting(settings, appsetting.KeyDefaultAgent))
+	if err != nil {
+		return "", "", err
+	}
+
+	model, err := request.ResolveModel(
+		requestedModel,
+		modelValues(uc.models.Models(agentconnection.Agent(agent))),
+		findSetting(settings, appsetting.DefaultModelKey(string(agent))),
+	)
+	if err != nil {
+		return "", "", err
+	}
+
+	return agent, model, nil
+}
+
 // modelValues は、モデルの一覧の値を並べて返す。
 func modelValues(models []agentconnection.Model) []string {
 	values := make([]string, 0, len(models))
@@ -786,4 +837,67 @@ func modelValues(models []agentconnection.Model) []string {
 	}
 
 	return values
+}
+
+// createRoot は、元の動画の作成の依頼を作る（設計書の「元の動画の作成を頼む」）。
+// 設計書の検査順（題 → 解説する内容 → テンプレート）のとおり、テンプレートは ID の形も題と内容の後に確かめる。入力だけで決まる検査を先にし、
+// その後に1つのトランザクションの中で、プロジェクトとテンプレートを確かめ、作成中の動画と待ちの依頼を足す。
+// テンプレートの ID の形が違うときと、テンプレートが無いときは、選べないものを選んだとして request.ErrInvalidTemplateID を返す。
+func (uc *RequestUsecase) createRoot(
+	ctx context.Context,
+	projectID project.ID,
+	in CreateRequestInput,
+) (*CreateRequestOutput, error) {
+	if err := video.ValidateTitle(in.Title); err != nil {
+		return nil, err
+	}
+
+	if err := request.ValidateDescription(in.Description); err != nil {
+		return nil, err
+	}
+
+	templateID, err := template.ParseID(in.TemplateID)
+	if err != nil {
+		return nil, request.ErrInvalidTemplateID
+	}
+
+	if err = checkRequestedAgent(in.Agent); err != nil {
+		return nil, err
+	}
+
+	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+		return uc.newRootCreate(ctx, projectID, templateID, in)
+	})
+}
+
+// saveCreated は、1つのトランザクションの中で、build で作成中の動画と待ちの依頼を作って足す。
+func (uc *RequestUsecase) saveCreated(
+	ctx context.Context,
+	build func(ctx context.Context) (*request.Request, *video.Video, error),
+) (*CreateRequestOutput, error) {
+	var out CreateRequestOutput
+
+	err := uc.tx.Do(ctx, func(ctx context.Context) error {
+		r, v, txErr := build(ctx)
+		if txErr != nil {
+			return txErr
+		}
+
+		if txErr = uc.videos.Create(ctx, v); txErr != nil {
+			return fmt.Errorf("create video: %w", txErr)
+		}
+
+		if txErr = uc.requests.Create(ctx, r); txErr != nil {
+			return fmt.Errorf("create request: %w", txErr)
+		}
+
+		out = CreateRequestOutput{RequestID: r.ID().String(), VideoID: v.ID().String()}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &out, nil
 }

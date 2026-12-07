@@ -37,6 +37,7 @@ const unknownView: StateView = { group: 4, label: "不明", badge: "default", fi
 
 const kindLabels: Record<string, string> = {
   root_create: "元の動画",
+  derive_create: "派生",
 };
 
 const originLabels: Record<string, string> = {

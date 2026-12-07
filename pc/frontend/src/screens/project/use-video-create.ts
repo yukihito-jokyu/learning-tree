@@ -18,7 +18,15 @@ export function useVideoCreate(project: ProjectResponse, onClose: () => void) {
   const submit = async (values: VideoCreateValues): Promise<VideoCreateField | undefined> => {
     setError(null);
     try {
-      await mutation.mutateAsync({ kind: "root", projectId: project.id, ...values });
+      // 派生の項目は使わないので空にする
+      await mutation.mutateAsync({
+        kind: "root",
+        projectId: project.id,
+        ...values,
+        parentVideoId: "",
+        cutTimeMs: null,
+        term: "",
+      });
       showToast({
         message: `「${values.title.trim()}」を作成キューに入れました`,
         action: {

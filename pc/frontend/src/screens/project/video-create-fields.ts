@@ -5,6 +5,7 @@ import type {
 import { isAgent } from "../../agents";
 import type { Agent } from "../../agents";
 import { errorCode, errorMessage } from "../../error-messages";
+import type { TemplateKind } from "../templates/template-fields";
 
 // 動画を作るモーダルで使う、選択肢・初めの値・入力検査・誤りの振り分け・送られる文の例
 
@@ -17,9 +18,9 @@ export function initialAgent(settings: readonly AppSettingResponse[]): Agent {
   return isAgent(value) ? value : "claude_code";
 }
 
-// 選べるテンプレートは、元の動画用の保存済みだけ（下書きは保存するまで作るときの選択肢に出さない。basic-design 5.5）
-export function rootTemplates(templates: readonly TemplateResponse[]): TemplateResponse[] {
-  return templates.filter((t) => t.kind === "root" && t.state === "saved");
+// 選べるテンプレートは、その種類（元の動画用か派生用）の保存済みだけ（下書きは保存するまで作るときの選択肢に出さない。basic-design 5.5）
+export function savedTemplates(templates: readonly TemplateResponse[], kind: TemplateKind): TemplateResponse[] {
+  return templates.filter((t) => t.kind === kind && t.state === "saved");
 }
 
 // テンプレートの初めの選択はプロジェクトの既定にする（ui.md）。既定が無いか選べなければ、選べるものの最初の1つ
@@ -49,25 +50,40 @@ const fieldCodes = {
 
 export type VideoCreateField = (typeof fieldCodes)[keyof typeof fieldCodes];
 
-function isFieldCode(code: string | undefined): code is keyof typeof fieldCodes {
-  return code !== undefined && Object.hasOwn(fieldCodes, code);
-}
-
-// 誤りの文を、入力欄の下に出すもの（題・解説する内容・テンプレート・作成の AI・モデル）と Banner に出すものに分ける
-export function splitVideoCreateError(error: unknown): {
-  field: VideoCreateField | undefined;
+// 誤りを、入力欄の下に出すもの（codes にあるコード）と Banner に出すものに分けた結果
+export type SplitError<F> = {
+  field: F | undefined;
   fieldText: string | undefined;
   bannerText: { title: string; description: string } | null;
-} {
+};
+
+// 誤りの文を、codes で欄に結ぶコードなら入力欄の下に出すものに、ほかは Banner に出すものに分ける
+export function splitFieldError<F>(error: unknown, codes: Readonly<Record<string, F>>): SplitError<F> {
   if (error === null) {
     return { field: undefined, fieldText: undefined, bannerText: null };
   }
   const code = errorCode(error);
   const text = errorMessage(error);
-  if (isFieldCode(code)) {
-    return { field: fieldCodes[code], fieldText: `${text.title}${text.description}`, bannerText: null };
+  if (code !== undefined && Object.hasOwn(codes, code)) {
+    return { field: codes[code], fieldText: `${text.title}${text.description}`, bannerText: null };
   }
   return { field: undefined, fieldText: undefined, bannerText: text };
+}
+
+// 誤りの文を、入力欄の下に出すもの（題・解説する内容・テンプレート・作成の AI・モデル）と Banner に出すものに分ける
+export function splitVideoCreateError(error: unknown): SplitError<VideoCreateField> {
+  return splitFieldError(error, fieldCodes);
+}
+
+// 開いたときに最初の欄へフォーカスを移す。モーダルはテンプレートと設定を読み込んでから欄を出すので、読み込み済みなら閉じた dialog の中に、
+// 読み込みを待ったなら開いた dialog の中に欄が付く。閉じた dialog の中の欄はまだフォーカスできないので、autofocus を付けて
+// showModal に移させる。開いた dialog の中ならここで移す。ref の関数から呼ぶ
+export function focusWhenOpen(element: HTMLElement): void {
+  if (element.closest("dialog")?.open === true) {
+    element.focus();
+  } else {
+    element.setAttribute("autofocus", "");
+  }
 }
 
 // 送られる文の例の1切れ。value は差し込む項目を置き換えた値、pending は頼んだときに中核が入れる {名前}。

@@ -107,7 +107,7 @@ erDiagram
 | project_id | TEXT | false | なし | 所属するプロジェクト。 | projects.id ON DELETE CASCADE | 非該当 | — |
 | parent_video_id | TEXT | true | NULL | 元の動画ではNULL。派生では切り出し元。 | videos.id ON DELETE CASCADE | 非該当 | — |
 | cut_time_ms | INTEGER | true | NULL | 派生では0以上で切り出し元のduration_ms未満。 | 参照先なし。 | 非該当 | — |
-| term | TEXT | true | NULL | 派生では1文字以上。 | 参照先なし。 | 非該当 | — |
+| term | TEXT | true | NULL | 派生では前後の空白を除いて1文字以上100文字以下（人が決めた（2026-12-07、PR #210））。 | 参照先なし。 | 非該当 | — |
 | title | TEXT | false | なし | 1文字以上、100文字以下。派生では作る間は用語を入れ、完成したときに作成のAIが付けた題にする（「用語と時刻から派生の作成を頼む」）。 | 参照先なし。 | 非該当 | — |
 | folder_name | TEXT | false | なし | videos/<id>。プロジェクトのフォルダからの相対パス。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'making' | CHECK(state IN ('making','ready','deleted'))。 | 参照先なし。 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す | — |
@@ -585,7 +585,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | key | TEXT | false | なし | theme・projects_root・relay_url・pc_id・default_agent・default_model_claude_code・default_model_codex・default_voice・default_export・add_origin_scene・auto_advance_queue・voicevox_urlのどれか。 | 参照先なし。 | 非該当 | PK 1 |
-| value | TEXT | false | なし | themeはsystem・light・dark。projects_rootは絶対パス。default_agentはclaude_codeかcodexで、初めて起動したときはclaude_codeとする（学習者が決めた）。default_model_claude_codeとdefault_model_codexは、そのAIの作成のAIのモデルの既定で、requests.modelと同じ値を持つ。行が無いときは「指定しない」とする（人が決めた（2026-12-07、issue #95））。値が空の文字列のときも「指定しない」とする（人が決めた（2026-12-07、PR #196））。default_voiceは声の参照（projects.voiceと同じ形）。voicevox_urlはhttp://127.0.0.1かlocalhostのVOICEVOX ENGINEの場所。default_exportはmp4かmp4,pptx。add_origin_sceneとauto_advance_queueは0か1。 | 参照先なし。 | 非該当 | — |
+| value | TEXT | false | なし | themeはsystem・light・dark。projects_rootは絶対パス。default_agentはclaude_codeかcodexで、初めて起動したときはclaude_codeとする（学習者が決めた）。default_model_claude_codeとdefault_model_codexは、そのAIの作成のAIのモデルの既定で、requests.modelと同じ値を持つ。行が無いときは「指定しない」とする（人が決めた（2026-12-07、issue #95））。値が空の文字列のときも「指定しない」とする（人が決めた（2026-12-07、PR #196））。default_voiceは声の参照（projects.voiceと同じ形）。voicevox_urlはhttp://127.0.0.1かlocalhostのVOICEVOX ENGINEの場所。default_exportはmp4かmp4,pptx。add_origin_sceneとauto_advance_queueは0か1。add_origin_sceneは行が無ければ1として扱う（人が決めた（2026-12-07、PR #210））。 | 参照先なし。 | 非該当 | — |
 
 #### app_settings
 

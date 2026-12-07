@@ -61,6 +61,23 @@ const messages: Record<string, ErrorText> = {
     title: "題が正しくありません。",
     description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
   },
+  VIDEO_INVALID_TERM: {
+    title: "用語が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  VIDEO_INVALID_CUT_TIME_MS: {
+    title: "時刻が動画の長さの外です。",
+    description: "0:00 から、切り出し元の長さより前の時刻を入れてください。",
+  },
+  VIDEO_INVALID_PARENT_VIDEO_ID: {
+    title: "切り出し元の動画が見つかりませんでした。",
+    description: "閉じて、マップから選び直してください。",
+  },
+  // 失敗した派生の作成をもう一度試すときに、切り出し元か作る動画が削除されていた
+  PARENT_DELETED: {
+    title: "切り出し元の動画が削除されています。",
+    description: "削除した動画を元に戻してから、もう一度お試しください。",
+  },
   VIDEO_NOT_FOUND: {
     title: "動画が見つかりませんでした。",
     description: "削除されたかもしれません。閉じて、マップを確かめてください。",
@@ -68,7 +85,7 @@ const messages: Record<string, ErrorText> = {
   REQUEST_INVALID_DESCRIPTION: { title: "解説する内容が長すぎます。", description: "4000文字以下にしてください。" },
   REQUEST_INVALID_TEMPLATE_ID: {
     title: "このテンプレートは使えません。",
-    description: "保存した元の動画用のテンプレートを選び直してください。",
+    description: "保存した、この種類のテンプレートを選び直してください。",
   },
   REQUEST_INVALID_AGENT: {
     title: "作成のAIが正しくありません。",

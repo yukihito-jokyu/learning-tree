@@ -6,12 +6,11 @@ import type {
   ProjectResponse,
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { agentModels } from "../../agent-connection";
-import { chosenModel, defaultModel, requestModelChoices } from "../../agent-models";
+import { useAgentModel } from "./use-agent-model";
 import {
-  initialAgent,
+  focusWhenOpen,
   initialTemplateId,
-  rootTemplates,
+  savedTemplates,
   splitVideoCreateError,
   titleEmptyText,
   titleIsEmpty,
@@ -55,41 +54,22 @@ export function useVideoCreateForm({
   onSubmit,
   onInvalid,
 }: VideoCreateFormOptions) {
-  const choices = rootTemplates(templates);
+  const choices = savedTemplates(templates, "root");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [templateId, setTemplateId] = useState(() => initialTemplateId(choices, project.defaultRootTemplateId));
-  const [agent, setAgent] = useState<Agent>(() => initialAgent(settings));
-  // モデルの初めの選択は、選んだ AI の設定の既定（ui.md）。空は「指定しない」
-  const [pickedModel, setPickedModel] = useState(() => defaultModel(settings, initialAgent(settings)));
+  const { agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(settings, connections);
   const [titleChecked, setTitleChecked] = useState(false);
   const titleInput = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const templateRef = useRef<HTMLSelectElement>(null);
   const agentRef = useRef<HTMLSelectElement>(null);
   const modelRef = useRef<HTMLSelectElement>(null);
-  // 選択肢は、選んだ AI の今の一覧から描くたびに作る。一覧が変わって選んだ値が無くなれば「指定しない」にする
-  const modelChoices = requestModelChoices(agentModels(connections, agent), defaultModel(settings, agent));
-  const model = chosenModel(modelChoices, pickedModel);
-
-  // AI を変えたら、モデルをそのAIの既定に戻す（ui.md）
-  const changeAgent = (next: Agent) => {
-    setAgent(next);
-    setPickedModel(defaultModel(settings, next));
-  };
-
-  // 題の欄に付ける ref。モーダルはテンプレートと設定を読み込んでから欄を出すので、読み込み済みなら閉じた dialog の中に、
-  // 読み込みを待ったなら開いた dialog の中に欄が付く。閉じた dialog の中の欄はまだフォーカスできないので、autofocus を付けて
-  // showModal に移させる。開いた dialog の中ならここで移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
+  // 題の欄に付ける ref。開いたときに題の欄へ移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
   const titleRef = useCallback((element: HTMLInputElement | null) => {
     titleInput.current = element;
-    if (element === null) {
-      return;
-    }
-    if (element.closest("dialog")?.open === true) {
-      element.focus();
-    } else {
-      element.setAttribute("autofocus", "");
+    if (element !== null) {
+      focusWhenOpen(element);
     }
   }, []);
 
@@ -108,7 +88,7 @@ export function useVideoCreateForm({
       return;
     }
     setTitleChecked(false);
-    const failed = await onSubmit({ title, description, templateId, agent, model: model === "" ? null : model });
+    const failed = await onSubmit({ title, description, templateId, agent, model: sentModel });
     const refs = {
       title: titleInput,
       description: descriptionRef,
@@ -133,7 +113,7 @@ export function useVideoCreateForm({
     changeAgent,
     modelChoices,
     model,
-    changeModel: setPickedModel,
+    changeModel,
     // 選んでいるテンプレート。選べるものが無ければ undefined
     selected: choices.find((t) => t.id === templateId),
     titleRef,

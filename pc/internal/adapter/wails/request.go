@@ -30,13 +30,16 @@ func NewRequestService(uc requestUsecase) *RequestService {
 // Create は、依頼を作って作成キューに入れる（設計書の「作成キューに入れる依頼を作る」）。
 func (s *RequestService) Create(ctx context.Context, req CreateRequestRequest) (*CreateRequestResponse, error) {
 	out, err := s.uc.Create(ctx, usecase.CreateRequestInput{
-		Kind:        req.Kind,
-		ProjectID:   req.ProjectID,
-		TemplateID:  req.TemplateID,
-		Title:       req.Title,
-		Description: req.Description,
-		Agent:       req.Agent,
-		Model:       req.Model,
+		Kind:          req.Kind,
+		ProjectID:     req.ProjectID,
+		TemplateID:    req.TemplateID,
+		Title:         req.Title,
+		Description:   req.Description,
+		ParentVideoID: req.ParentVideoID,
+		CutTimeMs:     req.CutTimeMs,
+		Term:          req.Term,
+		Agent:         req.Agent,
+		Model:         req.Model,
 	})
 	if err != nil {
 		return nil, toAppError(ctx, err, fallbackSaveFailed)

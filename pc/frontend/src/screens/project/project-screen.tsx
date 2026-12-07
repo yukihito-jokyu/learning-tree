@@ -44,7 +44,7 @@ export function ProjectScreen() {
   return (
     <div className="flex flex-col gap-5 p-8">
       <ProjectHeader project={project} />
-      <ProjectVideos projectId={project.id} />
+      <ProjectVideos project={project} />
     </div>
   );
 }

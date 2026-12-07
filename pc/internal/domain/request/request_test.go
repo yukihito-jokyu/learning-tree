@@ -22,7 +22,7 @@ func TestParseKind(t *testing.T) {
 		wantErr error
 	}{
 		{name: "root は元の動画を作る", input: "root", want: request.KindRootCreate},
-		{name: "derive はまだ受けず ErrInvalidKind", input: "derive", wantErr: request.ErrInvalidKind},
+		{name: "derive は派生を作る", input: "derive", want: request.KindDeriveCreate},
 		{name: "instruct_fix はまだ受けず ErrInvalidKind", input: "instruct_fix", wantErr: request.ErrInvalidKind},
 		{name: "表の名前の root_create は ErrInvalidKind", input: "root_create", wantErr: request.ErrInvalidKind},
 		{name: "空なら ErrInvalidKind", input: "", wantErr: request.ErrInvalidKind},
