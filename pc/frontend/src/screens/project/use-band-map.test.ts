@@ -16,6 +16,7 @@ function video(id: string, fields: Partial<VideoResponse> = {}): VideoResponse {
     watched: [],
     failed: false,
     revision: 0,
+    collapsed: false,
     ...fields,
   };
 }

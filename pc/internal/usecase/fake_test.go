@@ -13,6 +13,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
@@ -2433,6 +2434,74 @@ func (r *fakeWatchedRangeRepository) Replace(ctx context.Context, w *watchedrang
 
 	kept = append(kept, w)
 	r.ranges = kept
+
+	return nil
+}
+
+// fakeCollapsedBranchRepository は、閉じている枝を足した順に持つ記録。
+type fakeCollapsedBranchRepository struct {
+	branches     []*collapsedbranch.CollapsedBranch
+	videos       []*video.Video // ListByProject で、削除した動画へ出る枝を除くのに使う
+	addedOutside int            // recordingTxManager のトランザクションの外で Add か Remove を呼んだ回数
+	err          error          // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeCollapsedBranchRepository) ListByProject(
+	_ context.Context,
+	projectID project.ID,
+) ([]*collapsedbranch.CollapsedBranch, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*collapsedbranch.CollapsedBranch
+
+	for _, b := range r.branches {
+		deleted := slices.ContainsFunc(r.videos, func(v *video.Video) bool {
+			return v.ID() == b.VideoID() && v.State() == video.StateDeleted
+		})
+		if b.ProjectID() == projectID && !deleted {
+			out = append(out, b)
+		}
+	}
+
+	return out, nil
+}
+
+func (r *fakeCollapsedBranchRepository) Add(ctx context.Context, b *collapsedbranch.CollapsedBranch) error {
+	if !inTx(ctx) {
+		r.addedOutside++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if !slices.ContainsFunc(r.branches, func(s *collapsedbranch.CollapsedBranch) bool { return *s == *b }) {
+		r.branches = append(r.branches, b)
+	}
+
+	return nil
+}
+
+func (r *fakeCollapsedBranchRepository) Remove(ctx context.Context, b *collapsedbranch.CollapsedBranch) error {
+	if !inTx(ctx) {
+		r.addedOutside++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	kept := slices.DeleteFunc(
+		slices.Clone(r.branches),
+		func(s *collapsedbranch.CollapsedBranch) bool { return *s == *b },
+	)
+	if len(kept) == len(r.branches) {
+		return collapsedbranch.ErrNotFound
+	}
+
+	r.branches = kept
 
 	return nil
 }

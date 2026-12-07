@@ -38,6 +38,7 @@ function videoOf(fields: Partial<VideoResponse> & Pick<VideoResponse, "id" | "ti
     watched: [],
     failed: false,
     revision: 0,
+    collapsed: false,
     ...fields,
   };
 }

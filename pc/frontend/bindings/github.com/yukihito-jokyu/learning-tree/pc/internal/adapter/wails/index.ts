@@ -3,6 +3,7 @@
 
 import * as AgentConnectionService from "./agentconnectionservice.js";
 import * as AppSettingService from "./appsettingservice.js";
+import * as CollapsedBranchService from "./collapsedbranchservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as QueueControlService from "./queuecontrolservice.js";
 import * as RequestLogService from "./requestlogservice.js";
@@ -14,6 +15,7 @@ import * as WatchedRangeService from "./watchedrangeservice.js";
 export {
     AgentConnectionService,
     AppSettingService,
+    CollapsedBranchService,
     ProjectService,
     QueueControlService,
     RequestLogService,
@@ -36,6 +38,8 @@ export type {
     CancelRequestResponse,
     CheckRecordingRequest,
     CheckRecordingResponse,
+    CollapseAllBranchesRequest,
+    CollapseBranchRequest,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,
@@ -50,6 +54,7 @@ export type {
     DeletedVideoResponse,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
+    ExpandBranchRequest,
     ExportVideoRequest,
     ExportVideoResponse,
     ListDeletedVideoRequest,

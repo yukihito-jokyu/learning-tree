@@ -22,6 +22,7 @@ const root: VideoResponse = {
   watched: [],
   failed: false,
   revision: 0,
+  collapsed: false,
 };
 
 const menuHandler = () => vi.fn<(video: VideoResponse) => void>();

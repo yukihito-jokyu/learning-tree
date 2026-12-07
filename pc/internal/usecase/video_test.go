@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
@@ -40,12 +41,13 @@ func TestVideoUsecase_List(t *testing.T) {
 		name      string
 		videoErr  error
 		rangeErr  error
+		branchErr error
 		projectID string
 		want      []VideoOutput
 		wantErr   error
 	}{
 		{
-			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗を付けて返す",
+			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗・閉じた枝を付けて返す",
 			projectID: p.ID().String(),
 			want: []VideoOutput{
 				{
@@ -60,7 +62,7 @@ func TestVideoUsecase_List(t *testing.T) {
 				{
 					ID: derived.ID().String(), ParentVideoID: ready.ID().String(), CutTimeMs: 134000, Term: "io.Reader",
 					Title: "io.Readerとは", State: "making", NeedsCutCheck: true,
-					Folder: filepath.Join(folder, "videos", "d"), Failed: true,
+					Folder: filepath.Join(folder, "videos", "d"), Failed: true, Collapsed: true,
 				},
 			},
 		},
@@ -74,6 +76,10 @@ func TestVideoUsecase_List(t *testing.T) {
 			name: "再生した範囲を読めなければ包んで返す", rangeErr: errVideoStore, projectID: p.ID().String(),
 			wantErr: errVideoStore,
 		},
+		{
+			name: "閉じた枝を読めなければ包んで返す", branchErr: errVideoStore, projectID: p.ID().String(),
+			wantErr: errVideoStore,
+		},
 	}
 
 	for _, tt := range tests {
@@ -85,10 +91,20 @@ func TestVideoUsecase_List(t *testing.T) {
 			failed := []video.ID{derived.ID(), elsewhere.ID()}
 			videos := &fakeVideoRepository{videos: all, failed: failed, err: tt.videoErr}
 			watched := &fakeWatchedRangeRepository{ranges: ranges, videos: all, err: tt.rangeErr}
+			// 閉じた枝。削除した動画へ出る枝は返さない
+			branches := &fakeCollapsedBranchRepository{
+				branches: []*collapsedbranch.CollapsedBranch{
+					collapsedbranch.Reconstruct(p.ID(), derived.ID()),
+					collapsedbranch.Reconstruct(p.ID(), deleted.ID()),
+				},
+				videos: all,
+				err:    tt.branchErr,
+			}
 			uc := newVideoUsecaseFixture(VideoRecords{
 				Videos:   videos,
 				Projects: &fakeProjectRepository{projects: []*project.Project{p, other}},
 				Ranges:   watched,
+				Branches: branches,
 			})
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: tt.projectID})
@@ -311,6 +327,10 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 
 	if records.Deletions == nil {
 		records.Deletions = &fakeVideoRepository{}
+	}
+
+	if records.Branches == nil {
+		records.Branches = &fakeCollapsedBranchRepository{}
 	}
 
 	return NewVideoUsecase(
