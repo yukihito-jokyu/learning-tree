@@ -31,12 +31,13 @@ const grandCutMs = 30_000;
 const makingCutMs = 10_000;
 const orphanCutMs = 50_000;
 const anotherCutMs = 1000;
+const beyondCutMs = 600_000;
 
 // 段ごとの「ID 階層 始まり 長さ 切り出し点の ID」
 function summary(videos: VideoResponse[]): string[] {
   return layoutBands(videos).map(
     (row) =>
-      `${row.video.id} ${row.depth} ${row.offsetMs} ${row.lengthMs} [${row.cuts.map((cut) => cut.id).join(",")}]`,
+      `${row.video.id} ${row.depth} ${row.offsetMs} ${row.lengthMs} [${row.cuts.map((cut) => `${cut.video.id}@${cut.atMs}`).join(",")}]`,
   );
 }
 
@@ -51,17 +52,22 @@ describe("layoutBands", () => {
     {
       name: "派生は親の下に、切り出し点の遅い順に並べ、親の切り出し点から始める",
       videos: [video("r"), derived("early", "r", earlyCutMs), derived("late", "r", lateCutMs)],
-      want: ["r 0 0 500000 [early,late]", "late 1 420000 200000 []", "early 1 134000 200000 []"],
+      want: ["r 0 0 500000 [early@134000,late@420000]", "late 1 420000 200000 []", "early 1 134000 200000 []"],
     },
     {
       name: "派生の派生は深さ優先でたどり、始まりは親の始まりに切り出し点を足した所",
       videos: [video("r"), derived("c", "r", cutMs), derived("g", "c", grandCutMs), video("r2")],
-      want: ["r 0 0 500000 [c]", "c 1 100000 200000 [g]", "g 2 130000 200000 []", "r2 0 0 500000 []"],
+      want: ["r 0 0 500000 [c@100000]", "c 1 100000 200000 [g@30000]", "g 2 130000 200000 []", "r2 0 0 500000 []"],
     },
     {
       name: "長さが分からない作成中の動画は既定の長さにする",
       videos: [video("r"), derived("m", "r", makingCutMs, { state: "making", durationMs: 0 })],
-      want: ["r 0 0 500000 [m]", `m 1 10000 ${makingLengthMs} []`],
+      want: ["r 0 0 500000 [m@10000]", `m 1 10000 ${makingLengthMs} []`],
+    },
+    {
+      name: "切り出し点が親の長さを超える派生は、切り出し点と帯の始まりを親の帯の右端に止める",
+      videos: [video("r"), derived("beyond", "r", beyondCutMs, { needsCutCheck: true })],
+      want: ["r 0 0 500000 [beyond@500000]", "beyond 1 500000 200000 []"],
     },
     {
       name: "親が一覧に無い派生は元の動画と同じに置く",

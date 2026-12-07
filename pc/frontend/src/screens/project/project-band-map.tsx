@@ -73,11 +73,11 @@ export function ProjectBandMap({ videos, playingId, positionMs, watchedOf, onPla
       playing,
       watched: watchedOf(video),
       headMs: playing ? positionMs : null,
-      cuts: row.cuts.map((child) => {
-        const time = formatPlayTime(child.cutTimeMs ?? 0);
+      cuts: row.cuts.map(({ video: child, atMs }) => {
+        const time = formatPlayTime(atMs);
         return {
           id: child.id,
-          atMs: child.cutTimeMs ?? 0,
+          atMs,
           time,
           label: `「${video.title}」を「${child.term ?? ""}」の ${time} から再生する`,
         };
