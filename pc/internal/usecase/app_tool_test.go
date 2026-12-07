@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,14 +40,14 @@ func TestAppToolUsecase_Call(t *testing.T) {
 			input:     CallAppToolInput{Tool: "deck_init", Deck: str(""), Title: str("sync の使い方")},
 			want:      &AppToolOutput{Content: []AppToolContent{{Text: "作成しました"}}},
 			wantCalls: []string{"init " + folder + " sync の使い方"},
-			wantLogs:  []string{"info app_tool deck_init: ok"},
+			wantLogs:  []string{"info app_tool deck_init: ok: 作成しました"},
 		},
 		{
 			name: "deck_check はデッキを検査した出力を返す", text: "エラー 0 件",
 			input:     CallAppToolInput{Tool: "deck_check", Deck: str("deck")},
 			want:      &AppToolOutput{Content: []AppToolContent{{Text: "エラー 0 件"}}},
 			wantCalls: []string{"check " + folder + "/deck"},
-			wantLogs:  []string{"info app_tool deck_check: ok"},
+			wantLogs:  []string{"info app_tool deck_check: ok: エラー 0 件"},
 		},
 		{
 			name: "deck_still は並びの文と画像を返し、続きの page を書く",
@@ -60,14 +61,34 @@ func TestAppToolUsecase_Call(t *testing.T) {
 				{Image: []byte{0xff, 0xd8}},
 			}},
 			wantCalls: []string{"still " + folder + " [intro] 1"},
-			wantLogs:  []string{"info app_tool deck_still: ok"},
+			wantLogs: []string{
+				"info app_tool deck_still: ok: 静止画 1〜2 枚目（全 30 枚）。1枚の画像に左上から右へ2列×3段で並べた。 " +
+					"1: intro 文0 2: intro 文1 続きは page 2 で取る。",
+			},
 		},
 		{
 			name: "deck_still の page に静止画が無ければ、そう書く", stills: &DeckStills{Total: 3},
 			input:     CallAppToolInput{Tool: "deck_still", Deck: str(""), Page: page(2)},
 			want:      &AppToolOutput{Content: []AppToolContent{{Text: "静止画は 3 枚で、page 2 には無い。"}}},
 			wantCalls: []string{"still " + folder + " [] 2"},
-			wantLogs:  []string{"info app_tool deck_still: ok"},
+			wantLogs:  []string{"info app_tool deck_still: ok: 静止画は 3 枚で、page 2 には無い。"},
+		},
+		{
+			name:      "命令の出力が長ければ、ほかのログと同じ 2000 文字で切って残す",
+			text:      strings.Repeat("注", 2100),
+			input:     CallAppToolInput{Tool: "deck_check", Deck: str("")},
+			want:      &AppToolOutput{Content: []AppToolContent{{Text: strings.Repeat("注", 2100)}}},
+			wantCalls: []string{"check " + folder},
+			wantLogs: []string{
+				"info app_tool deck_check: ok: " + strings.Repeat("注", 2000-len("app_tool deck_check: ok: ")),
+			},
+		},
+		{
+			name: "命令が失敗したら、出力の末尾を含む誤りをログに残す", deckErr: stepErr,
+			input:     CallAppToolInput{Tool: "deck_init", Deck: str(""), Title: str("t")},
+			wantCalls: []string{"init " + folder + " t"},
+			wantLogs:  []string{"warn app_tool deck_init: STEP_FAILED: deck_init: " + stepErr.Error()},
+			wantErr:   stepErr,
 		},
 		{
 			name:    "鍵が合わなければ、ログに残さずに断る",

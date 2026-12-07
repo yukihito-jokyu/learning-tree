@@ -87,7 +87,7 @@ func NewAppToolUsecase(
 }
 
 // Call は、鍵・依頼が作成中か・道具の名前・引数の形・フォルダが出力先の中か、の順に確かめて道具を動かす。
-// 鍵が合えば、結果をその依頼のログに残す。誤りのコードは AppToolErrorCode で決める。
+// 鍵が合えば、結果と命令の出力をその依頼のログに残す。誤りのコードは AppToolErrorCode で決める。
 func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppToolOutput, error) {
 	sess := uc.sessions.AppToolSession()
 	if sess.Key == "" || subtle.ConstantTimeCompare([]byte(in.Key), []byte(sess.Key)) != 1 ||
@@ -97,7 +97,7 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 
 	out, err := uc.check(ctx, sess, in)
 
-	uc.log(ctx, sess.RequestID, in.Tool, err)
+	uc.log(ctx, sess.RequestID, in.Tool, commandOutput(in.Tool, out), err)
 
 	if err != nil {
 		return nil, err
@@ -194,9 +194,15 @@ func (uc *AppToolUsecase) runDeck(
 	return textOutput(text), nil
 }
 
-// log は、道具の呼出しの結果を依頼のログに1行残す。書けなくても道具の答えは変えない。
-func (uc *AppToolUsecase) log(ctx context.Context, id request.ID, tool string, callErr error) {
+// log は、道具の呼出しの結果を依頼のログに1行残す（設計書の「命令の出力はrequest_logsに残す」）。
+// 成功したら命令の出力を ok の後ろにつなげる。長さは requestlog.New が、ほかのログと同じ上限で切る。
+// 書けなくても道具の答えは変えない。
+func (uc *AppToolUsecase) log(ctx context.Context, id request.ID, tool, output string, callErr error) {
 	level, message := requestlog.LevelInfo, "app_tool "+tool+": ok"
+	if output != "" {
+		message += ": " + output
+	}
+
 	if callErr != nil {
 		level, message = requestlog.LevelWarn, "app_tool "+tool+": "+AppToolErrorCode(callErr)+": "+callErr.Error()
 	}
@@ -208,6 +214,16 @@ func (uc *AppToolUsecase) log(ctx context.Context, id request.ID, tool string, c
 
 	//nolint:errcheck // ログの1行で、書けなくても道具の答えは変わらないので返す
 	_ = uc.logs.Append(context.WithoutCancel(ctx), l)
+}
+
+// commandOutput は、ログに残す命令の出力を返す。deck_ の道具は答えの文（deck_still は静止画の並び）で、
+// guide は命令ではなく説明の文なので残さない。
+func commandOutput(tool string, out *AppToolOutput) string {
+	if out == nil || len(out.Content) == 0 || tool == string(agentconnection.AppToolGuide) {
+		return ""
+	}
+
+	return out.Content[0].Text
 }
 
 func textOutput(text string) *AppToolOutput {
