@@ -173,7 +173,7 @@ func TestVideoUsecase_Delete(t *testing.T) {
 					Projects: &fakeProjectRepository{projects: []*project.Project{d.project}},
 					Ranges:   &fakeWatchedRangeRepository{},
 				},
-				recordingTxManager{}, notifier, folders,
+				recordingTxManager{}, notifier, VideoClients{Folders: folders, Waker: &fakeQueueWaker{}},
 			)
 			uc.now = func() time.Time { return now }
 

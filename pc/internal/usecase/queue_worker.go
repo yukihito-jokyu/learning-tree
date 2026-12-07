@@ -99,12 +99,15 @@ type runProgress struct {
 }
 
 // outcome は、1本の実行の結果。deckTitle は、作り終えたデッキの script.json の title（無ければ空）。
+// outputs と title は、書き出しを終えたときの、書き出したファイルの絶対パスと動画の題（完了の知らせに使う）。
 type outcome struct {
 	kind       outcomeKind
 	summary    string
 	durationMs int64
 	deckTitle  string
 	resetAt    time.Time
+	outputs    []string
+	title      string
 }
 
 type outcomeKind int
@@ -369,7 +372,7 @@ func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
 	defer cancel(nil)
 
 	w.mu.Lock()
-	w.running = &runProgress{requestID: picked.ID(), stage: request.StageScript, cancel: cancel, done: runCtx.Done()}
+	w.running = &runProgress{requestID: picked.ID(), stage: picked.FirstStage(), cancel: cancel, done: runCtx.Done()}
 	w.mu.Unlock()
 
 	r, err := w.claim(
@@ -554,6 +557,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 	switch r.Kind() {
 	case request.KindRootCreate, request.KindDeriveCreate:
 		o = w.runAgent(runCtx, ctx.Done(), r)
+	case request.KindExport:
+		o = w.runExport(runCtx, r)
 	default:
 		o = failed(summaryNoKind)
 	}
@@ -781,6 +786,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	case outcomeDone, outcomeFailed:
 		// 失敗も、マップの帯に「失敗」を付けるので知らせる（設計書の「作成の処理役が依頼を1本ずつ処理する」の結果）
 		w.notifier.MapChanged(ctx, projectID)
+		w.noticeExported(ctx, claimed, o)
 	case outcomeCanceled:
 		w.notifier.MapChanged(ctx, projectID)
 		removeLeftFolder(ctx, w.clients.Folders, folder)
@@ -797,6 +803,10 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
 	switch o.kind {
 	case outcomeDone:
+		if r.Kind() == request.KindExport {
+			return w.settleExport(ctx, r, o, now)
+		}
+
 		v, err := w.records.Videos.FindByID(ctx, r.VideoID())
 		if err != nil {
 			return fmt.Errorf("find video: %w", err)

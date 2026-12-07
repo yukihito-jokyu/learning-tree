@@ -313,7 +313,9 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 		records.Deletions = &fakeVideoRepository{}
 	}
 
-	return NewVideoUsecase(records, fakeTxManager{}, &fakeNotifier{}, &fakeFolderClient{})
+	return NewVideoUsecase(
+		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{Folders: &fakeFolderClient{}, Waker: &fakeQueueWaker{}},
+	)
 }
 
 // videoFixture は、動画の usecase のテストで使うプロジェクトと動画を作る。

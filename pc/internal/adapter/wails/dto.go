@@ -681,6 +681,18 @@ type RenameVideoResponse struct {
 	Revision int64 `json:"revision"`
 }
 
+// ExportVideoRequest は、書き出しを頼むときの入力（設計書の「書き出しを頼む」の video_id・formats）。
+// formats は mp4 の1つ以上（pptx は #62 で足す）。
+type ExportVideoRequest struct {
+	VideoID string   `json:"videoId"`
+	Formats []string `json:"formats"`
+}
+
+// ExportVideoResponse は画面に返す、作った書き出しの依頼の ID（設計書の「書き出しを頼む」の success の項目）。
+type ExportVideoResponse struct {
+	RequestID string `json:"requestId"`
+}
+
 // PreviewDeleteVideoRequest は、動画を削除する前に一緒に消える本数を数えるときの入力（設計書の「動画を削除する」の confirm=false）。
 // confirm の値で答えの形が変わるので、プロジェクトの削除と同じく confirm の値ごとに関数を分ける。
 type PreviewDeleteVideoRequest struct {

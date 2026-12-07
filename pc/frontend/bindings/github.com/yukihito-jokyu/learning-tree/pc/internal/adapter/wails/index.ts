@@ -50,6 +50,8 @@ export type {
     DeletedVideoResponse,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
+    ExportVideoRequest,
+    ExportVideoResponse,
     ListDeletedVideoRequest,
     ListRequestLogRequest,
     ListVideoRequest,

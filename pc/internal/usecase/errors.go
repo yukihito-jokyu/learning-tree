@@ -142,6 +142,7 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidRequestID, code: "REQUEST_INVALID_REQUEST_ID"},
 	{err: request.ErrInvalidDirection, code: "REQUEST_INVALID_DIRECTION"},
 	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},
+	{err: request.ErrInvalidFormats, code: "REQUEST_INVALID_FORMATS"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
 	{err: video.ErrInvalidVideoID, code: "VIDEO_INVALID_VIDEO_ID"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},

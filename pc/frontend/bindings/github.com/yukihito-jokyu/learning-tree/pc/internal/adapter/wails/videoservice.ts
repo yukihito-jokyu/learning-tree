@@ -22,6 +22,13 @@ export function Delete(req: $models.DeleteVideoRequest): $CancellablePromise<$mo
 }
 
 /**
+ * Export は、完了の動画の書き出しの依頼を作成キューに入れる（設計書の「書き出しを頼む」）。
+ */
+export function Export(req: $models.ExportVideoRequest): $CancellablePromise<$models.ExportVideoResponse | null> {
+    return $Call.ByID(1729967978, req);
+}
+
+/**
  * List は、プロジェクトの削除していない動画を作った順に返す（設計書の「記録を読み取る」の op=map）。
  */
 export function List(req: $models.ListVideoRequest): $CancellablePromise<$models.VideoListResponse | null> {

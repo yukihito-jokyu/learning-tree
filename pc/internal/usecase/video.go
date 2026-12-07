@@ -39,6 +39,17 @@ type DeleteVideoInput struct {
 	VideoID string
 }
 
+// ExportVideoInput は、書き出しを頼むときの入力（設計書の「書き出しを頼む」）。Formats は mp4（pptx は #62 で足す）の1つ以上。
+type ExportVideoInput struct {
+	VideoID string
+	Formats []string
+}
+
+// ExportVideoOutput は、作った書き出しの依頼の ID。
+type ExportVideoOutput struct {
+	RequestID string
+}
+
 // PreviewDeleteVideoOutput は、削除すると一緒に消える、削除していない子孫の本数。
 type PreviewDeleteVideoOutput struct {
 	DescendantCount int64
@@ -131,6 +142,7 @@ type deleteResult struct {
 
 // VideoRecords は、VideoUsecase が読み書きする記録。Deletions と Requests は、削除で子孫と依頼を読み書きするのに使う。
 // Reparents は、派生の切り出し元を付け替えるのに使う。
+// Exports は、書き出しの依頼を足すのに使う。
 type VideoRecords struct {
 	Videos    VideoRepository
 	Deletions VideoDeletionRepository
@@ -138,6 +150,14 @@ type VideoRecords struct {
 	Projects  ProjectRepository
 	Ranges    WatchedRangeRepository
 	Requests  RequestDeletionRepository
+	Exports   RequestExportRepository
+}
+
+// VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
+// Waker は書き出しの依頼を足した後に作成の処理役を起こすのに使う。
+type VideoClients struct {
+	Folders FolderClient
+	Waker   QueueWaker
 }
 
 // VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する、切り出し元を付け替える）。
@@ -148,14 +168,16 @@ type VideoUsecase struct {
 	projects  ProjectRepository
 	ranges    WatchedRangeRepository
 	requests  RequestDeletionRepository
+	exports   RequestExportRepository
 	tx        TxManager
 	notifier  Notifier
 	folders   FolderClient
+	waker     QueueWaker
 	now       func() time.Time
 }
 
-// NewVideoUsecase は VideoUsecase を作る。folders は、削除で取り消した作成の依頼の作りかけのフォルダを消すのに使う。
-func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, folders FolderClient) *VideoUsecase {
+// NewVideoUsecase は VideoUsecase を作る。
+func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clients VideoClients) *VideoUsecase {
 	return &VideoUsecase{
 		videos:    records.Videos,
 		deletions: records.Deletions,
@@ -163,11 +185,67 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, fold
 		projects:  records.Projects,
 		ranges:    records.Ranges,
 		requests:  records.Requests,
+		exports:   records.Exports,
 		tx:        tx,
 		notifier:  notifier,
-		folders:   folders,
+		folders:   clients.Folders,
+		waker:     clients.Waker,
 		now:       time.Now,
 	}
+}
+
+// Export は、完了の動画の書き出しの依頼を作って作成キューに入れる（設計書の「書き出しを頼む」と「MP4とPowerPointに書き出す」の1〜2）。
+// 検査は、動画の ID の形、形式の配列、動画の有無（削除済みは無いとする）と状態、の順にする。完了でなければ今の状態を付けた
+// *StateConflictError を返す。同じ形式の書き出しが待ちにあっても、別の依頼として作る（設計書の「再送・重複」）。
+// 確定の後に作成キューが変わったことを知らせ、処理役を起こす。動画の状態は変えないので、マップの知らせは出さない。
+func (uc *VideoUsecase) Export(ctx context.Context, in ExportVideoInput) (*ExportVideoOutput, error) {
+	id, err := video.ParseID(in.VideoID)
+	if err != nil {
+		return nil, err
+	}
+
+	formats, err := request.ParseFormats(in.Formats)
+	if err != nil {
+		return nil, err
+	}
+
+	var r *request.Request
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		v, txErr := uc.videos.FindByID(ctx, id)
+		if txErr != nil {
+			return fmt.Errorf("find video: %w", txErr)
+		}
+
+		if v.State() == video.StateDeleted {
+			return video.ErrNotFound
+		}
+
+		if v.State() != video.StateReady {
+			return &StateConflictError{CurrentState: string(v.State())}
+		}
+
+		maxPosition, txErr := uc.exports.MaxQueuePosition(ctx)
+		if txErr != nil {
+			return fmt.Errorf("find max queue position: %w", txErr)
+		}
+
+		r = request.NewExport(request.Export{Video: v, Formats: formats, QueuePosition: maxPosition + 1}, uc.now())
+
+		if txErr = uc.exports.Create(ctx, r); txErr != nil {
+			return fmt.Errorf("create export request: %w", txErr)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	uc.notifier.QueueChanged(ctx, r.ID().String())
+	uc.waker.Wake()
+
+	return &ExportVideoOutput{RequestID: r.ID().String()}, nil
 }
 
 // Get は、再生の枠で開く動画を返す。再生できるのは完了の動画だけで、ほかの状態なら StateConflictError を返す。
