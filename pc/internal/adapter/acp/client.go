@@ -53,12 +53,24 @@ var (
 	errUsageLimited = errors.New("acp: usage limit reached")
 )
 
+// ToolServer は、作成の AI に渡すアプリの道具のサーバーの起動の仕方。Command が空なら道具を渡さない。
+type ToolServer struct {
+	// Command と Args は、道具のサーバーとして起動するアプリの実行ファイルの絶対パスと引数。
+	Command string
+	Args    []string
+	// URL は、中核の道具の受け口の住所（http://127.0.0.1:<ポート>）。
+	URL string
+	// KeyDir は、一度だけの鍵のファイルを置くフォルダ（アプリのデータの一時の場所）。空なら OS の一時のフォルダに置く。
+	KeyDir string
+}
+
 // Client は、作成の AI の接続の部品を取り込み、起動してつなぐ。
 type Client struct {
 	dir     string
 	shell   string
 	homeDir string
 	environ []string
+	tools   ToolServer
 
 	// installMu は、2つの作成の AI が同時に取り込まないようにする。
 	installMu sync.Mutex
@@ -69,13 +81,14 @@ type Client struct {
 }
 
 // NewClient は Client を作る。dir は部品を取り込む場所、shell は node を探す学習者のログインシェル、
-// homeDir は学習者のホームのフォルダ、environ は部品に渡す環境変数の元。
-func NewClient(dir, shell, homeDir string, environ []string) *Client {
+// homeDir は学習者のホームのフォルダ、environ は部品に渡す環境変数の元、tools はセッションに渡すアプリの道具のサーバー。
+func NewClient(dir, shell, homeDir string, environ []string, tools ToolServer) *Client {
 	return &Client{
 		dir:     dir,
 		shell:   shell,
 		homeDir: homeDir,
 		environ: environ,
+		tools:   tools,
 		live:    make(map[agentconnection.Agent]*liveConn, len(entries)),
 	}
 }
@@ -116,7 +129,10 @@ func (c *Client) Connect(ctx context.Context, agent agentconnection.Agent) (<-ch
 		return nil, err
 	}
 
-	return c.keepLive(agent, newLiveConn(agent, cmd, proc, conn, stop)), nil
+	lc := newLiveConn(agent, cmd, proc, conn, stop)
+	lc.tools = c.tools
+
+	return c.keepLive(agent, lc), nil
 }
 
 // keepLive は、つながった接続を持ち、部品が終わったら外して、つながらなくなった理由を送る。

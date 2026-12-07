@@ -118,7 +118,7 @@ func commandOf(raw json.RawMessage) string {
 		Command json.RawMessage `json:"command"`
 	}
 
-	if json.Unmarshal(raw, &in) != nil || len(in.Command) == 0 || string(in.Command) == "null" {
+	if json.Unmarshal(raw, &in) != nil || len(in.Command) == 0 || string(in.Command) == jsonNull {
 		return ""
 	}
 

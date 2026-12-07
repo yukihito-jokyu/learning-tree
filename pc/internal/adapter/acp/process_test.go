@@ -105,7 +105,7 @@ func TestClient_findNode(t *testing.T) {
 
 			ctx := stoppingContext(t, tt.stopAfter)
 
-			c := NewClient(filepath.Join(home, "agents"), shell, home, environ)
+			c := NewClient(filepath.Join(home, "agents"), shell, home, environ, ToolServer{})
 
 			start := time.Now()
 			got, path, err := c.findNode(ctx)
@@ -187,7 +187,7 @@ func TestClient_install(t *testing.T) {
 			ctx := stoppingContext(t, tt.stopAfter)
 
 			dir := filepath.Join(home, "agents")
-			c := NewClient(dir, "/bin/sh", home, []string{"HOME=" + home, basePath})
+			c := NewClient(dir, "/bin/sh", home, []string{"HOME=" + home, basePath}, ToolServer{})
 
 			start := time.Now()
 			err := c.install(ctx, node, path)

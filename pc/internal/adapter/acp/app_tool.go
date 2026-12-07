@@ -1,0 +1,119 @@
+package acp
+
+import (
+	"encoding/json"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
+)
+
+// アプリの道具のサーバーに渡す環境変数（設計書の「作成のAIにアプリの道具を提供する」の通信経路）。
+// 道具のサーバーとして起動したアプリは、infra/config で同じ名前を読む。
+const (
+	envToolURL       = "LEARNING_TREE_TOOLS_URL"
+	envToolKeyFile   = "LEARNING_TREE_TOOLS_KEY_FILE"
+	envToolRequestID = "LEARNING_TREE_REQUEST_ID"
+)
+
+const (
+	// toolServerName は、session/new の mcpServers で渡す道具のサーバーの名前。作成の AI は
+	// mcp__learning-tree__<道具>・mcp.learning-tree.<道具> の名前で呼ぶ。
+	toolServerName = "learning-tree"
+	// toolCallPath は、中核の道具の受け口の経路。
+	toolCallPath = "/tools/call"
+	// maxToolCall は、道具の呼出しの大きさの上限（設計書の「引数は64KiBまで」）。
+	maxToolCall = 64 << 10
+
+	// jsonNull は、JSON の null の文字。
+	jsonNull = "null"
+
+	// 引数の形（JSON Schema）の名前。
+	schemaDescription = "description"
+	schemaType        = "type"
+	typeString        = "string"
+	argDeck           = "deck"
+)
+
+// toolDefs は、tools/list で返す道具の名前・説明・引数の形。
+var toolDefs = []toolDef{
+	{
+		Name:        string(agentconnection.AppToolGuide),
+		Description: "作り方の説明の節を返す。作り始める前に workflow・style・authoring・narration を読む。",
+		InputSchema: objectSchema(map[string]any{
+			"section": map[string]any{
+				schemaType: typeString, "enum": agentconnection.GuideSections(), schemaDescription: "読む節",
+			},
+		}, "section"),
+	},
+	{
+		Name:        string(agentconnection.AppToolDeckInit),
+		Description: "出力先のフォルダに motion-deck のデッキの雛形を作る。既にデッキがあれば作らずに知らせる。",
+		InputSchema: objectSchema(map[string]any{
+			"deck": deckSchema,
+			"title": map[string]any{
+				schemaType:        typeString,
+				"maxLength":       agentconnection.MaxDeckTitleLength,
+				schemaDescription: "題",
+			},
+		}, argDeck, "title"),
+	},
+	{
+		Name:        string(agentconnection.AppToolDeckCheck),
+		Description: "デッキの原稿・HTML・配置（はみ出し）を検査し、エラーと注意を返す。",
+		InputSchema: objectSchema(map[string]any{argDeck: deckSchema}, argDeck),
+	},
+	{
+		Name: string(agentconnection.AppToolDeckStill),
+		Description: "各文の終わりの静止画を、1枚に6枚（2列×3段）並べた JPEG で返す。1回24枚までで、続きは page で取る。" +
+			"文字の重なりやはみ出しを見つけるのに使う。",
+		InputSchema: objectSchema(map[string]any{
+			argDeck:  deckSchema,
+			"scenes": map[string]any{schemaType: typeString, schemaDescription: "絞るシーンの ID（カンマ区切り）。省くとすべて"},
+			"page": map[string]any{
+				schemaType: "integer", "minimum": 1, "maximum": agentconnection.MaxStillPage,
+				schemaDescription: "何回目の24枚か。省くと1",
+			},
+		}, argDeck),
+	},
+}
+
+var deckSchema = map[string]any{
+	schemaType:        typeString,
+	schemaDescription: "出力先のフォルダからのデッキの相対パス。空文字は出力先のフォルダそのもの",
+}
+
+// toolDef は、tools/list の道具1つ。
+type toolDef struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+}
+
+// toolCallRequest は、道具のサーバーが中核の受け口に送る呼出し。鍵は Authorization の見出しで送る。
+type toolCallRequest struct {
+	RequestID string          `json:"requestId"`
+	Tool      string          `json:"tool"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+// toolCallResult は、中核の受け口の答えで、MCP の tools/call の結果と同じ形。
+type toolCallResult struct {
+	Content []toolContent `json:"content"`
+	IsError bool          `json:"isError"`
+}
+
+// toolContent は、MCP の内容1つ（text か image）。
+type toolContent struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	Data     string `json:"data,omitempty"`
+	MimeType string `json:"mimeType,omitempty"`
+}
+
+func objectSchema(properties map[string]any, required ...string) map[string]any {
+	return map[string]any{schemaType: "object", "properties": properties, "required": required}
+}
+
+// errorResult は、誤りのコードと理由を1つの文にした isError の結果を返す。
+func errorResult(code, message string) toolCallResult {
+	return toolCallResult{Content: []toolContent{{Type: "text", Text: code + ": " + message}}, IsError: true}
+}

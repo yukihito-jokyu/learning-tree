@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,6 +29,8 @@ const (
 	requestCancelWait = 10 * time.Second
 	// setupTimeout は、session/new と session/set_mode の答えを待つ上限。
 	setupTimeout = 60 * time.Second
+	// keyFileMode は、一度だけの鍵のファイルの権限。学習者だけが読める。
+	keyFileMode = 0o600
 
 	// codeAuthRequired は、ログインしていないときに部品が返す JSON-RPC のエラーの番号（Authentication required）。
 	codeAuthRequired = -32000
@@ -53,6 +57,8 @@ type liveConn struct {
 	proc  *process
 	conv  *conversation
 	stop  func()
+	// tools は、セッションに渡すアプリの道具のサーバー。
+	tools ToolServer
 
 	// sessionMu は、セッションを1つずつ開く。
 	sessionMu sync.Mutex
@@ -121,7 +127,14 @@ func runSession(
 	in usecase.AgentPrompt,
 	onUpdate func(usecase.AgentUpdate),
 ) (*usecase.AgentResult, error) {
-	id, err := openSession(ctx, lc, in)
+	keyFile, removeKey, err := writeToolKey(lc.tools, in.ToolKey)
+	if err != nil {
+		return nil, err
+	}
+
+	defer removeKey()
+
+	id, err := openSession(ctx, lc, in, keyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -218,12 +231,12 @@ func cancelWaitOf(ctx context.Context) time.Duration {
 
 // openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決める。
 // Claude Code には、学習者の設定（フック・CLAUDE.md・プラグイン）を読ませないよう settingSources を空にして渡す。
-// アプリの道具のサーバー（mcpServers）は #33 で渡す。
-func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt) (sdk.SessionId, error) {
+// mcpServers には、アプリの道具のサーバーを、依頼の ID と一度だけの鍵のファイルのパスを環境変数に載せて渡す。
+func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt, keyFile string) (sdk.SessionId, error) {
 	setupCtx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 
-	req := sdk.NewSessionRequest{Cwd: in.Cwd, McpServers: []sdk.McpServer{}}
+	req := sdk.NewSessionRequest{Cwd: in.Cwd, McpServers: mcpServers(lc.tools, in.RequestID, keyFile)}
 	if lc.agent == agentconnection.AgentClaudeCode {
 		req.Meta = sdk.Meta{"claudeCode": json.RawMessage(`{"options":{"settingSources":[]}}`)}
 	}
@@ -242,6 +255,49 @@ func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt) (sdk
 	}
 
 	return sess.SessionId, nil
+}
+
+// writeToolKey は、一度だけの鍵を、自分だけが読める 0700 のフォルダの 0600 のファイルに書き、そのパスと消す関数を返す。
+// 鍵そのものを mcpServers の env に載せない。Claude Code の SDK は mcpServers を命令の引数 --mcp-config に載せ、
+// macOS の ps はほかの利用者にもプロセスの引数を見せるため。道具のサーバーが決まっていなければ何も書かない。
+func writeToolKey(tools ToolServer, key string) (string, func(), error) {
+	if tools.Command == "" {
+		return "", func() {}, nil
+	}
+
+	dir, err := os.MkdirTemp(tools.KeyDir, "tool-key-")
+	if err != nil {
+		return "", nil, fmt.Errorf("make tool key folder: %w", err)
+	}
+
+	remove := func() { _ = os.RemoveAll(dir) }
+
+	path := filepath.Join(dir, "key")
+	if err := os.WriteFile(path, []byte(key), keyFileMode); err != nil {
+		remove()
+
+		return "", nil, fmt.Errorf("write tool key: %w", err)
+	}
+
+	return path, remove, nil
+}
+
+// mcpServers は、session/new で渡す道具のサーバーを返す。道具のサーバーが決まっていなければ空にする。
+func mcpServers(tools ToolServer, requestID, keyFile string) []sdk.McpServer {
+	if tools.Command == "" {
+		return []sdk.McpServer{}
+	}
+
+	return []sdk.McpServer{{Stdio: &sdk.McpServerStdio{
+		Name:    toolServerName,
+		Command: tools.Command,
+		Args:    append([]string{}, tools.Args...),
+		Env: []sdk.EnvVariable{
+			{Name: envToolURL, Value: tools.URL},
+			{Name: envToolKeyFile, Value: keyFile},
+			{Name: envToolRequestID, Value: requestID},
+		},
+	}}}
 }
 
 // answerOf は、session/prompt の答えを、処理役に返す結果にする。end_turn 以外で終わり、最後の行が上限の1行なら上限とする。

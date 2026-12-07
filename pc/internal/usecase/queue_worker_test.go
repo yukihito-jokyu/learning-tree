@@ -257,15 +257,30 @@ func TestQueueWorker_drain_done(t *testing.T) {
 		{Kind: AgentUpdateMessage, Text: "台本を書きます"},
 		{Kind: AgentUpdateTool, Text: "mcp__learning-tree__voice_speak"},
 	}
+	run.w.newKey = func() string { return "key-1" }
+
+	var during AppToolSession
+
+	run.agents.onPrompt = func() { during = run.w.AppToolSession() }
 
 	run.w.drain(t.Context())
 
 	r, v := waiting[0].request, waiting[0].video
 	folder := "/work/p1/" + v.FolderName()
 
+	// アプリの道具の鍵は、作成中の間だけ、その依頼と出力先に結びつけて持つ
+	if want := (AppToolSession{RequestID: r.ID(), Key: "key-1", Folder: folder}); during != want {
+		t.Errorf("作成中の道具のセッション = %+v, want %+v", during, want)
+	}
+
+	if after := run.w.AppToolSession(); after != (AppToolSession{}) {
+		t.Errorf("作り終えた後の道具のセッション = %+v, want 空", after)
+	}
+
 	prompts := run.agents.promptsSent()
 	if len(prompts) != 1 || prompts[0].Cwd != "/work/p1" || prompts[0].OutputFolder != folder ||
 		prompts[0].Agent != agentconnection.AgentClaudeCode ||
+		prompts[0].RequestID != r.ID().String() || prompts[0].ToolKey != "key-1" ||
 		!strings.HasPrefix(prompts[0].Text, "行列を3分で") || !strings.Contains(prompts[0].Text, folder) ||
 		!strings.Contains(prompts[0].Text, "voicevox:8") {
 		t.Errorf("送った指示文 = %+v", prompts)

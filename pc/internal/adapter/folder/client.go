@@ -5,7 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -83,4 +87,61 @@ func (*Client) RemoveAll(_ context.Context, path string) error {
 	}
 
 	return nil
+}
+
+// ResolveInside は、folder の中の相対パス rel を、シンボリックリンクを解いた実体の絶対パスにして返す（設計書の検査順の
+// 「フォルダが出力先の中か（シンボリックリンクを解いた実体）」）。rel が絶対パスか .. を含むか、実体が folder の外なら
+// usecase.ErrOutsideFolder を返す。.. は、OS が .. の前のリンクを解いてから上へ戻るので、文字の上で消さずに断る。
+func (*Client) ResolveInside(_ context.Context, folder, rel string) (string, error) {
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" ||
+		slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "..") {
+		return "", fmt.Errorf("%s: %w", rel, usecase.ErrOutsideFolder)
+	}
+
+	root, err := resolve(folder)
+	if err != nil {
+		return "", fmt.Errorf("resolve folder: %w", err)
+	}
+
+	target, err := resolve(filepath.Join(folder, rel))
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", rel, err)
+	}
+
+	if inside, relErr := filepath.Rel(root, target); relErr != nil || inside == ".." ||
+		strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%s: %w", rel, usecase.ErrOutsideFolder)
+	}
+
+	return target, nil
+}
+
+// resolve は、絶対パスのシンボリックリンクを解いた実体を返す。まだ無いパスは、今ある一番深い親を解いて残りをつなぐ。
+// リンクはあるが先が無いときは、書くと外へ出うるので usecase.ErrOutsideFolder を返す。
+func resolve(p string) (string, error) {
+	cur := filepath.Clean(p)
+	rest := ""
+
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			return filepath.Join(resolved, rest), nil
+		}
+
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("eval symlinks: %w", err)
+		}
+
+		if _, lerr := os.Lstat(cur); lerr == nil {
+			return "", fmt.Errorf("%s: broken link: %w", cur, usecase.ErrOutsideFolder)
+		}
+
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", fmt.Errorf("%s: %w", p, fs.ErrNotExist)
+		}
+
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
 }

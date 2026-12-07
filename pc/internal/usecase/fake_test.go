@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -69,6 +70,7 @@ type fakeFolderClient struct {
 	createErr    error // 設定すると Create がこのエラーを返す
 	removeErr    error // 設定すると Remove がこのエラーを返す
 	removeAllErr error // 設定すると RemoveAll がこのエラーを返す
+	resolveErr   error // 設定すると ResolveInside がこのエラーを返す
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -109,6 +111,15 @@ func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
 	c.removedAll = append(c.removedAll, path)
 
 	return nil
+}
+
+// ResolveInside は、folder と rel をつないだパスを返す。
+func (c *fakeFolderClient) ResolveInside(_ context.Context, folder, rel string) (string, error) {
+	if c.resolveErr != nil {
+		return "", c.resolveErr
+	}
+
+	return filepath.Join(folder, rel), nil
 }
 
 // fakeFolderDeletionRepository は、後で消すフォルダを順に持つ記録。
@@ -886,7 +897,8 @@ type fakeAgentSessionClient struct {
 	started   chan struct{} // Prompt を呼んだら閉じる（nil なら閉じない）
 	prompts   []AgentPrompt
 	// causes は、block で待っていた Prompt が戻ったときの、ctx を止めた理由（context.Cause）を順に残す
-	causes []error
+	causes   []error
+	onPrompt func() // 設定すると Prompt の中で呼ぶ（作成中の処理役の様子を読むとき）
 }
 
 func (c *fakeAgentSessionClient) Connected(agent agentconnection.Agent) bool {
@@ -903,10 +915,14 @@ func (c *fakeAgentSessionClient) Prompt(
 ) (*AgentResult, error) {
 	c.mu.Lock()
 	c.prompts = append(c.prompts, in)
-	updates, result, err, block, started := c.updates, c.result, c.err, c.block, c.started
+	updates, result, err, block, started, onPrompt := c.updates, c.result, c.err, c.block, c.started, c.onPrompt
 	// started は最初の Prompt でだけ閉じる
 	c.started = nil
 	c.mu.Unlock()
+
+	if onPrompt != nil {
+		onPrompt()
+	}
 
 	for _, u := range updates {
 		onUpdate(u)
@@ -1366,6 +1382,54 @@ func (c *fakeVoicevoxClient) Version(context.Context, string) (string, error) {
 	}
 
 	return c.version, nil
+}
+
+// fakeAppToolSessionReader は、決まったセッションを返す。
+type fakeAppToolSessionReader struct {
+	session AppToolSession
+}
+
+func (r fakeAppToolSessionReader) AppToolSession() AppToolSession { return r.session }
+
+// fakeMotionDeckClient は、呼ばれた命令を calls に「命令 引数」の形で残し、決まった答えを返す。
+type fakeMotionDeckClient struct {
+	text   string
+	stills *DeckStills
+	err    error // 設定すると全メソッドがこのエラーを返す
+	calls  []string
+}
+
+func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.GuideSection) (string, error) {
+	c.calls = append(c.calls, "guide "+string(section))
+
+	return c.text, c.err
+}
+
+func (c *fakeMotionDeckClient) InitDeck(_ context.Context, deck, title string) (string, error) {
+	c.calls = append(c.calls, "init "+deck+" "+title)
+
+	return c.text, c.err
+}
+
+func (c *fakeMotionDeckClient) CheckDeck(_ context.Context, deck string) (string, error) {
+	c.calls = append(c.calls, "check "+deck)
+
+	return c.text, c.err
+}
+
+func (c *fakeMotionDeckClient) StillDeck(
+	_ context.Context,
+	deck string,
+	scenes []string,
+	page int,
+) (*DeckStills, error) {
+	c.calls = append(c.calls, fmt.Sprintf("still %s %v %d", deck, scenes, page))
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.stills, nil
 }
 
 // fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。

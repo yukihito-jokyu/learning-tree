@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
 // errAny は、種類を問わずエラーが返ることを期待する印。
@@ -186,6 +188,48 @@ func TestClient_RemoveAll(t *testing.T) {
 	}
 }
 
+func TestClient_ResolveInside(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// rel は、出力先のフォルダ（root/out）からの相対パス。inner は中へ、link は外へ、broken は先の無いリンク
+		rel     string
+		want    string // root からの期待するパス
+		wantErr error
+	}{
+		{name: "空なら出力先のフォルダそのもの", rel: "", want: "out"},
+		{name: "まだ無いデッキも中なら、実体のパスを返す", rel: "deck/a", want: "out/deck/a"},
+		{name: "中を指す内側のリンクは解く", rel: "inner/x", want: "out/deck/x"},
+		{name: "外へのリンクの先は断る", rel: "link/x", wantErr: usecase.ErrOutsideFolder},
+		{name: "外へのリンクそのものも断る", rel: "link", wantErr: usecase.ErrOutsideFolder},
+		{name: "先の無いリンクは断る", rel: "broken", wantErr: usecase.ErrOutsideFolder},
+		{name: ".. を含めば断る", rel: "deck/../../outside", wantErr: usecase.ErrOutsideFolder},
+		{name: "絶対パスは断る", rel: "/tmp", wantErr: usecase.ErrOutsideFolder},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := linkedFolders(t)
+
+			got, err := NewClient().ResolveInside(t.Context(), filepath.Join(root, "out"), tt.rel)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ResolveInside() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if want := filepath.Join(root, tt.want); got != want {
+				t.Errorf("ResolveInside() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // filePath は、フォルダではなくファイルのパスを作る。
 func filePath(t *testing.T) string {
 	t.Helper()
@@ -242,4 +286,35 @@ func folderPath(t *testing.T, withFile bool) string {
 	}
 
 	return p
+}
+
+// linkedFolders は、出力先のフォルダ root/out（中に deck と、inner・link・broken のリンク）と、その外の root/outside を作り、
+// シンボリックリンクを解いた root を返す。
+func linkedFolders(t *testing.T) string {
+	t.Helper()
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(root, "out")
+	for _, dir := range []string{filepath.Join(out, "deck"), filepath.Join(root, "outside")} {
+		if mkErr := os.MkdirAll(dir, 0o750); mkErr != nil {
+			t.Fatal(mkErr)
+		}
+	}
+
+	links := map[string]string{
+		"inner":  filepath.Join(out, "deck"),
+		"link":   filepath.Join(root, "outside"),
+		"broken": filepath.Join(root, "missing"),
+	}
+	for name, target := range links {
+		if linkErr := os.Symlink(target, filepath.Join(out, name)); linkErr != nil {
+			t.Fatal(linkErr)
+		}
+	}
+
+	return root
 }

@@ -49,6 +49,9 @@ type FolderClient interface {
 	Remove(ctx context.Context, path string) error
 	// RemoveAll は、path のフォルダを中身ごと消す。path が無いときは何もせず、エラーも返さない。
 	RemoveAll(ctx context.Context, path string) error
+	// ResolveInside は、folder の中の相対パス rel を、シンボリックリンクを解いた実体の絶対パスにして返す。まだ無いパスは、
+	// 今ある一番深い親を解いて残りをつなぐ。rel が絶対パスか .. を含むか、実体が folder の外なら ErrOutsideFolder を返す。
+	ResolveInside(ctx context.Context, folder, rel string) (string, error)
 }
 
 // FolderDeletionRepository は、記録を消した後にまだ消していないフォルダの記録。
@@ -243,6 +246,9 @@ type AgentPrompt struct {
 	// Shutdown は PC アプリの終了で閉じる。依頼の取り消しで止めた後の10秒の待ちの間に閉じたら、取り消しを始めた時から
 	// 終了の手順8の5秒で打ち切る。nil なら見ない。
 	Shutdown <-chan struct{}
+	// RequestID と ToolKey は、アプリの道具のサーバーに渡す依頼の ID と一度だけの鍵（設計書の「作成のAIにアプリの道具を提供する」）。
+	RequestID string
+	ToolKey   string
 }
 
 // AgentUpdateKind は、セッションの進み具合の知らせの種類。
@@ -353,6 +359,41 @@ type VoicevoxSpeaker struct {
 	ID    int64
 	Name  string
 	Style string
+}
+
+// AppToolSession は、アプリの道具を使える今のセッション。作成中の依頼が無ければ Key は空。
+type AppToolSession struct {
+	RequestID request.ID
+	// Key は、この依頼のセッションに渡した一度だけの鍵。
+	Key string
+	// Folder は、出力先のフォルダの絶対パス。
+	Folder string
+}
+
+// AppToolSessionReader は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
+type AppToolSessionReader interface {
+	AppToolSession() AppToolSession
+}
+
+// DeckStills は、deck_still の1回分の静止画。Images は、各文の終わりの静止画を6枚ずつ並べた JPEG。
+// Labels は、Images に並べた順の静止画の名前（シーンの ID と文の番号）。Total は、絞ったシーンの静止画の数。
+type DeckStills struct {
+	Total  int
+	Labels []string
+	Images [][]byte
+}
+
+// MotionDeckClient は、同梱した motion-deck の説明を読み、デッキに命令を実行する。deck はデッキのフォルダの絶対パス。
+// 命令が0以外で終わったか起動できなかったときは *StepError を返す。
+type MotionDeckClient interface {
+	// Guide は、作り方の説明の節を返す。
+	Guide(ctx context.Context, section agentconnection.GuideSection) (string, error)
+	// InitDeck は、deck に題 title の雛形を作り、命令の出力を返す。既にデッキがあれば作らずに、そのことを返す。
+	InitDeck(ctx context.Context, deck, title string) (string, error)
+	// CheckDeck は、deck を検査し、命令の出力を返す。
+	CheckDeck(ctx context.Context, deck string) (string, error)
+	// StillDeck は、scenes（空ならすべて）の各文の終わりの静止画のうち、page 回目の24枚を返す。
+	StillDeck(ctx context.Context, deck string, scenes []string, page int) (*DeckStills, error)
 }
 
 // RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。

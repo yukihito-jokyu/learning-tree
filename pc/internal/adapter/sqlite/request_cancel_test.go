@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -210,6 +211,9 @@ func (nopFolders) CheckWritable(context.Context, string) error { return nil }
 func (nopFolders) Create(context.Context, string) error        { return nil }
 func (nopFolders) Remove(context.Context, string) error        { return nil }
 func (nopFolders) RemoveAll(context.Context, string) error     { return nil }
+func (nopFolders) ResolveInside(_ context.Context, folder, rel string) (string, error) {
+	return filepath.Join(folder, rel), nil
+}
 
 // nopCanceler は、処理役に止めるよう伝える合図を捨てる。
 type nopCanceler struct{}
