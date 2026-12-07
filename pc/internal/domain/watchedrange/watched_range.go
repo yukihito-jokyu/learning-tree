@@ -37,14 +37,19 @@ func Reconstruct(videoID video.ID, startMs, endMs int64) *WatchedRange {
 }
 
 // Validate は、動画の長さを読む前に確かめられる範囲の値を確かめる（設計書の「表示の記録を保存する」の検査順の「範囲の値」）。
-// 始まりが 0 未満か上限以上なら ErrInvalidStartMs、終わりが始まり以下か上限より大きければ ErrInvalidEndMs を返す。
+// 設計書の要求の項目どおり、始まりが 0 未満か終わり以上なら ErrInvalidStartMs（start_ms は「0以上でend_ms未満」）、
+// 終わりが上限より大きければ ErrInvalidEndMs を返す。
 func Validate(startMs, endMs int64) error {
-	if startMs < minStartMs || startMs >= maxEndMs {
+	if startMs < minStartMs {
 		return ErrInvalidStartMs
 	}
 
-	if endMs <= startMs || endMs > maxEndMs {
+	if endMs > maxEndMs {
 		return ErrInvalidEndMs
+	}
+
+	if startMs >= endMs {
+		return ErrInvalidStartMs
 	}
 
 	return nil

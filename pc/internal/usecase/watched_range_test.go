@@ -71,9 +71,9 @@ func TestWatchedRangeUsecase_Update(t *testing.T) {
 			wantErr: watchedrange.ErrInvalidStartMs,
 		},
 		{
-			name:    "終わりが始まり以下なら ErrInvalidEndMs",
+			name:    "始まりが終わり以上なら ErrInvalidStartMs",
 			input:   UpdateWatchedRangeInput{ProjectID: pid, VideoID: ready.ID().String(), StartMs: 1000, EndMs: 1000},
-			wantErr: watchedrange.ErrInvalidEndMs,
+			wantErr: watchedrange.ErrInvalidStartMs,
 		},
 		{
 			name:    "範囲の値は動画の有無より先に確かめる",

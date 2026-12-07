@@ -26,13 +26,13 @@ func TestValidate(t *testing.T) {
 		{name: "終わりが上限ちょうどなら通す", startMs: maxEndMs - 1, endMs: maxEndMs},
 		{name: "始まりが負なら ErrInvalidStartMs", startMs: -1, endMs: 10, wantErr: watchedrange.ErrInvalidStartMs},
 		{
-			name:    "始まりが上限なら ErrInvalidStartMs",
+			name:    "始まりが上限で終わりと同じなら ErrInvalidStartMs",
 			startMs: maxEndMs,
-			endMs:   maxEndMs + 1,
+			endMs:   maxEndMs,
 			wantErr: watchedrange.ErrInvalidStartMs,
 		},
-		{name: "終わりが始まりと同じなら ErrInvalidEndMs", startMs: 10, endMs: 10, wantErr: watchedrange.ErrInvalidEndMs},
-		{name: "終わりが始まりより前なら ErrInvalidEndMs", startMs: 10, endMs: 5, wantErr: watchedrange.ErrInvalidEndMs},
+		{name: "始まりが終わりと同じなら ErrInvalidStartMs", startMs: 10, endMs: 10, wantErr: watchedrange.ErrInvalidStartMs},
+		{name: "始まりが終わりより後なら ErrInvalidStartMs", startMs: 10, endMs: 5, wantErr: watchedrange.ErrInvalidStartMs},
 		{name: "終わりが上限 + 1 なら ErrInvalidEndMs", startMs: 0, endMs: maxEndMs + 1, wantErr: watchedrange.ErrInvalidEndMs},
 	}
 
