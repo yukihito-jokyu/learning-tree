@@ -8,13 +8,24 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
-// 受ける設定の名前。設計書の名前のうち、今受けるのはこの2つだけ。ほかの名前は、名前ごとの検査を作るときに足す。
+// 受ける設定の名前。設計書の名前のうち、今受けるのは明暗・作業フォルダと、作成の AI ごとの既定のモデルだけ。
+// ほかの名前は、名前ごとの検査を作るときに足す。
 const (
 	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
 	KeyTheme Key = "theme"
 	// KeyProjectsRoot は、プロジェクトのフォルダを置く場所（作業フォルダ）の設定の名前。値は絶対パス。
 	KeyProjectsRoot Key = "projects_root"
+	// KeyDefaultModelClaudeCode は、Claude Code の既定のモデルの設定の名前。値はモデルの一覧の値か、「指定しない」を表す空の文字列。
+	KeyDefaultModelClaudeCode Key = "default_model_claude_code"
+	// KeyDefaultModelCodex は、Codex の既定のモデルの設定の名前。値は KeyDefaultModelClaudeCode と同じ形。
+	KeyDefaultModelCodex Key = "default_model_codex"
 )
+
+// modelKeys は、作成の AI（値は default_agent と同じ）ごとの既定のモデルの設定の名前。
+var modelKeys = map[string]Key{
+	"claude_code": KeyDefaultModelClaudeCode,
+	"codex":       KeyDefaultModelCodex,
+}
 
 // 声の設定の名前。汎用の New では受けず、声の画面の保存（NewVoiceSettings）だけで作る。
 // 登録した声か・話者があるかの確かめは、声の画面の保存の手順にしかないため。
@@ -96,11 +107,28 @@ func AutoAdvanceQueue(value string) bool {
 	return value != "0"
 }
 
+// DefaultModelKey は、作成の AI（claude_code か codex）の既定のモデルの設定の名前を返す。ほかの名前なら空を返す。
+func DefaultModelKey(agent string) Key {
+	return modelKeys[agent]
+}
+
+// ModelAgent は、既定のモデルの設定なら、その作成の AI（claude_code か codex）と true を返す。ほかの設定なら false を返す。
+// 値がその AI の今のモデルの一覧にあるかは、一覧を持つ usecase が確かめる（設計書の「設定を保存する」の検査順）。
+func (s *AppSetting) ModelAgent() (string, bool) {
+	for agent, key := range modelKeys {
+		if key == s.key {
+			return agent, true
+		}
+	}
+
+	return "", false
+}
+
 // String は名前を文字列で返す。
 func (k Key) String() string { return string(k) }
 
 func (k Key) accepted() bool {
-	return k == KeyTheme || k == KeyProjectsRoot
+	return k == KeyTheme || k == KeyProjectsRoot || k == KeyDefaultModelClaudeCode || k == KeyDefaultModelCodex
 }
 
 func validateValue(key Key, value string) error {
@@ -119,6 +147,9 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
+	case KeyDefaultModelClaudeCode, KeyDefaultModelCodex:
+		// モデルの値の形は作成の AI が決める。空の文字列は「指定しない」で、一覧にあるかは usecase が確かめる
+		return nil
 	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent, KeyAutoAdvanceQueue:
 		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}

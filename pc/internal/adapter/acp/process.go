@@ -125,12 +125,12 @@ func (c *Client) install(ctx context.Context, node, path string) error {
 		return fmt.Errorf("read package-lock.json: %w", err)
 	}
 
-	marker := filepath.Join(c.dir, installedLockName)
+	marker := filepath.Join(c.dirs.Agents, installedLockName)
 	if installed, err := os.ReadFile(marker); err == nil && bytes.Equal(installed, lock) {
 		return nil
 	}
 
-	if err := os.MkdirAll(c.dir, dirPerm); err != nil {
+	if err := os.MkdirAll(c.dirs.Agents, dirPerm); err != nil {
 		return fmt.Errorf("create agents dir: %w", err)
 	}
 
@@ -139,7 +139,7 @@ func (c *Client) install(ctx context.Context, node, path string) error {
 	}
 
 	for name, data := range map[string][]byte{"package.json": pkg, "package-lock.json": lock} {
-		if err := os.WriteFile(filepath.Join(c.dir, name), data, filePerm); err != nil {
+		if err := os.WriteFile(filepath.Join(c.dirs.Agents, name), data, filePerm); err != nil {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}
@@ -150,7 +150,7 @@ func (c *Client) install(ctx context.Context, node, path string) error {
 	npm := filepath.Join(filepath.Dir(node), "npm")
 
 	cmd := exec.CommandContext(ctx, npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
-	cmd.Dir = c.dir
+	cmd.Dir = c.dirs.Agents
 	cmd.Env = setEnv(c.environ, "PATH", path)
 	cmd.WaitDelay = waitDelay
 	stopWithChildren(cmd)
@@ -189,8 +189,10 @@ func (c *Client) command(ctx context.Context, agent agentconnection.Agent, node,
 		env = setEnv(setEnv(env, "CODEX_HOME", codexHome), "HOME", emptyHome)
 	}
 
-	cmd := exec.CommandContext(ctx, node, filepath.Join(c.dir, entry)) //nolint:gosec // G204: 見つけた node で決まった部品を起動する
-	cmd.Dir = c.dir
+	entryPath := filepath.Join(c.dirs.Agents, entry)
+	// 見つけた node で、決まった部品を起動する
+	cmd := exec.CommandContext(ctx, node, entryPath)
+	cmd.Dir = c.dirs.Agents
 	cmd.Env = env
 	cmd.WaitDelay = waitDelay
 	stopWithChildren(cmd)
@@ -201,8 +203,8 @@ func (c *Client) command(ctx context.Context, agent agentconnection.Agent, node,
 // prepareCodexHome は、Codex の CODEX_HOME と HOME にするフォルダを用意する。CODEX_HOME の auth.json だけを
 // 学習者の ~/.codex/auth.json へのリンクにして、学習者のログインを共有する。
 func (c *Client) prepareCodexHome() (string, string, error) {
-	codexHome := filepath.Join(c.dir, codexHomeName)
-	emptyHome := filepath.Join(c.dir, codexEmptyHomeName)
+	codexHome := filepath.Join(c.dirs.Agents, codexHomeName)
+	emptyHome := filepath.Join(c.dirs.Agents, codexEmptyHomeName)
 
 	for _, dir := range []string{codexHome, emptyHome} {
 		if err := os.MkdirAll(dir, dirPerm); err != nil {

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -22,11 +23,21 @@ type ReconnectAgentConnectionInput struct {
 	Agent string
 }
 
-// AgentConnectionOutput は、1つの作成の AI とのつながり。Reason はつながっていないときの理由で、ほかは空。
+// AgentConnectionOutput は、1つの作成の AI とのつながりと、今のモデルの一覧（設計書の「記録を読み取る」の op=agent_models）。
+// Reason はつながっていないときの理由で、ほかは空。Models はつながっていないときと読めなかったときは空。
+// ModelsCause は、つないだときに一覧を読めなかった理由で、読めたときとつながっていないときは nil。画面へは出さず、ログにだけ残す。
 type AgentConnectionOutput struct {
-	Agent  string
-	State  string
-	Reason string
+	Agent       string
+	State       string
+	Reason      string
+	Models      []AgentModelOutput
+	ModelsCause error
+}
+
+// AgentModelOutput は、作成の AI のモデルの1つ。Value は依頼の model に送る値、Name は画面に出す表示名。
+type AgentModelOutput struct {
+	Value string
+	Name  string
 }
 
 // AgentConnectionListOutput は、作成の AI とのつながりの一覧。
@@ -48,7 +59,11 @@ type AgentConnectionUsecase struct {
 	mu        sync.Mutex
 	conns     map[agentconnection.Agent]*agentconnection.AgentConnection
 	reconnect map[agentconnection.Agent]chan struct{}
+	// modelsCauses は、つないだときにモデルの一覧を読めなかった理由。読めたときと切れたときは消す。
+	modelsCauses map[agentconnection.Agent]error
 }
+
+var _ AgentModelReader = (*AgentConnectionUsecase)(nil)
 
 // NewAgentConnectionUsecase は AgentConnectionUsecase を作る。どの作成の AI もつながっていない状態で始まる。
 // waker は、つながったときに作成の処理役を起こす（待ちに入れた作成の依頼を取り出せるようになるため）。
@@ -62,6 +77,8 @@ func NewAgentConnectionUsecase(agents AgentClient, notifier Notifier, waker Queu
 		beforeWait: func(agentconnection.Agent, <-chan struct{}) {},
 		conns:      make(map[agentconnection.Agent]*agentconnection.AgentConnection, len(conns)),
 		reconnect:  make(map[agentconnection.Agent]chan struct{}, len(conns)),
+
+		modelsCauses: make(map[agentconnection.Agent]error, len(conns)),
 	}
 
 	for _, c := range conns {
@@ -80,14 +97,35 @@ func (uc *AgentConnectionUsecase) List(_ context.Context) (*AgentConnectionListO
 	out := &AgentConnectionListOutput{Items: make([]AgentConnectionOutput, 0, len(uc.conns))}
 	for _, a := range agentconnection.Agents() {
 		c := uc.conns[a]
+
+		models := []AgentModelOutput{}
+		for _, m := range c.Models() {
+			models = append(models, AgentModelOutput{Value: m.Value(), Name: m.Name()})
+		}
+
 		out.Items = append(out.Items, AgentConnectionOutput{
-			Agent:  string(c.Agent()),
-			State:  string(c.State()),
-			Reason: string(c.Reason()),
+			Agent:       string(c.Agent()),
+			State:       string(c.State()),
+			Reason:      string(c.Reason()),
+			Models:      models,
+			ModelsCause: uc.modelsCauses[a],
 		})
 	}
 
 	return out, nil
+}
+
+// Models は、agent の今のモデルの一覧を返す。つながっていないときと、一覧を読めなかったときは空（AgentModelReader）。
+func (uc *AgentConnectionUsecase) Models(agent agentconnection.Agent) []agentconnection.Model {
+	uc.mu.Lock()
+	defer uc.mu.Unlock()
+
+	c, ok := uc.conns[agent]
+	if !ok {
+		return []agentconnection.Model{}
+	}
+
+	return c.Models()
 }
 
 // Reconnect は、作成の AI の接続の部品を止めてから、つなぎ直す（設定の「接続し直す」）。
@@ -241,7 +279,39 @@ func (uc *AgentConnectionUsecase) connectOnce(
 
 	settle()
 
+	if ctx.Err() == nil {
+		uc.loadModels(ctx, agent)
+	}
+
 	return <-exited, true
+}
+
+// loadModels は、つながった後に一度、作成の AI のモデルの一覧を読んで、つながりと一緒に持つ（設計書の「作成のAI（Claude Code
+// とCodex）とのつながりを保ち示す」の2）。読めなければ一覧を空にして理由を残し、つながりは connected のままにする。
+// 読み終えたら、画面が一覧を読み直せるように connection_changed をもう一度知らせる。読んでいる間に切れていたら、何もしない。
+func (uc *AgentConnectionUsecase) loadModels(ctx context.Context, agent agentconnection.Agent) {
+	models, err := uc.agents.Models(ctx, agent)
+	if err != nil {
+		models = nil
+		err = fmt.Errorf("load models: %w", err)
+	}
+
+	uc.mu.Lock()
+	c := uc.conns[agent]
+
+	loadErr := c.LoadModels(models)
+	if loadErr == nil {
+		uc.modelsCauses[agent] = err
+	}
+
+	state := c.State()
+	uc.mu.Unlock()
+
+	if loadErr != nil {
+		return
+	}
+
+	uc.notifier.ConnectionChanged(context.WithoutCancel(ctx), string(agent), string(state))
 }
 
 // change は、つながりを fn で変え、変わったら画面へ知らせる。遷移の表にない変化は起きない順に呼ぶので、変えずに戻る。
@@ -255,6 +325,11 @@ func (uc *AgentConnectionUsecase) change(
 	c := uc.conns[agent]
 	err := fn(c)
 	state := c.State()
+
+	if state != agentconnection.StateConnected {
+		// 一覧は切れたときに空になる（domain）ので、読めなかった理由も消す
+		delete(uc.modelsCauses, agent)
+	}
 	uc.mu.Unlock()
 
 	if err != nil {

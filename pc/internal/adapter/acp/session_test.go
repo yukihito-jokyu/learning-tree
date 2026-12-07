@@ -269,7 +269,7 @@ func TestUsageLimitOf(t *testing.T) {
 func TestClient_Prompt_notConnected(t *testing.T) {
 	t.Parallel()
 
-	c := NewClient(t.TempDir(), "/bin/sh", t.TempDir(), nil, ToolServer{})
+	c := NewClient(Dirs{Agents: t.TempDir(), Data: t.TempDir()}, "/bin/sh", t.TempDir(), nil, ToolServer{})
 
 	_, err := c.Prompt(
 		t.Context(),
@@ -416,6 +416,15 @@ func (tt sessionCase) checkStopped(t *testing.T, reasons <-chan agentconnection.
 func startFakeAgent(t *testing.T, scenario, dir string) (*liveConn, <-chan agentconnection.Reason) {
 	t.Helper()
 
+	c, reasons := startFakeClient(t, scenario, dir)
+
+	return c.liveConn(agentconnection.AgentClaudeCode), reasons
+}
+
+// startFakeClient は、台本の部品を Claude Code としてつないだ Client と、部品が終わった理由を返す。
+func startFakeClient(t *testing.T, scenario, dir string) (*Client, <-chan agentconnection.Reason) {
+	t.Helper()
+
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
 
@@ -434,13 +443,18 @@ func startFakeAgent(t *testing.T, scenario, dir string) (*liveConn, <-chan agent
 		t.Fatalf("handshake() error = %v", err)
 	}
 
-	c := NewClient(dir, "/bin/sh", dir, nil, ToolServer{})
+	c := NewClient(Dirs{Agents: dir, Data: dataDir(dir)}, "/bin/sh", dir, nil, ToolServer{})
 	reasons := c.keepLive(
 		agentconnection.AgentClaudeCode,
 		newLiveConn(agentconnection.AgentClaudeCode, cmd, proc, conv, stop),
 	)
 
-	return c.liveConn(agentconnection.AgentClaudeCode), reasons
+	return c, reasons
+}
+
+// dataDir は、台本の部品を使う Client のアプリのデータのフォルダ（モデルの一覧を読むセッションの作業の場所）。
+func dataDir(dir string) string {
+	return filepath.Join(dir, "data")
 }
 
 // cancelledAnswer は、取り消しで答えた許可の要求の答えの JSON の中身。
@@ -557,10 +571,13 @@ func runFakeAgent(scenario, dir string) {
 				continue
 			}
 
-			a.send(rpcMessage{ID: m.ID, Result: map[string]any{"sessionId": "s1"}})
+			a.send(rpcMessage{ID: m.ID, Result: a.newSessionResult()})
 
 		case "session/set_mode":
 			a.send(rpcMessage{ID: m.ID, Result: map[string]any{}})
+		case "session/set_config_option":
+			a.record("config", string(m.Params))
+			a.onSetConfig(m)
 		case "session/prompt":
 			a.record("prompt", string(m.Params))
 
@@ -690,6 +707,9 @@ func (a *fakeAgent) onPrompt() {
 		a.chunk("終わり")
 		a.answerPrompt(sdk.StopReasonEndTurn)
 
+	case "model", "model_grouped", "model_mismatch", "model_error", "model_none":
+		a.answerPrompt(sdk.StopReasonEndTurn)
+
 	case "limit", "limit_end", "rate_end", "rate_max":
 		p := promptAnswers[a.scenario]
 		a.chunk(p.line)
@@ -737,6 +757,69 @@ func (a *fakeAgent) onPrompt() {
 		child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		mustFake(child.Start())
 		a.record("child", strconv.Itoa(child.Process.Pid))
+	}
+}
+
+// modelChoices は、モデルの台本の選択肢。
+var modelChoices = []map[string]any{{"value": "opus", "name": "Opus"}, {"value": "haiku", "name": "Haiku"}}
+
+// newSessionResult は、session/new の答え。モデルの台本では configOptions にモデルの項目を入れる。
+// model_grouped は category の無い id=model の項目で、選択肢を group に分ける。model_none はモデルの項目を入れない。
+func (a *fakeAgent) newSessionResult() map[string]any {
+	mode := map[string]any{
+		"type": "select", "id": "mode", "name": "Mode", "category": "mode", "currentValue": "default",
+		"options": []map[string]any{{"value": "default", "name": "Default"}},
+	}
+
+	switch a.scenario {
+	case "model", "model_mismatch", "model_error":
+		return map[string]any{"sessionId": "s1", "configOptions": []map[string]any{mode, fakeModelOption("opus")}}
+	case "model_grouped":
+		return map[string]any{"sessionId": "s1", "configOptions": []map[string]any{mode, {
+			"type": "select", "id": "model", "name": "Model", "currentValue": "opus",
+			"options": []map[string]any{
+				{"group": "g1", "name": "大きい", "options": modelChoices[:1]},
+				{"group": "g2", "name": "小さい", "options": modelChoices[1:]},
+			},
+		}}}
+
+	case "model_none":
+		return map[string]any{"sessionId": "s1", "configOptions": []map[string]any{mode}}
+	default:
+		return map[string]any{"sessionId": "s1"}
+	}
+}
+
+// fakeModelOption は、台本の部品が返す、今の値が current の、category が model のモデルの項目（id は model-picker）。
+func fakeModelOption(current string) map[string]any {
+	return map[string]any{
+		"type": "select", "id": "model-picker", "name": "Model", "category": "model", "currentValue": current,
+		"options": modelChoices,
+	}
+}
+
+// onSetConfig は、session/set_config_option に台本どおりに答える。model は送られた値を今の値にし、
+// model_mismatch は今の値を変えずに返し、model_error は JSON-RPC のエラーを返す。
+func (a *fakeAgent) onSetConfig(m rpcMessage) {
+	var p struct {
+		Value string `json:"value"`
+	}
+
+	mustFake(json.Unmarshal(m.Params, &p))
+
+	switch a.scenario {
+	case "model_error":
+		a.send(rpcMessage{ID: m.ID, Error: map[string]any{"code": -32602, "message": "Invalid params"}})
+	case "model_mismatch":
+		a.send(rpcMessage{ID: m.ID, Result: map[string]any{"configOptions": []map[string]any{fakeModelOption("opus")}}})
+	default:
+		option := fakeModelOption(p.Value)
+		if a.scenario == "model_grouped" {
+			option["id"] = "model"
+			delete(option, "category")
+		}
+
+		a.send(rpcMessage{ID: m.ID, Result: map[string]any{"configOptions": []map[string]any{option}}})
 	}
 }
 

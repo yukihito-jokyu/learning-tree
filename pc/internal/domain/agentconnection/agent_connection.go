@@ -66,6 +66,8 @@ type AgentConnection struct {
 	agent  Agent
 	state  State
 	reason Reason
+	// models は、つないだときに読んだモデルの一覧。connected でないときは空。
+	models []Model
 }
 
 // Agents は、つなぐ作成の AI を、画面に並べる順で返す。
@@ -137,6 +139,11 @@ func (c *AgentConnection) moveTo(next State, reason Reason) error {
 
 	c.state = next
 	c.reason = reason
+
+	// 一覧はつながっている間だけ持つ。切れたら空にし、つながり直したときに読み直す（設計書の回復 RC004）
+	if next != StateConnected {
+		c.models = nil
+	}
 
 	return nil
 }

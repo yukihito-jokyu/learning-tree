@@ -38,7 +38,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			results:    []fakeConnectResult{{}},
 			wantCalls:  1,
 			want:       AgentConnectionOutput{Agent: "claude_code", State: "connected"},
-			wantStates: []string{"connecting", "connected"},
+			wantStates: []string{"connecting", "connected", "connected"},
 			wantWoken:  1,
 		},
 		{
@@ -46,7 +46,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			results:    []fakeConnectResult{{drop: closedChan(), dropReason: agentconnection.ReasonLoginRequired}, {}},
 			wantCalls:  1,
 			want:       AgentConnectionOutput{Agent: "claude_code", State: "disconnected", Reason: "login_required"},
-			wantStates: []string{"connecting", "connected", "disconnected"},
+			wantStates: []string{"connecting", "connected", "connected", "disconnected"},
 			wantWoken:  1,
 		},
 		{
@@ -73,7 +73,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			wantCalls: 3,
 			want:      AgentConnectionOutput{Agent: "claude_code", State: "connected"},
 			wantStates: []string{
-				"connecting", "disconnected", "connecting", "disconnected", "connecting", "connected",
+				"connecting", "disconnected", "connecting", "disconnected", "connecting", "connected", "connected",
 			},
 			wantDelays: []time.Duration{5 * time.Second, 10 * time.Second},
 			wantWoken:  1,
@@ -94,7 +94,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			wantStates: []string{
 				"connecting", "disconnected", "connecting", "disconnected", "connecting", "disconnected",
 				"connecting", "disconnected", "connecting", "disconnected", "connecting", "disconnected",
-				"connecting", "connected",
+				"connecting", "connected", "connected",
 			},
 			wantDelays: []time.Duration{
 				5 * time.Second,
@@ -117,8 +117,8 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			wantCalls: 4,
 			want:      AgentConnectionOutput{Agent: "claude_code", State: "connected"},
 			wantStates: []string{
-				"connecting", "disconnected", "connecting", "connected", "disconnected",
-				"connecting", "disconnected", "connecting", "connected",
+				"connecting", "disconnected", "connecting", "connected", "connected", "disconnected",
+				"connecting", "disconnected", "connecting", "connected", "connected",
 			},
 			wantDelays: []time.Duration{5 * time.Second, 5 * time.Second, 10 * time.Second},
 			wantWoken:  2,
@@ -128,7 +128,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			results:    []fakeConnectResult{{err: errFake}, {}},
 			wantCalls:  2,
 			want:       AgentConnectionOutput{Agent: "claude_code", State: "connected"},
-			wantStates: []string{"connecting", "disconnected", "connecting", "connected"},
+			wantStates: []string{"connecting", "disconnected", "connecting", "connected", "connected"},
 			wantDelays: []time.Duration{5 * time.Second},
 			wantWoken:  1,
 		},
@@ -148,7 +148,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 
 				waitFor(t, "望む形", func() bool {
 					return run.client.callCount(claude) == tt.wantCalls &&
-						connectionOf(t, run.uc, claude) == tt.want &&
+						sameConnection(connectionOf(t, run.uc, claude), tt.want) &&
 						slices.Equal(run.notifier.connectionStates(claude), tt.wantStates) &&
 						connectionOf(t, run.uc, agentconnection.AgentCodex).Reason == "login_required" &&
 						run.waker.count() == tt.wantWoken
@@ -188,8 +188,16 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			input:     ReconnectAgentConnectionInput{Agent: "claude_code"},
 			wantCalls: map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 2, agentconnection.AgentCodex: 1},
 			wantStates: map[agentconnection.Agent][]string{
-				agentconnection.AgentClaudeCode: {"connecting", "connected", "disconnected", "connecting", "connected"},
-				agentconnection.AgentCodex:      {"connecting", "connected"},
+				agentconnection.AgentClaudeCode: {
+					"connecting",
+					"connected",
+					"connected",
+					"disconnected",
+					"connecting",
+					"connected",
+					"connected",
+				},
+				agentconnection.AgentCodex: {"connecting", "connected", "connected"},
 			},
 		},
 		{
@@ -197,8 +205,16 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			input:     ReconnectAgentConnectionInput{Agent: "codex"},
 			wantCalls: map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 1, agentconnection.AgentCodex: 2},
 			wantStates: map[agentconnection.Agent][]string{
-				agentconnection.AgentClaudeCode: {"connecting", "connected"},
-				agentconnection.AgentCodex:      {"connecting", "connected", "disconnected", "connecting", "connected"},
+				agentconnection.AgentClaudeCode: {"connecting", "connected", "connected"},
+				agentconnection.AgentCodex: {
+					"connecting",
+					"connected",
+					"connected",
+					"disconnected",
+					"connecting",
+					"connected",
+					"connected",
+				},
 			},
 		},
 		{
@@ -208,8 +224,16 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			stopDelay: 300 * time.Millisecond,
 			wantCalls: map[agentconnection.Agent]int{agentconnection.AgentClaudeCode: 2, agentconnection.AgentCodex: 1},
 			wantStates: map[agentconnection.Agent][]string{
-				agentconnection.AgentClaudeCode: {"connecting", "connected", "disconnected", "connecting", "connected"},
-				agentconnection.AgentCodex:      {"connecting", "connected"},
+				agentconnection.AgentClaudeCode: {
+					"connecting",
+					"connected",
+					"connected",
+					"disconnected",
+					"connecting",
+					"connected",
+					"connected",
+				},
+				agentconnection.AgentCodex: {"connecting", "connected", "connected"},
 			},
 		},
 		{
@@ -281,7 +305,7 @@ func TestAgentConnectionUsecase_Reconnect_afterReconnect(t *testing.T) {
 			results:     []fakeConnectResult{connected},
 			stateBefore: "connecting",
 			wantCalls:   2,
-			wantStates:  []string{"connecting", "connected", "disconnected", "connecting"},
+			wantStates:  []string{"connecting", "connected", "connected", "disconnected", "connecting"},
 		},
 		{
 			name:        "つなぎ直しが connected になった後に頼むと、もう一度つなぎ直す",
@@ -290,13 +314,13 @@ func TestAgentConnectionUsecase_Reconnect_afterReconnect(t *testing.T) {
 			wantCalls:   3,
 			wantStates: []string{
 				"connecting",
-				"connected",
+				"connected", "connected",
 				"disconnected",
 				"connecting",
-				"connected",
+				"connected", "connected",
 				"disconnected",
 				"connecting",
-				"connected",
+				"connected", "connected",
 			},
 		},
 	}
@@ -337,7 +361,7 @@ func TestAgentConnectionUsecase_Reconnect_afterReconnect(t *testing.T) {
 				}
 				wantStates := map[agentconnection.Agent][]string{
 					agentconnection.AgentClaudeCode: tt.wantStates,
-					agentconnection.AgentCodex:      {"connecting", "connected"},
+					agentconnection.AgentCodex:      {"connecting", "connected", "connected"},
 				}
 
 				waitFor(t, "頼んだ後の形", func() bool { return reached(run, want, wantStates) })
@@ -537,6 +561,11 @@ func connectionOf(t *testing.T, uc *AgentConnectionUsecase, agent agentconnectio
 	t.Fatalf("%s が一覧にない", agent)
 
 	return AgentConnectionOutput{}
+}
+
+// sameConnection は、つながりの AI・状態・理由が同じかを返す。モデルの一覧は TestAgentConnectionUsecase_Models で確かめる。
+func sameConnection(got, want AgentConnectionOutput) bool {
+	return got.Agent == want.Agent && got.State == want.State && got.Reason == want.Reason
 }
 
 // reached は、作成の AI ごとに、Connect を呼んだ回数と変わった状態が望む形になったかを返す。

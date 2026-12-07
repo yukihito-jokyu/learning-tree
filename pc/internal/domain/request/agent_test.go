@@ -50,51 +50,67 @@ func TestRequest_SwitchAgent(t *testing.T) {
 		agent        request.Agent // 今の作成の AI
 		state        request.State
 		input        request.Agent
+		inputModel   string // 新しい AI の設定の既定のモデル
 		wantAgent    request.Agent
+		wantModel    string
 		wantRevision int64
 		wantErr      error
 	}{
 		{
-			name: "待ちなら、Codex に変えて版を1つ上げる",
+			name: "待ちなら、Codex に変え、モデルを Codex の既定にして版を1つ上げる",
 			kind: request.KindRootCreate, agent: request.AgentClaudeCode, state: request.StateWaiting,
-			input: request.AgentCodex, wantAgent: request.AgentCodex, wantRevision: 4,
+			input: request.AgentCodex, inputModel: "gpt-6.2-sol",
+			wantAgent: request.AgentCodex, wantModel: "gpt-6.2-sol", wantRevision: 4,
 		},
 		{
-			name: "待ちなら、Claude Code に戻せる",
+			name: "待ちなら、Claude Code に戻せ、既定が無ければモデルは指定しない（空）になる",
 			kind: request.KindRootCreate, agent: request.AgentCodex, state: request.StateWaiting,
 			input: request.AgentClaudeCode, wantAgent: request.AgentClaudeCode, wantRevision: 4,
 		},
 		{
-			name: "今と同じ AI でも版を上げる",
+			name: "今と同じ AI でも版を上げ、モデルは既定に戻す",
 			kind: request.KindRootCreate, agent: request.AgentCodex, state: request.StateWaiting,
-			input: request.AgentCodex, wantAgent: request.AgentCodex, wantRevision: 4,
+			input: request.AgentCodex, inputModel: "gpt-6.2-astra",
+			wantAgent: request.AgentCodex, wantModel: "gpt-6.2-astra", wantRevision: 4,
 		},
 		{
 			name: "作成中なら ErrInvalidTransition で変えない",
 			kind: request.KindRootCreate, agent: request.AgentClaudeCode, state: request.StateRunning,
-			input: request.AgentCodex, wantAgent: request.AgentClaudeCode, wantRevision: 3,
+			input: request.AgentCodex, wantAgent: request.AgentClaudeCode, wantModel: "opus", wantRevision: 3,
 			wantErr: request.ErrInvalidTransition,
 		},
 		{
 			name: "失敗なら ErrInvalidTransition で変えない",
 			kind: request.KindRootCreate, agent: request.AgentClaudeCode, state: request.StateFailed,
-			input: request.AgentCodex, wantAgent: request.AgentClaudeCode, wantRevision: 3,
+			input: request.AgentCodex, wantAgent: request.AgentClaudeCode, wantModel: "opus", wantRevision: 3,
 			wantErr: request.ErrInvalidTransition,
 		},
 		{
-			name: "作成の AI が要らない種類なら、待ちでも ErrInvalidAgent で変えない",
-			kind: request.Kind("export"), agent: "", state: request.StateWaiting,
-			input: request.AgentCodex, wantAgent: "", wantRevision: 3, wantErr: request.ErrInvalidAgent,
+			name:         "作成の AI が要らない種類なら、待ちでも ErrInvalidAgent で変えない",
+			kind:         request.Kind("export"),
+			agent:        "",
+			state:        request.StateWaiting,
+			input:        request.AgentCodex,
+			wantAgent:    "",
+			wantModel:    "opus",
+			wantRevision: 3,
+			wantErr:      request.ErrInvalidAgent,
 		},
 		{
-			name: "種類の検査は状態の検査より先",
-			kind: request.Kind("export"), agent: "", state: request.StateRunning,
-			input: request.AgentCodex, wantAgent: "", wantRevision: 3, wantErr: request.ErrInvalidAgent,
+			name:         "種類の検査は状態の検査より先",
+			kind:         request.Kind("export"),
+			agent:        "",
+			state:        request.StateRunning,
+			input:        request.AgentCodex,
+			wantAgent:    "",
+			wantModel:    "opus",
+			wantRevision: 3,
+			wantErr:      request.ErrInvalidAgent,
 		},
 		{
 			name: "正しくない AI なら ErrInvalidAgent で変えない",
 			kind: request.KindRootCreate, agent: request.AgentClaudeCode, state: request.StateWaiting,
-			input: request.Agent("gemini"), wantAgent: request.AgentClaudeCode, wantRevision: 3,
+			input: request.Agent("gemini"), wantAgent: request.AgentClaudeCode, wantModel: "opus", wantRevision: 3,
 			wantErr: request.ErrInvalidAgent,
 		},
 	}
@@ -109,6 +125,7 @@ func TestRequest_SwitchAgent(t *testing.T) {
 				Kind:          tt.kind,
 				Origin:        request.OriginPC,
 				Agent:         tt.agent,
+				Model:         "opus",
 				Instruction:   "指示文",
 				State:         tt.state,
 				QueuePosition: 2,
@@ -116,15 +133,16 @@ func TestRequest_SwitchAgent(t *testing.T) {
 				CreatedAt:     time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
 			})
 
-			err := r.SwitchAgent(tt.input)
+			err := r.SwitchAgent(tt.input, tt.inputModel)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("SwitchAgent() error = %v, want %v", err, tt.wantErr)
 			}
 
-			if r.Agent() != tt.wantAgent || r.Revision() != tt.wantRevision || r.QueuePosition() != 2 ||
-				r.Instruction() != "指示文" {
-				t.Errorf("SwitchAgent() 後 = %q 版 %d 並び %d 指示文 %q, want %q 版 %d 並び 2 指示文 \"指示文\"",
-					r.Agent(), r.Revision(), r.QueuePosition(), r.Instruction(), tt.wantAgent, tt.wantRevision)
+			if r.Agent() != tt.wantAgent || r.Model() != tt.wantModel || r.Revision() != tt.wantRevision ||
+				r.QueuePosition() != 2 || r.Instruction() != "指示文" {
+				t.Errorf("SwitchAgent() 後 = %q モデル %q 版 %d 並び %d 指示文 %q, want %q モデル %q 版 %d 並び 2 指示文 \"指示文\"",
+					r.Agent(), r.Model(), r.Revision(), r.QueuePosition(), r.Instruction(),
+					tt.wantAgent, tt.wantModel, tt.wantRevision)
 			}
 		})
 	}

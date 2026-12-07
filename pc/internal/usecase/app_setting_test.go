@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 )
 
@@ -48,7 +49,11 @@ func TestAppSettingUsecase_List(t *testing.T) {
 			t.Parallel()
 
 			repo := &fakeAppSettingRepository{settings: tt.saved, err: tt.repoErr}
-			uc := NewAppSettingUsecase(repo, &fakeFolderClient{})
+			uc := NewAppSettingUsecase(
+				repo,
+				&fakeFolderClient{},
+				fakeAgentModelReader{agentconnection.AgentClaudeCode: nil, agentconnection.AgentCodex: nil},
+			)
 
 			got, err := uc.List(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -140,6 +145,44 @@ func TestAppSettingUsecase_Update(t *testing.T) {
 			wantCode:  "APP_SETTING_INVALID_KEY",
 		},
 		{
+			name:      "Claude Code の既定のモデルは、今の一覧にある値なら保存する",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "default_model_claude_code", Value: "haiku"},
+			want:      AppSettingOutput{Key: "default_model_claude_code", Value: "haiku"},
+			wantSaved: map[string]string{"default_model_claude_code": "haiku"},
+		},
+		{
+			name:      "既定のモデルを空の文字列（指定しない）にするのは、一覧にかかわらず保存する",
+			saved:     map[string]string{"default_model_codex": "gpt-6.2-sol"},
+			input:     UpdateAppSettingInput{Key: "default_model_codex", Value: ""},
+			want:      AppSettingOutput{Key: "default_model_codex", Value: ""},
+			wantSaved: map[string]string{"default_model_codex": ""},
+		},
+		{
+			name:      "既定のモデルが今の一覧に無ければ INVALID_INPUT（value）になり、保存しない",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "default_model_claude_code", Value: "sonnet"},
+			wantSaved: map[string]string{},
+			wantErr:   appsetting.ErrInvalidValue,
+			wantCode:  "APP_SETTING_INVALID_VALUE",
+		},
+		{
+			name:      "そのAIの一覧が空なら、空の文字列でない既定のモデルは INVALID_INPUT（value）になる",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "default_model_codex", Value: "gpt-6.2-sol"},
+			wantSaved: map[string]string{},
+			wantErr:   appsetting.ErrInvalidValue,
+			wantCode:  "APP_SETTING_INVALID_VALUE",
+		},
+		{
+			name:      "ほかの AI の一覧にある値でも、そのAIの一覧に無ければ INVALID_INPUT（value）になる",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "default_model_codex", Value: "haiku"},
+			wantSaved: map[string]string{},
+			wantErr:   appsetting.ErrInvalidValue,
+			wantCode:  "APP_SETTING_INVALID_VALUE",
+		},
+		{
 			// flow:#13/E18
 			name:       "記録への書き込みが失敗すると、SAVE_FAILED になる",
 			saved:      map[string]string{},
@@ -158,7 +201,12 @@ func TestAppSettingUsecase_Update(t *testing.T) {
 
 			repo := &fakeAppSettingRepository{settings: tt.saved, err: tt.repoErr}
 			folders := &fakeFolderClient{writable: []string{folderA, folderB}}
-			uc := NewAppSettingUsecase(repo, folders)
+			// Claude Code は一覧を読めていて、Codex は一覧が空（つながっていないか読めなかった）
+			models := fakeAgentModelReader{
+				agentconnection.AgentClaudeCode: {"opus", "haiku"},
+				agentconnection.AgentCodex:      nil,
+			}
+			uc := NewAppSettingUsecase(repo, folders, models)
 
 			got, err := uc.Update(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {

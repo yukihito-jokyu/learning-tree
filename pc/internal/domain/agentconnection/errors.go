@@ -8,6 +8,7 @@ import (
 // 作成の AI とのつながりの集約のエラー。
 var (
 	ErrInvalidAgent      = errors.New("agentconnection: invalid agent")
+	ErrInvalidModel      = errors.New("agentconnection: invalid model")
 	ErrInvalidReason     = errors.New("agentconnection: invalid reason")
 	ErrInvalidTransition = errors.New("agentconnection: invalid transition")
 	ErrInvalidTool       = errors.New("agentconnection: invalid tool")
@@ -50,6 +51,9 @@ const (
 	FailureLoginRequired SessionFailure = "login_required"
 	// FailureUsageLimited は、作成の AI が利用の上限に当たった。依頼は失敗にせず待ちに戻す。
 	FailureUsageLimited SessionFailure = "usage_limited"
+	// FailureModelUnavailable は、依頼のモデルに変えられなかった（モデルの項目が無い、session/set_config_option がエラーを返した、
+	// 答えの今の値が依頼のモデルと違う）。指示文は送っていない。
+	FailureModelUnavailable SessionFailure = "model_unavailable"
 )
 
 // SessionError は、セッションが答えを返せなかったことと、その理由。作成の AI とのつなぎ（adapter/acp）が返し、処理役が理由を読む。

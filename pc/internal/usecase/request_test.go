@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -46,6 +47,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 	tests := []struct {
 		name            string
 		defaultAgent    string
+		defaultModels   map[string]string // 既定のモデルの設定（名前と値）
 		videosErr       error
 		requestsErr     error
 		templatesErr    error
@@ -53,6 +55,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 		commitErr       error
 		input           CreateRequestInput
 		wantAgent       request.Agent
+		wantModel       string
 		wantInstruction string
 		wantErr         error
 	}{
@@ -75,6 +78,55 @@ func TestRequestUsecase_Create(t *testing.T) {
 			input:           valid(),
 			wantAgent:       request.AgentClaudeCode,
 			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:            "モデルを送らなければ、設定の既定があっても指定しない（空）にする",
+			defaultModels:   map[string]string{"default_model_claude_code": "haiku"},
+			input:           valid(),
+			wantAgent:       request.AgentClaudeCode,
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:            "そのAIの今の一覧にあるモデルを持つ",
+			input:           with(func(in *CreateRequestInput) { in.Model = ptr("haiku") }),
+			wantAgent:       request.AgentClaudeCode,
+			wantModel:       "haiku",
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:    "そのAIの今の一覧に無いモデルは ErrInvalidModel で、足さない",
+			input:   with(func(in *CreateRequestInput) { in.Model = ptr("sonnet") }),
+			wantErr: request.ErrInvalidModel,
+		},
+		{
+			name:    "空の文字列のモデルは ErrInvalidModel",
+			input:   with(func(in *CreateRequestInput) { in.Model = ptr("") }),
+			wantErr: request.ErrInvalidModel,
+		},
+		{
+			name: "ほかの AI の一覧にあるモデルは ErrInvalidModel",
+			input: with(func(in *CreateRequestInput) {
+				in.Agent, in.Model = ptr("codex"), ptr("haiku")
+			}),
+			wantErr: request.ErrInvalidModel,
+		},
+		{
+			name:          "そのAIの一覧が空なら、設定の既定のモデルは受ける",
+			defaultModels: map[string]string{"default_model_codex": "gpt-6.2-sol"},
+			input: with(func(in *CreateRequestInput) {
+				in.Agent, in.Model = ptr("codex"), ptr("gpt-6.2-sol")
+			}),
+			wantAgent:       request.AgentCodex,
+			wantModel:       "gpt-6.2-sol",
+			wantInstruction: "線形代数の行列の固有値（前：行列の積）。2行2列の例を3分でvoicevox:3",
+		},
+		{
+			name:          "そのAIの一覧が空なら、設定の既定でないモデルは ErrInvalidModel",
+			defaultModels: map[string]string{"default_model_codex": "gpt-6.2-sol"},
+			input: with(func(in *CreateRequestInput) {
+				in.Agent, in.Model = ptr("codex"), ptr("gpt-6.2-astra")
+			}),
+			wantErr: request.ErrInvalidModel,
 		},
 		{
 			name:    "kind が root でなければ ErrInvalidKind",
@@ -164,6 +216,8 @@ func TestRequestUsecase_Create(t *testing.T) {
 				settings["default_agent"] = tt.defaultAgent
 			}
 
+			maps.Copy(settings, tt.defaultModels)
+
 			videos := &fakeVideoRepository{latestRootTitle: "行列の積", err: tt.videosErr}
 			requests := &fakeRequestRepository{maxPosition: 4, err: tt.requestsErr}
 			notifier := &fakeNotifier{}
@@ -177,7 +231,15 @@ func TestRequestUsecase_Create(t *testing.T) {
 				},
 				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
 			}, recordingTxManager{commitErr: tt.commitErr}, notifier,
-				RequestClients{Waker: notifier, Progress: &fakeQueueWaker{}})
+				RequestClients{
+					Waker:    notifier,
+					Progress: &fakeQueueWaker{},
+					// Claude Code は一覧を読めていて、Codex は一覧が空（つながっていないか読めなかった）
+					Models: fakeAgentModelReader{
+						agentconnection.AgentClaudeCode: {"opus", "haiku"},
+						agentconnection.AgentCodex:      nil,
+					},
+				})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -207,6 +269,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 				projectID:   p.ID(),
 				templateID:  root.ID(),
 				agent:       tt.wantAgent,
+				model:       tt.wantModel,
 				instruction: tt.wantInstruction,
 				now:         now,
 			})
@@ -339,6 +402,7 @@ type createdRequestWant struct {
 	projectID   project.ID
 	templateID  template.ID
 	agent       request.Agent
+	model       string
 	instruction string
 	now         time.Time
 }
@@ -369,7 +433,7 @@ func checkCreatedRequest(
 
 	if r.VideoID() != v.ID() || r.ProjectID() != want.projectID || r.TemplateID() != want.templateID ||
 		r.State() != request.StateWaiting || r.QueuePosition() != 5 || r.Agent() != want.agent ||
-		r.Instruction() != want.instruction || !r.CreatedAt().Equal(want.now) {
+		r.Model() != want.model || r.Instruction() != want.instruction || !r.CreatedAt().Equal(want.now) {
 		t.Errorf("依頼 = %+v, want 動画 %q・待ち・並び 5・%q・%q", r, v.ID(), want.agent, want.instruction)
 	}
 

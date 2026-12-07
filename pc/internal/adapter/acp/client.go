@@ -64,9 +64,17 @@ type ToolServer struct {
 	KeyDir string
 }
 
+// Dirs は、Client が使うフォルダ。
+type Dirs struct {
+	// Agents は、接続の部品を取り込む場所。
+	Agents string
+	// Data は、アプリのデータのフォルダ。モデルの一覧を読む使い捨てのセッションの作業の場所にする。
+	Data string
+}
+
 // Client は、作成の AI の接続の部品を取り込み、起動してつなぐ。
 type Client struct {
-	dir     string
+	dirs    Dirs
 	shell   string
 	homeDir string
 	environ []string
@@ -80,11 +88,11 @@ type Client struct {
 	live   map[agentconnection.Agent]*liveConn
 }
 
-// NewClient は Client を作る。dir は部品を取り込む場所、shell は node を探す学習者のログインシェル、
+// NewClient は Client を作る。dirs は部品を取り込む場所とアプリのデータのフォルダ、shell は node を探す学習者のログインシェル、
 // homeDir は学習者のホームのフォルダ、environ は部品に渡す環境変数の元、tools はセッションに渡すアプリの道具のサーバー。
-func NewClient(dir, shell, homeDir string, environ []string, tools ToolServer) *Client {
+func NewClient(dirs Dirs, shell, homeDir string, environ []string, tools ToolServer) *Client {
 	return &Client{
-		dir:     dir,
+		dirs:    dirs,
 		shell:   shell,
 		homeDir: homeDir,
 		environ: environ,

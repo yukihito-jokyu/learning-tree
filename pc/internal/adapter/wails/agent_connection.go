@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -22,7 +23,9 @@ func NewAgentConnectionService(uc agentConnectionUsecase) *AgentConnectionServic
 	return &AgentConnectionService{uc: uc}
 }
 
-// List は、作成の AI ごとの今のつながりを返す（左のメニューの下と設定の接続の表示）。
+// List は、作成の AI ごとの今のつながりと、つないだときに読んだモデルの一覧を返す
+// （左のメニューの下と設定の接続の表示、設計書の「記録を読み取る」の op=agent_models）。
+// 一覧を読めなかったときは、その理由をログに残す。
 func (s *AgentConnectionService) List(ctx context.Context) (*AgentConnectionListResponse, error) {
 	out, err := s.uc.List(ctx)
 	if err != nil {
@@ -31,7 +34,16 @@ func (s *AgentConnectionService) List(ctx context.Context) (*AgentConnectionList
 
 	items := make([]AgentConnectionResponse, len(out.Items))
 	for i, item := range out.Items {
-		items[i] = AgentConnectionResponse(item)
+		if item.ModelsCause != nil {
+			slog.WarnContext(ctx, "agent models", "agent", item.Agent, "error", item.ModelsCause)
+		}
+
+		models := make([]AgentModelResponse, len(item.Models))
+		for j, m := range item.Models {
+			models[j] = AgentModelResponse(m)
+		}
+
+		items[i] = AgentConnectionResponse{Agent: item.Agent, State: item.State, Reason: item.Reason, Models: models}
 	}
 
 	return &AgentConnectionListResponse{Items: items}, nil

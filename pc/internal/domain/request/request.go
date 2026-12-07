@@ -70,6 +70,7 @@ type Request struct {
 	origin        Origin
 	templateID    template.ID
 	agent         Agent
+	model         string
 	instruction   string
 	state         State
 	queuePosition int64
@@ -81,7 +82,8 @@ type Request struct {
 }
 
 // Record は、保存した依頼の1行の値。Reconstruct に渡す。
-// 作成の AI・テンプレート・動画・指示文・失敗の要約・始めた時刻・終えた時刻は、無いときは空（ゼロの値）にする。
+// 作成の AI・モデル・テンプレート・動画・指示文・失敗の要約・始めた時刻・終えた時刻は、無いときは空（ゼロの値）にする。
+// モデルの空は「指定しない」（requests.model の NULL）。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -90,6 +92,7 @@ type Record struct {
 	Origin        Origin
 	TemplateID    template.ID
 	Agent         Agent
+	Model         string
 	Instruction   string
 	State         State
 	QueuePosition int64
@@ -114,6 +117,8 @@ type RootCreate struct {
 	PreviousTitle string
 	// Agent は依頼を作る作成の AI。ResolveAgent で決めたもの。
 	Agent Agent
+	// Model は作成の AI のモデル。ResolveModel で決めたもので、空は「指定しない」。
+	Model string
 	// QueuePosition は待ちの並び。今の最大 + 1。
 	QueuePosition int64
 }
@@ -177,6 +182,7 @@ func NewRootCreate(in RootCreate, now time.Time) (*Request, error) {
 		origin:        OriginPC,
 		templateID:    t.ID(),
 		agent:         in.Agent,
+		model:         in.Model,
 		instruction:   instruction,
 		state:         StateWaiting,
 		queuePosition: in.QueuePosition,
@@ -194,6 +200,7 @@ func Reconstruct(r Record) *Request {
 		origin:        r.Origin,
 		templateID:    r.TemplateID,
 		agent:         r.Agent,
+		model:         r.Model,
 		instruction:   r.Instruction,
 		state:         r.State,
 		queuePosition: r.QueuePosition,
@@ -225,6 +232,9 @@ func (r *Request) TemplateID() template.ID { return r.templateID }
 
 // Agent は作成の AI を返す。
 func (r *Request) Agent() Agent { return r.agent }
+
+// Model は作成の AI のモデルを返す。空は「指定しない」（作成の AI の既定のモデルで作る）。
+func (r *Request) Model() string { return r.model }
 
 // Instruction は作成の AI に送る指示文の写しを返す。
 func (r *Request) Instruction() string { return r.instruction }

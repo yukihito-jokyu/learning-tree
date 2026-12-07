@@ -36,6 +36,7 @@ func (s *RequestService) Create(ctx context.Context, req CreateRequestRequest) (
 		Title:       req.Title,
 		Description: req.Description,
 		Agent:       req.Agent,
+		Model:       req.Model,
 	})
 	if err != nil {
 		return nil, toAppError(ctx, err, fallbackSaveFailed)

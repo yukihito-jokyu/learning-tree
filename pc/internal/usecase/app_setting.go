@@ -3,7 +3,9 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 )
 
@@ -28,11 +30,16 @@ type AppSettingListOutput struct {
 type AppSettingUsecase struct {
 	settings AppSettingRepository
 	folders  FolderClient
+	models   AgentModelReader
 }
 
-// NewAppSettingUsecase は AppSettingUsecase を作る。
-func NewAppSettingUsecase(settings AppSettingRepository, folders FolderClient) *AppSettingUsecase {
-	return &AppSettingUsecase{settings: settings, folders: folders}
+// NewAppSettingUsecase は AppSettingUsecase を作る。models は、既定のモデルを保存するときに、作成の AI の今の一覧を読む。
+func NewAppSettingUsecase(
+	settings AppSettingRepository,
+	folders FolderClient,
+	models AgentModelReader,
+) *AppSettingUsecase {
+	return &AppSettingUsecase{settings: settings, folders: folders, models: models}
 }
 
 // List は、保存してある設定をすべて返す（設計書の「記録を読み取る」の op=settings）。
@@ -51,7 +58,8 @@ func (uc *AppSettingUsecase) List(ctx context.Context) (*AppSettingListOutput, e
 }
 
 // Update は、設定を1つ検査して保存する（設計書の「設定を保存する」）。
-// 検査は、名前・値の形・projects_root なら書き込める既存のフォルダか、の順に行う。
+// 検査は、名前・値の形・projects_root なら書き込める既存のフォルダか・既定のモデルならその AI の今のモデルの一覧にある値か
+// 空の文字列（指定しない）か、の順に行う。一覧に無ければ、ほかの値の誤りと同じ appsetting.ErrInvalidValue を返す。
 func (uc *AppSettingUsecase) Update(ctx context.Context, in UpdateAppSettingInput) (*AppSettingOutput, error) {
 	s, err := appsetting.New(in.Key, in.Value)
 	if err != nil {
@@ -62,6 +70,11 @@ func (uc *AppSettingUsecase) Update(ctx context.Context, in UpdateAppSettingInpu
 		if err := uc.folders.CheckWritable(ctx, s.Value()); err != nil {
 			return nil, fmt.Errorf("%w: %w", appsetting.ErrInvalidValue, err)
 		}
+	}
+
+	if agent, ok := s.ModelAgent(); ok && s.Value() != "" &&
+		!slices.Contains(modelValues(uc.models.Models(agentconnection.Agent(agent))), s.Value()) {
+		return nil, appsetting.ErrInvalidValue
 	}
 
 	if err := uc.settings.Save(ctx, s); err != nil {

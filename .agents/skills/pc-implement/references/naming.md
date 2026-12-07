@@ -355,3 +355,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `""`（空の文字列） | `default_model_claude_code`・`default_model_codex` の値で「指定しない」を表す | 人が決めた（2026-12-07、PR #196） |
 | `agent_models` | 「記録を読み取る」の op。作成のAIごとの今のモデルの一覧（`agent`・`models`。`models` は `value`・`name` の配列）を返す | 人が決めた（2026-12-07、PR #196） |
 | `model_unavailable` | 「作成のAIのセッションで指示文を送る」の failed の reason。選んだモデルに変えられなかった | 人が決めた（2026-12-07、PR #196） |
+| `Model`・`NewModel`・`Value`・`Name` | domain/agentconnection。モデルの一覧の1つ（value と name の組） | 人が決めた（2026-12-07、PR #200） |
+| `LoadModels`・`Models`・`ErrInvalidModel` | domain/agentconnection。接続が一覧を持つ操作（connected のときだけ）と、値が空のときの誤り | 人が決めた（2026-12-07、PR #200） |
+| `FailureModelUnavailable` | domain/agentconnection。`model_unavailable` の Go の名前 | 人が決めた（2026-12-07、PR #200） |
+| `ResolveModel` | domain/request。頼むときに、一覧（空なら設定の既定）と照らして依頼のモデルを決める | 人が決めた（2026-12-07、PR #200） |
+| `SwitchAgent(agent, model)` | domain/request。既存の `SwitchAgent` に、新しいAIの既定のモデルを受ける引数を足した | 人が決めた（2026-12-07、PR #200） |
+| `KeyDefaultModelClaudeCode`・`KeyDefaultModelCodex`・`DefaultModelKey`・`ModelAgent` | domain/appsetting。既定のモデルの設定の名前と、AIとの行き来 | 人が決めた（2026-12-07、PR #200） |
+| `AgentModelReader`・`AgentClient.Models` | usecase の port。今の一覧を読む口と、つないだときに一覧を読む口 | 人が決めた（2026-12-07、PR #200） |
+| `AgentConnectionOutput.Models`・`ModelsCause`・`AgentModelOutput` | usecase。`op=agent_models` の答えと、一覧を読めなかった理由 | 人が決めた（2026-12-07、PR #200） |
+| `AgentPrompt.Model`・`summaryModelUnavailable` | usecase。処理役が渡すモデルと、失敗の要約の定数 | 人が決めた（2026-12-07、PR #200） |
+| `Dirs{Agents, Data}`・`modelsTimeout`・`modelOption`・`selectModel`・`newSessionRequest` | adapter/acp。使い捨てのセッションの作業の場所、15秒の上限、モデルの項目の探し方と切り替え | 人が決めた（2026-12-07、PR #200） |
+| `AgentModelResponse`・`AgentConnectionResponse.Models`・`CreateRequestRequest.Model`・`RequestResponse.Model` | adapter/wails。画面に渡す型 | 人が決めた（2026-12-07、PR #200） |
+| `agent-models.ts`・`use-default-model.ts`・`default-model-field.tsx`・`agent-connection-row.tsx`・`video-model-field.tsx` | 画面のファイル。選択肢の補助・設定の既定のモデルの判断と欄・接続の行・動画を作るのモデルの欄 | 人が決めた（2026-12-07、PR #200） |
+| 「モデル」・「既定のモデル」 | 画面の文。動画を作るの欄と作成キューの項目は「モデル」、設定の欄は「既定のモデル」 | 人が決めた（2026-12-07、PR #200） |

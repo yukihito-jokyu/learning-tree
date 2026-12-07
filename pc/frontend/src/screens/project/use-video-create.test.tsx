@@ -33,6 +33,7 @@ const values: VideoCreateValues = {
   description: "Buffer の使い方",
   templateId: "t1",
   agent: "codex",
+  model: "gpt-6.2-astra",
 };
 
 function renderCreate() {

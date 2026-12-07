@@ -4,11 +4,13 @@ package sqlite
 import (
 	"bytes"
 	"database/sql"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestMigrations(t *testing.T) {
@@ -18,8 +20,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 11 {
-		t.Errorf("user_version = %d, want 11", got)
+	if got := userVersion(t, db); got != 13 {
+		t.Errorf("user_version = %d, want 13", got)
 	}
 
 	want := []string{
@@ -76,6 +78,8 @@ func TestMigrations_AppSettingsCheck(t *testing.T) {
 		{name: "値がちょうど1000文字なら入る", key: "theme", value: strings.Repeat("あ", 1000)},
 		{name: "値が1001文字なら入らない", key: "voicevox_url", value: strings.Repeat("あ", 1001), wantFail: true},
 		{name: "決まった名前にない foo は入らない", key: "foo", value: "x", wantFail: true},
+		{name: "Claude Code の既定のモデルは入る", key: "default_model_claude_code", value: "haiku"},
+		{name: "Codex の既定のモデルは空の文字列（指定しない）でも入る", key: "default_model_codex", value: ""},
 	}
 
 	for _, tt := range tests {
@@ -88,6 +92,79 @@ func TestMigrations_AppSettingsCheck(t *testing.T) {
 			const q = "INSERT INTO app_settings (key, value) VALUES (?, ?)"
 
 			if _, err := db.ExecContext(t.Context(), q, tt.key, tt.value); (err != nil) != tt.wantFail {
+				t.Errorf("INSERT error = %v, wantFail %v", err, tt.wantFail)
+			}
+		})
+	}
+}
+
+func TestMigrations_RebuildAppSettings(t *testing.T) {
+	t.Parallel()
+
+	db := openDB(t, 0)
+
+	// 作り直しの前（版 11）の記録に行を入れてから、残りの移行を流す
+	if err := Migrate(t.Context(), db, migrationsUpTo(t, 11)); err != nil {
+		t.Fatalf("Migrate(11) error = %v", err)
+	}
+
+	const insert = "INSERT INTO app_settings (key, value) VALUES (?, ?), (?, ?)"
+	if _, err := db.ExecContext(t.Context(), insert, "theme", "dark", "projects_root", "/Users/a/学習"); err != nil {
+		t.Fatal(err)
+	}
+
+	migrateApp(t, db)
+
+	got, err := NewAppSettingRepository(db).List(t.Context())
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+
+	values := map[string]string{}
+	for _, s := range got {
+		values[s.Key().String()] = s.Value()
+	}
+
+	if len(values) != 2 || values["theme"] != "dark" || values["projects_root"] != "/Users/a/学習" {
+		t.Errorf("作り直した後の行 = %v, want theme=dark と projects_root=/Users/a/学習", values)
+	}
+
+	if tables := tableNames(t, db); slices.Contains(tables, "app_settings_new") {
+		t.Errorf("tables = %v, 作り直しの一時の表が残った", tables)
+	}
+}
+
+func TestMigrations_RequestsModelCheck(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		kind     string
+		agent    any
+		model    any
+		wantFail bool
+	}{
+		{name: "作成の AI がある依頼のモデルは入る", kind: "root_create", agent: "claude_code", model: "haiku"},
+		{name: "モデルが NULL（指定しない）なら入る", kind: "root_create", agent: "codex", model: nil},
+		{name: "空の文字列のモデルは入らない", kind: "root_create", agent: "claude_code", model: "", wantFail: true},
+		{name: "作成の AI が無い依頼にモデルは入らない", kind: "export", agent: nil, model: "haiku", wantFail: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			// 参照の制約は見ない（PRAGMA foreign_keys を入れていない）ので、親の行は作らない
+			const q = `
+				INSERT INTO requests (id, project_id, kind, agent, instruction, queue_position, created_at, model)
+				VALUES (?, 'p', ?, ?, 'x', 1, 0, ?)
+			`
+
+			_, err := db.ExecContext(t.Context(), q, strings.Repeat("a", 36), tt.kind, tt.agent, tt.model)
+			if (err != nil) != tt.wantFail {
 				t.Errorf("INSERT error = %v, wantFail %v", err, tt.wantFail)
 			}
 		})
@@ -147,4 +224,26 @@ func migrateApp(t *testing.T, db *sql.DB) {
 	if err := Migrate(t.Context(), db, files); err != nil {
 		t.Fatalf("Migrate() error = %v", err)
 	}
+}
+
+// migrationsUpTo は、アプリに入れた移行のファイルのうち、番号が last 以下のものだけを置いた置き場を返す。
+func migrationsUpTo(t *testing.T, last int) fs.FS {
+	t.Helper()
+
+	files, err := Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := readMigrations(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sub := fstest.MapFS{}
+	for _, m := range all[:last] {
+		sub[m.name] = &fstest.MapFile{Data: []byte(m.body)}
+	}
+
+	return sub
 }

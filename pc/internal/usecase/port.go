@@ -156,7 +156,7 @@ type RequestRepository interface {
 	// UpdateInstruction は、待ちのままで保存した版が r.Revision() - 1 のときだけ、指示文と版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdateInstruction(ctx context.Context, r *request.Request) error
-	// UpdateAgent は、待ちのままで保存した版が r.Revision() - 1 のときだけ、作成の AI と版を書き換える。
+	// UpdateAgent は、待ちのままで保存した版が r.Revision() - 1 のときだけ、作成の AI・モデル・版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdateAgent(ctx context.Context, r *request.Request) error
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
@@ -177,6 +177,17 @@ type AgentClient interface {
 	// セッションでログインが要ると分かったときは ReasonLoginRequired）。ctx を止めると部品を止める。
 	// つなげなかったときは、理由を持つ *agentconnection.ConnectError を返す。
 	Connect(ctx context.Context, agent agentconnection.Agent) (<-chan agentconnection.Reason, error)
+	// Models は、つながった agent の接続で使い捨てのセッションを開き、答えの configOptions のモデルの項目の選択肢を読む
+	// （設計書の判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」）。指示文は送らない。
+	// つながっていない、セッションを開けない、15秒で答えない、モデルの項目が無いときはエラーを返す。
+	Models(ctx context.Context, agent agentconnection.Agent) ([]agentconnection.Model, error)
+}
+
+// AgentModelReader は、作成の AI ごとの今のモデルの一覧（つないだときに読んだもの）を読む。頼むときと既定のモデルを保存するときに、
+// 選んだ値が一覧にあるかを確かめるのに使う。
+type AgentModelReader interface {
+	// Models は agent の今のモデルの一覧を返す。つながっていないときと、一覧を読めなかったときは空。
+	Models(agent agentconnection.Agent) []agentconnection.Model
 }
 
 // Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。中身は対象の ID だけにし、画面は受けたら取り直す。
@@ -265,6 +276,8 @@ type AgentPrompt struct {
 	OutputFolder string
 	// Text は指示文の写しと、出力先のフォルダを書いた決まった文をつなげたもの。
 	Text string
+	// Model は依頼の作成の AI のモデル。空でなければ、指示文の前にセッションのモデルをこの値に変える。空は「指定しない」で、変えない。
+	Model string
 	// Shutdown は PC アプリの終了で閉じる。依頼の取り消しで止めた後の10秒の待ちの間に閉じたら、取り消しを始めた時から
 	// 終了の手順8の5秒で打ち切る。nil なら見ない。
 	Shutdown <-chan struct{}
@@ -302,7 +315,8 @@ type AgentResult struct {
 type AgentSessionClient interface {
 	// Connected は、agent の接続がつながっていて、セッションを開けるかを返す。
 	Connected(agent agentconnection.Agent) bool
-	// Prompt は、新しいセッションを開いてモードを決め、指示文を送り、答えが返るまで待つ。進み具合は onUpdate で渡す。
+	// Prompt は、新しいセッションを開いてモードを決め、in.Model があればモデルを変え、指示文を送り、答えが返るまで待つ。
+	// 進み具合は onUpdate で渡す。モデルを変えられなければ、指示文を送らずに FailureModelUnavailable の *agentconnection.SessionError を返す。
 	// ctx を止めると session/cancel を送り、待ってから部品を止める。待つのは、ctx を止めた理由（context.Cause）が
 	// ErrRequestCanceled なら依頼の取り消しの10秒、ほかは PC アプリの終了の手順8の5秒（設計書の「作成のAIに取り消しを送る」）。
 	// 10秒の待ちの間に in.Shutdown が閉じたら、取り消しを始めた時から5秒で打ち切る。

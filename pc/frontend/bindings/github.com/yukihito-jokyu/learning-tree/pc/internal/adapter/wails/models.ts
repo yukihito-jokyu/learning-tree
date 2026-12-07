@@ -35,11 +35,22 @@ export interface AgentConnectionListResponse {
 /**
  * AgentConnectionResponse は画面に返す、1つの作成の AI とのつながり。State は disconnected・connecting・connected、
  * Reason はつながっていない理由（node_not_found・install_failed・start_failed・handshake_failed・login_required・exited）で、ほかは空。
+ * Models は、つないだときに読んだモデルの一覧（設計書の「記録を読み取る」の op=agent_models）。connected でないときと
+ * 読めなかったときは空。
  */
 export interface AgentConnectionResponse {
     "agent": string;
     "state": string;
     "reason": string;
+    "models": AgentModelResponse[] | null;
+}
+
+/**
+ * AgentModelResponse は、作成の AI のモデルの1つ。Value は依頼と設定に持つ値、Name は画面に示す表示名。
+ */
+export interface AgentModelResponse {
+    "value": string;
+    "name": string;
 }
 
 /**
@@ -121,6 +132,11 @@ export interface CreateRequestRequest {
     "title": string;
     "description": string;
     "agent": string | null;
+
+    /**
+     * Model は作成の AI のモデルの値。null は「指定しない」（作成の AI の既定のモデル）
+     */
+    "model": string | null;
 }
 
 /**
@@ -314,6 +330,11 @@ export interface RequestResponse {
     "revision": number;
     "origin": string;
     "agent": string | null;
+
+    /**
+     * Model は作成の AI のモデルの値。null は「指定しない」
+     */
+    "model": string | null;
     "instruction": string | null;
     "errorSummary": string | null;
     "createdAt": number;

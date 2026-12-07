@@ -16,7 +16,7 @@ import (
 )
 
 // CreateRequestInput は、作成キューに入れる依頼を作るときの入力（設計書の「作成キューに入れる依頼を作る」）。
-// 今受ける kind は root（元の動画）だけ。Agent は nil なら設定の既定にする。
+// 今受ける kind は root（元の動画）だけ。Agent は nil なら設定の既定にする。Model は nil なら「指定しない」にする。
 type CreateRequestInput struct {
 	Kind        string
 	ProjectID   string
@@ -24,6 +24,7 @@ type CreateRequestInput struct {
 	Title       string
 	Description string
 	Agent       *string
+	Model       *string
 }
 
 // CreateRequestOutput は、作った依頼と動画の ID。
@@ -33,7 +34,7 @@ type CreateRequestOutput struct {
 }
 
 // RequestOutput は、作成キューの一覧の1件（設計書の「記録を読み取る」の op=queue の依頼）。
-// Agent・Instruction・ErrorSummary は、無いときは空。
+// Agent・Model・Instruction・ErrorSummary は、無いときは空。Model の空は「指定しない」。
 type RequestOutput struct {
 	ID            string
 	Kind          string
@@ -43,6 +44,7 @@ type RequestOutput struct {
 	Revision      int64
 	Origin        string
 	Agent         string
+	Model         string
 	Instruction   string
 	ErrorSummary  string
 	CreatedAt     time.Time
@@ -134,6 +136,7 @@ type RequestUsecase struct {
 	progress  QueueProgressReader
 	canceler  QueueCanceler
 	folders   FolderClient
+	models    AgentModelReader
 	now       func() time.Time
 }
 
@@ -147,6 +150,8 @@ type RequestClients struct {
 	Canceler QueueCanceler
 	// Folders は、取り消し済みにした依頼の作りかけのフォルダを消す。
 	Folders FolderClient
+	// Models は、頼むときに、選んだモデルが作成の AI の今の一覧にあるかを確かめるのに読む。
+	Models AgentModelReader
 }
 
 // RequestRecords は、RequestUsecase が読み書きする記録。
@@ -178,6 +183,7 @@ func NewRequestUsecase(
 		progress:  clients.Progress,
 		canceler:  clients.Canceler,
 		folders:   clients.Folders,
+		models:    clients.Models,
 		now:       time.Now,
 	}
 }
@@ -269,6 +275,7 @@ func (uc *RequestUsecase) List(ctx context.Context) (*RequestListOutput, error) 
 			Revision:      r.Revision(),
 			Origin:        string(r.Origin()),
 			Agent:         string(r.Agent()),
+			Model:         r.Model(),
 			Instruction:   r.Instruction(),
 			ErrorSummary:  r.ErrorSummary(),
 			CreatedAt:     r.CreatedAt(),
@@ -349,6 +356,7 @@ func (uc *RequestUsecase) Update(ctx context.Context, in UpdateRequestInput) (*U
 // *StateConflictError、版が違うときは ErrRevisionConflict を返す。書き込みは待ちのままのときだけ行うので、
 // 読んだ後に処理役が取り出しても、作成中の依頼の AI は変わらない。選んだ AI とつながっているかは見ない
 // （つながらなければ待ちのまま残す。設計書の判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。
+// 同じ更新で、モデルを新しい AI の設定の既定（保存していないか空の文字列なら「指定しない」）に戻す。
 // 確定の後に、作成キューが変わったことを知らせる。
 func (uc *RequestUsecase) SwitchAgent(
 	ctx context.Context,
@@ -590,7 +598,14 @@ func (uc *RequestUsecase) replaceAgent(
 		return nil, ErrRevisionConflict
 	}
 
-	if err = r.SwitchAgent(agent); err != nil {
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list app settings: %w", err)
+	}
+
+	// モデルは新しい AI の設定の既定に戻す。保存していないか空の文字列なら「指定しない」（空）
+	defaultModel := findSetting(settings, appsetting.DefaultModelKey(string(agent)))
+	if err = r.SwitchAgent(agent, defaultModel); err != nil {
 		return nil, err
 	}
 
@@ -706,6 +721,15 @@ func (uc *RequestUsecase) newRootCreate(
 		return nil, nil, err
 	}
 
+	model, err := request.ResolveModel(
+		in.Model,
+		modelValues(uc.models.Models(agentconnection.Agent(agent))),
+		findSetting(settings, appsetting.DefaultModelKey(string(agent))),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	previousTitle, err := uc.videos.LatestRootTitle(ctx, projectID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find latest root video: %w", err)
@@ -730,6 +754,7 @@ func (uc *RequestUsecase) newRootCreate(
 		Description:   in.Description,
 		PreviousTitle: previousTitle,
 		Agent:         agent,
+		Model:         model,
 		QueuePosition: maxPosition + 1,
 	}, now)
 	if err != nil {
@@ -751,4 +776,14 @@ func (uc *RequestUsecase) findTemplate(ctx context.Context, id template.ID) (*te
 	}
 
 	return t, nil
+}
+
+// modelValues は、モデルの一覧の値を並べて返す。
+func modelValues(models []agentconnection.Model) []string {
+	values := make([]string, 0, len(models))
+	for _, m := range models {
+		values = append(values, m.Value())
+	}
+
+	return values
 }

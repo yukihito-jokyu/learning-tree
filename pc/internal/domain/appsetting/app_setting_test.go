@@ -86,6 +86,14 @@ func TestNew(t *testing.T) {
 			value:   "wss://example.com",
 			wantErr: appsetting.ErrInvalidKey,
 		},
+		{name: "default_model_claude_code にモデルの値を渡すと作れる", key: "default_model_claude_code", value: "haiku"},
+		{name: "default_model_codex に空の文字列（指定しない）を渡すと作れる", key: "default_model_codex", value: ""},
+		{
+			name:    "既定のモデルが1001文字なら ErrInvalidValue",
+			key:     "default_model_codex",
+			value:   strings.Repeat("a", 1001),
+			wantErr: appsetting.ErrInvalidValue,
+		},
 		{
 			// flow:#13/E17
 			name:    "名前が決まった名前にない foo なら ErrInvalidKey",
@@ -110,6 +118,37 @@ func TestNew(t *testing.T) {
 
 			if got.Key().String() != tt.key || got.Value() != tt.value {
 				t.Errorf("New() = (%s, %s), want (%s, %s)", got.Key(), got.Value(), tt.key, tt.value)
+			}
+		})
+	}
+}
+
+func TestDefaultModelKey(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		agent     string
+		want      appsetting.Key
+		wantAgent bool // 返した名前の設定を ModelAgent で読むと、同じ AI に戻るか
+	}{
+		{name: "Claude Code の既定のモデルの名前", agent: "claude_code", want: "default_model_claude_code", wantAgent: true},
+		{name: "Codex の既定のモデルの名前", agent: "codex", want: "default_model_codex", wantAgent: true},
+		{name: "決まった AI でなければ空", agent: "gemini", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := appsetting.DefaultModelKey(tt.agent)
+			if got != tt.want {
+				t.Fatalf("DefaultModelKey() = %q, want %q", got, tt.want)
+			}
+
+			agent, ok := appsetting.Reconstruct(got.String(), "").ModelAgent()
+			if ok != tt.wantAgent || (ok && agent != tt.agent) {
+				t.Errorf("ModelAgent() = (%q, %v), want (%q, %v)", agent, ok, tt.agent, tt.wantAgent)
 			}
 		})
 	}

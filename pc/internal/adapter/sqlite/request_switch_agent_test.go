@@ -14,11 +14,16 @@ func TestRequestRepository_UpdateAgent(t *testing.T) {
 	tests := []struct {
 		name     string
 		target   string
-		revision int64 // 書く版。保存した版は 0
+		revision int64  // 書く版。保存した版は 0
+		model    string // 書くモデル。保存したモデルは opus
 		wantErr  error
 	}{
-		{name: "待ちで版が合えば、作成の AI と版を書く", target: "待ちB", revision: 1},
-		{name: "版が合わなければ ErrRevisionConflict で書かない", target: "待ちB", revision: 2, wantErr: usecase.ErrRevisionConflict},
+		{name: "待ちで版が合えば、作成の AI・モデル・版を書く", target: "待ちB", revision: 1, model: "gpt-6.2-sol"},
+		{name: "モデルが空なら NULL（指定しない）にする", target: "待ちB", revision: 1},
+		{
+			name:   "版が合わなければ ErrRevisionConflict で書かない",
+			target: "待ちB", revision: 2, wantErr: usecase.ErrRevisionConflict,
+		},
 		{
 			name:   "待ちでなければ（処理役が取り出した）ErrRevisionConflict で書かない",
 			target: "作成中", revision: 1, wantErr: usecase.ErrRevisionConflict,
@@ -31,10 +36,20 @@ func TestRequestRepository_UpdateAgent(t *testing.T) {
 
 			db, byName, _ := createReorderQueue(t)
 			saved := byName[tt.target]
+			execOrFatal(t, db, `UPDATE requests SET model = 'opus' WHERE id = ?`, saved.ID().String())
+
 			changed := request.Reconstruct(request.Record{
-				ID: saved.ID(), ProjectID: saved.ProjectID(), Kind: saved.Kind(), Origin: saved.Origin(),
-				Agent: request.AgentCodex, Instruction: saved.Instruction(), State: request.StateWaiting,
-				QueuePosition: saved.QueuePosition(), Revision: tt.revision, CreatedAt: saved.CreatedAt(),
+				ID:            saved.ID(),
+				ProjectID:     saved.ProjectID(),
+				Kind:          saved.Kind(),
+				Origin:        saved.Origin(),
+				Agent:         request.AgentCodex,
+				Model:         tt.model,
+				Instruction:   saved.Instruction(),
+				State:         request.StateWaiting,
+				QueuePosition: saved.QueuePosition(),
+				Revision:      tt.revision,
+				CreatedAt:     saved.CreatedAt(),
 			})
 
 			repo := NewRequestRepository(db)
@@ -49,16 +64,16 @@ func TestRequestRepository_UpdateAgent(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			wantAgent, wantRevision := saved.Agent(), int64(0)
+			wantAgent, wantModel, wantRevision := saved.Agent(), "opus", int64(0)
 			if tt.wantErr == nil {
-				wantAgent, wantRevision = request.AgentCodex, tt.revision
+				wantAgent, wantModel, wantRevision = request.AgentCodex, tt.model, tt.revision
 			}
 
-			if got.Agent() != wantAgent || got.Revision() != wantRevision ||
+			if got.Agent() != wantAgent || got.Model() != wantModel || got.Revision() != wantRevision ||
 				got.QueuePosition() != saved.QueuePosition() || got.Instruction() != saved.Instruction() {
-				t.Errorf("保存した行 = %q 版 %d 並び %d 指示文 %q, want %q 版 %d 並び %d 指示文 %q",
-					got.Agent(), got.Revision(), got.QueuePosition(), got.Instruction(),
-					wantAgent, wantRevision, saved.QueuePosition(), saved.Instruction())
+				t.Errorf("保存した行 = %q %q 版 %d 並び %d 指示文 %q, want %q %q 版 %d 並び %d 指示文 %q",
+					got.Agent(), got.Model(), got.Revision(), got.QueuePosition(), got.Instruction(),
+					wantAgent, wantModel, wantRevision, saved.QueuePosition(), saved.Instruction())
 			}
 		})
 	}

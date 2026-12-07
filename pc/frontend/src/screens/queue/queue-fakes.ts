@@ -212,6 +212,7 @@ export function queuedRequest(fields: Partial<RequestResponse> & Pick<RequestRes
     revision: 0,
     origin: "pc",
     agent: "claude_code",
+    model: null,
     instruction: "指示文",
     errorSummary: null,
     createdAt: 0,

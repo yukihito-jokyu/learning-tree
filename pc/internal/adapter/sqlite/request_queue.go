@@ -23,6 +23,7 @@ func (r *RequestRepository) ListByState(ctx context.Context, state request.State
 			r.origin,
 			r.template_id,
 			r.agent,
+			r.model,
 			r.instruction,
 			r.state,
 			r.queue_position,

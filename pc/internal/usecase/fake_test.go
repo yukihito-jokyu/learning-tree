@@ -483,11 +483,15 @@ type fakeConnectResult struct {
 }
 
 // fakeAgentClient は、作成の AI ごとに決めた結果を順に返す。結果が尽きたら、ctx が止まるまで待つ（取り込みが長いときと同じ）。
+// Models は、作成の AI ごとに models を返す。modelsErr があればそのエラーを返す。modelCalls は Models を呼んだ AI を順に残す。
 type fakeAgentClient struct {
-	mu      sync.Mutex
-	results map[agentconnection.Agent][]fakeConnectResult
-	calls   map[agentconnection.Agent]int
-	exited  map[agentconnection.Agent][]chan struct{} // つながった部品の、終わると閉じるチャネル
+	mu         sync.Mutex
+	results    map[agentconnection.Agent][]fakeConnectResult
+	calls      map[agentconnection.Agent]int
+	exited     map[agentconnection.Agent][]chan struct{} // つながった部品の、終わると閉じるチャネル
+	models     map[agentconnection.Agent][]agentconnection.Model
+	modelsErr  map[agentconnection.Agent]error
+	modelCalls []agentconnection.Agent
 }
 
 func newFakeAgentClient(results map[agentconnection.Agent][]fakeConnectResult) *fakeAgentClient {
@@ -556,6 +560,34 @@ func (c *fakeAgentClient) Connect(
 	}()
 
 	return reasons, nil
+}
+
+func (c *fakeAgentClient) Models(_ context.Context, agent agentconnection.Agent) ([]agentconnection.Model, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.modelCalls = append(c.modelCalls, agent)
+
+	if err := c.modelsErr[agent]; err != nil {
+		return nil, err
+	}
+
+	return slices.Clone(c.models[agent]), nil
+}
+
+func (c *fakeAgentClient) modelCallCount(agent agentconnection.Agent) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	n := 0
+
+	for _, a := range c.modelCalls {
+		if a == agent {
+			n++
+		}
+	}
+
+	return n
 }
 
 func (c *fakeAgentClient) callCount(agent agentconnection.Agent) int {
@@ -826,7 +858,7 @@ func (r *fakeRequestQueueRepository) get(id request.ID) *request.Request {
 func copyRequest(r *request.Request) *request.Request {
 	return request.Reconstruct(request.Record{
 		ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
-		TemplateID: r.TemplateID(), Agent: r.Agent(), Instruction: r.Instruction(), State: r.State(),
+		TemplateID: r.TemplateID(), Agent: r.Agent(), Model: r.Model(), Instruction: r.Instruction(), State: r.State(),
 		QueuePosition: r.QueuePosition(), Revision: r.Revision(), ErrorSummary: r.ErrorSummary(),
 		CreatedAt: r.CreatedAt(), StartedAt: r.StartedAt(), FinishedAt: r.FinishedAt(),
 	})
@@ -1099,7 +1131,7 @@ func (c *fakeCommandRunner) stopCount() int {
 // MaxQueuePosition は maxPosition を、ListStatesByProject は states を、ListQueue は queued を返す。
 // FindByID と FindAdjacentWaiting は requests から探し、UpdatePosition は書いた依頼の ID を updated に順に残す。
 // UpdateInstruction は書いた指示文を、依頼の ID ごとに savedInstructions に写す（並びの書き込みとは別に残す）。
-// UpdateAgent は書いた作成の AI を、依頼の ID ごとに savedAgents に写す。
+// UpdateAgent は書いた作成の AI とモデルを、依頼の ID ごとに savedAgents と savedModels に写す。
 type fakeRequestRepository struct {
 	requests         []*request.Request
 	queued           []QueuedRequest
@@ -1115,6 +1147,8 @@ type fakeRequestRepository struct {
 	savedInstructions map[request.ID]string
 	// savedAgents は UpdateAgent で書いた作成の AI。依頼の ID ごとに最後に書いたもの
 	savedAgents map[request.ID]request.Agent
+	// savedModels は UpdateAgent で書いたモデル。依頼の ID ごとに最後に書いたもの
+	savedModels map[request.ID]string
 	// stateErr を設定すると UpdateState がこのエラーを返す
 	stateErr error
 	// savedStates は UpdateState で書いた状態と版。依頼の ID ごとに最後に書いたもの
@@ -1261,7 +1295,7 @@ func (r *fakeRequestRepository) UpdateInstruction(ctx context.Context, req *requ
 	return nil
 }
 
-// UpdateAgent は、書いた作成の AI を savedAgents に写す。
+// UpdateAgent は、書いた作成の AI とモデルを savedAgents と savedModels に写す。
 func (r *fakeRequestRepository) UpdateAgent(ctx context.Context, req *request.Request) error {
 	if !inTx(ctx) {
 		r.updatedOutsideTx++
@@ -1280,6 +1314,12 @@ func (r *fakeRequestRepository) UpdateAgent(ctx context.Context, req *request.Re
 	}
 
 	r.savedAgents[req.ID()] = req.Agent()
+
+	if r.savedModels == nil {
+		r.savedModels = map[request.ID]string{}
+	}
+
+	r.savedModels[req.ID()] = req.Model()
 
 	return nil
 }
@@ -2047,4 +2087,22 @@ func (r *fakeWatchedRangeRepository) Replace(ctx context.Context, w *watchedrang
 	r.ranges = kept
 
 	return nil
+}
+
+// fakeAgentModelReader は、作成の AI ごとの今のモデルの一覧の値を決める。表示名は値と同じにする。
+type fakeAgentModelReader map[agentconnection.Agent][]string
+
+func (r fakeAgentModelReader) Models(agent agentconnection.Agent) []agentconnection.Model {
+	models := []agentconnection.Model{}
+
+	for _, v := range r[agent] {
+		m, err := agentconnection.NewModel(v, "")
+		if err != nil {
+			panic(err)
+		}
+
+		models = append(models, m)
+	}
+
+	return models
 }
