@@ -129,13 +129,20 @@ type VideoRepository interface {
 	DeleteMaking(ctx context.Context, id video.ID) error
 }
 
-// VideoDeletionRepository は、動画を削除するときに使う動画の記録（設計書の「動画を削除する」）。
+// VideoDeletionRepository は、動画を削除する・元に戻すときに使う動画の記録（設計書の「動画を削除する」「削除した動画を元に戻す」）。
 type VideoDeletionRepository interface {
 	// ListDescendants は、id の動画から切り出した派生と、その先の派生のうち、削除していないものを作った順に返す。
 	ListDescendants(ctx context.Context, id video.ID) ([]*video.Video, error)
 	// Delete は、保存した版が v.Revision() - 1 のときだけ、状態・削除した時刻・削除のまとまり・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	Delete(ctx context.Context, v *video.Video) error
+	// ListDeleted は、プロジェクトの削除済みの動画を、削除した時刻の新しい順（同じなら作った順）に返す。
+	ListDeleted(ctx context.Context, projectID project.ID) ([]*video.Video, error)
+	// ListGroup は、削除のまとまりの動画を作った順に返す。無ければ空を返す。
+	ListGroup(ctx context.Context, group video.DeleteGroupID) ([]*video.Video, error)
+	// Restore は、保存した版が v.Revision() - 1 のときだけ、状態・版・最後に変えた時刻を書き換え、削除した時刻と削除のまとまりを空にする。
+	// 版が違えば ErrRevisionConflict を返す。
+	Restore(ctx context.Context, v *video.Video) error
 }
 
 // VideoCleanupRepository は、30日後の掃除で使う動画の記録（設計書の「題を変える・削除する・元に戻す・30日後に消す」の5）。

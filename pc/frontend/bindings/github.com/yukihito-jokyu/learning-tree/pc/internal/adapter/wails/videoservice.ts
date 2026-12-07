@@ -29,6 +29,13 @@ export function List(req: $models.ListVideoRequest): $CancellablePromise<$models
 }
 
 /**
+ * ListDeleted は、プロジェクトの元に戻せる削除のまとまりを返す（設計書の「記録を読み取る」の op=deleted_videos）。
+ */
+export function ListDeleted(req: $models.ListDeletedVideoRequest): $CancellablePromise<$models.DeletedVideoListResponse | null> {
+    return $Call.ByID(875228145, req);
+}
+
+/**
  * PreviewDelete は、動画を削除すると一緒に消える本数を数える（設計書の「動画を削除する」の confirm=false）。
  */
 export function PreviewDelete(req: $models.PreviewDeleteVideoRequest): $CancellablePromise<$models.PreviewDeleteVideoResponse | null> {
@@ -40,4 +47,11 @@ export function PreviewDelete(req: $models.PreviewDeleteVideoRequest): $Cancella
  */
 export function Rename(req: $models.RenameVideoRequest): $CancellablePromise<$models.RenameVideoResponse | null> {
     return $Call.ByID(3660972830, req);
+}
+
+/**
+ * Restore は、削除のまとまりの動画を全て元に戻す（設計書の「削除した動画を元に戻す」）。
+ */
+export function Restore(req: $models.RestoreVideoRequest): $CancellablePromise<$models.RestoreVideoResponse | null> {
+    return $Call.ByID(2241392006, req);
 }

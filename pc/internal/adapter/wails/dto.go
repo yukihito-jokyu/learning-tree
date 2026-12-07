@@ -703,6 +703,49 @@ type DeleteVideoResponse struct {
 	DeletedCount  int64  `json:"deletedCount"`
 }
 
+// RestoreVideoRequest は、削除した動画を元に戻すときの入力（設計書の「削除した動画を元に戻す」の delete_group_id）。
+type RestoreVideoRequest struct {
+	DeleteGroupID string `json:"deleteGroupId"`
+}
+
+// RestoreVideoResponse は画面に返す、元に戻した本数（設計書の「削除した動画を元に戻す」の restored_count）。
+type RestoreVideoResponse struct {
+	RestoredCount int64 `json:"restoredCount"`
+}
+
+// ListDeletedVideoRequest は、削除した動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=deleted_videos）。
+type ListDeletedVideoRequest struct {
+	ProjectID string `json:"projectId"`
+}
+
+// DeletedVideoResponse は画面に返す、元に戻せる削除のまとまりの1つ。Title は削除した動画の題、DescendantCount は一緒に削除した
+// 派生の本数、RestoreDeadline は元に戻せる期限（UTC のミリ秒。今がこれより前なら元に戻せる）。
+type DeletedVideoResponse struct {
+	DeleteGroupID   string `json:"deleteGroupId"`
+	Title           string `json:"title"`
+	DescendantCount int64  `json:"descendantCount"`
+	RestoreDeadline int64  `json:"restoreDeadline"`
+}
+
+// DeletedVideoListResponse は画面に返す、元に戻せる削除のまとまりの一覧。削除した時刻の新しい順に並ぶ。
+type DeletedVideoListResponse struct {
+	Items []DeletedVideoResponse `json:"items"`
+}
+
+func newDeletedVideoListResponse(out *usecase.DeletedVideoListOutput) DeletedVideoListResponse {
+	res := DeletedVideoListResponse{Items: make([]DeletedVideoResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(res.Items, DeletedVideoResponse{
+			DeleteGroupID:   item.DeleteGroupID,
+			Title:           item.Title,
+			DescendantCount: item.DescendantCount,
+			RestoreDeadline: item.RestoreDeadline.UnixMilli(),
+		})
+	}
+
+	return res
+}
+
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
 type VideoListResponse struct {
 	Items []VideoResponse `json:"items"`

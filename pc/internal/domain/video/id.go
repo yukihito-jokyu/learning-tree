@@ -30,4 +30,14 @@ func NewDeleteGroupID() DeleteGroupID {
 	return DeleteGroupID(uuid.NewV4().String())
 }
 
+// ParseDeleteGroupID は文字列を検証して削除のまとまりの ID に変える。表記の揺れは ParseID と同じくそろえる。
+func ParseDeleteGroupID(s string) (DeleteGroupID, error) {
+	u, err := uuid.Parse(s)
+	if err != nil {
+		return "", ErrInvalidDeleteGroupID
+	}
+
+	return DeleteGroupID(u.String()), nil
+}
+
 func (id DeleteGroupID) String() string { return string(id) }

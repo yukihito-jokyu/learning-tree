@@ -197,6 +197,24 @@ export interface DeleteVideoResponse {
 }
 
 /**
+ * DeletedVideoListResponse は画面に返す、元に戻せる削除のまとまりの一覧。削除した時刻の新しい順に並ぶ。
+ */
+export interface DeletedVideoListResponse {
+    "items": DeletedVideoResponse[] | null;
+}
+
+/**
+ * DeletedVideoResponse は画面に返す、元に戻せる削除のまとまりの1つ。Title は削除した動画の題、DescendantCount は一緒に削除した
+ * 派生の本数、RestoreDeadline は元に戻せる期限（UTC のミリ秒。今がこれより前なら元に戻せる）。
+ */
+export interface DeletedVideoResponse {
+    "deleteGroupId": string;
+    "title": string;
+    "descendantCount": number;
+    "restoreDeadline": number;
+}
+
+/**
  * DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
  */
 export interface DuplicateTemplateRequest {
@@ -210,6 +228,13 @@ export interface DuplicateTemplateResponse {
     "templateId": string;
     "revision": number;
     "state": string;
+}
+
+/**
+ * ListDeletedVideoRequest は、削除した動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=deleted_videos）。
+ */
+export interface ListDeletedVideoRequest {
+    "projectId": string;
 }
 
 /**
@@ -400,6 +425,20 @@ export interface RequestResponse {
      * ResetAt は上限が戻る日時（UTC のミリ秒）
      */
     "resetAt": number | null;
+}
+
+/**
+ * RestoreVideoRequest は、削除した動画を元に戻すときの入力（設計書の「削除した動画を元に戻す」の delete_group_id）。
+ */
+export interface RestoreVideoRequest {
+    "deleteGroupId": string;
+}
+
+/**
+ * RestoreVideoResponse は画面に返す、元に戻した本数（設計書の「削除した動画を元に戻す」の restored_count）。
+ */
+export interface RestoreVideoResponse {
+    "restoredCount": number;
 }
 
 /**

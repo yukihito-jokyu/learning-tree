@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type {
   DeleteVideoRequest,
   RenameVideoRequest,
+  RestoreVideoRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
@@ -11,6 +12,8 @@ export const videoKeys = {
   lists: () => [...videoKeys.all, "list"] as const,
   list: (projectId: string) => [...videoKeys.lists(), projectId] as const,
   deletePreview: (videoId: string) => [...videoKeys.all, "delete-preview", videoId] as const,
+  deletedLists: () => [...videoKeys.all, "deleted-list"] as const,
+  deletedList: (projectId: string) => [...videoKeys.deletedLists(), projectId] as const,
 };
 
 // プロジェクトの削除していない動画を作った順に読む（設計書の「記録を読み取る」の op=map）
@@ -53,13 +56,62 @@ export function videoDeletePreviewQueryOptions(videoId: string) {
 }
 
 // 動画を削除する。結果がどうであれマップを読み直す（ui.md の「答えでマップを読み直す」。もう削除されていたときも一覧から消す）。
-// 消した動画の本数を数え直さないよう、読み直すのは一覧だけにする
+// 消した動画の本数を数え直さないよう、読み直すのはマップと削除した動画の一覧だけにする
 export function useDeleteVideoMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: DeleteVideoRequest) => VideoService.Delete(request),
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: videoKeys.lists() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: videoKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: videoKeys.deletedLists() }),
+      ]);
+    },
+  });
+}
+
+// プロジェクトの元に戻せる削除のまとまりを、削除した時刻の新しい順に読む（設計書の「記録を読み取る」の op=deleted_videos）
+export function deletedVideoListQueryOptions(projectId: string) {
+  return queryOptions({
+    queryKey: videoKeys.deletedList(projectId),
+    queryFn: async () => {
+      const res = await VideoService.ListDeleted({ projectId });
+      return res?.items ?? [];
+    },
+  });
+}
+
+// 元に戻す削除のまとまりと、知らせに出す題（削除した動画の題）
+export type RestoreTarget = {
+  deleteGroupId: string;
+  title: string;
+};
+
+// 削除のまとまりを元に戻す（設計書の「削除した動画を元に戻す」）。結果がどうであれ、マップと削除した動画の一覧を読み直す
+// （もう戻っていたときも、期限を過ぎていたときも、今の一覧にする）。
+// onRestored・onFailed は useMutation の側で呼ぶ。mutate に渡す手当てと違い、呼んだ部品が外れた後でも呼ばれる
+// （削除の知らせはプロジェクトの画面を離れても残り、そこから戻せるため）
+export function useRestoreVideoMutation(handlers: {
+  onRestored: (target: RestoreTarget) => void;
+  onFailed: (error: Error) => void;
+}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (target: RestoreTarget) => {
+      const request: RestoreVideoRequest = { deleteGroupId: target.deleteGroupId };
+      return VideoService.Restore(request);
+    },
+    onSuccess: (_res, target) => {
+      handlers.onRestored(target);
+    },
+    onError: (error) => {
+      handlers.onFailed(error);
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: videoKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: videoKeys.deletedLists() }),
+      ]);
     },
   });
 }

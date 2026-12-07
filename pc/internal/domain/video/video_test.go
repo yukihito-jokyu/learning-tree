@@ -277,6 +277,121 @@ func TestCleanupCutoff(t *testing.T) {
 	}
 }
 
+func TestVideo_Restore(t *testing.T) {
+	t.Parallel()
+
+	deleted := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	deadline := deleted.Add(2592000000 * time.Millisecond)
+	group := video.NewDeleteGroupID()
+
+	tests := []struct {
+		name    string
+		state   video.State
+		now     time.Time
+		wantErr error
+	}{
+		{name: "期限の1ミリ秒前は元に戻せる", state: video.StateDeleted, now: deadline.Add(-time.Millisecond)},
+		{name: "期限と等しいときは ErrExpired", state: video.StateDeleted, now: deadline, wantErr: video.ErrExpired},
+		{
+			name:    "期限の後は ErrExpired",
+			state:   video.StateDeleted,
+			now:     deadline.Add(time.Millisecond),
+			wantErr: video.ErrExpired,
+		},
+		{name: "完了は ErrInvalidTransition", state: video.StateReady, now: deleted, wantErr: video.ErrInvalidTransition},
+		{
+			name:    "作成中は ErrInvalidTransition",
+			state:   video.StateMaking,
+			now:     deleted,
+			wantErr: video.ErrInvalidTransition,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := video.Record{ID: video.NewID(), State: tt.state, Revision: 3, UpdatedAt: deleted}
+			if tt.state == video.StateDeleted {
+				rec.DeletedAt = deleted
+				rec.DeleteGroupID = group
+			}
+
+			v := video.Reconstruct(rec)
+
+			err := v.Restore(tt.now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Restore() error = %v, want %v", err, tt.wantErr)
+			}
+
+			// 断ったときは何も変えない
+			want := fmt.Sprintf("%s %v %q 版 3 %v", tt.state, rec.DeletedAt, rec.DeleteGroupID, deleted)
+			if tt.wantErr == nil {
+				want = fmt.Sprintf("ready %v %q 版 4 %v", time.Time{}, "", tt.now)
+			}
+
+			got := fmt.Sprintf(
+				"%s %v %q 版 %d %v",
+				v.State(),
+				v.DeletedAt(),
+				v.DeleteGroupID(),
+				v.Revision(),
+				v.UpdatedAt(),
+			)
+			if got != want {
+				t.Errorf("Restore() の後 = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+func TestVideo_RestoreDeadline(t *testing.T) {
+	t.Parallel()
+
+	deleted := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	v := video.Reconstruct(video.Record{State: video.StateDeleted, DeletedAt: deleted})
+
+	// 設計書の「削除の30日は2592000000ミリ秒」
+	want := time.Date(2026, time.January, 31, 0, 0, 0, 0, time.UTC)
+	if got := v.RestoreDeadline(); !got.Equal(want) {
+		t.Errorf("RestoreDeadline() = %v, want %v", got, want)
+	}
+}
+
+func TestParseDeleteGroupID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    video.DeleteGroupID
+		wantErr error
+	}{
+		{
+			name:  "大文字の UUID は小文字にそろえる",
+			input: "0F8FAD5B-D9CB-469F-A165-70867728950E",
+			want:  "0f8fad5b-d9cb-469f-a165-70867728950e",
+		},
+		{name: "UUID でなければ ErrInvalidDeleteGroupID", input: "abc", wantErr: video.ErrInvalidDeleteGroupID},
+		{name: "空は ErrInvalidDeleteGroupID", input: "", wantErr: video.ErrInvalidDeleteGroupID},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := video.ParseDeleteGroupID(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseDeleteGroupID() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if got != tt.want {
+				t.Errorf("ParseDeleteGroupID() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseID(t *testing.T) {
 	t.Parallel()
 

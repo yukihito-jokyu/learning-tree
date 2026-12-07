@@ -6,7 +6,7 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ）のフックのテストで使う、手書きの差し替え。
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す）のフックのテストで使う、手書きの差し替え。
 // bindings の RequestService・VideoService・WatchedRangeService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
@@ -64,6 +64,13 @@ export const deleteCalls: Array<{ op: string; request: unknown }> = [];
 let previewDeleteAnswer: unknown = null;
 let deleteAnswer: unknown = null;
 
+// 中核へ送った元に戻す（VideoService.Restore の要求）
+export const restoredGroups: unknown[] = [];
+// 元に戻すの答え。Error なら失敗として返す。Promise なら、それが決まるまで答えを待たせる
+let restoreAnswer: unknown = null;
+// 削除した動画の一覧（VideoService.ListDeleted）の答え。Error なら失敗として返す
+let deletedListAnswer: unknown = null;
+
 function settle(value: unknown) {
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
 }
@@ -82,7 +89,20 @@ export const fakeVideoService = {
     deleteCalls.push({ op: "Delete", request });
     return settle(deleteAnswer);
   },
+  Restore: (request: unknown) => {
+    restoredGroups.push(request);
+    return restoreAnswer instanceof Promise ? restoreAnswer : settle(restoreAnswer);
+  },
+  ListDeleted: () => settle(deletedListAnswer),
 };
+
+export function answerRestore(value: unknown) {
+  restoreAnswer = value;
+}
+
+export function answerDeletedList(value: unknown) {
+  deletedListAnswer = value;
+}
 
 export function answerPreviewDelete(value: unknown) {
   previewDeleteAnswer = value;
@@ -125,6 +145,9 @@ export function resetFakes() {
   deleteCalls.length = 0;
   previewDeleteAnswer = null;
   deleteAnswer = null;
+  restoredGroups.length = 0;
+  restoreAnswer = null;
+  deletedListAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）
