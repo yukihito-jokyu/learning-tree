@@ -646,6 +646,12 @@ func (tt drainCase) checkSignals(t *testing.T, run *workerRun) {
 		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, tt.wantNotice)
 	}
 
+	// 失敗も、マップの帯に「失敗」を付けるので map_changed を知らせる
+	mapChanged := "map_changed:" + run.project.ID().String()
+	if slices.Contains(tt.wantStates, request.StateFailed) && !slices.Contains(run.notifier.calls, mapChanged) {
+		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, mapChanged)
+	}
+
 	wantLimits := make(map[agentconnection.Agent]time.Time, 1)
 	if !tt.wantResetAt.IsZero() {
 		wantLimits[agentconnection.AgentClaudeCode] = tt.wantResetAt

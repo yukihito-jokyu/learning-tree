@@ -442,8 +442,8 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // ID の形を先に確かめ、1つのトランザクションの中で、依頼の有無、失敗か、の順に確かめて、待ちの並びの最大を読み、状態を書く。
 // 失敗でなければ今の状態を付けた *StateConflictError を返す（送り直しの2回目は、既に待ちなので二重に並ばない）。
 // 状態は版を見た条件付きの更新で書くので、読んだ後にほかの操作（スマホからの取り消しなど）が先に状態を変えていたら
-// ErrRevisionConflict を返し、記録を変えない。作成中の動画の行は失敗の間も残しているので、動画もマップも変えない。
-// 確定の後に、作成キューが変わったことを知らせ、取り出せるように処理役を起こす。
+// ErrRevisionConflict を返し、記録を変えない。作成中の動画の行は失敗の間も残しているので、動画の行は変えない。
+// 確定の後に、作成キューと、マップ（帯の「失敗」が外れる）が変わったことを知らせ、取り出せるように処理役を起こす。
 // 派生の作成と手直しの、切り出し元か対象の動画が削除済みかの検査（PARENT_DELETED）は、それらの種類を作る issue で足す。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
@@ -451,7 +451,10 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 		return nil, err
 	}
 
-	var position int64
+	var (
+		position  int64
+		projectID string
+	)
 
 	err = uc.tx.Do(ctx, func(ctx context.Context) error {
 		r, txErr := uc.requests.FindByID(ctx, id)
@@ -477,6 +480,7 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 		}
 
 		position = r.QueuePosition()
+		projectID = r.ProjectID().String()
 
 		return nil
 	})
@@ -485,6 +489,7 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 	}
 
 	uc.notifier.QueueChanged(ctx, id.String())
+	uc.notifier.MapChanged(ctx, projectID)
 	uc.waker.Wake()
 
 	return &RetryRequestOutput{QueuePosition: position}, nil

@@ -759,7 +759,8 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	w.notifier.QueueChanged(ctx, claimed.ID().String())
 
 	switch o.kind {
-	case outcomeDone:
+	case outcomeDone, outcomeFailed:
+		// 失敗も、マップの帯に「失敗」を付けるので知らせる（設計書の「作成の処理役が依頼を1本ずつ処理する」の結果）
 		w.notifier.MapChanged(ctx, projectID)
 	case outcomeCanceled:
 		w.notifier.MapChanged(ctx, projectID)
@@ -768,8 +769,6 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		w.mu.Lock()
 		w.limits[agentconnection.Agent(claimed.Agent())] = o.resetAt
 		w.mu.Unlock()
-
-	case outcomeFailed:
 	}
 
 	return nil

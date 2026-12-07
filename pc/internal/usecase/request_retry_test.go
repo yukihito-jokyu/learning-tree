@@ -94,7 +94,7 @@ func TestRequestUsecase_Retry(t *testing.T) {
 				retryResult{got: got, failed: tt.wantErr != nil, saved: requests.savedStates[r.ID()]},
 				notifier,
 				waker,
-				r.ID(),
+				r,
 			)
 		})
 	}
@@ -108,8 +108,8 @@ type retryResult struct {
 }
 
 // checkRetried は、断ったときは知らせず起こさず、試せたときは並びを最後にした待ちをトランザクションの中で書き、
-// 作成キューの変化を知らせて処理役を1回起こしたことを確かめる。
-func checkRetried(t *testing.T, res retryResult, notifier *fakeNotifier, waker *fakeQueueWaker, id request.ID) {
+// 作成キューとマップの変化を知らせて処理役を1回起こしたことを確かめる。
+func checkRetried(t *testing.T, res retryResult, notifier *fakeNotifier, waker *fakeQueueWaker, r *request.Request) {
 	t.Helper()
 
 	if res.failed {
@@ -128,7 +128,7 @@ func checkRetried(t *testing.T, res retryResult, notifier *fakeNotifier, waker *
 		t.Errorf("書いた状態 = %+v, want waiting 版 3 並び 5 をトランザクションの中で", s)
 	}
 
-	checkNotified(t, notifier, []string{"queue_changed:" + id.String()})
+	checkNotified(t, notifier, []string{"queue_changed:" + r.ID().String(), "map_changed:" + r.ProjectID().String()})
 
 	if waker.count() != 1 {
 		t.Errorf("処理役を起こした回数 = %d, want 1", waker.count())
