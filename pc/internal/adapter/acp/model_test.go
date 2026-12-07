@@ -23,6 +23,8 @@ func TestClient_Models(t *testing.T) {
 		scenario string
 		want     []string // 「値 表示名」の並び
 		wantErr  bool
+		// wantErrIs は、返すエラーが包む誤り。nil なら種類は見ない
+		wantErrIs error
 	}{
 		{name: "category が model の項目の選択肢を、値と表示名の組で返す", scenario: "model", want: []string{"opus Opus", "haiku Haiku"}},
 		{
@@ -30,8 +32,8 @@ func TestClient_Models(t *testing.T) {
 			scenario: "model_grouped",
 			want:     []string{"opus Opus", "haiku Haiku"},
 		},
-		{name: "モデルの項目が無ければ空の一覧を返す", scenario: "model_none", want: []string{}},
-		{name: "configOptions が無ければ空の一覧を返す", scenario: "end", want: []string{}},
+		{name: "モデルの項目が無ければ errNoModelOption を返す", scenario: "model_none", wantErr: true, wantErrIs: errNoModelOption},
+		{name: "configOptions が無ければ errNoModelOption を返す", scenario: "end", wantErr: true, wantErrIs: errNoModelOption},
 		{name: "session/new がエラーを返せばエラーを返す", scenario: "auth", wantErr: true},
 	}
 
@@ -43,8 +45,8 @@ func TestClient_Models(t *testing.T) {
 			c, _ := startFakeClient(t, tt.scenario, dir)
 
 			got, err := c.Models(t.Context(), agentconnection.AgentClaudeCode)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("Models() error = %v, wantErr %v", err, tt.wantErr)
+			if (err != nil) != tt.wantErr || (tt.wantErrIs != nil && !errors.Is(err, tt.wantErrIs)) {
+				t.Fatalf("Models() error = %v, wantErr %v（%v）", err, tt.wantErr, tt.wantErrIs)
 			}
 
 			if tt.wantErr {

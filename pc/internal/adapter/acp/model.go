@@ -28,7 +28,7 @@ var (
 // Models は、agent の接続で使い捨てのセッションを開き（session/new だけで指示文は送らない）、答えの configOptions の
 // モデルの項目の選択肢を返す（設計書の判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」）。
 // 作業の場所はアプリのデータのフォルダ、mcpServers は空、Claude Code には settingSources を空にして渡す。
-// モデルの項目が無ければ空の一覧を返す。
+// モデルの項目が無ければ errNoModelOption を返す。
 func (c *Client) Models(ctx context.Context, agent agentconnection.Agent) ([]agentconnection.Model, error) {
 	lc := c.liveConn(agent)
 	if lc == nil {
@@ -45,7 +45,8 @@ func (c *Client) Models(ctx context.Context, agent agentconnection.Agent) ([]age
 
 	option := modelOption(sess.ConfigOptions)
 	if option == nil {
-		return []agentconnection.Model{}, nil
+		// 一覧は空になり、理由は接続の答えに残ってログに出る（設計書の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」）
+		return nil, errNoModelOption
 	}
 
 	return modelsOf(option)

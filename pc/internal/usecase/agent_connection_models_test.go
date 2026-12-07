@@ -35,9 +35,11 @@ func TestAgentConnectionUsecase_Models(t *testing.T) {
 			wantModelCalls: 1,
 		},
 		{
-			name:           "モデルの項目が無く一覧が空でも、connected のまま",
+			name:           "モデルの項目が無ければ一覧を空にして理由を残し、connected のまま",
 			results:        []fakeConnectResult{{}},
+			modelsErr:      errNoModelOptionFake,
 			want:           []AgentModelOutput{},
+			wantCause:      errNoModelOptionFake,
 			wantState:      "connected",
 			wantStates:     []string{"connecting", "connected", "connected"},
 			wantModelCalls: 1,
@@ -165,6 +167,9 @@ func (tt modelsCase) check(t *testing.T, run connectionsRun) {
 		t.Errorf("一覧を読んだ回数 = %d, want %d", calls, tt.wantModelCalls)
 	}
 }
+
+// errNoModelOptionFake は、作成の AI の答えにモデルの項目が無かったことの代わり（acp の errNoModelOption）。
+var errNoModelOptionFake = errors.New("fake: no model config option")
 
 // sameCause は、want が nil なら got も nil か、want なら got が want を包んでいるかを返す。
 func sameCause(got, want error) bool {
