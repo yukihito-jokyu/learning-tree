@@ -29,7 +29,7 @@ export function useSaveVoiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: SaveVoiceRequest) => VoiceService.Save(request),
-    onSuccess: async () => {
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: voiceKeys.all });
     },
   });
@@ -61,7 +61,9 @@ export function useCheckRecordingMutation() {
   });
 }
 
-// 声を登録する。登録が終わったら声の一覧を読み直す（設計書の「設定 › 声」の更新通知）。失敗の行は一覧に出ないので読み直さない
+// 声を登録する。成功でも失敗でも、終わったら声の一覧を読み直す（設計書の「設定 › 声」の更新通知）。voice add が声を作り終えてから
+// 失敗したときは、声が local-tts に残って一覧に入るので、名前が使えなくなったことを画面の一覧と名前の欄に出す（人が決めた、
+// 2026-12-07、PR #182）
 export function useAddVoiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -72,7 +74,7 @@ export function useAddVoiceMutation() {
       }
       return res;
     },
-    onSuccess: async () => {
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: voiceKeys.all });
     },
   });
