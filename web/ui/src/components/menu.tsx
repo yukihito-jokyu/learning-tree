@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { useCallback, useId, useRef, useState } from "react";
+import { createContext, use, useCallback, useId, useImperativeHandle, useRef, useState } from "react";
 import { cn } from "@learning-tree/ui/lib/utils";
 
 type MenuProps = {
@@ -11,7 +11,15 @@ type MenuProps = {
   children: React.ReactNode;
   // 置き場所（absolute など）を使う側が決める
   className?: string;
+  // 一覧をそろえる側。end（既定）は一覧の右端を開くボタンの右端にそろえて左へ開き、start は左端をそろえて右へ開く
+  align?: "start" | "end";
 };
+
+// 開くボタンの外から Menu を開く手立て。returnTo は、閉じたときにフォーカスを戻す所（開いた所）
+export type MenuHandle = { open: (returnTo: HTMLElement) => void };
+
+// 中の Menu から MenuHandle を受け取る ref を配る所。帯のマップが段ごとに置き、帯の Shift+F10 でその段の Menu を開く
+export const MenuHandleContext = createContext<React.Ref<MenuHandle>>(null);
 
 // 開いたときにフォーカスを移す先
 type FocusTarget = "first" | "last";
@@ -21,6 +29,10 @@ const itemSelector = '[role="menuitem"]';
 // 項目の見た目。ボタンとリンクで同じにする
 const itemClass =
   "flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-left text-body text-foreground no-underline outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:bg-accent [&_svg]:size-5 [&_svg]:shrink-0";
+
+// 一覧の見た目。左右のそろえ方は align で足す
+const listClass =
+  "absolute top-full z-20 mt-1 flex min-w-55 flex-col rounded-lg border border-border bg-popover p-1 text-foreground shadow-card dark:shadow-none";
 
 function isItem(target: EventTarget): boolean {
   return target instanceof Element && target.closest(itemSelector) !== null;
@@ -35,10 +47,13 @@ function menuItems(menu: HTMLElement | null): HTMLElement[] {
 // 開くと最初の項目へフォーカスが移り、上下の矢印・Home・End で項目を移る。Esc で閉じて開くボタンへ戻り、
 // Tab・Shift+Tab を押すか、ほかの場所を押してフォーカスが外へ出ると閉じる。項目を選ぶと閉じて開くボタンへ戻ってから項目の操作が続く
 // （項目が開いた Dialog が、閉じたときにフォーカスを開くボタンへ戻せるようにするため）
-export function Menu({ label, icon, children, className }: MenuProps) {
+// MenuHandleContext の open で開くボタンの外から開いたときは、閉じると開いた所へフォーカスを戻す（項目の操作の後で戻す）
+export function Menu({ label, icon, children, className, align = "end" }: MenuProps) {
   const [open, setOpen] = useState(false);
   const focusTarget = useRef<FocusTarget>("first");
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // 閉じたときにフォーカスを戻す所。開くボタンから開いたときは null で、開くボタンへ戻す
+  const returnTo = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
 
@@ -50,13 +65,23 @@ export function Menu({ label, icon, children, className }: MenuProps) {
     (focusTarget.current === "first" ? items.at(0) : items.at(-1))?.focus();
   }, []);
 
-  const openWith = (target: FocusTarget) => {
+  const openWith = (target: FocusTarget, from: HTMLElement | null = null) => {
     focusTarget.current = target;
+    returnTo.current = from;
     setOpen(true);
   };
 
+  // 外から開いたときは、最初の項目へ移し、閉じたら開いた所へ戻す
+  useImperativeHandle(use(MenuHandleContext), () => ({
+    open: (from) => {
+      openWith("first", from);
+    },
+  }));
+
+  // 閉じて、開いた所（開くボタンか、外から開いた所）へフォーカスを戻す
   const closeToTrigger = () => {
-    triggerRef.current?.focus();
+    (returnTo.current ?? triggerRef.current)?.focus();
+    returnTo.current = null;
     setOpen(false);
   };
 
@@ -150,12 +175,13 @@ export function Menu({ label, icon, children, className }: MenuProps) {
               triggerRef.current?.focus();
             }
           }}
+          // 外から開いたときは、項目の操作が済んでから開いた所へ戻す（項目が開いた Dialog は、閉じるとそこへ戻る）
           onClick={(event) => {
             if (isItem(event.target)) {
-              setOpen(false);
+              closeToTrigger();
             }
           }}
-          className="absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-lg border border-border bg-popover p-1 text-foreground shadow-card dark:shadow-none"
+          className={cn(listClass, align === "start" ? "left-0" : "right-0")}
         >
           {children}
         </div>

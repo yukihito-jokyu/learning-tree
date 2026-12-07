@@ -4,7 +4,7 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
 import { videoListQueryOptions } from "../../queries/video";
-import { ProjectBandMap } from "./project-band-map";
+import { ProjectMap } from "./project-map";
 import { useVideoPlayer } from "./use-video-player";
 import { useWatchedRange } from "./use-watched-range";
 import { VideoPlayer } from "./video-player";
@@ -35,7 +35,7 @@ export function ProjectVideos({ projectId }: { projectId: string }) {
   return (
     <>
       <VideoPlayer player={player} video={data.find((video) => video.id === player.videoId)} />
-      <ProjectBandMap
+      <ProjectMap
         videos={data}
         playingId={player.videoId}
         positionMs={player.positionMs}

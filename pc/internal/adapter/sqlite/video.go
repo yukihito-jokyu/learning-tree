@@ -80,6 +80,7 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 			state,
 			duration_ms,
 			needs_cut_check,
+			title_edited,
 			revision,
 			created_at,
 			updated_at
@@ -196,6 +197,7 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 			state,
 			duration_ms,
 			needs_cut_check,
+			title_edited,
 			revision,
 			created_at,
 			updated_at
@@ -244,6 +246,44 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 	return nil
 }
 
+// Rename は、保存した版が v.Revision() - 1 のときだけ、題・題を変えた印・版・最後に変えた時刻を書き換える。
+// 版が違えば usecase.ErrRevisionConflict を返す。
+func (r *VideoRepository) Rename(ctx context.Context, v *video.Video) error {
+	const q = `
+		UPDATE videos
+		SET
+			title = ?,
+			title_edited = ?,
+			revision = ?,
+			updated_at = ?
+		WHERE id = ?
+			AND revision = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		v.Title(),
+		v.TitleEdited(),
+		v.Revision(),
+		v.UpdatedAt().UnixMilli(),
+		v.ID().String(),
+		v.Revision()-1,
+	)
+	if err != nil {
+		return fmt.Errorf("update video title: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated videos: %w", err)
+	}
+
+	if n == 0 {
+		return usecase.ErrRevisionConflict
+	}
+
+	return nil
+}
+
 // DeleteMaking は、作成中（making）の動画の行を消す（取り消した作成の依頼の後始末）。依頼の video_id は、表の
 // ON DELETE SET NULL で NULL になる。作成中の行が無ければ video.ErrNotFound を返す。
 func (r *VideoRepository) DeleteMaking(ctx context.Context, id video.ID) error {
@@ -276,13 +316,13 @@ func scanVideo(s scanner) (*video.Video, error) {
 		vid, projectID, title, folderName, state string
 		parentID, term                           sql.Null[string]
 		cutTimeMs, duration                      sql.Null[int64]
-		needsCutCheck                            bool
+		needsCutCheck, titleEdited               bool
 		revision, createdAt, updatedAt           int64
 	)
 
 	err := s.Scan(
 		&vid, &projectID, &parentID, &cutTimeMs, &term, &title, &folderName, &state, &duration, &needsCutCheck,
-		&revision, &createdAt, &updatedAt,
+		&titleEdited, &revision, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan video: %w", err)
@@ -302,6 +342,7 @@ func scanVideo(s scanner) (*video.Video, error) {
 		State:         video.State(state),
 		DurationMs:    duration.V,
 		NeedsCutCheck: needsCutCheck,
+		TitleEdited:   titleEdited,
 		Revision:      revision,
 		CreatedAt:     time.UnixMilli(createdAt).UTC(),
 		UpdatedAt:     time.UnixMilli(updatedAt).UTC(),

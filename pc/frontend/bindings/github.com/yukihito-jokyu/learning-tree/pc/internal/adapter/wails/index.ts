@@ -55,6 +55,8 @@ export type {
     ProjectResponse,
     QueueControlResponse,
     ReconnectAgentConnectionRequest,
+    RenameVideoRequest,
+    RenameVideoResponse,
     ReorderRequestRequest,
     ReorderRequestResponse,
     RequestListResponse,

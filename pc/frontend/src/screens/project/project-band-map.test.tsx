@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectBandMap } from "./project-band-map";
@@ -20,6 +21,7 @@ const root: VideoResponse = {
   needsCutCheck: false,
   watched: [],
   failed: false,
+  revision: 0,
 };
 
 describe("ProjectBandMap", () => {
@@ -38,6 +40,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => watched}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     expect(screen.getByText(want)).toBeDefined();
@@ -62,6 +65,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={onPlay}
+        onRename={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const cut = screen.getByRole("button", { name: "「Go の io を学ぶ」を「Close」の 11:00 から再生する" });
@@ -69,5 +73,91 @@ describe("ProjectBandMap", () => {
     expect(screen.getByText("「Close」11:00 から")).toBeDefined();
     cut.click();
     expect(onPlay).toHaveBeenCalledWith(root, tenMinutesMs);
+  });
+
+  it("帯の上の行の「…」から「名前を変える」を選ぶと、その動画で onRename を呼ぶ", async () => {
+    const onRename = vi.fn<(video: VideoResponse) => void>();
+    const user = userEvent.setup();
+    render(
+      <ProjectBandMap
+        videos={[root]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={onRename}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Go の io を学ぶのメニュー" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "名前を変える" }));
+    expect(onRename).toHaveBeenCalledWith(root);
+    // 項目を選ぶと「…」へ戻る（開いたモーダルを閉じたときに戻る先）
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("帯で Shift+F10 を押すとその動画のメニューを開き、「名前を変える」を選ぶと帯へ戻る", async () => {
+    const onRename = vi.fn<(video: VideoResponse) => void>();
+    const user = userEvent.setup();
+    render(
+      <ProjectBandMap
+        videos={[root]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={onRename}
+      />,
+    );
+    const band = screen.getAllByRole("button").at(0);
+    band?.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+    await user.keyboard("{Enter}");
+    expect(onRename).toHaveBeenCalledWith(root);
+    // 開いたモーダルを閉じたときは、押した帯へ戻る
+    expect(document.activeElement).toBe(band);
+  });
+});
+
+describe("ProjectBandMap の帯の上の行", () => {
+  it.each([
+    {
+      name: "作成の失敗",
+      video: {
+        ...root,
+        id: "f",
+        parentVideoId: "r",
+        cutTimeMs: 540_000,
+        term: "埋め込み",
+        state: "making",
+        durationMs: 0,
+        failed: true,
+      },
+      kept: ["「埋め込み」9:00 から", "失敗"],
+    },
+    {
+      name: "切り出し点の確かめと再生中",
+      video: { ...root, id: "n", parentVideoId: "r", cutTimeMs: 540_000, term: "埋め込み", needsCutCheck: true },
+      kept: ["「埋め込み」9:00 から", "切り出し点を確かめてください", "再生中"],
+    },
+  ])("行が狭くても題だけを省略の印で切って全文を title に出し、$name の札は縮ませない", ({ video, kept }) => {
+    render(
+      <ProjectBandMap
+        videos={[root, { ...video, title: "構造体の埋め込みとメソッドの昇格" }]}
+        playingId={video.id}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
+        onRename={vi.fn<(item: VideoResponse) => void>()}
+      />,
+    );
+    const title = screen.getByText("構造体の埋め込みとメソッドの昇格");
+    expect(title.getAttribute("title")).toBe("構造体の埋め込みとメソッドの昇格");
+    expect(title.classList).toContain("truncate");
+    expect(title.classList).toContain("min-w-0");
+    for (const text of kept) {
+      expect(screen.getByText(text).classList).toContain("shrink-0");
+    }
   });
 });

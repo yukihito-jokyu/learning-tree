@@ -48,6 +48,7 @@ type Video struct {
 	state         State
 	durationMs    int64
 	needsCutCheck bool
+	titleEdited   bool
 	revision      int64
 	createdAt     time.Time
 	updatedAt     time.Time
@@ -55,6 +56,7 @@ type Video struct {
 
 // Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
 // Cut は元の動画なら nil。NeedsCutCheck は、長さが変わって切り出し点を確かめてほしい派生か。
+// TitleEdited は、学習者が題を変えたか（設計書の videos.title_edited）。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -64,6 +66,7 @@ type Record struct {
 	State         State
 	DurationMs    int64
 	NeedsCutCheck bool
+	TitleEdited   bool
 	Revision      int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -100,6 +103,7 @@ func Reconstruct(r Record) *Video {
 		state:         r.State,
 		durationMs:    r.DurationMs,
 		needsCutCheck: r.NeedsCutCheck,
+		titleEdited:   r.TitleEdited,
 		revision:      r.Revision,
 		createdAt:     r.CreatedAt,
 		updatedAt:     r.UpdatedAt,
@@ -133,6 +137,27 @@ func (v *Video) MarkReady(durationMs int64, now time.Time) error {
 	return nil
 }
 
+// Rename は題を変える（設計書の「動画の題を変える」）。題は NewRoot と同じ規則で、外れれば ErrInvalidTitle を返す。
+// 削除済みの動画は対象にせず ErrNotFound を返す。作成中と完了の動画は変えられる。
+// 学習者が変えた印（title_edited）を付け、作成の AI の題で上書きしないようにする。版を1つ上げ、最後に変えた時刻を now にする。
+func (v *Video) Rename(title string, now time.Time) error {
+	title = strings.TrimSpace(title)
+	if err := checkTitle(title); err != nil {
+		return err
+	}
+
+	if v.state == StateDeleted {
+		return ErrNotFound
+	}
+
+	v.title = title
+	v.titleEdited = true
+	v.revision++
+	v.updatedAt = now
+
+	return nil
+}
+
 // ID は識別子を返す。
 func (v *Video) ID() ID { return v.id }
 
@@ -153,6 +178,9 @@ func (v *Video) NeedsCutCheck() bool { return v.needsCutCheck }
 
 // Title は題を返す。
 func (v *Video) Title() string { return v.title }
+
+// TitleEdited は、学習者が題を変えたか（設計書の videos.title_edited）を返す。true なら作成の AI の題で上書きしない。
+func (v *Video) TitleEdited() bool { return v.titleEdited }
 
 // FolderName は、プロジェクトのフォルダからの相対パス（videos/<id>）を返す。
 func (v *Video) FolderName() string { return v.folderName }
@@ -176,7 +204,7 @@ func (v *Video) UpdatedAt() time.Time { return v.updatedAt }
 // 作成中はフォルダが作りかけで、削除済みはマップから隠すため。
 func (v *Video) Playable() bool { return v.state == StateReady }
 
-// ValidateTitle は、題が NewRoot と同じ規則に合うかを確かめる。
+// ValidateTitle は、題が NewRoot・Rename と同じ規則に合うかを確かめる。
 // 記録を読む前に入力だけで決まる検査をするために使う（設計書の検査順は、文字数がテンプレートの有無より先）。
 func ValidateTitle(title string) error {
 	return checkTitle(strings.TrimSpace(title))

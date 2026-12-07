@@ -61,6 +61,10 @@ const messages: Record<string, ErrorText> = {
     title: "題が正しくありません。",
     description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
   },
+  VIDEO_NOT_FOUND: {
+    title: "動画が見つかりませんでした。",
+    description: "削除されたかもしれません。閉じて、マップを確かめてください。",
+  },
   REQUEST_INVALID_DESCRIPTION: { title: "解説する内容が長すぎます。", description: "4000文字以下にしてください。" },
   REQUEST_INVALID_TEMPLATE_ID: {
     title: "このテンプレートは使えません。",

@@ -194,6 +194,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動時に、止まったときの登録中の行を片付ける（回復「声の登録の途中で、PCアプリかOSが止まった」。人が決めた（2026-12-07、PR #182）） | `voice` | `Recover` | —（`main.go` が起動のときに呼ぶ） |
 | 記録を読み取る（`op=map`。#49 では再生に要る項目だけ） | `video` | `List` | —（`videoListQueryOptions` で読む） |
 | 再生の枠で開く動画を取る（features.md の「動画を再生し再生した範囲を記録する」の1。完了の動画のフォルダを返す） | `video` | `Get` | —（`adapter/wails` の動画のファイルを配る部品が呼ぶ） |
+| 動画の題を変える | `video` | `Rename` | `useRenameVideoMutation` |
 | 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
 | 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
 | 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
@@ -216,6 +217,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | プロジェクトを直す（ui.md の「プロジェクト一覧・プロジェクトを作る」の op=update） | pc | なし（`/projects` の上のモーダル。`ProjectEditDialog`） | `screens/projects/` | なし（`/projects` のカードの「…」の「名前と説明を直す」） |
 | テンプレートを作る（ui.md の「テンプレート・テンプレートを作る」の作る画面） | pc | なし（`/templates` の上のモーダル。`TemplateCreateDialog`） | `screens/templates/` | なし（`/templates` の「テンプレートを作る」） |
 | 動画を作る（ui.md の「動画を作る・ここから切り出す」の動画を作る） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoCreateDialog`） | `screens/project/` | なし（`/projects/$projectId` の「動画を作る」） |
+| 動画の名前を変える（ui.md の「動画のメニュー」の名前を変える） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoRenameDialog`） | `screens/project/` | なし（帯の上の行の「…」の「名前を変える」） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
@@ -260,6 +262,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_TITLE` | `video.ErrInvalidTitle` | 題が正しくありません。 |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
+| `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
 | `WATCHED_RANGE_INVALID_START_MS` | `watchedrange.ErrInvalidStartMs` | —（再生した範囲の保存は画面に誤りを出さず、再生を続けて次に送り直す。features.md の F010 の「異常・競合・中断」） |
 | `WATCHED_RANGE_INVALID_END_MS` | `watchedrange.ErrInvalidEndMs` | —（同じ） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
@@ -345,6 +348,15 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `useBandMap`（`layoutBands`・`BandRow`） | `screens/project/` の、動画を帯の並びと位置に置くフックと、並べる関数と、1本の帯の値 | 人が決めた（2026-12-07、PR #197） |
 | `ProjectBandMap` | `screens/project/` の、プロジェクトの動画を帯のマップに出す部品 | 人が決めた（2026-12-07、PR #197） |
 | `ProjectService.Open`・`ProjectUsecase.Open`・`OpenProjectInput`・`ProjectRepository.UpdateOpenedAt` | 表示の記録を保存する（op=open）の窓口と、projects.opened_at だけを書くメソッド | 人が決めた（2026-12-07、PR #197） |
+| `VideoRepository.Rename` | usecase の port の、動画の題を変える（IF008）メソッド。題・`title_edited`・版・更新の時刻を、版付きの UPDATE で書く | 人が決めた（2026-12-07、PR #201） |
+| `Video.TitleEdited`（`Record.TitleEdited`） | domain/video の、人が題を変えたかの印。派生の作成の AI が題を書くときに見る | data.md の videos の列 `title_edited` から 1.1 の規則で導いた（`needs_cut_check` → `NeedsCutCheck` と同じ） |
+| `BandMapLane.menu` | `BandMapLane` の、帯の上の行の題の右に出す「…」の Menu | 人が決めた（2026-12-07、PR #201） |
+| `VideoMenu` | `screens/project/` の、帯の上の行の「…」（ui.md の「動画のメニュー」）の部品 | 人が決めた（2026-12-07、PR #201） |
+| `ProjectMap` | `screens/project/` の、`ProjectBandMap` と「名前を変える」のモーダルをまとめる部品 | 人が決めた（2026-12-07、PR #201） |
+| `useVideoRename` | `screens/project/` の、題を変えるモーダルの判断を持つフック | 人が決めた（2026-12-07、PR #201） |
+| `align`（`"start"`・`"end"`。既定は `"end"`） | web/ui の Menu の props。一覧を開くボタンのどちらの端にそろえるか（`start` は左端をそろえて右へ開く） | 人が決めた（2026-12-07、PR #201） |
+| `MenuHandle`（`open(returnTo)`） | web/ui の Menu を開くボタンの外から開く手立て。閉じるとフォーカスを `returnTo` へ戻す | 人が決めた（2026-12-07、PR #201） |
+| `MenuHandleContext` | web/ui の、中の Menu から `MenuHandle` を受け取る ref を配る context。帯のマップが段ごとに置き、帯と切り出し点の Shift+F10 で開く | 人が決めた（2026-12-07、PR #201） |
 
 ### 2.9 作成のAIのモデル
 

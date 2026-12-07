@@ -607,6 +607,7 @@ type fakeVideoRepository struct {
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
 	deleteErr        error // 設定すると DeleteMaking がこのエラーを返す
+	renameErr        error // 設定すると Rename がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -717,6 +718,26 @@ func (r *fakeVideoRepository) MarkReady(_ context.Context, v *video.Video) error
 	return ErrRevisionConflict
 }
 
+// Rename は、版が v.Revision() - 1 の動画を v の写しに置き換える。版が違えば ErrRevisionConflict を返す。
+func (r *fakeVideoRepository) Rename(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.renameErr != nil {
+		return r.renameErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
+	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
 // DeleteMaking は、作成中の動画を videos から外し、ID を deleted に残す。作成中の動画が無ければ video.ErrNotFound を返す。
 func (r *fakeVideoRepository) DeleteMaking(_ context.Context, id video.ID) error {
 	if r.err != nil {
@@ -746,9 +767,18 @@ func copyVideo(v *video.Video) *video.Video {
 	}
 
 	return video.Reconstruct(video.Record{
-		ID: v.ID(), ProjectID: v.ProjectID(), Cut: cut, Title: v.Title(), FolderName: v.FolderName(), State: v.State(),
-		DurationMs: v.DurationMs(), NeedsCutCheck: v.NeedsCutCheck(), Revision: v.Revision(),
-		CreatedAt: v.CreatedAt(), UpdatedAt: v.UpdatedAt(),
+		ID:            v.ID(),
+		ProjectID:     v.ProjectID(),
+		Cut:           cut,
+		Title:         v.Title(),
+		FolderName:    v.FolderName(),
+		State:         v.State(),
+		DurationMs:    v.DurationMs(),
+		NeedsCutCheck: v.NeedsCutCheck(),
+		TitleEdited:   v.TitleEdited(),
+		Revision:      v.Revision(),
+		CreatedAt:     v.CreatedAt(),
+		UpdatedAt:     v.UpdatedAt(),
 	})
 }
 
