@@ -392,7 +392,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoDeletionRepository`（`ListDeleted`・`ListGroup`・`Restore`） | usecase の port の、動画を元に戻すときに使う動画の記録。プロジェクトの削除済みを読む・まとまりの動画を読む・削除の印を版付きの UPDATE で外す。#56 の port にメソッドを足した | 作業役の案（人の確認待ち、#57） |
 | `RestoreVideoInput`・`RestoreVideoOutput`・`ListDeletedVideoInput`・`DeletedVideoOutput`・`DeletedVideoListOutput`・`RestoreVideoRequest`・`RestoreVideoResponse`・`ListDeletedVideoRequest`・`DeletedVideoResponse`・`DeletedVideoListResponse`（`restoreDeadline`） | 元に戻す・削除した動画の一覧の usecase と画面に渡す型。`restoreDeadline` は元に戻せる期限（UTC のミリ秒） | 作業役の案（人の確認待ち、#57）（#56 の `DeleteVideoInput`・`PreviewDeleteVideoOutput` の形にならった） |
 | `DeletedVideos`・`DeletedVideoRow` | `screens/project/` の、帯のマップの下の「削除した動画」（ui.md の UI003）と、その1行の部品 | 作業役の案（人の確認待ち、#57） |
-| `useVideoRestore`（`restore`・`restoreFromList`）・`RestoreTarget`・`missingGroupMessage` | `screens/project/` の、元に戻す判断を持つフック（削除の後の知らせから・一覧から）と、戻すまとまりと題と、まとまりがもう無いときの文 | 作業役の案（人の確認待ち、#57）（`useVideoDelete` にならった） |
+| `useVideoRestore(projectId)`（`restore`・`restoreFromList`）・`missingGroupMessage` | `screens/project/` の、元に戻す判断を持つフック（削除の後の知らせから・一覧から）と、まとまりがもう無いときの文。`projectId` は、画面を離れた後に断られた誤りをそのプロジェクトの Banner にだけ出すために受ける | 作業役の案（人の確認待ち、#57）（`useVideoDelete` にならった） |
+| `RestoreTarget` | `queries/video.ts` の、元に戻す削除のまとまりの ID と、知らせに出す題（削除した動画の題）。`useRestoreVideoMutation` の変数で、`screens/project/use-video-restore.ts` からも出す | 作業役の案（人の確認待ち、#57） |
+| `useRestoreVideoMutation(projectId, onRestored)` | `queries/video.ts` の、削除した動画を元に戻す変更。名前は rules 10.3 の `use<動詞><集約>Mutation` から。引数の `projectId` は `mutationKey` に入れるため、`onRestored` は戻せたときに `useMutation` の側で呼ぶ手当て（呼んだ部品が外れた後でも呼ばれる） | 名前は規則から。引数の形は作業役の案（人の確認待ち、#57） |
+| `videoKeys.restore(projectId)`（`["video", "restore", projectId]`） | 元に戻すの mutation の `mutationKey`。`useMutationState` で、そのプロジェクトの最後の元に戻すの結果を読む | キーの形は rules 10.3 の `[集約, 操作, 引数]` から。mutation にキーを付けることは作業役の案（人の確認待ち、#57） |
 | 「削除した動画」・「30日の間に削除した動画はありません。」・「派生n本も一緒に削除・<日時>まで元に戻せます」・「「<題>」を元に戻しました」 | 「削除した動画」の見出し・空のときの文・行の補足と、元に戻した後の知らせの文 | 作業役の案（人の確認待ち、#57）（見出しは ui.md の UI003 の項目の名前） |
 
 ### 2.9 作成のAIのモデル
