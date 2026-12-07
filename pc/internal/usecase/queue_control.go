@@ -106,7 +106,7 @@ func (uc *QueueControlUsecase) change(
 	}
 
 	if changed {
-		// 運転の状態は依頼ごとのものではないので、依頼の ID は空にする
+		// 運転の状態は依頼ごとのものではないので、依頼の ID を渡さない（画面への知らせの data に request_id を入れない）
 		uc.notifier.QueueChanged(ctx, "")
 	}
 
