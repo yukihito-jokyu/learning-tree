@@ -482,6 +482,8 @@ func (r *VideoRepository) ListGroupWithDescendants(
 			duration_ms,
 			needs_cut_check,
 			title_edited,
+			content_revision,
+			mp4_revision,
 			deleted_at,
 			delete_group_id,
 			revision,
