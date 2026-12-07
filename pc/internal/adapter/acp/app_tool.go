@@ -10,7 +10,7 @@ import (
 // 道具のサーバーとして起動したアプリは、infra/config で同じ名前を読む。
 const (
 	envToolURL       = "LEARNING_TREE_TOOLS_URL"
-	envToolKey       = "LEARNING_TREE_TOOLS_KEY"
+	envToolKeyFile   = "LEARNING_TREE_TOOLS_KEY_FILE"
 	envToolRequestID = "LEARNING_TREE_REQUEST_ID"
 )
 

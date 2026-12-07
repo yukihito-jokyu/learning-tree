@@ -89,7 +89,7 @@ func runToolServer() error {
 	hc := &http.Client{Timeout: toolCallTimeout, Transport: &http.Transport{Proxy: nil}}
 
 	err := acp.ServeTools(context.Background(), os.Stdin, os.Stdout, acp.ToolServerConfig{
-		URL: env.URL, Key: env.Key, RequestID: env.RequestID,
+		URL: env.URL, KeyFile: env.KeyFile, RequestID: env.RequestID,
 	}, hc)
 	if err != nil {
 		return fmt.Errorf("serve tools: %w", err)
@@ -235,7 +235,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	notifier := wails.NewNotifier(app.Event)
 	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ, acp.ToolServer{
-		Command: exe, Args: []string{toolServerArg}, URL: "http://" + toolListener.Addr().String(),
+		Command: exe, Args: []string{toolServerArg}, URL: "http://" + toolListener.Addr().String(), KeyDir: cfg.TmpDir,
 	})
 	commands := command.NewClient(
 		agentEnv.Shell,

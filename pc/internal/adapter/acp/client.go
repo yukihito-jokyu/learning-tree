@@ -60,6 +60,8 @@ type ToolServer struct {
 	Args    []string
 	// URL は、中核の道具の受け口の住所（http://127.0.0.1:<ポート>）。
 	URL string
+	// KeyDir は、一度だけの鍵のファイルを置くフォルダ（アプリのデータの一時の場所）。空なら OS の一時のフォルダに置く。
+	KeyDir string
 }
 
 // Client は、作成の AI の接続の部品を取り込み、起動してつなぐ。

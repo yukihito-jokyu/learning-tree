@@ -178,10 +178,12 @@ func TestRunSession_mcpServers(t *testing.T) {
 	tests := []struct {
 		name  string
 		tools ToolServer
-		want  string
+		// want は session/new に含まれる文。<keyfile> は鍵のファイルのパスに置き換える
+		want        string
+		wantKeyFile string
 	}{
 		{
-			name: "アプリの道具のサーバーを、受け口の住所・鍵・依頼の ID を環境変数に載せて渡す",
+			name: "アプリの道具のサーバーを、受け口の住所・鍵のファイルのパス・依頼の ID を環境変数に載せて渡し、鍵そのものは載せない",
 			tools: ToolServer{
 				Command: "/Applications/学習ツリー.app/Contents/MacOS/learning-tree",
 				Args:    []string{"mcp"},
@@ -189,9 +191,10 @@ func TestRunSession_mcpServers(t *testing.T) {
 			},
 			want: `"mcpServers":[{"args":["mcp"],"command":"/Applications/学習ツリー.app/Contents/MacOS/learning-tree",` +
 				`"env":[{"name":"LEARNING_TREE_TOOLS_URL","value":"http://127.0.0.1:5000"},` +
-				`{"name":"LEARNING_TREE_TOOLS_KEY","value":"key-1"},` +
+				`{"name":"LEARNING_TREE_TOOLS_KEY_FILE","value":"<keyfile>"},` +
 				`{"name":"LEARNING_TREE_REQUEST_ID","value":"req-1"}],` +
 				`"name":"learning-tree"}]`,
+			wantKeyFile: "drwx------ -rw------- one-time-secret",
 		},
 		{name: "道具のサーバーが決まっていなければ空で渡す", want: `"mcpServers":[]`},
 	}
@@ -201,20 +204,20 @@ func TestRunSession_mcpServers(t *testing.T) {
 			t.Parallel()
 
 			dir := t.TempDir()
+			keyDir := t.TempDir()
 			lc, _ := startFakeAgent(t, "end", dir)
 			lc.tools = tt.tools
+			lc.tools.KeyDir = keyDir
 
 			_, err := runSession(t.Context(), lc, usecase.AgentPrompt{
 				Agent: agentconnection.AgentClaudeCode, Cwd: dir, OutputFolder: outputFolder(dir), Text: "行列を3分で",
-				RequestID: "req-1", ToolKey: "key-1",
+				RequestID: "req-1", ToolKey: "one-time-secret",
 			}, func(usecase.AgentUpdate) {})
 			if err != nil {
 				t.Fatalf("runSession() error = %v", err)
 			}
 
-			if got := readRecord(t, dir, "session"); !strings.Contains(got, tt.want) {
-				t.Errorf("session/new = %s, want %s を含む", got, tt.want)
-			}
+			checkToolKey(t, dir, keyDir, tt.want, tt.wantKeyFile)
 		})
 	}
 }
@@ -544,6 +547,7 @@ func runFakeAgent(scenario, dir string) {
 
 		case "session/new":
 			a.record("session", string(m.Params))
+			a.recordKeyFile(m.Params)
 
 			if scenario == "auth" {
 				a.send(
@@ -614,6 +618,21 @@ func (a *fakeAgent) chunk(text string) {
 func (a *fakeAgent) record(name, body string) {
 	// dir はテストが渡した t.TempDir() で、名前は台本の決まった名前
 	mustFake(os.WriteFile(filepath.Join(a.dir, name), []byte(body), 0o600))
+}
+
+// recordKeyFile は、session/new の mcpServers の env が指す鍵のファイルの、フォルダと自分の権限と中身を「drwx------ -rw------- 鍵」の形で残す。
+func (a *fakeAgent) recordKeyFile(params json.RawMessage) {
+	var p sessionNewParams
+
+	mustFake(json.Unmarshal(params, &p))
+
+	for _, srv := range p.McpServers {
+		for _, e := range srv.Env {
+			if e.Name == envToolKeyFile {
+				a.record("keyfile", describeKeyFile(e.Value))
+			}
+		}
+	}
 }
 
 func (a *fakeAgent) answerPrompt(stopReason sdk.StopReason) {
@@ -755,4 +774,66 @@ func mustFake(err error) {
 	if err != nil {
 		panic(err)
 	}
+}
+
+// sessionNewParams は、偽の部品が読む session/new の mcpServers の env。
+type sessionNewParams struct {
+	McpServers []sessionNewServer `json:"mcpServers"`
+}
+
+type sessionNewServer struct {
+	Env []sdk.EnvVariable `json:"env"`
+}
+
+// describeKeyFile は、鍵のファイルのフォルダと自分の権限と中身を「drwx------ -rw------- 鍵」の形で返す。
+func describeKeyFile(path string) string {
+	dirInfo, err := os.Stat(filepath.Dir(path))
+	mustFake(err)
+
+	info, err := os.Stat(path)
+	mustFake(err)
+
+	key, err := os.ReadFile(path)
+	mustFake(err)
+
+	return dirInfo.Mode().String() + " " + info.Mode().String() + " " + string(key)
+}
+
+// checkToolKey は、session/new に鍵そのものが載らず、鍵のファイルのパスが keyDir の下にあり、
+// セッション中のファイルが wantKeyFile の形で、セッションの後に keyDir が空になったことを確かめる。
+// want の <keyfile> は鍵のファイルのパスに置き換える。
+func checkToolKey(t *testing.T, dir, keyDir, want, wantKeyFile string) {
+	t.Helper()
+
+	got := readRecord(t, dir, "session")
+	if strings.Contains(got, "one-time-secret") {
+		t.Errorf("session/new = %s, 鍵そのものを含む", got)
+	}
+
+	keyFile := keyFileIn(got)
+	if !strings.Contains(got, strings.ReplaceAll(want, "<keyfile>", keyFile)) ||
+		(wantKeyFile != "" && !strings.HasPrefix(keyFile, keyDir)) {
+		t.Errorf("session/new = %s, want %s を含む", got, want)
+	}
+
+	if got := readRecord(t, dir, "keyfile"); got != wantKeyFile {
+		t.Errorf("セッション中の鍵のファイル = %q, want %q", got, wantKeyFile)
+	}
+
+	entries, err := os.ReadDir(keyDir)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("セッションの後の鍵のフォルダ = %v, %v, want 空", entries, err)
+	}
+}
+
+// keyFileIn は、session/new の本文から、鍵のファイルのパスを取り出す。無ければ空。
+func keyFileIn(session string) string {
+	_, after, ok := strings.Cut(session, `"name":"`+envToolKeyFile+`","value":"`)
+	if !ok {
+		return ""
+	}
+
+	path, _, _ := strings.Cut(after, `"`)
+
+	return path
 }

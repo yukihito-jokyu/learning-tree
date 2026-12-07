@@ -24,7 +24,7 @@ const (
 
 	// アプリの道具のサーバーとして起動したときに受ける環境変数。名前は adapter/acp が session/new の mcpServers で渡すものと同じ。
 	envToolURL       = "LEARNING_TREE_TOOLS_URL"
-	envToolKey       = "LEARNING_TREE_TOOLS_KEY"
+	envToolKeyFile   = "LEARNING_TREE_TOOLS_KEY_FILE"
 	envToolRequestID = "LEARNING_TREE_REQUEST_ID"
 )
 
@@ -78,16 +78,20 @@ func New(dataDir string) Config {
 	}
 }
 
-// ToolServerEnv は、アプリの道具のサーバーとして起動したアプリが受けた、中核の受け口の住所・一度だけの鍵・依頼の ID。
+// ToolServerEnv は、アプリの道具のサーバーとして起動したアプリが受けた、中核の受け口の住所・一度だけの鍵のファイルのパス・依頼の ID。
 type ToolServerEnv struct {
 	URL       string
-	Key       string
+	KeyFile   string
 	RequestID string
 }
 
 // LoadToolServerEnv は、アプリの道具のサーバーの環境変数を読む（設計書の「作成のAIにアプリの道具を提供する」の通信経路）。
 func LoadToolServerEnv() ToolServerEnv {
-	return ToolServerEnv{URL: os.Getenv(envToolURL), Key: os.Getenv(envToolKey), RequestID: os.Getenv(envToolRequestID)}
+	return ToolServerEnv{
+		URL:       os.Getenv(envToolURL),
+		KeyFile:   os.Getenv(envToolKeyFile),
+		RequestID: os.Getenv(envToolRequestID),
+	}
 }
 
 // LoadAgentEnv は、環境変数 SHELL と、学習者のホームのフォルダと、アプリの環境変数から AgentEnv を返す。

@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,6 +46,8 @@ func TestServeTools(t *testing.T) {
 		// want は、答えに順に含まれる文
 		want      []string
 		wantInput *usecase.CallAppToolInput
+		// noKeyFile は、鍵のファイルを書かない（セッションが終わって消えた後）
+		noKeyFile bool
 	}{
 		{
 			name: "initialize は求めた版で答え、知らせには答えない",
@@ -108,6 +113,13 @@ func TestServeTools(t *testing.T) {
 			want:     []string{`"text":"STEP_FAILED: 中核が答えなかった（HTTP 500）"}],"isError":true`},
 		},
 		{
+			name:      "鍵のファイルが無ければ、中核に送らずに UNAUTHORIZED を返す",
+			tools:     &fakeAppTools{err: errors.New("中核に届いてはいけない")},
+			requests:  []string{`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"guide"}}`},
+			want:      []string{`"id":6,"result":{"content":[{"type":"text","text":"UNAUTHORIZED: 一度だけの鍵を読めなかった`},
+			noKeyFile: true,
+		},
+		{
 			name:     "知らない要求は method not found",
 			requests: []string{`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`},
 			want:     []string{`"id":5,"error":{"code":-32601`},
@@ -131,7 +143,8 @@ func TestServeTools(t *testing.T) {
 			srv := httptest.NewServer(core)
 			t.Cleanup(srv.Close)
 
-			lines := serve(t, ToolServerConfig{URL: srv.URL, Key: "key-1", RequestID: "req-1"}, tt.requests)
+			keyFile := toolKeyFile(t, !tt.noKeyFile)
+			lines := serve(t, ToolServerConfig{URL: srv.URL, KeyFile: keyFile, RequestID: "req-1"}, tt.requests)
 
 			checkLines(t, lines, tt.want)
 
@@ -231,4 +244,18 @@ func sameInput(a, b usecase.CallAppToolInput) bool {
 	return a.Key == b.Key && a.RequestID == b.RequestID && a.Tool == b.Tool && eq(a.Section, b.Section) &&
 		eq(a.Deck, b.Deck) && eq(a.Title, b.Title) && eq(a.Scenes, b.Scenes) &&
 		(a.Page == nil) == (b.Page == nil) && (a.Page == nil || *a.Page == *b.Page)
+}
+
+// toolKeyFile は、一時のフォルダの鍵のファイルのパスを返す。write なら鍵 key-1 を 0600 で書く。
+func toolKeyFile(t *testing.T, write bool) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "key")
+	if write {
+		if err := os.WriteFile(path, []byte("key-1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return path
 }

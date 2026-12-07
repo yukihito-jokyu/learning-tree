@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
@@ -31,10 +33,10 @@ const (
 // mcpVersions は、答えられる MCP の版。作成の AI が求めた版がこの中なら、その版で答える。
 var mcpVersions = []string{mcpLatestVersion, "2025-03-26", "2024-11-05"}
 
-// ToolServerConfig は、道具のサーバーとして起動したアプリが、環境変数で受けた中核の受け口の住所・一度だけの鍵・依頼の ID。
+// ToolServerConfig は、道具のサーバーとして起動したアプリが、環境変数で受けた中核の受け口の住所・一度だけの鍵のファイルのパス・依頼の ID。
 type ToolServerConfig struct {
 	URL       string
-	Key       string
+	KeyFile   string
 	RequestID string
 }
 
@@ -156,7 +158,13 @@ func (s *toolServer) call(ctx context.Context, name string, args json.RawMessage
 		return errorResult(usecase.AppToolCodeStepFailed, err.Error())
 	}
 
-	req.Header.Set("Authorization", bearerPrefix+s.cfg.Key)
+	// 鍵は呼ぶたびにファイルから読む。セッションが終わると中核がファイルを消すので、その後の呼出しは送らない
+	key, err := os.ReadFile(s.cfg.KeyFile)
+	if err != nil {
+		return errorResult(usecase.AppToolCodeUnauthorized, "一度だけの鍵を読めなかった: "+err.Error())
+	}
+
+	req.Header.Set("Authorization", bearerPrefix+strings.TrimSpace(string(key)))
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := s.hc.Do(req)
