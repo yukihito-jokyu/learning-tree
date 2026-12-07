@@ -43,4 +43,31 @@ describe("ProjectBandMap", () => {
     expect(screen.getByText(want)).toBeDefined();
     expect(screen.getByRole("button", { name: `「Go の io を学ぶ」を再生する（${want}）` })).toBeDefined();
   });
+
+  it("切り出し点が親の長さを超える派生は、位置は親の右端に止め、時刻の文と名前は記録の切り出し点にする", () => {
+    const onPlay = vi.fn<(video: VideoResponse, startMs: number) => void>();
+    const beyond: VideoResponse = {
+      ...root,
+      id: "c",
+      parentVideoId: "r",
+      cutTimeMs: 660_000,
+      term: "Close",
+      title: "Closeを忘れたら",
+      needsCutCheck: true,
+    };
+    render(
+      <ProjectBandMap
+        videos={[root, beyond]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={onPlay}
+      />,
+    );
+    const cut = screen.getByRole("button", { name: "「Go の io を学ぶ」を「Close」の 11:00 から再生する" });
+    expect(screen.getByText("11:00")).toBeDefined();
+    expect(screen.getByText("「Close」11:00 から")).toBeDefined();
+    cut.click();
+    expect(onPlay).toHaveBeenCalledWith(root, tenMinutesMs);
+  });
 });

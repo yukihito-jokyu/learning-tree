@@ -83,8 +83,9 @@ export function ProjectBandMap({ videos, playingId, positionMs, watchedOf, onPla
       playing,
       watched,
       headMs: playing ? positionMs : null,
+      // 位置と再生の時刻は親の長さで止めた atMs、時刻の文と名前は記録の切り出し点（派生の帯の上の行と同じ時刻）
       cuts: row.cuts.map(({ video: child, atMs }) => {
-        const time = formatPlayTime(atMs);
+        const time = formatPlayTime(child.cutTimeMs ?? 0);
         return {
           id: child.id,
           atMs,
