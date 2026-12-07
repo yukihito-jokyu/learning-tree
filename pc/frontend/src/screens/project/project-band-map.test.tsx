@@ -24,6 +24,13 @@ const root: VideoResponse = {
   revision: 0,
 };
 
+const menuHandler = () => vi.fn<(video: VideoResponse) => void>();
+
+// 「…」の項目の手当て。呼ばれたかを見ないテストで使う
+function menuHandlers() {
+  return { onRename: menuHandler(), onReparent: menuHandler(), onExport: menuHandler(), onDelete: menuHandler() };
+}
+
 describe("ProjectBandMap", () => {
   it.each([
     { name: "再生していなければ 0:00", watched: [], want: "再生 0:00 / 10:00" },
@@ -40,10 +47,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => watched}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-        onRename={vi.fn<(video: VideoResponse) => void>()}
-        onReparent={vi.fn<(video: VideoResponse) => void>()}
-        onExport={vi.fn<(video: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
+        {...menuHandlers()}
       />,
     );
     expect(screen.getByText(want)).toBeDefined();
@@ -68,10 +72,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={onPlay}
-        onRename={vi.fn<(video: VideoResponse) => void>()}
-        onReparent={vi.fn<(video: VideoResponse) => void>()}
-        onExport={vi.fn<(video: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
+        {...menuHandlers()}
       />,
     );
     const cut = screen.getByRole("button", { name: "「Go の io を学ぶ」を「Close」の 11:00 から再生する" });
@@ -148,9 +149,7 @@ describe("ProjectBandMap の「…」", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-        onRename={vi.fn<(video: VideoResponse) => void>()}
-        onExport={vi.fn<(video: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
+        {...menuHandlers()}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Go の io を学ぶのメニュー" }));
@@ -187,10 +186,7 @@ describe("ProjectBandMap の帯の上の行", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
-        onRename={vi.fn<(item: VideoResponse) => void>()}
-        onReparent={vi.fn<(video: VideoResponse) => void>()}
-        onExport={vi.fn<(item: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
+        {...menuHandlers()}
       />,
     );
     const title = screen.getByText("構造体の埋め込みとメソッドの昇格");
@@ -215,10 +211,7 @@ function renderMap() {
       positionMs={0}
       watchedOf={() => []}
       onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-      onRename={vi.fn<(video: VideoResponse) => void>()}
-      onReparent={vi.fn<(video: VideoResponse) => void>()}
-      onExport={vi.fn<(video: VideoResponse) => void>()}
-      onDelete={vi.fn<(video: VideoResponse) => void>()}
+      {...menuHandlers()}
     />,
   );
   return screen.getByRole("button", { name: "Go の io を学ぶのメニュー" });
@@ -316,6 +309,7 @@ describe("ProjectBandMap の付け替え", () => {
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={vi.fn<(video: VideoResponse) => void>()}
         onReparent={onReparent}
+        onExport={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );

@@ -9,7 +9,10 @@ import { VideoExportDialog } from "./video-export-dialog";
 import { VideoRenameDialog } from "./video-rename-dialog";
 import { VideoReparentDialog } from "./video-reparent-dialog";
 
-type ProjectMapProps = Omit<ComponentProps<typeof ProjectBandMap>, "onRename" | "onReparent" | "onExport" | "onDelete"> & {
+type ProjectMapProps = Omit<
+  ComponentProps<typeof ProjectBandMap>,
+  "onRename" | "onReparent" | "onExport" | "onDelete"
+> & {
   projectId: string;
 };
 
