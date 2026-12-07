@@ -331,6 +331,68 @@ flowchart TD
 
 矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
 
+<a id="S011"></a>
+### detailed-design/research.md の207行目
+
+[research.md 207行目](../app/research.md#L207)
+
+> - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは映像と音声のある62.17秒のMP4を書き出した。motionの欄の無い.jsonでは、そのシーンが仮の尺になり、「原稿が変わったので音声が古いシーン」の注意が出た。1文を直してからssmlと台本をもう一度動かすと、そのシーンだけを作り直し、ほかは飛ばした。
+
+SHA-256: `6089472960d385c7cedf6962c65fa34d565339b715f54a70fefcd81c948fc2f2` / verification
+
+#### detailed-design/research.md の207行目
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["detailed-design/research.md の207行目"]
+  n1["資料のパス: docs/detailed-design/research.md"]
+  n2["区分: verification"]
+  n3["引用: - 結果（試し）：中核の代わりの台本でmotionの欄を足すと、timelineは6シーンとも印を使い（仮の尺なし、音声あり、1865フレーム）、renderは…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<a id="S012"></a>
+### detailed-design/research.md の208行目
+
+[research.md 208行目](../app/research.md#L208)
+
+> - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている（推測）。確認方法の「プロジェクトの声の参照がvoicevox:3の動画があり…」（詳細設計（声）のC013）と、#48の実装の確認で確かめる。
+
+SHA-256: `6089472960d385c7cedf6962c65fa34d565339b715f54a70fefcd81c948fc2f2` / verification
+
+#### detailed-design/research.md の208行目
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["detailed-design/research.md の208行目"]
+  n1["資料のパス: docs/detailed-design/research.md"]
+  n2["区分: verification"]
+  n3["引用: - 未確認：本物のVOICEVOX ENGINEと、voxcpm2・omnivoiceの声で同じ道が通るか。印の記録はエンジンによらない処理なので通ると見ている…"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
 ## 未決事項
 
 <a id="U002"></a>
@@ -490,8 +552,8 @@ flowchart TD
 
 | 項目 | 内容 |
 | --- | --- |
-| 未決の内容 | 【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の両方で、各文の始めと終わりの印がそろうか。 |
-| 検証内容・状態 | 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 |
+| 未決の内容 | 【技術調査】deck_voiceで、本物のVOICEVOX ENGINEの話者とvoxcpm2の声のそれぞれで、シーンごとのWAVと全ての文の印ができ、見本のデッキの時間軸とMP4の書き出しまで通るか。 |
+| 検証内容・状態 | 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 2026-12-07に、同梱するmotion-deckとlocal-ttsの源を読み、偽のVOICEVOX ENGINEと中核の代わりの台本で、6シーンの見本のデッキの声・時間軸・MP4の書き出しが通ることを確かめた。分かったmotion-deckの決まりは判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」に書いた。残りは、deck_voiceを作り、本物のVOICEVOX ENGINEとvoxcpm2で通すことである。 |
 | 採用できる結果 | 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。 |
 | 独立して進める範囲 | 声の道具・声の画面・声の登録・性能の勧めは、この調査を待たずに作れる。 |
 | 確認する担当 | 開発者（試作） |
@@ -506,8 +568,8 @@ flowchart TD
 ```mermaid
 flowchart TD
   n0["中核がシーンごとにlocal-ttsのspeakで作ったWAVと…"]
-  n1["未決の内容: 【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の…"]
-  n2["検証内容・状態: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4…"]
+  n1["未決の内容: 【技術調査】deck_voiceで、本物のVOICEVOX ENGINEの話者とvoxcpm2の声のそれぞれで、シーンごとのWAVと全ての文の印ができ、見本のデッキの時間軸とMP…"]
+  n2["検証内容・状態: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書…"]
   n3["採用できる結果: 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。"]
   n4["影響する設計: 判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」 デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのs…"]
   n5["独立して進める範囲: 声の道具・声の画面・声の登録・性能の勧めは、この調査を待たずに作れる。"]
