@@ -520,10 +520,12 @@ func (c *fakeAgentClient) Connect(
 			}
 		}
 
+		// 本物と同じく、部品が終わってから理由を送る
+		close(exited)
+
 		reasons <- reason
 
 		close(reasons)
-		close(exited)
 	}()
 
 	return reasons, nil
