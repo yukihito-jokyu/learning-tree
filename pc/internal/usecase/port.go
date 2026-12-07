@@ -113,7 +113,7 @@ type VideoRepository interface {
 	Create(ctx context.Context, v *video.Video) error
 	// FindByID は ID で動画を取る。なければ video.ErrNotFound を返す。
 	FindByID(ctx context.Context, id video.ID) (*video.Video, error)
-	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
+	// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	MarkReady(ctx context.Context, v *video.Video) error
 	// Rename は、保存した版が v.Revision() - 1 のときだけ、題・題を変えた印・版・最後に変えた時刻を書き換える。
