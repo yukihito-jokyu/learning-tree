@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useCallback, useId } from "react";
+import { Tooltip } from "@learning-tree/ui/components/tooltip";
 import { XIcon } from "@learning-tree/ui/icons/x";
 import { cn } from "@learning-tree/ui/lib/utils";
 
@@ -101,15 +102,18 @@ export function FormDialog({
             )}
           </div>
           {closeButton ? (
-            <button
-              type="button"
-              aria-label="閉じる"
-              disabled={closeDisabled}
-              onClick={onClose}
-              className="flex size-11 shrink-0 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
-            >
-              <XIcon className="size-5" />
-            </button>
+            // dialog の上は切れるので、吹き出しは下の右端に出す
+            <Tooltip label="閉じる" side="bottom" align="end" className="shrink-0">
+              <button
+                type="button"
+                aria-label="閉じる"
+                disabled={closeDisabled}
+                onClick={onClose}
+                className="flex size-11 shrink-0 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+              >
+                <XIcon className="size-5" />
+              </button>
+            </Tooltip>
           ) : null}
         </div>
         {children}

@@ -1,4 +1,5 @@
 import { Badge } from "@learning-tree/ui/components/badge";
+import { Tooltip } from "@learning-tree/ui/components/tooltip";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { PauseIcon } from "@learning-tree/ui/icons/pause";
 import { PlayIcon } from "@learning-tree/ui/icons/play";
@@ -15,6 +16,11 @@ type VideoPlayerProps = {
 // 種類の札の文。切り出し元を持つ動画は派生
 function kindOf(video: VideoResponse): string {
   return video.parentVideoId === null ? "元の動画" : "派生";
+}
+
+// 再生のボタンの名前。Tooltip の文と同じにする
+function playLabel(playing: boolean): string {
+  return playing ? "一時停止する" : "再生する";
 }
 
 // 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を sandbox の iframe で別のオリジンにして開き、
@@ -60,16 +66,18 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
       </div>
       <div className="flex items-center gap-3 border-t border-border px-3 py-2">
         {/* デザインの st-iconbtn。web/ui にアイコンだけのボタンの部品が無いので、Menu の開くボタンと同じ形で書く。
-            Tooltip は web/ui にまだ無い（#143） */}
-        <button
-          type="button"
-          aria-label={playing ? "一時停止する" : "再生する"}
-          disabled={status !== "ready"}
-          className="flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50"
-          onClick={togglePlay}
-        >
-          {playing ? <PauseIcon /> : <PlayIcon />}
-        </button>
+            枠の左端にあり、枠の外は切れるので、吹き出しは左端にそろえる */}
+        <Tooltip label={playLabel(playing)} align="start">
+          <button
+            type="button"
+            aria-label={playLabel(playing)}
+            disabled={status !== "ready"}
+            className="flex size-11 items-center justify-center rounded-sm text-foreground outline-none transition-colors duration-120 ease-standard hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50"
+            onClick={togglePlay}
+          >
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+        </Tooltip>
         <span className="mr-auto text-body font-bold">
           {video === undefined ? "" : `${formatPlayTime(positionMs)} / ${formatPlayTime(video.durationMs)}`}
         </span>

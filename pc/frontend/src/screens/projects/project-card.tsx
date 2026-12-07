@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Menu, MenuItem, MenuSeparator } from "@learning-tree/ui/components/menu";
+import { Tooltip } from "@learning-tree/ui/components/tooltip";
 import { EllipsisIcon } from "@learning-tree/ui/icons/ellipsis";
 import { GitBranchIcon } from "@learning-tree/ui/icons/git-branch";
 import { PencilIcon } from "@learning-tree/ui/icons/pencil";
@@ -30,29 +31,32 @@ export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
           <span className="text-label break-words text-muted-foreground">{project.description}</span>
         )}
       </Link>
-      <Menu label={`${project.name}のメニュー`} icon={<EllipsisIcon />} className="absolute top-3 right-3">
-        <ProjectMenuLink to="/projects/$projectId" params={{ projectId: project.id }} icon={<GitBranchIcon />}>
-          マップを開く
-        </ProjectMenuLink>
-        <MenuItem
-          icon={<PencilIcon />}
-          onClick={() => {
-            onEdit(project);
-          }}
-        >
-          プロジェクトを直す
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          destructive
-          icon={<Trash2Icon />}
-          onClick={() => {
-            onDelete(project);
-          }}
-        >
-          削除する
-        </MenuItem>
-      </Menu>
+      {/* カードの右上なので、吹き出しは右端にそろえて窓の外へはみ出さないようにする */}
+      <Tooltip label={`${project.name}のメニュー`} align="end" className="absolute top-3 right-3">
+        <Menu label={`${project.name}のメニュー`} icon={<EllipsisIcon />}>
+          <ProjectMenuLink to="/projects/$projectId" params={{ projectId: project.id }} icon={<GitBranchIcon />}>
+            マップを開く
+          </ProjectMenuLink>
+          <MenuItem
+            icon={<PencilIcon />}
+            onClick={() => {
+              onEdit(project);
+            }}
+          >
+            プロジェクトを直す
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            destructive
+            icon={<Trash2Icon />}
+            onClick={() => {
+              onDelete(project);
+            }}
+          >
+            削除する
+          </MenuItem>
+        </Menu>
+      </Tooltip>
     </li>
   );
 }
