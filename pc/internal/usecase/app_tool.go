@@ -31,8 +31,15 @@ const (
 	transcriptHeadLength = 40
 )
 
-// errAppToolSessionEnded は、依頼の実行が終わるか取り消されて、voice_speak が中核で続けていた合成を止めた理由。
-var errAppToolSessionEnded = errors.New("usecase: app tool session ended")
+// voice_speak が中核で続けていた合成を止めた理由。
+var (
+	// errAppToolSessionEnded は、依頼の実行が終わるか取り消されたこと。
+	errAppToolSessionEnded = errors.New("usecase: app tool session ended")
+	// errSpeakReplaced は、同じ場所に違う文の voice_speak が来たこと。
+	errSpeakReplaced = errors.New("usecase: voice_speak replaced by another text for the same out")
+	// errAppToolShutdown は、アプリを終了すること。
+	errAppToolShutdown = errors.New("usecase: app shutting down")
+)
 
 // アプリの道具の誤りのコード（設計書の「作成のAIにアプリの道具を提供する」のエラーと終了値）。
 const (
@@ -126,16 +133,18 @@ type voiceSpeech struct {
 	Speaker *int64  `json:"speaker,omitempty"`
 }
 
-// speakKey は、voice_speak の同じ作業とみなす呼出し（設計書の「同じ依頼・同じ場所・同じ文」）。Path は出力先の中の実体の絶対パス。
+// speakKey は、voice_speak の作業を持つ場所（依頼と、出力先の中の実体の絶対パス）。1つの場所には作業を1つだけ持つ。
 type speakKey struct {
 	RequestID request.ID
 	Path      string
-	Text      string
 }
 
-// speakJob は、中核で続ける voice_speak の合成1つ。done が閉じたら out と err が決まる。
+// speakJob は、中核で続ける voice_speak の合成1つ。text は読む文で、同じ場所・同じ文の呼出しはこの作業を待つ。
+// cancel は合成を止める。done が閉じたら out と err が決まる（合成の子のプロセスと一時のフォルダの片付けも終わっている）。
 type speakJob struct {
+	text    string
 	started time.Time
+	cancel  context.CancelCauseFunc
 	done    chan struct{}
 	out     *AppToolOutput
 	err     error
@@ -172,9 +181,12 @@ type AppToolUsecase struct {
 	clients  AppToolClients
 	now      func() time.Time
 
-	// speaks は、中核で続けている voice_speak の合成と、まだ返していない結果。mu で守る。
-	mu     sync.Mutex
-	speaks map[speakKey]*speakJob
+	// speaks は、中核で続けている voice_speak の合成と、まだ返していない結果。closed は Shutdown の後で、新しい合成を始めない。
+	// mu で守る。speaking は、合成の流れ（止めた後の片付けまで）を数える。
+	mu       sync.Mutex
+	speaks   map[speakKey]*speakJob
+	closed   bool
+	speaking sync.WaitGroup
 }
 
 // NewAppToolUsecase は AppToolUsecase を作る。sessions は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
@@ -202,6 +214,33 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 	}
 
 	return out, nil
+}
+
+// Shutdown は、続けている voice_speak の合成をすべて止め、子のプロセスと一時のフォルダの片付けが終わるまで待つ
+// （終了の手順8）。この後は新しい合成を始めない。ctx が先に止まったら、待つのをやめてその理由を返す。
+func (uc *AppToolUsecase) Shutdown(ctx context.Context) error {
+	uc.mu.Lock()
+	uc.closed = true
+
+	for key, job := range uc.speaks {
+		job.cancel(errAppToolShutdown)
+		delete(uc.speaks, key)
+	}
+	uc.mu.Unlock()
+
+	stopped := make(chan struct{})
+
+	go func() {
+		uc.speaking.Wait()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait voice_speak: %w", context.Cause(ctx))
+	}
 }
 
 // AppToolErrorCode は、Call の誤りを、作成の AI に返すコードにする。表にない誤りは命令の失敗（STEP_FAILED）にする。
@@ -541,8 +580,8 @@ func (uc *AppToolUsecase) voiceSpeak(
 		return nil, err
 	}
 
-	key := speakKey{RequestID: sess.RequestID, Path: path, Text: call.Text()}
-	job := uc.startSpeak(ctx, sess.Done, key, func(ctx context.Context) (*AppToolOutput, error) {
+	key := speakKey{RequestID: sess.RequestID, Path: path}
+	job := uc.startSpeak(ctx, sess.Done, key, call.Text(), func(ctx context.Context) (*AppToolOutput, error) {
 		return uc.speak(ctx, sel, call, path)
 	})
 
@@ -580,35 +619,65 @@ func (uc *AppToolUsecase) projectVoice(ctx context.Context, r *request.Request) 
 	return voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL)), nil
 }
 
-// startSpeak は、key の合成が続いていれば（または結果をまだ返していなければ）その作業を、無ければ run を新しく始めた作業を返す。
-// 合成は呼出しの ctx が止まっても（40秒・道具のサーバーとの接続が切れた）続け、依頼の実行が終わるか取り消されて
-// done が閉じたら止めて、結果を捨てる（設計書の切断後の扱い）。
+// startSpeak は、key の場所に同じ文 text の作業があれば（結果をまだ返していなければ）その作業を、無ければ run を新しく始めた
+// 作業を返す。違う文の作業があれば、それを止めて忘れ、その子のプロセスと一時のフォルダの片付けが終わってから run を始める
+// （同じ場所へ2つの合成を並べて書かない）。合成は呼出しの ctx が止まっても（40秒・道具のサーバーとの接続が切れた）続け、
+// 依頼の実行が終わるか取り消されて done が閉じたら止めて、結果を捨てる（設計書の切断後の扱い）。Shutdown の後は始めずに
+// ErrAppToolNotRunning の作業を返す。
 func (uc *AppToolUsecase) startSpeak(
 	ctx context.Context,
 	done <-chan struct{},
 	key speakKey,
+	text string,
 	run func(context.Context) (*AppToolOutput, error),
 ) *speakJob {
 	uc.mu.Lock()
 	defer uc.mu.Unlock()
 
-	if job, ok := uc.speaks[key]; ok {
+	prev := uc.speaks[key]
+	if prev != nil && prev.text == text {
+		return prev
+	}
+
+	job := &speakJob{text: text, started: uc.now(), done: make(chan struct{})}
+	if uc.closed {
+		job.err = ErrAppToolNotRunning
+		close(job.done)
+
 		return job
 	}
 
-	job := &speakJob{started: uc.now(), done: make(chan struct{})}
+	jobCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	job.cancel = cancel
 	uc.speaks[key] = job
 
-	jobCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	if prev != nil {
+		prev.cancel(errSpeakReplaced)
+	}
 
-	go func() {
+	uc.speaking.Go(func() {
+		defer close(job.done)
+
+		if prev != nil {
+			<-prev.done
+		}
+
+		if jobCtx.Err() != nil {
+			job.err = fmt.Errorf("speak: %w", context.Cause(jobCtx))
+
+			return
+		}
+
 		job.out, job.err = run(jobCtx)
-		close(job.done)
-	}()
+	})
 
 	go func() {
-		<-done
-		cancel(errAppToolSessionEnded)
+		select {
+		case <-done:
+			cancel(errAppToolSessionEnded)
+		case <-jobCtx.Done():
+		}
+
 		uc.forgetSpeak(key, job)
 	}()
 

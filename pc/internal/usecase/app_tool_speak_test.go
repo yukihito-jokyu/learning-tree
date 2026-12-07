@@ -207,6 +207,100 @@ func TestAppToolUsecase_Call_voiceSpeakRunning(t *testing.T) {
 	}
 }
 
+// TestAppToolUsecase_Call_voiceSpeakReplace は、同じ場所に違う文が来たら、前の合成を止めて片付けが終わるのを待ってから
+// 新しい合成を始め、前の結果を残さないことを確かめる。
+func TestAppToolUsecase_Call_voiceSpeakReplace(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		tts := &fakeLocalTTSClient{seconds: 1.25, release: make(chan struct{}), cleanup: 2 * time.Second}
+		f := newSpeakFixture(t, "voxcpm2:learner", nil, tts, &fakeFolderClient{})
+		f.uc.now = time.Now
+		first := speakInput(f.id, new("一つ目"), new("a.wav"))
+		second := speakInput(f.id, new("二つ目"), new("a.wav"))
+
+		checkSpeakText(t.Context(), t, f.uc, first, "作成中：声を作り始めてから 40 秒たった。")
+		checkSpeakText(t.Context(), t, f.uc, second, "作成中：声を作り始めてから 40 秒たった。")
+
+		if stopped := tts.stopped(); len(stopped) != 1 || !errors.Is(stopped[0], errSpeakReplaced) {
+			t.Errorf("止めた理由 = %v, want [%v]", stopped, errSpeakReplaced)
+		}
+
+		if got := tts.mostActive(); got != 1 {
+			t.Errorf("同時の SpeakFile = %d, want 前の片付けを待って 1", got)
+		}
+
+		if len(f.uc.speaks) != 1 {
+			t.Errorf("持っている作業 = %d 件, want 前の作業を残さず 1 件", len(f.uc.speaks))
+		}
+
+		close(tts.release)
+		checkSpeakText(t.Context(), t, f.uc, second, `{"out":"a.wav","seconds":1.25`)
+
+		if files := tts.files(); len(files) != 2 || files[1].speech.Text != "二つ目" {
+			t.Errorf("SpeakFile = %+v, want 一つ目・二つ目の2回", files)
+		}
+
+		close(f.end)
+	})
+}
+
+// TestAppToolUsecase_Shutdown は、アプリの終了で続けている合成を止め、片付けが終わるまで待つことと、
+// 待つ上限を過ぎたら理由を返すことと、その後は新しい合成を始めないことを確かめる。
+func TestAppToolUsecase_Shutdown(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		limit    time.Duration // Shutdown に渡す ctx の上限
+		wantWait time.Duration // Shutdown が戻るまでの時間
+		wantErr  error
+	}{
+		{name: "合成を止め、片付けが終わってから戻る", limit: 5 * time.Second, wantWait: 2 * time.Second},
+		{
+			name: "上限までに片付けが終わらなければ、待つのをやめて理由を返す", limit: time.Second,
+			wantWait: time.Second, wantErr: context.DeadlineExceeded,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				tts := &fakeLocalTTSClient{seconds: 1.25, release: make(chan struct{}), cleanup: 2 * time.Second}
+				f := newSpeakFixture(t, "voxcpm2:learner", nil, tts, &fakeFolderClient{})
+				f.uc.now = time.Now
+				in := speakInput(f.id, new("あ"), new("a.wav"))
+
+				checkSpeakText(t.Context(), t, f.uc, in, "作成中：")
+
+				ctx, cancel := context.WithTimeout(t.Context(), tt.limit)
+				defer cancel()
+
+				start := time.Now()
+				err := f.uc.Shutdown(ctx)
+
+				if waited := time.Since(start); waited != tt.wantWait || !errors.Is(err, tt.wantErr) {
+					t.Errorf("Shutdown() = %v after %v, want %v after %v", err, waited, tt.wantErr, tt.wantWait)
+				}
+
+				// 上限で待つのをやめても、合成は片付けを終えて止まる
+				time.Sleep(tts.cleanup)
+				synctest.Wait()
+
+				if stopped := tts.stopped(); len(stopped) != 1 || !errors.Is(stopped[0], errAppToolShutdown) {
+					t.Errorf("止めた理由 = %v, want [%v]", stopped, errAppToolShutdown)
+				}
+
+				if _, err = f.uc.Call(t.Context(), in); AppToolErrorCode(err) != AppToolCodeNotRunning {
+					t.Errorf("終了の後の Call() error = %v, want NOT_RUNNING", err)
+				}
+			})
+		})
+	}
+}
+
 // checkSpeakEnded は、依頼の実行を終えると、続けていた合成を止めて結果を捨てることを確かめる。
 func checkSpeakEnded(t *testing.T, f speakFixture, tts *fakeLocalTTSClient) {
 	t.Helper()
@@ -214,8 +308,8 @@ func checkSpeakEnded(t *testing.T, f speakFixture, tts *fakeLocalTTSClient) {
 	close(f.end)
 	synctest.Wait()
 
-	if stopped := tts.stopped(); !errors.Is(stopped, errAppToolSessionEnded) {
-		t.Errorf("止めた理由 = %v, want %v", stopped, errAppToolSessionEnded)
+	if stopped := tts.stopped(); len(stopped) != 1 || !errors.Is(stopped[0], errAppToolSessionEnded) {
+		t.Errorf("止めた理由 = %v, want [%v]", stopped, errAppToolSessionEnded)
 	}
 
 	if len(f.uc.speaks) != 0 {

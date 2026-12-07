@@ -1395,9 +1395,14 @@ type fakeLocalTTSClient struct {
 	seconds      float64
 	speakFileErr error
 	release      chan struct{}
-	fileMu       sync.Mutex
-	spokenFiles  []spokenFile
-	stoppedBy    error
+	// cleanup は、止められてから答えるまでの時間（子のプロセスと一時のフォルダの片付け）
+	cleanup     time.Duration
+	fileMu      sync.Mutex
+	spokenFiles []spokenFile
+	stoppedBy   []error
+	// active は今答えていない SpeakFile の数、maxActive はその最大
+	active    int
+	maxActive int
 }
 
 // spokenFile は、SpeakFile が受けた声と場所。
@@ -1431,14 +1436,24 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 func (c *fakeLocalTTSClient) SpeakFile(ctx context.Context, speech TTSSpeech, path string) (float64, error) {
 	c.fileMu.Lock()
 	c.spokenFiles = append(c.spokenFiles, spokenFile{speech: speech, path: path})
+	c.active++
+	c.maxActive = max(c.maxActive, c.active)
 	c.fileMu.Unlock()
+
+	defer func() {
+		c.fileMu.Lock()
+		c.active--
+		c.fileMu.Unlock()
+	}()
 
 	if c.release != nil {
 		select {
 		case <-c.release:
 		case <-ctx.Done():
+			time.Sleep(c.cleanup)
+
 			c.fileMu.Lock()
-			c.stoppedBy = context.Cause(ctx)
+			c.stoppedBy = append(c.stoppedBy, context.Cause(ctx))
 			c.fileMu.Unlock()
 
 			return 0, &StepError{Output: "local-tts speak: signal: killed: " + context.Cause(ctx).Error()}
@@ -1486,12 +1501,20 @@ func (c *fakeLocalTTSClient) files() []spokenFile {
 	return slices.Clone(c.spokenFiles)
 }
 
-// stopped は、SpeakFile を止めた理由を返す。止めていなければ nil。
-func (c *fakeLocalTTSClient) stopped() error {
+// stopped は、SpeakFile を止めた理由を順に返す。
+func (c *fakeLocalTTSClient) stopped() []error {
 	c.fileMu.Lock()
 	defer c.fileMu.Unlock()
 
-	return c.stoppedBy
+	return slices.Clone(c.stoppedBy)
+}
+
+// mostActive は、同時に答えていなかった SpeakFile の数の最大を返す。
+func (c *fakeLocalTTSClient) mostActive() int {
+	c.fileMu.Lock()
+	defer c.fileMu.Unlock()
+
+	return c.maxActive
 }
 
 // fakeVoiceRegistrationRepository は、声の登録の行を名前で持つ記録。err を決めると全メソッドがそれを返す。
