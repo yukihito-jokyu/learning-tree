@@ -23,6 +23,7 @@ web/ui/
     lib/utils.ts                  cn（`cn` の部品に晴天の文字の8段・影の2つ・動きの2つを教えたもの）
     lib/<名前>.test.ts             lib のテスト（3.6）
     lib/format.ts                 日付と時刻の整え方（2.5）
+    lib/system-theme.ts           watchSystemTheme（`data-theme` を端末の明暗に合わせ続ける。設定を持たないスマホアプリと公開ページが使う）
     components/<部品>.tsx          shadcn から入れて直した部品と、晴天にだけある部品
     components/<部品>.test.tsx     部品のテスト（3.6）
     icons/<名前>.tsx               アイコン（4 章）

@@ -198,7 +198,6 @@ func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
 - 名前は `learning-tree.device` の1つだけにし、`device_id`・`device_token`・`push_token` を1つの JSON にして置く（設計書の `phone_storage`）。この JSON の名前も snake_case で、5.2 と同じ上書きを `internal/adapter/keystore` にも足す
 - `SecureGet` が「無い」を返したら `device.ErrNotPaired` を返す
 - PC の上（`wails3 dev`）では保管が使えず `application.ErrSecureStorageUnsupported` が返る。包んで返し、画面は「この端末では保管が使えません」の文を出す（`error-messages.ts` の `INTERNAL` の文でよい）
-- 画面の明暗（`theme`）だけは Go に置かず、画面の `localStorage` に置く（6.4）
 
 ---
 
@@ -235,7 +234,7 @@ pc rules 10 と同じ。違うところは次のとおり。
 - 部品はスマホのものを使う：画面の切り替えは TabBar（3〜5個）、下の階層の上部は Header、操作の一覧は BottomSheet。NavItem・Menu・Tooltip・Table は使わない
 - 押せるものは高さと幅を 44px 以上にする（晴天の touch-min。部品が満たすので、画面では部品をそのまま使う）
 - 中核の知らせ（`push_received`）は `routes/__root.tsx` で受け、対応するキーを `invalidateQueries` する（pc rules 10.3 と同じ）
-- 明暗は `<html>` の `data-theme` を `localStorage` の `theme`（`system`・`light`・`dark`）から決める。`system` のときは `matchMedia("(prefers-color-scheme: dark)")` に従う。読み書きは `src/theme.ts` にだけ書く。mobile の `frontend/src/` のファイルの一覧は、pc rules 10.1 の一覧にこの `theme.ts` を足したものにする
+- 明暗は端末の設定（`prefers-color-scheme`）だけに従い、設定の項目も保存も持たない（人が決めた（2026-12-07、PR #209））。`main.tsx` で `@learning-tree/ui/lib/system-theme` の `watchSystemTheme()` を1回呼び、開いている間に端末の明暗が変わっても追う。最初の描画の前は、`index.html` の `<head>` の script で同じ値を当てる（Wails のスマホの画面には CSP が無いので、インラインでよい）
 - 初めて使うときの用意は pc rules 10.6 と同じ（`pc/frontend` を `mobile/frontend` に読み替える。部品の版も同じ）
 
 ---

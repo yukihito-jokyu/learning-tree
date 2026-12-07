@@ -15,6 +15,9 @@ web/public（公開ページ。React の画面で、取り次ぎ役が静的フ�
 web/public/
   index.html
   vite.config.ts
+  public/
+    _headers                       静的ファイルに付ける見出し（CSP など）
+    theme.js                       最初の描画の前に端末の明暗を当てる（2 章）
   src/
     main.tsx                       起動（6 章の全文）
     index.css                      web/ui の globals.css を読み込むだけ
@@ -37,7 +40,7 @@ web/public/
 - 作成・編集・削除・付け替え・切り出しの操作を置かない（設計書の「表示状態」）
 - 画面の上に「このページは見るだけです。動画の作成と編集は、持ち主のPCアプリで行います。」を示す
 - 端末に何も保存しない。`localStorage`・`sessionStorage`・`document.cookie`・IndexedDB を使わない（設計書の `phone_storage`）。合言葉は画面の `useState` にだけ持ち、住所にも入れない
-- 明と暗は、端末の設定（`prefers-color-scheme`）だけに従い、切り替えの操作を置かない。`main.tsx` で `<html>` の `data-theme` を決める
+- 明と暗は、端末の設定（`prefers-color-scheme`）だけに従い、切り替えの操作を置かない（人が決めた（2026-12-07、PR #209））。`main.tsx` で `@learning-tree/ui/lib/system-theme` の `watchSystemTheme()` を1回呼び、開いている間に端末の明暗が変わっても追う。最初の描画の前は、`index.html` の `<head>` の `<script src="/theme.js">`（`public/theme.js`）で同じ値を当てる。CSP の `script-src 'self'` がインラインの script を止めるので、`index.html` に script を直接書かない
 
 ---
 
@@ -165,6 +168,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { watchSystemTheme } from "@learning-tree/ui/lib/system-theme";
 import "./index.css";
 import { routeTree } from "./routeTree.gen";
 
@@ -178,8 +182,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const dark = globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
-document.documentElement.dataset.theme = dark ? "dark" : "light";
+watchSystemTheme();
 
 const root = document.querySelector("#root");
 if (root === null) {
@@ -215,7 +218,7 @@ createRoot(root).render(
 3. `vite.config.ts` の `server.proxy` に `{ "/pub": "http://localhost:8787" }` を足す（手元では取り次ぎ役を `cd relay && pnpm dev` で動かし、そこへ送るため）
 4. pc rules 10.6 の 3・4（`routeTree.gen.ts` を無視する、`routes/` の lint の上書き）が `.prettierignore`・`.oxlintrc.json` にまだなければ足す（`**/` で始まる形なので、pc と mobile と共用になる）
 5. `main.tsx` を 6 章の形にする
-6. `index.html` の `<html>` の `data-theme="light"` を消す（`main.tsx` が決めるため）
+6. `index.html` に `data-theme` の決め打ちが無く、`<head>` に `<script src="/theme.js"></script>` があることを確かめる（2 章）
 
 ---
 
