@@ -223,7 +223,7 @@ func newTTSFixture(t *testing.T, f ttsFixture) *LocalTTSClient {
 
 	environ := []string{ttsBasePath, "HOME=" + home, "PYTHONPATH=/nix"}
 
-	return NewLocalTTSClient(filepath.Join(dir, "shell"), environ, localTTS)
+	return NewLocalTTSClient(filepath.Join(dir, "shell"), environ, localTTS, filepath.Join(dir, "tmp", "tts"))
 }
 
 // matchTTSErr は、err が want か、text を含む文のエラーかを返す。text が空なら want だけで比べる。

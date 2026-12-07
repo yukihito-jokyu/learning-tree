@@ -50,6 +50,8 @@ export type {
     SwitchAgentRequestResponse,
     TemplateListResponse,
     TemplateResponse,
+    TryVoiceRequest,
+    TryVoiceResponse,
     UpdateAppSettingRequest,
     UpdateDraftTemplateRequest,
     UpdateDraftTemplateResponse,

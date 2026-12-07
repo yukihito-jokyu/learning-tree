@@ -29,7 +29,7 @@ function VoiceBody({ query, onRecheck }: VoiceBodyProps) {
 }
 
 // 設定 › 声の画面。開くたびに声の画面の値（VoiceService.Page）を読み、上の「設定」で設定の画面へ戻る（デザインの Voice.dc.html）。
-// 試しに聞く（#44）・録音から声を作る（#46）は、それぞれの issue で足す
+// 録音から声を作る（#46）は、その issue で足す
 export function VoiceScreen() {
   const query = useQuery({
     ...voicePageQueryOptions(),

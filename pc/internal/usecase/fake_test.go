@@ -1242,10 +1242,13 @@ func (w *fakeQueueWaker) count() int {
 	return w.woken
 }
 
-// fakeLocalTTSClient は、決めた状態かエラーを返す local-tts。
+// fakeLocalTTSClient は、決めた状態かエラーを返す local-tts。speak は決めた WAV か speakErr を返し、読ませた中身を spoken に順に残す。
 type fakeLocalTTSClient struct {
-	status *LocalTTSStatus
-	err    error
+	status   *LocalTTSStatus
+	err      error
+	wav      []byte
+	speakErr error
+	spoken   []TTSSpeech
 }
 
 func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
@@ -1256,20 +1259,32 @@ func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
 	return c.status, nil
 }
 
+func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte, error) {
+	c.spoken = append(c.spoken, speech)
+
+	if c.speakErr != nil {
+		return nil, c.speakErr
+	}
+
+	return c.wav, nil
+}
+
 // fakeVoicevoxClient は、決めた話者かエラーを返す VOICEVOX ENGINE。話者を聞かれた場所を asked に順に残す。
+// answerFirst は、err を決めていても初めのその回数だけは話者を答える（途中で止まった ENGINE）。
 // 版は version か versionErr を返す。
 type fakeVoicevoxClient struct {
-	speakers   []VoicevoxSpeaker
-	err        error
-	asked      []string
-	version    string
-	versionErr error
+	speakers    []VoicevoxSpeaker
+	err         error
+	answerFirst int
+	asked       []string
+	version     string
+	versionErr  error
 }
 
 func (c *fakeVoicevoxClient) Speakers(_ context.Context, baseURL string) ([]VoicevoxSpeaker, error) {
 	c.asked = append(c.asked, baseURL)
 
-	if c.err != nil {
+	if c.err != nil && len(c.asked) > c.answerFirst {
 		return nil, c.err
 	}
 

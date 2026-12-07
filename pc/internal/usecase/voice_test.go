@@ -878,6 +878,161 @@ func TestVoiceUsecase_Save_cannotCloneCode(t *testing.T) {
 	}
 }
 
+func TestVoiceUsecase_Try(t *testing.T) {
+	t.Parallel()
+
+	wav := []byte("RIFF....WAVE")
+
+	tests := []struct {
+		name       string
+		tts        *fakeLocalTTSClient
+		voicevox   *fakeVoicevoxClient
+		input      TryVoiceInput
+		want       TryVoiceOutput
+		wantSpoken []TTSSpeech
+		wantErr    error
+		wantNotErr error // 返すエラーが包んでいてはいけないもの
+	}{
+		{
+			name:     "録音から作った声で読ませた WAV を返す",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input: TryVoiceInput{
+				Text:        "こんにちは。",
+				Engine:      "omnivoice",
+				Voice:       "my-voice",
+				Speaker:     3,
+				VoicevoxURL: defaultVoicevoxURL,
+			},
+			want: TryVoiceOutput{WAV: wav},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "omnivoice", Voice: "my-voice", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+		},
+		{
+			name:     "VOICEVOX ENGINE にある話者なら、その話者で読ませる",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 8, VoicevoxURL: otherVoicevoxURL},
+			want:     TryVoiceOutput{WAV: wav},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 8, VoicevoxURL: otherVoicevoxURL},
+			},
+		},
+		{
+			name:     "VOICEVOX ENGINE が答えなければ ErrVoicevoxNotRunning で、読ませない",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{err: errFake},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantErr:  ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "VOICEVOX ENGINE に無い話者なら ErrInvalidSelectionSpeaker で、読ませない",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 99, VoicevoxURL: defaultVoicevoxURL},
+			wantErr:  voice.ErrInvalidSelectionSpeaker,
+		},
+		{
+			name:     "文が空なら ErrInvalidText で、読ませない",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "", Engine: "voxcpm2", VoicevoxURL: defaultVoicevoxURL},
+			wantErr:  voice.ErrInvalidText,
+		},
+		{
+			name:     "選び方が違えば、そのエラーで読ませない",
+			tts:      &fakeLocalTTSClient{wav: wav},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: spoofedURL},
+			wantErr:  voice.ErrInvalidSelectionVoicevoxURL,
+		},
+		{
+			name:     "local-tts を使えなければ、その理由を包んで返す",
+			tts:      &fakeLocalTTSClient{speakErr: ErrUVMissing},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voxcpm2", VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voxcpm2", VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr: ErrUVMissing,
+		},
+		{
+			name:     "VOICEVOX ENGINE が合成の途中で止まれば ErrVoicevoxNotRunning にする",
+			tts:      &fakeLocalTTSClient{speakErr: errFake},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, err: errFake, answerFirst: 1},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr: ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "VOICEVOX ENGINE が答え続けていれば、speak の失敗をそのまま包む",
+			tts:      &fakeLocalTTSClient{speakErr: errFake},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr:    errFake,
+			wantNotErr: ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "VOICEVOX でも local-tts を使えなければ、ENGINE が止まっていても local-tts の理由を返す",
+			tts:      &fakeLocalTTSClient{speakErr: ErrUVMissing},
+			voicevox: &fakeVoicevoxClient{speakers: speakers, err: errFake, answerFirst: 1},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voicevox", Speaker: 3, VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr:    ErrUVMissing,
+			wantNotErr: ErrVoicevoxNotRunning,
+		},
+		{
+			name:     "speak が失敗すれば、エラーを包んで返す",
+			tts:      &fakeLocalTTSClient{speakErr: errFake},
+			voicevox: &fakeVoicevoxClient{speakers: speakers},
+			input:    TryVoiceInput{Text: "こんにちは。", Engine: "voxcpm2", VoicevoxURL: defaultVoicevoxURL},
+			wantSpoken: []TTSSpeech{
+				{Text: "こんにちは。", Engine: "voxcpm2", VoicevoxURL: defaultVoicevoxURL},
+			},
+			wantErr: errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := &fakeAppSettingRepository{settings: map[string]string{}}
+			uc := NewVoiceUsecase(
+				t.Context(),
+				repo,
+				fakeTxManager{},
+				VoiceClients{TTS: tt.tts, Voicevox: tt.voicevox, Machine: &fakeMachineClient{err: errFake}},
+			)
+
+			got, err := uc.Try(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) || (tt.wantNotErr != nil && errors.Is(err, tt.wantNotErr)) {
+				t.Fatalf("Try() error = %v, wantErr %v, wantNotErr %v", err, tt.wantErr, tt.wantNotErr)
+			}
+
+			if !reflect.DeepEqual(tt.tts.spoken, tt.wantSpoken) {
+				t.Errorf("読ませた中身 = %+v, want %+v", tt.tts.spoken, tt.wantSpoken)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !reflect.DeepEqual(*got, tt.want) {
+				t.Errorf("Try() = %+v, want %+v", *got, tt.want)
+			}
+		})
+	}
+}
+
 // samePage は、声の画面の値が同じかを返す。誤りの中身（Cause）は errors.Is で比べる。
 func samePage(got, want VoicePageOutput) bool {
 	return got.Selection == want.Selection && got.Error == want.Error && errors.Is(got.Cause, want.Cause) &&

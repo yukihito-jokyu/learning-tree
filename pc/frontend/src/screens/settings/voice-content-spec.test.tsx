@@ -50,6 +50,15 @@ describe("声を作れない PC の声の画面", () => {
     expect(calls).toEqual([]);
   });
 
+  it("録音から作った声の「聞く」を押せなくし、押しても読ませない", async () => {
+    const user = userEvent.setup();
+    renderContent();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "my-voiceを聞く" });
+    expect(button.disabled).toBe(true);
+    await user.click(button);
+    expect(calls).toEqual([]);
+  });
+
   it("中核がエンジンを断ったときの文は、選べないエンジンを勧めない", async () => {
     const user = userEvent.setup();
     answerUpdate(appError("VOICE_INVALID_SELECTION_ENGINE"));
@@ -74,5 +83,6 @@ describe("声を作れる PC の声の画面", () => {
     expect(screen.getByText("このPCは、録音から声を作れます")).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "VoxCPM2(おすすめ)" }).disabled).toBe(false);
     expect(screen.queryByText("このPCでは、録音から作った声で読み上げられません。")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "my-voiceを聞く" }).disabled).toBe(false);
   });
 });

@@ -111,6 +111,18 @@ const messages: Record<string, ErrorText> = {
     title: "VOICEVOX の場所が正しくありません。",
     description: "このPCの http://127.0.0.1 か http://localhost の、ポートのある場所にしてください。",
   },
+  VOICE_INVALID_TEXT: {
+    title: "試しに読む文が正しくありません。",
+    description: "1文字以上200文字以下にしてください。",
+  },
+  TTS_NOT_READY: {
+    title: "local-tts がこの PC にまだ用意されていません。",
+    description: "この画面を開き直して、上に出る理由を確かめてください。",
+  },
+  VOICEVOX_NOT_RUNNING: {
+    title: "VOICEVOX が起動していません。",
+    description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
+  },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
     title: "差し込めない項目があります。",

@@ -75,6 +75,7 @@
 | （作成の）AIを変える。人が決めた（2026-12-07、PR #168） | `SwitchAgent` | `SwitchAgentRequest` |
 | （声の画面の値を）読む。設計書の境界の名前が `VoiceService.Page` と決めている | `Page` | `VoiceService.Page` |
 | （使うエンジンと既定の声を）保存する。設計書の境界の名前が `VoiceService.Save` と決めている | `Save` | `SaveVoice` |
+| （文を）試しに読む。設計書の境界の名前が `VoiceService.Try` と決めている | `Try` | `VoiceService.Try` |
 | （PCの性能を）調べる | `Inspect` | `VoiceUsecase.Inspect` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
@@ -165,6 +166,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
+| 文を試しに読む（VoiceService.Try） | `voice` | `Try` | `useTryVoiceMutation` |
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 
 ### 2.3 画面
@@ -239,3 +241,6 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VOICE_INVALID_SELECTION_VOICE` | `voice.ErrInvalidSelectionVoice`（名前の形が違うか、local-tts が答えて登録した声に無い） | 登録した声ではありません。 |
 | `VOICE_INVALID_SELECTION_SPEAKER` | `voice.ErrInvalidSelectionSpeaker` | この話者は VOICEVOX にありません。 |
 | `VOICE_INVALID_SELECTION_VOICEVOX_URL` | `voice.ErrInvalidSelectionVoicevoxURL` | VOICEVOX の場所が正しくありません。 |
+| `VOICE_INVALID_TEXT` | `voice.ErrInvalidText` | 試しに読む文が正しくありません。 |
+| `TTS_NOT_READY` | 設計書の声の道具の「local-ttsを使えないとTTS_NOT_READY」（`usecase.ErrLocalTTSMissing`・`usecase.ErrUVMissing`・`usecase.ErrShellNoAnswer`） | local-tts がこの PC にまだ用意されていません。 |
+| `VOICEVOX_NOT_RUNNING` | `usecase.ErrVoicevoxNotRunning`（人が決めた（2026-12-07、PR #173）。設計書の IF010 は VOICEVOX ENGINE が答えないときも `TTS_NOT_READY` としているが、local-tts を使えないときと画面で分けるためにこの名前にした。IF010 と IF006 の「エラーと終了値」に足すことは #171 に残した。VOICEVOX ENGINE が答えないか、合成の途中で止まった） | VOICEVOX が起動していません。 |
