@@ -405,6 +405,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoInspection.Title` | usecase。作り終えたデッキの script.json の title | 人が決めた（2026-12-07、PR #210） |
 | `Video.CheckCuttable`・`AdoptDeckTitle` | domain/video。切り出せる動画かと切り出し点の検査、作成の AI が付けた題を学習者が変えていなければ使う操作 | 人が決めた（2026-12-07、PR #210） |
 | `request.KindDeriveCreate`・`DeriveCreate` | domain/request。派生の作成の依頼の種類と、`NewDeriveCreate` に渡す材料 | 人が決めた（2026-12-07、PR #210） |
+| `request.CheckDeriveTemplate` | domain/request。テンプレートが派生の作成に使える（派生用の保存済みの）ものかの検査。字幕を読む前とトランザクションの中の両方で使う | 人が決めた `Video.CheckCuttable`（PR #210）の「Check＋確かめる対象」の形から導いた |
 | `VideoCutDialog`・`useVideoCut`・`useVideoCutForm` | pc の画面。ここから切り出すモーダルと、その判断のフック | 人が決めた（2026-12-07、PR #210） |
 | `useAgentModel` | pc の画面。動画を作る・ここから切り出すモーダルの、作成の AI とモデルの欄の判断 | 人が決めた（2026-12-07、PR #210） |
 | `ProjectPlayer` | pc の画面。再生の枠と、その横の「ここから切り出す」 | 人が決めた（2026-12-07、PR #210） |
