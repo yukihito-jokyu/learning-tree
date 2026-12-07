@@ -2,6 +2,7 @@ import { Banner } from "@learning-tree/ui/components/banner";
 import { Dialog } from "@learning-tree/ui/components/dialog";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { deleteText, useVideoDelete } from "./use-video-delete";
+import type { RestoreTarget } from "./use-video-restore";
 
 type VideoDeleteDialogProps = {
   video: VideoResponse;
@@ -9,11 +10,13 @@ type VideoDeleteDialogProps = {
   onClose: () => void;
   // 削除できたときに呼ぶ
   onDeleted: () => void;
+  // 削除の後の知らせの「元に戻す」で呼ぶ
+  onRestore: (target: RestoreTarget) => void;
 };
 
 // 動画の削除の確かめ（デザインの BandMapD.dc.html の「削除の確認」）。Esc・「やめる」で閉じ、開く前の「…」へフォーカスが戻る。
 // 判断は use-video-delete.ts
-export function VideoDeleteDialog({ video, onClose, onDeleted }: VideoDeleteDialogProps) {
+export function VideoDeleteDialog({ video, onClose, onDeleted, onRestore }: VideoDeleteDialogProps) {
   const {
     counting,
     descendantCount,
@@ -24,7 +27,7 @@ export function VideoDeleteDialog({ video, onClose, onDeleted }: VideoDeleteDial
     confirm,
     pending,
     confirmDisabled,
-  } = useVideoDelete(video, onDeleted);
+  } = useVideoDelete(video, onDeleted, onRestore);
 
   const banner = () => {
     if (bannerText === null) {

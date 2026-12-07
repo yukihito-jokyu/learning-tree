@@ -1,14 +1,18 @@
 import type { ComponentProps } from "react";
 import { useState } from "react";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { DeletedVideos } from "./deleted-videos";
 import { ProjectBandMap } from "./project-band-map";
+import { useVideoRestore } from "./use-video-restore";
 import { VideoDeleteDialog } from "./video-delete-dialog";
 import { VideoRenameDialog } from "./video-rename-dialog";
 
-type ProjectMapProps = Omit<ComponentProps<typeof ProjectBandMap>, "onRename" | "onDelete">;
+type ProjectMapProps = Omit<ComponentProps<typeof ProjectBandMap>, "onRename" | "onDelete"> & { projectId: string };
 
-// プロジェクトの帯のマップと、帯の「…」から開くモーダル（ui.md の「動画のメニュー」。今は名前を変えると削除する）
-export function ProjectMap(props: ProjectMapProps) {
+// プロジェクトの帯のマップと、帯の「…」から開くモーダル（ui.md の「動画のメニュー」。今は名前を変えると削除する）と、
+// マップの下の「削除した動画」。削除の後の知らせの「元に戻す」と一覧の「元に戻す」は、同じ元に戻す判断を使う
+export function ProjectMap({ projectId, ...props }: ProjectMapProps) {
+  const restore = useVideoRestore();
   const [renaming, setRenaming] = useState<VideoResponse | null>(null);
   const [deleting, setDeleting] = useState<VideoResponse | null>(null);
 
@@ -30,8 +34,9 @@ export function ProjectMap(props: ProjectMapProps) {
       )}
       {deleting === null ? null : (
         // 確かめは開いたときの動画のまま出す（消した後に一覧から消えても、閉じるまで題を出す）
-        <VideoDeleteDialog video={deleting} onClose={closeDelete} onDeleted={closeDelete} />
+        <VideoDeleteDialog video={deleting} onClose={closeDelete} onDeleted={closeDelete} onRestore={restore.restore} />
       )}
+      <DeletedVideos projectId={projectId} restore={restore} />
     </>
   );
 }

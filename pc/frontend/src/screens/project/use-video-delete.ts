@@ -4,6 +4,7 @@ import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/
 import { errorCode, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { useDeleteVideoMutation, videoDeletePreviewQueryOptions } from "../../queries/video";
+import type { RestoreTarget } from "./use-video-restore";
 
 // 動画か子孫に待ち・作成中・取り消し中の依頼があって断られたとき（STATE_CONFLICT）の文（ui.md の「動画のメニュー」の
 // 「STATE_CONFLICTの削除は「先に依頼を取り消してください」と示す」）。作成中の動画を消そうとしたときも同じ
@@ -31,9 +32,13 @@ const focusError = (node: HTMLDivElement | null) => {
 };
 
 // 動画の削除の確かめの判断（ui.md の「動画のメニュー」の削除）。開くと一緒に消える派生の本数を数え、「削除する」で動画と派生を削除し、
-// 消せたら知らせて onDeleted を呼ぶ。数えるときも消すときも、依頼があって断られたら、もう一度押しても同じなので「削除する」を押せなくし、
+// 消せたら「元に戻す」を付けて知らせ（押すと onRestore を呼ぶ）、onDeleted を呼ぶ。数えるときも消すときも、依頼があって断られたら、もう一度押しても同じなので「削除する」を押せなくし、
 // フォーカスを「やめる」へ移す。ほかの失敗は閉じずに Banner で出し、フォーカスを Banner へ移す
-export function useVideoDelete(video: VideoResponse, onDeleted: () => void) {
+export function useVideoDelete(
+  video: VideoResponse,
+  onDeleted: () => void,
+  onRestore: (target: RestoreTarget) => void,
+) {
   const preview = useQuery(videoDeletePreviewQueryOptions(video.id));
   const mutation = useDeleteVideoMutation();
 
@@ -46,8 +51,22 @@ export function useVideoDelete(video: VideoResponse, onDeleted: () => void) {
     mutation.mutate(
       { videoId: video.id },
       {
-        onSuccess: () => {
-          showToast({ message: `「${video.title}」を削除しました` });
+        onSuccess: (res) => {
+          const message = `「${video.title}」を削除しました`;
+          // 答えが空なら戻すまとまりが分からないので、「元に戻す」を付けない（一覧の「削除した動画」からは戻せる）
+          showToast(
+            res === null
+              ? { message }
+              : {
+                  message,
+                  action: {
+                    label: "元に戻す",
+                    onClick: () => {
+                      onRestore({ deleteGroupId: res.deleteGroupId, title: video.title });
+                    },
+                  },
+                },
+          );
           onDeleted();
         },
       },

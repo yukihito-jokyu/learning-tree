@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { deleteText, useVideoDelete } from "./use-video-delete";
+import type { RestoreTarget } from "./use-video-restore";
 import {
+  toastActions,
   answerDelete,
   answerPreviewDelete,
   appError,
@@ -19,7 +21,16 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
   showToast: (await import("./video-fakes")).fakeShowToast,
 }));
 
-beforeEach(resetFakes);
+// 知らせの「元に戻す」で頼まれた、元に戻す削除のまとまり
+const restored: RestoreTarget[] = [];
+const recordRestore = (target: RestoreTarget) => {
+  restored.push(target);
+};
+
+beforeEach(() => {
+  resetFakes();
+  restored.length = 0;
+});
 afterEach(cleanup);
 
 const video: VideoResponse = {
@@ -54,9 +65,13 @@ async function renderDelete() {
   const { wrapper } = queryWrapper();
   const view = renderHook(
     () =>
-      useVideoDelete(video, () => {
-        deleted.push("deleted");
-      }),
+      useVideoDelete(
+        video,
+        () => {
+          deleted.push("deleted");
+        },
+        recordRestore,
+      ),
     { wrapper },
   );
   await waitFor(() => {
@@ -69,7 +84,7 @@ describe("useVideoDelete の本数", () => {
   it("開くと一緒に消える派生の本数を数え、数えるまでは「削除する」を押せない", async () => {
     answerPreviewDelete({ descendantCount });
     const { wrapper } = queryWrapper();
-    const { result } = renderHook(() => useVideoDelete(video, ignoreDeleted), { wrapper });
+    const { result } = renderHook(() => useVideoDelete(video, ignoreDeleted, recordRestore), { wrapper });
 
     expect(result.current.counting).toBe(true);
     expect(result.current.confirmDisabled).toBe(true);
@@ -110,10 +125,10 @@ describe("useVideoDelete の本数", () => {
 describe("useVideoDelete の削除", () => {
   it.each([
     {
-      name: "消せたら知らせて onDeleted を呼ぶ",
+      name: "消せたら「元に戻す」を付けて知らせ、onDeleted を呼ぶ",
       answer: { deleteGroupId: "g1", deletedCount: 3 },
       wantDeleted: ["deleted"],
-      wantToasts: [{ message: "「第1回 io」を削除しました" }],
+      wantToasts: [{ message: "「第1回 io」を削除しました", action: "元に戻す" }],
       wantBlocked: false,
       wantBanner: null,
     },
@@ -154,12 +169,35 @@ describe("useVideoDelete の削除", () => {
   });
 });
 
+describe("useVideoDelete の知らせの「元に戻す」", () => {
+  it("押すと、消した動画の削除のまとまりと題で onRestore を呼ぶ", async () => {
+    answerPreviewDelete({ descendantCount: 0 });
+    answerDelete({ deleteGroupId: "g1", deletedCount: 1 });
+    const { result } = await renderDelete();
+
+    act(() => {
+      result.current.confirm();
+    });
+    await waitFor(() => {
+      expect(toastActions).toHaveLength(1);
+    });
+    expect(restored).toEqual([]);
+
+    act(() => {
+      toastActions[0]?.();
+    });
+
+    expect(restored).toEqual([{ deleteGroupId: "g1", title: "第1回 io" }]);
+  });
+});
+
 // 確かめの形だけを持つ小さな部品。本物の Dialog と同じく送っている間はボタンを押せなくし、断られたら focusFirstButton、
 // ほかの誤りなら focusError を誤りの文の ref に渡す（video-delete-dialog.tsx と同じ）
 function DeleteProbe() {
   const { bannerText, blocked, focusFirstButton, focusError, confirm, pending, confirmDisabled } = useVideoDelete(
     video,
     ignoreDeleted,
+    recordRestore,
   );
   const banner = () => {
     if (bannerText === null) {

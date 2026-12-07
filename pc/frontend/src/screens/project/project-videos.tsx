@@ -37,6 +37,7 @@ export function ProjectVideos({ project }: Pick<ProjectPlayerProps, "project">) 
     <>
       <ProjectPlayer project={project} player={player} video={data.find((video) => video.id === player.videoId)} />
       <ProjectMap
+        projectId={project.id}
         videos={data}
         playingId={player.videoId}
         positionMs={player.positionMs}
