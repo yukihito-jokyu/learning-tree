@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	sdk "github.com/coder/acp-go-sdk"
 
@@ -71,9 +73,15 @@ func (s *activeSession) permissionRequest(tc sdk.ToolCallUpdate) agentconnection
 
 // resolvePath は、絶対パスのシンボリックリンクを解いた実体を返す。まだ無いファイルは、今ある一番深い親を解いて残りをつなぐ。
 // 相対パスはそのまま返す（判定で外とみなす）。解けないとき（壊れたリンクなど）は空を返す（判定で外とみなす）。
+// 要素に .. を含むパスも解けないとする。Clean は .. を文字の上で消すが、OS は .. の前のリンクを解いてから上へ戻るため、
+// <出力先>/link/../x.md が中に見えて、実際はリンクの先の親へ書かれるから。
 func resolvePath(p string) string {
 	if !filepath.IsAbs(p) {
 		return p
+	}
+
+	if slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
+		return ""
 	}
 
 	cur := filepath.Clean(p)
