@@ -418,7 +418,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `collapsed`（`VideoOutput.Collapsed`・`VideoResponse.Collapsed`・`VideoRecords.Branches`） | 記録を読み取る（op=map）の項目。この派生へ出る枝を閉じているか | 設計書の項目名 `collapsed` から 1.1 の規則で導いた |
 | `COLLAPSED_BRANCH_INVALID_VIDEO_ID` | 元の動画（枝の無い動画）の枝を閉じる・開くよう頼まれたときのコード | 2.3 の規則で `collapsedbranch.ErrInvalidVideoID` から導いた |
 | `BandMapFold`（`collapsed`・`hiddenCount`・`label`・`onToggle`）・`BandMapCut.fold`・`BandMapFoldButton`（`web/ui/src/map/band-map-fold.tsx`） | web/ui の帯のマップの、切り出し点から出る枝の開き閉じのボタンの値と部品 | 作業役の案（人の確認待ち、#52 の PR） |
-| `foldPlaces`・`FoldPlace`（`x`・`timeWidth`）・`cutTimeBox`（`web/ui/src/lib/band-map-fold-place.ts`） | web/ui の帯のマップの、枝の開き閉じのボタンと切り出し点の時刻の文の置き場所を決める関数。近い切り出し点でボタンが重なるときは後のボタンを右に寄せ、入らない時刻の文は出さない | 作業役の案（人の確認待ち、#52 の PR） |
+| `foldPlaces`・`FoldPlace`（`x`・`timeWidth`）・`cutTimeBox`・`branchPath`（`web/ui/src/lib/band-map-fold-place.ts`）・`BandMapCutButton`（`web/ui/src/map/band-map-cut.tsx`） | web/ui の帯のマップの、枝の開き閉じのボタンと切り出し点の時刻の文の置き場所と枝の線の道筋を決める関数と、切り出し点のボタンの部品。近い切り出し点でボタンが重なるときは後のボタンを右に寄せ、SVG の右端を超えるときは左へ詰め、入らない時刻の文は出さない。寄せたボタンには切り出し点から引き出し線を引き、枝の線はボタンの下から出す | 作業役の案（人の確認待ち、#52 の PR） |
 | `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 作業役の案（人の確認待ち、#52 の PR） |
 | `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 作業役の案（人の確認待ち、#52 の PR） |
 | 「「<用語>」の枝を閉じる」・「「<用語>」の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えた作業役の案（人の確認待ち、#52 の PR） |
