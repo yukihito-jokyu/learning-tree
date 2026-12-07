@@ -193,8 +193,10 @@ describe("BandMap の操作", () => {
       <BandMap lanes={[{ ...root, menu: menu("root") }]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "rootのメニュー" }));
-    expect(screen.getByRole("menu", { name: "rootのメニュー" }).classList).toContain("left-0");
+    const trigger = screen.getByRole("button", { name: "rootのメニュー" });
+    trigger.getBoundingClientRect = () => DOMRect.fromRect({ x: 300, y: 0, width: 44, height: 44 });
+    await user.click(trigger);
+    expect(screen.getByRole("menu", { name: "rootのメニュー" }).style.left).toBe("300px");
     expect(screen.getByText("root").classList).toContain("max-w-[calc(100%-14rem)]");
   });
 

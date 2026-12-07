@@ -236,18 +236,37 @@ describe("Menu の形", () => {
 
 describe("Menu の一覧の向き", () => {
   it.each([
-    { align: undefined, side: "right-0" },
-    { align: "end" as const, side: "right-0" },
-    { align: "start" as const, side: "left-0" },
-  ])("align が $align なら一覧を $side にそろえる", async ({ align, side }) => {
+    { align: undefined, want: "300px" },
+    { align: "end" as const, want: "300px" },
+    { align: "start" as const, want: "256px" },
+  ])("align が $align なら一覧を開くボタンの下に置き、そろえる端を $want にする", async ({ align, want }) => {
     const user = userEvent.setup();
     render(
       <Menu label="Goのメニュー" icon={<EllipsisIcon />} align={align}>
         <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
       </Menu>,
     );
+    const trigger = screen.getByRole("button", { name: "Goのメニュー" });
+    // 開くボタンは左 256px・右 300px・下 64px。jsdom は一覧の幅を 0 にするので、end の左は開くボタンの右になる
+    trigger.getBoundingClientRect = () => DOMRect.fromRect({ x: 256, y: 20, width: 44, height: 44 });
+    await user.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(menu.style.left).toBe(want);
+    expect(menu.style.top).toBe("64px");
+  });
+
+  it("開いている間に画面を送ると閉じる（一覧が開くボタンから離れないように）", async () => {
+    const user = userEvent.setup();
+    render(
+      <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
+        <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
+      </Menu>,
+    );
     await user.click(screen.getByRole("button", { name: "Goのメニュー" }));
-    expect(screen.getByRole("menu").classList).toContain(side);
+    act(() => {
+      globalThis.dispatchEvent(new Event("scroll"));
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 
