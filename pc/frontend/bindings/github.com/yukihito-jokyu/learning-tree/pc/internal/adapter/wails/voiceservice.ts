@@ -35,3 +35,11 @@ export function Page(): $CancellablePromise<$models.VoicePageResponse | null> {
 export function Save(req: $models.SaveVoiceRequest): $CancellablePromise<void> {
     return $Call.ByID(2801252876, req);
 }
+
+/**
+ * Try は試しに読む（設計書の「試しに読む（VoiceService.Try）」）。画面にはコードだけを返し、誤りの中身（local-tts の
+ * 出力の末尾・パス・VOICEVOX ENGINE につながらない理由）はログにだけ残す。表にない誤りは toAppError がログに残す。
+ */
+export function Try(req: $models.TryVoiceRequest): $CancellablePromise<$models.TryVoiceResponse | null> {
+    return $Call.ByID(50306514, req);
+}

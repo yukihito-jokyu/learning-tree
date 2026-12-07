@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -45,6 +47,12 @@ const (
 
 	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
 	voicevoxTimeout = 3 * time.Second
+
+	// specTimeout は、PC の性能を読む命令の答えを待つ上限（設計書の「PCの性能を調べてエンジンを勧める」の1）。
+	specTimeout = 5 * time.Second
+	// sysctlPath と nvidiaSMIName は、性能を読む命令。nvidia-smi は NVIDIA のドライバーが PATH に入れる。
+	sysctlPath    = "/usr/sbin/sysctl"
+	nvidiaSMIName = "nvidia-smi"
 )
 
 //go:embed all:frontend/dist
@@ -165,6 +173,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	projectRepo := sqlite.NewProjectRepository(db)
 	videoRepo := sqlite.NewVideoRepository(db)
 	requestRepo := sqlite.NewRequestRepository(db)
+	requestLogRepo := sqlite.NewRequestLogRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -179,12 +188,39 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	}
 
 	notifier := wails.NewNotifier(app.Event)
-	connections := usecase.NewAgentConnectionUsecase(
-		acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ),
+	agents := acp.NewClient(cfg.AgentsDir, agentEnv.Shell, agentEnv.HomeDir, agentEnv.Environ)
+	worker := usecase.NewQueueWorker(
+		usecase.QueueWorkerRecords{
+			Requests:     requestRepo,
+			Videos:       videoRepo,
+			Projects:     projectRepo,
+			Settings:     settingRepo,
+			QueueControl: sqlite.NewQueueControlRepository(db),
+			Logs:         requestLogRepo,
+		},
+		usecase.QueueWorkerClients{
+			Agents: agents,
+			Commands: command.NewClient(
+				agentEnv.Shell,
+				agentEnv.Environ,
+				cfg.MotionDeckDir,
+				cfg.LocalTTSDir,
+				command.DefaultBrowsers(agentEnv.HomeDir),
+			),
+			Folders: folders,
+		},
+		sqlite.NewTxManager(db),
 		notifier,
 	)
+
+	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders)
-	tts := command.NewLocalTTSClient(agentEnv.Shell, agentEnv.Environ, cfg.LocalTTSDir)
+	tts := command.NewLocalTTSClient(
+		agentEnv.Shell,
+		agentEnv.Environ,
+		cfg.LocalTTSDir,
+		filepath.Join(cfg.TmpDir, "tts"),
+	)
 	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
 	voicevoxClient := voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}})
 	projects := usecase.NewProjectUsecase(
@@ -211,25 +247,41 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		},
 		sqlite.NewTxManager(db),
 		notifier,
+		worker,
+		worker,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
+	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
+	voiceLife, stopVoice := context.WithCancel(ctx)
+	res.stopVoice = stopVoice
 	voices := usecase.NewVoiceUsecase(
+		voiceLife,
 		settingRepo,
 		sqlite.NewTxManager(db),
-		tts,
-		voicevoxClient,
-		command.NewFFmpegClient(agentEnv.Shell, agentEnv.Environ, cfg.TmpDir),
+		usecase.VoiceClients{
+			TTS:        tts,
+			Voicevox:   voicevoxClient,
+			Machine:    command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+			Recordings: command.NewFFmpegClient(agentEnv.Shell, agentEnv.Environ, cfg.TmpDir),
+		},
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
+	app.RegisterService(
+		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
+	)
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
+	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
+	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
+	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
+	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
 	return nil
 }
@@ -277,16 +329,34 @@ type resources struct {
 	db         io.Closer
 	log        io.Closer
 	stopAgents func()
+	stopWorker func()
+	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
+	stopVoice context.CancelFunc
+	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
+	stopInspect func()
 }
 
-// close は、終了の手順8を決まった順で行う。記録を閉じ、ログに終了の行を書いてからログを閉じる。
-// 依頼の取り出しの停止・session/cancel・子のプロセスと音声のサーバーの停止（#31）、
-// 取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
+// close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
+// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める）。続けて作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
+// ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
 
+	if r.stopWorker != nil {
+		r.stopWorker()
+	}
+
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	// 先にアプリの終了の取り消しをしておくと、Inspect は性能を読む命令が止まるのを待ってから返る
+	if r.stopVoice != nil {
+		r.stopVoice()
+	}
+
+	if r.stopInspect != nil {
+		r.stopInspect()
 	}
 
 	if r.db != nil {

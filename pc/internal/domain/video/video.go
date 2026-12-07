@@ -11,6 +11,9 @@ import (
 
 const maxTitleLength = 100
 
+// maxDurationMs は動画の長さの上限（24 時間）。解説の動画がこれを超えることは無いので、読み違いとして断る。
+const maxDurationMs = 24 * 60 * 60 * 1000
+
 // folderPrefix は、動画のフォルダの、プロジェクトのフォルダからの相対パスの頭（設計書の videos.folder_name の videos/<id>）。
 const folderPrefix = "videos/"
 
@@ -34,9 +37,23 @@ type Video struct {
 	title      string
 	folderName string
 	state      State
+	durationMs int64
 	revision   int64
 	createdAt  time.Time
 	updatedAt  time.Time
+}
+
+// Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
+type Record struct {
+	ID         ID
+	ProjectID  project.ID
+	Title      string
+	FolderName string
+	State      State
+	DurationMs int64
+	Revision   int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // NewRoot は、作成を頼んだばかりの元の動画を作る（設計書の「元の動画の作成を頼む」）。
@@ -60,6 +77,41 @@ func NewRoot(projectID project.ID, title string, now time.Time) (*Video, error) 
 	}, nil
 }
 
+// Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
+func Reconstruct(r Record) *Video {
+	return &Video{
+		id:         r.ID,
+		projectID:  r.ProjectID,
+		title:      r.Title,
+		folderName: r.FolderName,
+		state:      r.State,
+		durationMs: r.DurationMs,
+		revision:   r.Revision,
+		createdAt:  r.CreatedAt,
+		updatedAt:  r.UpdatedAt,
+	}
+}
+
+// MarkReady は、作り終えた動画を完了にする（設計書の「作成の処理役が依頼を1本ずつ処理する」の8）。
+// 長さは 1 ミリ秒から 24 時間まで。外れれば ErrInvalidDurationMs、作成中でなければ ErrInvalidTransition を返す。
+// 版を1つ上げ、最後に変えた時刻を now にする。
+func (v *Video) MarkReady(durationMs int64, now time.Time) error {
+	if durationMs < 1 || durationMs > maxDurationMs {
+		return ErrInvalidDurationMs
+	}
+
+	if v.state != StateMaking {
+		return ErrInvalidTransition
+	}
+
+	v.state = StateReady
+	v.durationMs = durationMs
+	v.revision++
+	v.updatedAt = now
+
+	return nil
+}
+
 // ID は識別子を返す。
 func (v *Video) ID() ID { return v.id }
 
@@ -74,6 +126,9 @@ func (v *Video) FolderName() string { return v.folderName }
 
 // State は状態を返す。
 func (v *Video) State() State { return v.state }
+
+// DurationMs は長さ（ミリ秒）を返す。作成中は 0。
+func (v *Video) DurationMs() int64 { return v.durationMs }
 
 // Revision は同時に直したときの検査に使う版を返す。作ったときは 0。
 func (v *Video) Revision() int64 { return v.revision }

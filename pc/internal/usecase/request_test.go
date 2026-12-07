@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
@@ -175,7 +176,7 @@ func TestRequestUsecase_Create(t *testing.T) {
 					err:       tt.templatesErr,
 				},
 				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
-			}, recordingTxManager{commitErr: tt.commitErr}, notifier)
+			}, recordingTxManager{commitErr: tt.commitErr}, notifier, notifier, &fakeQueueWaker{})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -194,7 +195,12 @@ func TestRequestUsecase_Create(t *testing.T) {
 				return
 			}
 
-			checkNotified(t, notifier, []string{"queue_changed:" + got.RequestID, "map_changed:" + p.ID().String()})
+			// 知らせを送った後に処理役を起こす
+			checkNotified(
+				t,
+				notifier,
+				[]string{"queue_changed:" + got.RequestID, "map_changed:" + p.ID().String(), "wake"},
+			)
 
 			checkCreatedRequest(t, got, videos, requests, createdRequestWant{
 				projectID:   p.ID(),
@@ -221,13 +227,35 @@ func TestRequestUsecase_List(t *testing.T) {
 		ID: request.NewID(), ProjectID: project.NewID(), Kind: request.Kind("export"), Origin: request.OriginPC,
 		State: request.StateFailed, QueuePosition: 1, ErrorSummary: "書き出せませんでした。", CreatedAt: createdAt,
 	})
+	startedAt := createdAt.Add(time.Minute)
+	running := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: project.NewID(), VideoID: video.NewID(), Kind: request.KindRootCreate,
+		Origin: request.OriginPC, TemplateID: template.NewID(), Agent: request.AgentCodex,
+		Instruction: "行列式を3分で", State: request.StateRunning, QueuePosition: 0, Revision: 2,
+		CreatedAt: createdAt, StartedAt: startedAt,
+	})
+	resetAt := createdAt.Add(time.Hour)
+	limited := QueueProgress{
+		RequestID: running.ID(), Stage: request.StageVoice, LastLine: "声を作っています",
+		Limits: make(map[agentconnection.Agent]time.Time, 1),
+	}
+	limited.Limits[agentconnection.AgentClaudeCode] = resetAt
+	runningOut := RequestOutput{
+		ID: running.ID().String(), Kind: "root_create", State: "running", QueuePosition: 0, Revision: 2, Origin: "pc",
+		Agent: "codex", Instruction: "行列式を3分で", CreatedAt: createdAt, Stage: "script", StartedAt: startedAt,
+	}
+	waitingOut := RequestOutput{
+		ID: waiting.ID().String(), Kind: "root_create", State: "waiting", QueuePosition: 2, Revision: 1,
+		Origin: "pc", Agent: "claude_code", Instruction: "行列の固有値を3分で", CreatedAt: createdAt,
+	}
 
 	tests := []struct {
-		name    string
-		queued  []QueuedRequest
-		repoErr error
-		want    []RequestOutput
-		wantErr error
+		name     string
+		queued   []QueuedRequest
+		progress QueueProgress
+		repoErr  error
+		want     []RequestOutput
+		wantErr  error
 	}{
 		{
 			name:   "記録の順のまま、題と画面に出す値を返す",
@@ -244,6 +272,20 @@ func TestRequestUsecase_List(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:     "作成中の依頼には処理役の段階と最後の1行と始めた時刻を、上限の AI の待ちの依頼には戻る時刻を入れる",
+			queued:   []QueuedRequest{{Request: running}, {Request: waiting}},
+			progress: limited,
+			want: []RequestOutput{
+				withFields(runningOut, func(o *RequestOutput) { o.Stage, o.LastLine = "voice", "声を作っています" }),
+				withFields(waitingOut, func(o *RequestOutput) { o.ResetAt = resetAt }),
+			},
+		},
+		{
+			name:   "処理役がまだ始めていない作成中の依頼は台本の段階にし、上限でない待ちの依頼に戻る時刻を入れない",
+			queued: []QueuedRequest{{Request: running}, {Request: waiting}},
+			want:   []RequestOutput{runningOut, waitingOut},
+		},
 		{name: "1つも無ければ空の一覧を返す", want: []RequestOutput{}},
 		{name: "読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
 	}
@@ -256,6 +298,8 @@ func TestRequestUsecase_List(t *testing.T) {
 				RequestRecords{Requests: &fakeRequestRepository{queued: tt.queued, err: tt.repoErr}},
 				fakeTxManager{},
 				&fakeNotifier{},
+				&fakeQueueWaker{},
+				&fakeQueueWaker{progress: tt.progress},
 			)
 
 			got, err := uc.List(t.Context())
@@ -272,6 +316,13 @@ func TestRequestUsecase_List(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withFields は、out を写して change で値を変えたものを返す。
+func withFields(out RequestOutput, change func(o *RequestOutput)) RequestOutput {
+	change(&out)
+
+	return out
 }
 
 // checkNotified は、want の知らせを順に、すべて確定の後（トランザクションの外）で呼んだかを確かめる。

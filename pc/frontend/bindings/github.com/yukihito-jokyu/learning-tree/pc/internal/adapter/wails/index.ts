@@ -4,6 +4,7 @@
 import * as AgentConnectionService from "./agentconnectionservice.js";
 import * as AppSettingService from "./appsettingservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as RequestLogService from "./requestlogservice.js";
 import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
 import * as VoiceService from "./voiceservice.js";
@@ -11,6 +12,7 @@ export {
     AgentConnectionService,
     AppSettingService,
     ProjectService,
+    RequestLogService,
     RequestService,
     TemplateService,
     VoiceService
@@ -33,6 +35,7 @@ export type {
     DeleteTemplateRequest,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
+    ListRequestLogRequest,
     PreviewDeleteProjectRequest,
     PreviewDeleteProjectResponse,
     ProjectListResponse,
@@ -41,10 +44,16 @@ export type {
     ReorderRequestRequest,
     ReorderRequestResponse,
     RequestListResponse,
+    RequestLogListResponse,
+    RequestLogResponse,
     RequestResponse,
     SaveVoiceRequest,
+    SwitchAgentRequestRequest,
+    SwitchAgentRequestResponse,
     TemplateListResponse,
     TemplateResponse,
+    TryVoiceRequest,
+    TryVoiceResponse,
     UpdateAppSettingRequest,
     UpdateDraftTemplateRequest,
     UpdateDraftTemplateResponse,
@@ -56,7 +65,9 @@ export type {
     UpdateTemplateResponse,
     VoiceEngineResponse,
     VoicePageResponse,
+    VoiceRecommendationResponse,
     VoiceResponse,
     VoiceSelection,
+    VoiceSpecResponse,
     VoicevoxSpeakerResponse
 } from "./models.js";

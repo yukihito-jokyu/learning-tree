@@ -10,7 +10,7 @@ import { errorMessage } from "../../error-messages";
 import { useSaveVoiceMutation } from "../../queries/voice";
 import { isCloneEngine, useVoiceDefault } from "./use-voice-default";
 
-// 画面に出すエンジンの名前と説明。文はデザインの Voice.dc.html に合わせる（勧めるエンジンの「(おすすめ)」は性能を調べる #47 で足す）
+// 画面に出すエンジンの名前と説明。文はデザインの Voice.dc.html に合わせる（勧めるエンジンの「(おすすめ)」は use-voice-spec.ts で付ける）
 const engineTexts = [
   { value: "voxcpm2", label: "VoxCPM2", description: "声がよく似ます。動かしている間はメモリを約14GB使います。" },
   { value: "omnivoice", label: "OmniVoice", description: "メモリの少ないPC向けです。約4GB使います。" },
@@ -19,7 +19,14 @@ const engineTexts = [
 
 export type EngineStatus = { kind: "success" | "warning"; text: string };
 
-export type EngineOption = { value: string; label: string; description: string; status: EngineStatus };
+// disabled は、このPCでは使えないエンジン（性能が足りない）。use-voice-spec.ts が決める
+export type EngineOption = {
+  value: string;
+  label: string;
+  description: string;
+  status: EngineStatus;
+  disabled?: boolean;
+};
 
 export type VoiceRow = { name: string; meta: string; transcript: string; isDefault: boolean };
 

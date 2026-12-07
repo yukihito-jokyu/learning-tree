@@ -27,6 +27,8 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 		// 止めるまでに知らせた Claude Code の状態
 		wantStates []string
 		wantDelays []time.Duration
+		// 処理役を起こした回数（connected になった回数）
+		wantWoken int
 	}{
 		{
 			name:       "初めのやり取りとログインが通ると connected になる",
@@ -34,6 +36,15 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			wantCalls:  1,
 			want:       AgentConnectionOutput{Agent: "claude_code", State: "connected"},
 			wantStates: []string{"connecting", "connected"},
+			wantWoken:  1,
+		},
+		{
+			name:       "つながった後のセッションでログインが要ると分かると、理由を付けて disconnected にし、自動ではつなぎ直さない",
+			results:    []fakeConnectResult{{drop: closedChan(), dropReason: agentconnection.ReasonLoginRequired}, {}},
+			wantCalls:  1,
+			want:       AgentConnectionOutput{Agent: "claude_code", State: "disconnected", Reason: "login_required"},
+			wantStates: []string{"connecting", "connected", "disconnected"},
+			wantWoken:  1,
 		},
 		{
 			name:       "ログインが要ると理由を付けて disconnected にし、自動ではつなぎ直さない",
@@ -62,6 +73,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 				"connecting", "disconnected", "connecting", "disconnected", "connecting", "connected",
 			},
 			wantDelays: []time.Duration{5 * time.Second, 10 * time.Second},
+			wantWoken:  1,
 		},
 		{
 			name: "続けて失敗すると間隔は60秒で止まる",
@@ -89,6 +101,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 				60 * time.Second,
 				60 * time.Second,
 			},
+			wantWoken: 1,
 		},
 		{
 			name: "つながった後に部品が終わると disconnected にし、5秒後につなぎ直す。間隔は初めに戻る",
@@ -105,6 +118,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 				"connecting", "disconnected", "connecting", "connected",
 			},
 			wantDelays: []time.Duration{5 * time.Second, 5 * time.Second, 10 * time.Second},
+			wantWoken:  2,
 		},
 		{
 			name:       "理由の無いエラーは初めのやり取りの失敗としてつなぎ直す",
@@ -113,6 +127,7 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 			want:       AgentConnectionOutput{Agent: "claude_code", State: "connected"},
 			wantStates: []string{"connecting", "disconnected", "connecting", "connected"},
 			wantDelays: []time.Duration{5 * time.Second},
+			wantWoken:  1,
 		},
 	}
 
@@ -131,7 +146,8 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 				return run.client.callCount(claude) == tt.wantCalls &&
 					connectionOf(t, run.uc, claude) == tt.want &&
 					slices.Equal(run.notifier.connectionStates(claude), tt.wantStates) &&
-					connectionOf(t, run.uc, agentconnection.AgentCodex).Reason == "login_required"
+					connectionOf(t, run.uc, agentconnection.AgentCodex).Reason == "login_required" &&
+					run.waker.count() == tt.wantWoken
 			})
 
 			run.stop()
@@ -382,6 +398,7 @@ type connectionsRun struct {
 	client   *fakeAgentClient
 	notifier *fakeNotifier
 	after    *fakeAfter
+	waker    *fakeQueueWaker
 	stop     func()
 }
 
@@ -392,7 +409,8 @@ func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConn
 	client := newFakeAgentClient(results)
 	notifier := &fakeNotifier{}
 	after := &fakeAfter{}
-	uc := NewAgentConnectionUsecase(client, notifier)
+	waker := &fakeQueueWaker{}
+	uc := NewAgentConnectionUsecase(client, notifier, waker)
 	uc.after = after.after
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -416,7 +434,7 @@ func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConn
 		}
 	}
 
-	return connectionsRun{uc: uc, client: client, notifier: notifier, after: after, stop: stop}
+	return connectionsRun{uc: uc, client: client, notifier: notifier, after: after, waker: waker, stop: stop}
 }
 
 // assertStopped は、止めた後に、どの作成の AI も disconnected で、つながった部品が全部終わっていることを確かめる。

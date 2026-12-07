@@ -140,6 +140,13 @@ export interface DuplicateTemplateResponse {
 }
 
 /**
+ * ListRequestLogRequest は、ログを読む依頼の ID。
+ */
+export interface ListRequestLogRequest {
+    "requestId": string;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */
@@ -211,9 +218,32 @@ export interface RequestListResponse {
 }
 
 /**
+ * RequestLogListResponse は画面に返す依頼のログ。書いた順に並ぶ。
+ */
+export interface RequestLogListResponse {
+    "items": RequestLogResponse[] | null;
+}
+
+/**
+ * RequestLogResponse は画面に返す依頼のログの1行。Level は info・warn・error のどれか。
+ */
+export interface RequestLogResponse {
+    "seq": number;
+
+    /**
+     * At は書いた日時（UTC のミリ秒）
+     */
+    "at": number;
+    "level": string;
+    "message": string;
+}
+
+/**
  * RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
  * 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
  * device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+ * stage（script・voice・export のどれか）・startedAt・lastLine は作成中の依頼だけに、resetAt は待ちの依頼の作成の AI が
+ * 利用の上限に当たっているときだけに入れ、ほかは null（設計書の op=queue の stage・started_at と、PC の画面の最後の1行と戻る時刻）。
  */
 export interface RequestResponse {
     "id": string;
@@ -227,6 +257,18 @@ export interface RequestResponse {
     "instruction": string | null;
     "errorSummary": string | null;
     "createdAt": number;
+    "stage": string | null;
+
+    /**
+     * StartedAt は処理役が取り出した日時（UTC のミリ秒）
+     */
+    "startedAt": number | null;
+    "lastLine": string | null;
+
+    /**
+     * ResetAt は上限が戻る日時（UTC のミリ秒）
+     */
+    "resetAt": number | null;
 }
 
 /**
@@ -234,6 +276,25 @@ export interface RequestResponse {
  */
 export interface SaveVoiceRequest {
     "selection": VoiceSelection;
+}
+
+/**
+ * SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
+ * （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
+ * ExpectedRevision は画面が持っている版。
+ */
+export interface SwitchAgentRequestRequest {
+    "requestId": string;
+    "expectedRevision": number;
+    "agent": string;
+}
+
+/**
+ * SwitchAgentRequestResponse は、作成の AI を変えた依頼の版と待ちの並び。
+ */
+export interface SwitchAgentRequestResponse {
+    "revision": number;
+    "queuePosition": number;
 }
 
 /**
@@ -261,6 +322,21 @@ export interface TemplateResponse {
      * UpdatedAt は最後に保存した日時（UTC のミリ秒）
      */
     "updatedAt": number;
+}
+
+/**
+ * TryVoiceRequest は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+ */
+export interface TryVoiceRequest {
+    "text": string;
+    "selection": VoiceSelection;
+}
+
+/**
+ * TryVoiceResponse は、試しに読んだ WAV。Wav は WAV のバイト列の base64（設計書の「試しに読む」の wav。必須で NULL 不可）。
+ */
+export interface TryVoiceResponse {
+    "wav": string;
 }
 
 /**
@@ -367,15 +443,26 @@ export interface VoiceEngineResponse {
 
 /**
  * VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
- * 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
  */
 export interface VoicePageResponse {
+    "spec": VoiceSpecResponse;
+    "recommended": VoiceRecommendationResponse;
     "selection": VoiceSelection;
     "engines": VoiceEngineResponse[] | null;
     "voices": VoiceResponse[] | null;
     "voicevoxVersion": string;
     "voicevoxSpeakers": VoicevoxSpeakerResponse[] | null;
     "error": string;
+}
+
+/**
+ * VoiceRecommendationResponse は、勧めるエンジン（設計書の「声の画面の値を読む」の recommended）。
+ * Clone は録音から声を作れる PC か、Reason は学習者に見せる理由の文。
+ */
+export interface VoiceRecommendationResponse {
+    "engine": string;
+    "clone": boolean;
+    "reason": string;
 }
 
 /**
@@ -396,6 +483,19 @@ export interface VoiceSelection {
     "voice": string;
     "speaker": number;
     "voicevoxUrl": string;
+}
+
+/**
+ * VoiceSpecResponse は、PC の性能（設計書の「声の画面の値を読む」の spec）。MemoryGiB と VRAMGiB は小数1桁の GiB で、
+ * 読めなかったか無いときは 0。
+ */
+export interface VoiceSpecResponse {
+    "os": string;
+    "arch": string;
+    "cpu": string;
+    "memoryGiB": number;
+    "gpu": string;
+    "vramGiB": number;
 }
 
 /**

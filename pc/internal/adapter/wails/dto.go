@@ -1,6 +1,10 @@
 package wails
 
-import "github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
+import (
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
+)
 
 // UpdateAppSettingRequest は設定を1つ保存するときの入力。
 type UpdateAppSettingRequest struct {
@@ -107,6 +111,17 @@ func newProjectResponse(out usecase.ProjectOutput) ProjectResponse {
 	}
 }
 
+// millisOrNil は、時刻を UTC のミリ秒にする。ゼロの値は null にする。
+func millisOrNil(t time.Time) *int64 {
+	if t.IsZero() {
+		return nil
+	}
+
+	ms := t.UnixMilli()
+
+	return &ms
+}
+
 // nilIfEmpty は、空の文字列を null にする。
 func nilIfEmpty(s string) *string {
 	if s == "" {
@@ -146,6 +161,8 @@ type CreateRequestResponse struct {
 // RequestResponse は画面に返す作成キューの依頼の1件（設計書の「記録を読み取る」の op=queue の依頼）。
 // 各依頼に作成の AI を示し、選んだ依頼の指示文を見せるので、agent と instruction も入れる（画面の「作成キュー」）。
 // device_name はスマホから頼めるようにする issue で足す。agent・instruction・errorSummary は、無ければ null。
+// stage（script・voice・export のどれか）・startedAt・lastLine は作成中の依頼だけに、resetAt は待ちの依頼の作成の AI が
+// 利用の上限に当たっているときだけに入れ、ほかは null（設計書の op=queue の stage・started_at と、PC の画面の最後の1行と戻る時刻）。
 type RequestResponse struct {
 	ID            string  `json:"id"`
 	Kind          string  `json:"kind"`
@@ -158,6 +175,12 @@ type RequestResponse struct {
 	Instruction   *string `json:"instruction"`
 	ErrorSummary  *string `json:"errorSummary"`
 	CreatedAt     int64   `json:"createdAt"`
+	Stage         *string `json:"stage"`
+	// StartedAt は処理役が取り出した日時（UTC のミリ秒）
+	StartedAt *int64  `json:"startedAt"`
+	LastLine  *string `json:"lastLine"`
+	// ResetAt は上限が戻る日時（UTC のミリ秒）
+	ResetAt *int64 `json:"resetAt"`
 }
 
 // RequestListResponse は画面に返す作成キューの依頼の一覧。取り消し済みを除き、待ちの並びの順に並ぶ。
@@ -180,6 +203,10 @@ func newRequestListResponse(out *usecase.RequestListOutput) RequestListResponse 
 			Instruction:   nilIfEmpty(item.Instruction),
 			ErrorSummary:  nilIfEmpty(item.ErrorSummary),
 			CreatedAt:     item.CreatedAt.UnixMilli(),
+			Stage:         nilIfEmpty(item.Stage),
+			StartedAt:     millisOrNil(item.StartedAt),
+			LastLine:      nilIfEmpty(item.LastLine),
+			ResetAt:       millisOrNil(item.ResetAt),
 		})
 	}
 
@@ -210,6 +237,21 @@ type UpdateRequestRequest struct {
 
 // UpdateRequestResponse は、指示文を直した依頼の版と待ちの並び。
 type UpdateRequestResponse struct {
+	Revision      int64 `json:"revision"`
+	QueuePosition int64 `json:"queuePosition"`
+}
+
+// SwitchAgentRequestRequest は、待ちの依頼の作成の AI を変えるときの入力
+// （設計書の「待ちの依頼を並べ替える・指示文を直す・AIを変える」の op=set_agent）。Agent は claude_code か codex。
+// ExpectedRevision は画面が持っている版。
+type SwitchAgentRequestRequest struct {
+	RequestID        string `json:"requestId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Agent            string `json:"agent"`
+}
+
+// SwitchAgentRequestResponse は、作成の AI を変えた依頼の版と待ちの並び。
+type SwitchAgentRequestResponse struct {
 	Revision      int64 `json:"revision"`
 	QueuePosition int64 `json:"queuePosition"`
 }
@@ -277,6 +319,39 @@ type DuplicateTemplateResponse struct {
 // DeleteTemplateRequest はテンプレートを削除するときの入力（設計書の「テンプレートを削除する」）。
 type DeleteTemplateRequest struct {
 	TemplateID string `json:"templateId"`
+}
+
+// ListRequestLogRequest は、ログを読む依頼の ID。
+type ListRequestLogRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// RequestLogResponse は画面に返す依頼のログの1行。Level は info・warn・error のどれか。
+type RequestLogResponse struct {
+	Seq int64 `json:"seq"`
+	// At は書いた日時（UTC のミリ秒）
+	At      int64  `json:"at"`
+	Level   string `json:"level"`
+	Message string `json:"message"`
+}
+
+// RequestLogListResponse は画面に返す依頼のログ。書いた順に並ぶ。
+type RequestLogListResponse struct {
+	Items []RequestLogResponse `json:"items"`
+}
+
+func newRequestLogListResponse(out *usecase.RequestLogListOutput) RequestLogListResponse {
+	res := RequestLogListResponse{Items: make([]RequestLogResponse, 0, len(out.Items))}
+	for _, item := range out.Items {
+		res.Items = append(res.Items, RequestLogResponse{
+			Seq:     item.Seq,
+			At:      item.At.UnixMilli(),
+			Level:   item.Level,
+			Message: item.Message,
+		})
+	}
+
+	return res
 }
 
 // TemplateResponse は画面に返すテンプレートの一覧の1件（設計書の「記録を読み取る」の op=templates の、表示に要る列）。
@@ -352,6 +427,17 @@ type SaveVoiceRequest struct {
 	Selection VoiceSelection `json:"selection"`
 }
 
+// TryVoiceRequest は、試しに読むときの入力（設計書の「試しに読む（VoiceService.Try）」の text と selection）。
+type TryVoiceRequest struct {
+	Text      string         `json:"text"`
+	Selection VoiceSelection `json:"selection"`
+}
+
+// TryVoiceResponse は、試しに読んだ WAV。Wav は WAV のバイト列の base64（設計書の「試しに読む」の wav。必須で NULL 不可）。
+type TryVoiceResponse struct {
+	Wav string `json:"wav"`
+}
+
 // VoiceEngineResponse は、local-tts の doctor のエンジンの1つ。
 type VoiceEngineResponse struct {
 	Engine    string `json:"engine"`
@@ -379,19 +465,52 @@ type VoicevoxSpeakerResponse struct {
 	NonCommercial bool   `json:"nonCommercial"`
 }
 
+// VoiceSpecResponse は、PC の性能（設計書の「声の画面の値を読む」の spec）。MemoryGiB と VRAMGiB は小数1桁の GiB で、
+// 読めなかったか無いときは 0。
+type VoiceSpecResponse struct {
+	OS        string  `json:"os"`
+	Arch      string  `json:"arch"`
+	CPU       string  `json:"cpu"`
+	MemoryGiB float64 `json:"memoryGiB"`
+	GPU       string  `json:"gpu"`
+	VRAMGiB   float64 `json:"vramGiB"`
+}
+
+// VoiceRecommendationResponse は、勧めるエンジン（設計書の「声の画面の値を読む」の recommended）。
+// Clone は録音から声を作れる PC か、Reason は学習者に見せる理由の文。
+type VoiceRecommendationResponse struct {
+	Engine string `json:"engine"`
+	Clone  bool   `json:"clone"`
+	Reason string `json:"reason"`
+}
+
 // VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
-// 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
 type VoicePageResponse struct {
-	Selection        VoiceSelection             `json:"selection"`
-	Engines          *[]VoiceEngineResponse     `json:"engines"`
-	Voices           *[]VoiceResponse           `json:"voices"`
-	VoicevoxVersion  string                     `json:"voicevoxVersion"`
-	VoicevoxSpeakers *[]VoicevoxSpeakerResponse `json:"voicevoxSpeakers"`
-	Error            string                     `json:"error"`
+	Spec             VoiceSpecResponse           `json:"spec"`
+	Recommended      VoiceRecommendationResponse `json:"recommended"`
+	Selection        VoiceSelection              `json:"selection"`
+	Engines          *[]VoiceEngineResponse      `json:"engines"`
+	Voices           *[]VoiceResponse            `json:"voices"`
+	VoicevoxVersion  string                      `json:"voicevoxVersion"`
+	VoicevoxSpeakers *[]VoicevoxSpeakerResponse  `json:"voicevoxSpeakers"`
+	Error            string                      `json:"error"`
 }
 
 func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 	res := VoicePageResponse{
+		Spec: VoiceSpecResponse{
+			OS:        out.Spec.OS,
+			Arch:      out.Spec.Arch,
+			CPU:       out.Spec.CPU,
+			MemoryGiB: out.Spec.MemoryGiB,
+			GPU:       out.Spec.GPU,
+			VRAMGiB:   out.Spec.VRAMGiB,
+		},
+		Recommended: VoiceRecommendationResponse{
+			Engine: out.Recommended.Engine,
+			Clone:  out.Recommended.Clone,
+			Reason: out.Recommended.Reason,
+		},
 		Selection: VoiceSelection{
 			Engine:      out.Selection.Engine,
 			Voice:       out.Selection.Voice,

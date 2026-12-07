@@ -679,7 +679,7 @@ CREATE TABLE projects (
 | フォルダ | 相手 | 満たす port |
 |---|---|---|
 | `acp` | 作成の AI（Claude Code・Codex。Agent Client Protocol） | `AgentClient` |
-| `command` | motion-deck・local-tts・FFmpeg の命令 | `CommandRunner`・`LocalTTSClient`（local-tts の doctor と登録した声）・`RecordingConverter`（録音を WAV にして長さを測る FFmpeg） |
+| `command` | motion-deck・local-tts・FFmpeg の命令と、PC の性能を読む OS の命令（sysctl・nvidia-smi） | `CommandRunner`・`LocalTTSClient`（local-tts の doctor と登録した声）・`MachineClient`（PC の性能）・`RecordingConverter`（録音を WAV にして長さを測る FFmpeg） |
 | `relay` | 取り次ぎ役（WebSocket） | `RelayClient` |
 | `youtube` | YouTube Data API | `YouTubeClient` |
 | `keyring` | OS の資格情報の保管（go-keyring） | `CredentialStore` |

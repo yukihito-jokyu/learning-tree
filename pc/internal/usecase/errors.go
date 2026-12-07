@@ -15,6 +15,10 @@ import (
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
 var ErrRevisionConflict = errors.New("usecase: revision conflict")
 
+// codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
+// 設計書の声の道具（「声の道具：この依頼の声と使える声を返す」など）の TTS_NOT_READY と同じ意味なので、名前をそのまま使う。
+const codeTTSNotReady = "TTS_NOT_READY"
+
 // local-tts を使えない理由のうち、学習者に入れ方を伝えられるもの。LocalTTSClient がこれで包んで返す。
 var (
 	// ErrLocalTTSMissing は、local-tts がアプリのデータのフォルダにまだ無いことを表す。
@@ -23,6 +27,8 @@ var (
 	ErrUVMissing = errors.New("usecase: uv missing")
 	// ErrShellNoAnswer は、学習者のシェルが uv や FFmpeg の場所を答えなかったことを表す。
 	ErrShellNoAnswer = errors.New("usecase: shell gave no answer")
+	// ErrVoicevoxNotRunning は、VOICEVOX ENGINE が答えないか、合成の途中で止まったことを表す。
+	ErrVoicevoxNotRunning = errors.New("usecase: voicevox not running")
 )
 
 // FolderError は、フォルダを作れなかったことを表す。Reason は OS の返した理由。
@@ -100,6 +106,11 @@ var errorCodes = []struct {
 	{err: voice.ErrInvalidSelectionVoice, code: "VOICE_INVALID_SELECTION_VOICE"},
 	{err: voice.ErrInvalidSelectionSpeaker, code: "VOICE_INVALID_SELECTION_SPEAKER"},
 	{err: voice.ErrInvalidSelectionVoicevoxURL, code: "VOICE_INVALID_SELECTION_VOICEVOX_URL"},
+	{err: voice.ErrInvalidText, code: "VOICE_INVALID_TEXT"},
+	{err: ErrLocalTTSMissing, code: codeTTSNotReady},
+	{err: ErrUVMissing, code: codeTTSNotReady},
+	{err: ErrShellNoAnswer, code: codeTTSNotReady},
+	{err: ErrVoicevoxNotRunning, code: "VOICEVOX_NOT_RUNNING"},
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 }

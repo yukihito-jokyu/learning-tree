@@ -5,7 +5,9 @@ import { Select } from "@learning-tree/ui/components/select";
 import { CheckIcon } from "@learning-tree/ui/icons/check";
 import { TriangleAlertIcon } from "@learning-tree/ui/icons/triangle-alert";
 import { SettingsPanel } from "./settings-panel";
+import { TryIcon } from "./try-icon";
 import type { EngineOption, EngineStatus, SpeakerOption } from "./use-voice-selection";
+import { tryLockedClass, tryingText } from "./use-voice-try";
 
 type VoiceEnginePanelProps = {
   engine: string;
@@ -18,6 +20,10 @@ type VoiceEnginePanelProps = {
   credit: string | null;
   nonCommercial: boolean;
   onRecheck: () => void;
+  // 「試しに聞く」。trying は VOICEVOX の話者を読ませている間、tryLocked はどれかの声を読ませている間
+  onTry: () => void;
+  trying: boolean;
+  tryLocked: boolean;
 };
 
 // 状態は色だけでなく印と文でも示す（晴天の決まり）
@@ -36,7 +42,7 @@ function StatusBadge({ status }: { status: EngineStatus }) {
 }
 
 // 使うエンジンの区画。3つのエンジンを準備の状態と並べ、VOICEVOX を選んでいるときは話者と表記、
-// または「VOICEVOX が起動していません」と「確かめ直す」を出す（デザインの Voice.dc.html）
+// 「試しに聞く」、または「VOICEVOX が起動していません」と「確かめ直す」を出す（デザインの Voice.dc.html）
 export function VoiceEnginePanel({
   engine,
   engineOptions,
@@ -47,10 +53,15 @@ export function VoiceEnginePanel({
   credit,
   nonCommercial,
   onRecheck,
+  onTry,
+  trying,
+  tryLocked,
 }: VoiceEnginePanelProps) {
   return (
     <SettingsPanel headingId="voice-engine-heading" title="使うエンジン">
-      <p className="text-label text-muted-foreground">動画のナレーションを作るエンジンです。</p>
+      <p className="text-label text-muted-foreground">
+        動画のナレーションを作るエンジンです。PCの性能を調べて、おすすめを選んであります。
+      </p>
       <Radio
         legend="エンジン"
         legendClassName="sr-only"
@@ -72,7 +83,7 @@ export function VoiceEnginePanel({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 items-end gap-3">
                 <Select
                   label="話者"
                   value={speaker}
@@ -86,7 +97,20 @@ export function VoiceEnginePanel({
                     </option>
                   ))}
                 </Select>
+                {/* 読ませている間は押したボタンを残し、押せないことを aria-disabled と Button の disabled と同じ見た目で示す
+                    （フォーカスを落とさない）。読ませている間は Button の pending と同じ回転の印にする */}
+                <Button
+                  variant="outline"
+                  className={`justify-self-start ${tryLockedClass}`}
+                  aria-disabled={tryLocked ? true : undefined}
+                  aria-busy={trying ? true : undefined}
+                  onClick={onTry}
+                >
+                  <TryIcon trying={trying} play />
+                  試しに聞く
+                </Button>
               </div>
+              {trying ? <output className="text-caption text-muted-foreground">{tryingText}</output> : null}
               {nonCommercial ? (
                 <Badge kind="warning" className="self-start">
                   <TriangleAlertIcon />

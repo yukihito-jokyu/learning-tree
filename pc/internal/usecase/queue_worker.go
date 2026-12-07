@@ -1,0 +1,757 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+)
+
+const (
+	// usageLimitRetry は、上限が戻る時刻が答えに無いか今より後でないときに、もう一度試すまでの時間
+	// （設計書の「作成の処理役が依頼を1本ずつ処理する」の6）。
+	usageLimitRetry = time.Hour
+	// progressInterval は、作成中の進み具合（最後の1行）を画面へ知らせる間隔の下限。文が続けて届いても知らせを詰めない。
+	progressInterval = time.Second
+)
+
+var (
+	// errClaimLost は、取り出そうとした間に、別の取り出しが勝ったか依頼が変わっていて、取り出さなかったこと。
+	errClaimLost = errors.New("usecase: claim lost")
+	// errToolCheck は、道具がそろっているかを確かめられなかったこと（学習者のシェルの初期化の失敗など）。
+	errToolCheck = errors.New("usecase: check tools")
+)
+
+// 失敗の要約と中断の理由（一覧に出す1行と、ログの最後の行）。
+const (
+	summaryInterrupted  = "PCアプリが止まったため中断した"
+	summaryShutdown     = "PCアプリを終了したため中断した"
+	summaryDisconnected = "作成のAIとの接続が切れた"
+	summaryLoginNeeded  = "作成のAIにログインが要る"
+	summaryNoKind       = "この種類の依頼はまだ作れない"
+	noticeMissingTools  = "作成に要る道具が足りないため、作成を止めています。"
+	noticeToolCheck     = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
+	noticeWorkerFailed  = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
+)
+
+// QueueWorkerRecords は、QueueWorker が読み書きする記録。
+type QueueWorkerRecords struct {
+	Requests     RequestQueueRepository
+	Videos       VideoRepository
+	Projects     ProjectRepository
+	Settings     AppSettingRepository
+	QueueControl QueueControlRepository
+	Logs         RequestLogRepository
+}
+
+// QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
+type QueueWorkerClients struct {
+	Agents   AgentSessionClient
+	Commands CommandRunner
+	Folders  FolderClient
+}
+
+// QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
+// アプリに1つだけ置く。取り出し・外への呼び出し・結果の保存を、3つに分けて行う。
+type QueueWorker struct {
+	records  QueueWorkerRecords
+	clients  QueueWorkerClients
+	tx       TxManager
+	notifier Notifier
+	now      func() time.Time
+	after    func(d time.Duration) <-chan time.Time
+	wake     chan struct{}
+
+	mu         sync.Mutex
+	running    *runProgress
+	limits     map[agentconnection.Agent]time.Time
+	lastNotice string
+}
+
+// runProgress は、作成中の依頼の進み具合。メモリにだけ持つ。
+type runProgress struct {
+	requestID  request.ID
+	stage      request.Stage
+	lastLine   string
+	notifiedAt time.Time
+}
+
+// outcome は、1本の実行の結果。
+type outcome struct {
+	kind       outcomeKind
+	summary    string
+	durationMs int64
+	resetAt    time.Time
+}
+
+type outcomeKind int
+
+const (
+	outcomeDone outcomeKind = iota
+	outcomeFailed
+	outcomePostponed
+)
+
+// NewQueueWorker は QueueWorker を作る。
+func NewQueueWorker(
+	records QueueWorkerRecords,
+	clients QueueWorkerClients,
+	tx TxManager,
+	notifier Notifier,
+) *QueueWorker {
+	return &QueueWorker{
+		records:  records,
+		clients:  clients,
+		tx:       tx,
+		notifier: notifier,
+		now:      time.Now,
+		after:    time.After,
+		wake:     make(chan struct{}, 1),
+		limits:   make(map[agentconnection.Agent]time.Time, len(agentconnection.Agents())),
+	}
+}
+
+// Wake は処理役を起こす。もう起こしてあれば何もしない。
+func (w *QueueWorker) Wake() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run は、初めに起動の回復処理で前に止まったときの作成中の依頼を失敗にし、それから起こされるたびに取り出せる依頼を1本ずつ作る。
+// 待ちが無ければ、Wake か上限が戻る時刻か ctx の停止まで待つ。回復処理ができなければ、依頼を取り出さずに戻る。
+// ctx が止まったら新しい依頼を取り出さず、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）。
+func (w *QueueWorker) Run(ctx context.Context) error {
+	if err := w.failLeftRunning(ctx); err != nil {
+		return fmt.Errorf("recover queue: %w", err)
+	}
+
+	for {
+		w.drain(ctx)
+
+		if ctx.Err() != nil {
+			break
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-w.wake:
+		case <-w.limitTimer():
+		}
+
+		if ctx.Err() != nil {
+			break
+		}
+	}
+
+	if err := w.clients.Commands.StopVoiceServer(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("stop voice server: %w", err)
+	}
+
+	return nil
+}
+
+// Progress は、作成中の依頼の段階と作成の AI の最後の1行と、いま利用の上限に当たっている作成の AI と戻る時刻を返す。
+func (w *QueueWorker) Progress() QueueProgress {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	out := QueueProgress{Limits: make(map[agentconnection.Agent]time.Time, len(w.limits))}
+
+	if p := w.running; p != nil {
+		out.RequestID = p.requestID
+		out.Stage = p.stage
+		out.LastLine = p.lastLine
+	}
+
+	now := w.now()
+
+	for a, reset := range w.limits {
+		if now.Before(reset) {
+			out.Limits[a] = reset
+		}
+	}
+
+	return out
+}
+
+// failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」）を行う。Run の初めに1回だけ行う。
+// 作成中の依頼を失敗にしてログに中断の理由を書き、実行枠を空ける。
+func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
+	var ids []string
+
+	err := w.tx.Do(ctx, func(ctx context.Context) error {
+		now := w.now()
+
+		failedIDs, err := w.failInterrupted(ctx, now)
+		if err != nil {
+			return err
+		}
+
+		ids = failedIDs
+
+		return w.releaseHeldSlot(ctx, now)
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, id := range ids {
+		w.notifier.QueueChanged(ctx, id)
+	}
+
+	return nil
+}
+
+// drain は、取り出せる依頼が無くなるか ctx が止まるまで、1本ずつ作る。道具を確かめられないか記録を読み書きできなければ、
+// 画面に知らせて待つ。知らせの文は学習者向けにし、誤りの中身は知らせの cause でログにだけ残す。
+func (w *QueueWorker) drain(ctx context.Context) {
+	for ctx.Err() == nil {
+		more, err := w.runOnce(ctx)
+		if err != nil {
+			message := noticeWorkerFailed
+			if errors.Is(err, errToolCheck) {
+				message = noticeToolCheck
+			}
+
+			w.notifier.Notice(ctx, message, err)
+
+			return
+		}
+
+		if !more {
+			return
+		}
+	}
+}
+
+// runOnce は、取り出せる依頼があれば1本を取り出して作り、作ったかを返す。
+func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
+	qc, err := w.records.QueueControl.Find(ctx)
+	if err != nil {
+		return false, fmt.Errorf("find queue control: %w", err)
+	}
+
+	if !qc.CanClaim() {
+		return false, nil
+	}
+
+	waiting, err := w.records.Requests.ListByState(ctx, request.StateWaiting)
+	if err != nil {
+		return false, fmt.Errorf("list waiting requests: %w", err)
+	}
+
+	picked := w.pick(waiting)
+	if picked == nil {
+		return false, nil
+	}
+
+	if ok, readyErr := w.toolsReady(ctx); !ok || readyErr != nil {
+		return false, readyErr
+	}
+
+	settings, err := w.records.Settings.List(ctx)
+	if err != nil {
+		return false, fmt.Errorf("list settings: %w", err)
+	}
+
+	r, err := w.claim(
+		ctx,
+		picked.ID(),
+		appsetting.AutoAdvanceQueue(findSetting(settings, appsetting.KeyAutoAdvanceQueue)),
+	)
+	if errors.Is(err, errClaimLost) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	w.notifier.QueueChanged(ctx, r.ID().String())
+	w.execute(ctx, r)
+
+	return true, nil
+}
+
+// pick は、待ちの依頼を並びの順に見て、最初に実行できるものを返す（設計書の「作成の処理役が依頼を1本ずつ処理する」の3）。
+// 作成の AI が要る依頼は、その AI とつながっていて上限に当たっていないときだけ選び、ほかの AI へは移さない。
+func (w *QueueWorker) pick(waiting []*request.Request) *request.Request {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	now := w.now()
+
+	for _, r := range waiting {
+		if !r.NeedsAgent() {
+			return r
+		}
+
+		a := agentconnection.Agent(r.Agent())
+		if reset, ok := w.limits[a]; ok && now.Before(reset) {
+			continue
+		}
+
+		if w.clients.Agents.Connected(a) {
+			return r
+		}
+	}
+
+	return nil
+}
+
+// toolsReady は、このPCに要る道具がそろっているかを確かめる。足りなければ画面に足りない道具と入れ方を知らせる。
+// 同じ知らせは続けて送らない。
+func (w *QueueWorker) toolsReady(ctx context.Context) (bool, error) {
+	missing, err := w.clients.Commands.MissingTools(ctx)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errToolCheck, err)
+	}
+
+	message := ""
+	if len(missing) > 0 {
+		message = noticeMissingTools + strings.Join(missing, " ")
+	}
+
+	w.mu.Lock()
+	changed := message != w.lastNotice
+	w.lastNotice = message
+	w.mu.Unlock()
+
+	if message != "" && changed {
+		w.notifier.Notice(ctx, message, nil)
+	}
+
+	return message == "", nil
+}
+
+// failInterrupted は、作成中のまま残った依頼を失敗にし、ログに中断の理由を書いて、その ID を返す。
+func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]string, error) {
+	running, err := w.records.Requests.ListByState(ctx, request.StateRunning)
+	if err != nil {
+		return nil, fmt.Errorf("list running requests: %w", err)
+	}
+
+	ids := make([]string, 0, len(running))
+
+	for _, r := range running {
+		if err = r.Fail(summaryInterrupted, now); err != nil {
+			return nil, err
+		}
+
+		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
+			return nil, fmt.Errorf("fail interrupted request: %w", err)
+		}
+
+		if err = w.appendLog(ctx, r.ID(), requestlog.LevelError, summaryInterrupted); err != nil {
+			return nil, err
+		}
+
+		ids = append(ids, r.ID().String())
+	}
+
+	return ids, nil
+}
+
+// releaseHeldSlot は、実行枠が埋まったままなら空ける。
+func (w *QueueWorker) releaseHeldSlot(ctx context.Context, now time.Time) error {
+	qc, err := w.records.QueueControl.Find(ctx)
+	if err != nil {
+		return fmt.Errorf("find queue control: %w", err)
+	}
+
+	held := qc.RunningRequestID()
+	if held == "" {
+		return nil
+	}
+
+	if err = qc.Release(now); err != nil {
+		return err
+	}
+
+	if err = w.records.QueueControl.Release(ctx, qc, held); err != nil {
+		return fmt.Errorf("release slot: %w", err)
+	}
+
+	return nil
+}
+
+// claim は、1つのトランザクションで、実行枠を依頼で埋めて依頼を作成中にする（設計書の「作成の処理役が依頼を1本ずつ処理する」の4）。
+// 同時に別の取り出しが勝ったか、依頼が変わっていたら、何もせずに errClaimLost を返す。
+func (w *QueueWorker) claim(ctx context.Context, id request.ID, autoAdvance bool) (*request.Request, error) {
+	var claimed *request.Request
+
+	err := w.tx.Do(ctx, func(ctx context.Context) error {
+		r, err := w.records.Requests.FindByID(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find request: %w", err)
+		}
+
+		qc, err := w.records.QueueControl.Find(ctx)
+		if err != nil {
+			return fmt.Errorf("find queue control: %w", err)
+		}
+
+		now := w.now()
+		if err := r.Start(now); err != nil {
+			return err
+		}
+
+		if err := qc.Claim(r.ID(), autoAdvance, now); err != nil {
+			return err
+		}
+
+		if err := w.records.Requests.UpdateState(ctx, r); err != nil {
+			return fmt.Errorf("start request: %w", err)
+		}
+
+		if err := w.records.QueueControl.Claim(ctx, qc); err != nil {
+			return fmt.Errorf("claim slot: %w", err)
+		}
+
+		claimed = r
+
+		return nil
+	})
+
+	switch {
+	case errors.Is(err, queuecontrol.ErrSlotTaken), errors.Is(err, request.ErrInvalidTransition),
+		errors.Is(err, ErrRevisionConflict), errors.Is(err, request.ErrNotFound):
+		return nil, errClaimLost
+	case err != nil:
+		return nil, err
+	}
+
+	return claimed, nil
+}
+
+// execute は、取り出した依頼を種類に応じて実行し、結果を保存する。保存は ctx が止まっていても行う。
+func (w *QueueWorker) execute(ctx context.Context, r *request.Request) {
+	w.mu.Lock()
+	w.running = &runProgress{requestID: r.ID(), stage: request.StageScript}
+	w.mu.Unlock()
+
+	var o outcome
+	if r.Kind() == request.KindRootCreate {
+		o = w.runAgent(ctx, r)
+	} else {
+		o = outcome{kind: outcomeFailed, summary: summaryNoKind}
+	}
+
+	saveCtx := context.WithoutCancel(ctx)
+	if err := w.finish(saveCtx, r, o); err != nil {
+		w.notifier.Notice(saveCtx, noticeWorkerFailed, err)
+	}
+
+	w.mu.Lock()
+	w.running = nil
+	w.mu.Unlock()
+
+	if ctx.Err() == nil {
+		w.stopIdleVoiceServer(saveCtx, r)
+	}
+}
+
+// runAgent は、作成の AI のセッションで指示文を送り、作り終えたら出力先のフォルダを確かめる
+// （設計書の「作成のAIのセッションで指示文を送る」）。
+func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome {
+	p, err := w.records.Projects.FindByID(ctx, r.ProjectID())
+	if err != nil {
+		return failed(fmt.Sprintf("プロジェクトを読めない: %v", err))
+	}
+
+	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+	if err != nil {
+		return failed(fmt.Sprintf("動画を読めない: %v", err))
+	}
+
+	if err = w.clients.Folders.CheckWritable(ctx, p.FolderPath()); err != nil {
+		return failed("作業の場所が無いか書き込めない: " + osReason(err))
+	}
+
+	folder := filepath.Join(p.FolderPath(), filepath.FromSlash(v.FolderName()))
+
+	// 作りかけのフォルダは失敗の後も残すので、作る前に中身を消す（設計書の「作成の処理役が依頼を1本ずつ処理する」の9）
+	if err = w.clients.Folders.RemoveAll(ctx, folder); err != nil {
+		return failed("前の作りかけのフォルダを消せない: " + osReason(err))
+	}
+
+	res, err := w.clients.Agents.Prompt(ctx, AgentPrompt{
+		Agent: agentconnection.Agent(r.Agent()),
+		Cwd:   p.FolderPath(),
+		Text:  r.Prompt(folder, p.Voice()),
+	}, func(u AgentUpdate) { w.recordUpdate(ctx, r.ID(), u) })
+
+	if ctx.Err() != nil {
+		return failed(summaryShutdown)
+	}
+
+	if err != nil {
+		return w.sessionFailed(ctx, err, folder)
+	}
+
+	if res.Rejected != "" {
+		// Codex は断った後のターンを取り消しの終わり方で終えるが、取り消しではなく失敗にする（#8 の試し）
+		return failed("許可しない操作を求めたため止めた: " + res.Rejected)
+	}
+
+	if res.StopReason != "end_turn" {
+		return failed("作成のAIが作り終えずに止まった: " + res.StopReason)
+	}
+
+	got, err := w.clients.Commands.InspectVideo(ctx, folder)
+	if err != nil {
+		return failed("出力先のフォルダに動画がそろっていない: " + err.Error())
+	}
+
+	return outcome{kind: outcomeDone, durationMs: got.DurationMs}
+}
+
+// sessionFailed は、セッションが答えを返せなかったときの結果を決める。上限なら待ちに戻し、作りかけのフォルダを消す。
+func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder string) outcome {
+	se, ok := errors.AsType[*agentconnection.SessionError](err)
+	if !ok {
+		return failed("作成のAIに指示文を送れない: " + err.Error())
+	}
+
+	switch se.Failure {
+	case agentconnection.FailureUsageLimited:
+		// 戻る時刻が無いか今より後でなければ（時計のずれや古い文）、すぐ取り出し直さないよう1時間後にする
+		reset := se.ResetAt
+		if now := w.now(); !reset.After(now) {
+			reset = now.Add(usageLimitRetry)
+		}
+
+		if rmErr := w.clients.Folders.RemoveAll(ctx, folder); rmErr != nil {
+			return failed("作りかけのフォルダを消せない: " + osReason(rmErr))
+		}
+
+		return outcome{kind: outcomePostponed, resetAt: reset}
+
+	case agentconnection.FailureLoginRequired:
+		return failed(summaryLoginNeeded)
+	case agentconnection.FailureDisconnected:
+		return failed(summaryDisconnected)
+	case agentconnection.FailureRPCError:
+		return failed("作成のAIがエラーを返した: " + se.Error())
+	}
+
+	return failed(se.Error())
+}
+
+// recordUpdate は、セッションの進み具合を、ログに書き、作成中の段階と最後の1行に写す。
+// 段階が変わったときと、前の知らせから progressInterval 過ぎたときだけ画面へ知らせる。
+func (w *QueueWorker) recordUpdate(ctx context.Context, id request.ID, u AgentUpdate) {
+	//nolint:errcheck // 進み具合の1行で、書けずに落ちても依頼の結果は変わらないので、作成を続ける
+	_ = w.appendLog(context.WithoutCancel(ctx), id, requestlog.LevelInfo, string(u.Kind)+": "+u.Text)
+
+	now := w.now()
+
+	w.mu.Lock()
+
+	p := w.running
+	if p == nil || p.requestID != id {
+		w.mu.Unlock()
+
+		return
+	}
+
+	stageChanged := false
+
+	switch u.Kind {
+	case AgentUpdateMessage:
+		if line := strings.TrimSpace(u.Text); line != "" {
+			p.lastLine = line
+		}
+
+	case AgentUpdateTool:
+		if s := request.StageForTool(u.Text); s != p.stage {
+			p.stage = s
+			stageChanged = true
+		}
+
+	case AgentUpdatePermission:
+	}
+
+	notify := stageChanged || now.Sub(p.notifiedAt) >= progressInterval
+	if notify {
+		p.notifiedAt = now
+	}
+
+	w.mu.Unlock()
+
+	if notify {
+		w.notifier.QueueChanged(ctx, id.String())
+	}
+}
+
+// finish は、1つのトランザクションで、結果と依頼の状態を保存し、実行枠を空ける（設計書の「作成の処理役が依頼を1本ずつ処理する」の8・9と6）。
+func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o outcome) error {
+	var projectID string
+
+	err := w.tx.Do(ctx, func(ctx context.Context) error {
+		r, err := w.records.Requests.FindByID(ctx, claimed.ID())
+		if err != nil {
+			return fmt.Errorf("find request: %w", err)
+		}
+
+		now := w.now()
+
+		if err = w.settle(ctx, r, o, now); err != nil {
+			return err
+		}
+
+		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
+			return fmt.Errorf("save request state: %w", err)
+		}
+
+		qc, err := w.records.QueueControl.Find(ctx)
+		if err != nil {
+			return fmt.Errorf("find queue control: %w", err)
+		}
+
+		if err := qc.Release(now); err != nil {
+			return err
+		}
+
+		if err := w.records.QueueControl.Release(ctx, qc, r.ID()); err != nil {
+			return fmt.Errorf("release slot: %w", err)
+		}
+
+		projectID = r.ProjectID().String()
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	w.notifier.QueueChanged(ctx, claimed.ID().String())
+
+	switch o.kind {
+	case outcomeDone:
+		w.notifier.MapChanged(ctx, projectID)
+	case outcomePostponed:
+		w.mu.Lock()
+		w.limits[agentconnection.Agent(claimed.Agent())] = o.resetAt
+		w.mu.Unlock()
+
+	case outcomeFailed:
+	}
+
+	return nil
+}
+
+// settle は、結果に応じて依頼（と完了なら動画）を次の状態にし、ログを書く。
+func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	switch o.kind {
+	case outcomeDone:
+		v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+		if err != nil {
+			return fmt.Errorf("find video: %w", err)
+		}
+
+		if err := v.MarkReady(o.durationMs, now); err != nil {
+			return err
+		}
+
+		if err := w.records.Videos.MarkReady(ctx, v); err != nil {
+			return fmt.Errorf("mark video ready: %w", err)
+		}
+
+		if err := r.Complete(now); err != nil {
+			return err
+		}
+
+		return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "完了した")
+
+	case outcomePostponed:
+		if err := r.Postpone(); err != nil {
+			return err
+		}
+
+		return w.appendLog(ctx, r.ID(), requestlog.LevelWarn,
+			"作成のAIが利用の上限に当たったため待ちに戻した。戻る時刻: "+o.resetAt.Format(time.RFC3339))
+
+	case outcomeFailed:
+	}
+
+	if err := r.Fail(o.summary, now); err != nil {
+		return err
+	}
+
+	return w.appendLog(ctx, r.ID(), requestlog.LevelError, o.summary)
+}
+
+// stopIdleVoiceServer は、作成の AI の作成が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める
+// （設計書の「作成の処理役が依頼を1本ずつ処理する」の10）。止められなければ、その依頼のログに残す。
+func (w *QueueWorker) stopIdleVoiceServer(ctx context.Context, r *request.Request) {
+	if !r.NeedsAgent() {
+		return
+	}
+
+	n, err := w.records.Requests.CountActive(ctx)
+	if err != nil || n > 0 {
+		return
+	}
+
+	if err := w.clients.Commands.StopVoiceServer(ctx); err != nil {
+		//nolint:errcheck // 片付けの記録なので、書けなくても依頼の結果は変わらない
+		_ = w.appendLog(ctx, r.ID(), requestlog.LevelWarn, "音声のサーバーを止められない: "+err.Error())
+	}
+}
+
+// limitTimer は、いちばん早く戻る上限の時刻に届くチャネルを返す。上限が無ければ届かないチャネル（nil）を返す。
+func (w *QueueWorker) limitTimer() <-chan time.Time {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	now := w.now()
+
+	var next time.Time
+
+	for a, reset := range w.limits {
+		if !now.Before(reset) {
+			delete(w.limits, a)
+
+			continue
+		}
+
+		if next.IsZero() || reset.Before(next) {
+			next = reset
+		}
+	}
+
+	if next.IsZero() {
+		return nil
+	}
+
+	return w.after(next.Sub(now))
+}
+
+func (w *QueueWorker) appendLog(ctx context.Context, id request.ID, level requestlog.Level, message string) error {
+	l, err := requestlog.New(id, level, message, w.now())
+	if err != nil {
+		return err
+	}
+
+	if err := w.records.Logs.Append(ctx, l); err != nil {
+		return fmt.Errorf("append request log: %w", err)
+	}
+
+	return nil
+}
+
+func failed(summary string) outcome {
+	return outcome{kind: outcomeFailed, summary: summary}
+}

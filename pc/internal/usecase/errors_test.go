@@ -36,6 +36,18 @@ func TestDescribeError(t *testing.T) {
 			wantCode:  "TEMPLATE_NOT_FOUND",
 			wantKnown: true,
 		},
+		{
+			name:      "uv が無ければ、VOICEVOX を選んでいても TTS_NOT_READY",
+			err:       fmt.Errorf("speak: %w", ErrUVMissing),
+			wantCode:  "TTS_NOT_READY",
+			wantKnown: true,
+		},
+		{
+			name:      "VOICEVOX ENGINE が合成の途中で止まれば VOICEVOX_NOT_RUNNING",
+			err:       fmt.Errorf("speak: %w: %w: %w", ErrVoicevoxNotRunning, errFake, errFake),
+			wantCode:  "VOICEVOX_NOT_RUNNING",
+			wantKnown: true,
+		},
 		{name: "表にないエラーは fallback", err: errFake, wantCode: "SAVE_FAILED"},
 	}
 
