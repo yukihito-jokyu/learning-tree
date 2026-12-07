@@ -204,7 +204,9 @@ func (tt appToolCase) newUsecase(
 	logs := &fakeRequestLogRepository{}
 	decks := &fakeMotionDeckClient{text: tt.text, stills: tt.stills, err: tt.deckErr}
 	uc := NewAppToolUsecase(
-		fakeAppToolSessionReader{session: sess}, requests, logs, &fakeFolderClient{resolveErr: tt.resolveErr}, decks,
+		fakeAppToolSessionReader{session: sess},
+		AppToolRecords{Requests: requests, Logs: logs},
+		AppToolClients{Folders: &fakeFolderClient{resolveErr: tt.resolveErr}, Decks: decks},
 	)
 
 	return uc, decks, logs
@@ -249,6 +251,11 @@ func TestAppToolErrorCode(t *testing.T) {
 		{name: "作成中でない", input: fmt.Errorf("call: %w", ErrAppToolNotRunning), want: "NOT_RUNNING"},
 		{name: "引数の形", input: agentconnection.ErrInvalidPage, want: "INVALID_ARGUMENT"},
 		{name: "出力先の外", input: fmt.Errorf("resolve: %w", ErrOutsideFolder), want: "OUTSIDE_FOLDER"},
+		{
+			name:  "local-tts の doctor の失敗",
+			input: fmt.Errorf("x: %w: %w", ErrAppToolTTSNotReady, errFake),
+			want:  "TTS_NOT_READY",
+		},
 		{name: "命令の失敗", input: &StepError{Output: "x"}, want: "STEP_FAILED"},
 		{name: "表にない誤りも命令の失敗", input: errFake, want: "STEP_FAILED"},
 	}

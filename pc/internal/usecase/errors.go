@@ -44,6 +44,8 @@ var (
 	ErrAppToolNotRunning = errors.New("usecase: app tool request not running")
 	// ErrOutsideFolder は、パスが出力先のフォルダの外を指すことを表す。
 	ErrOutsideFolder = errors.New("usecase: outside output folder")
+	// ErrAppToolTTSNotReady は、声の道具で local-tts の doctor が失敗したことを表す（設計書の声の道具の TTS_NOT_READY）。
+	ErrAppToolTTSNotReady = errors.New("usecase: app tool local-tts not ready")
 )
 
 // StepError は、命令が0以外で終わったか起動できなかったことを表す。Output は理由と命令の出力の末尾。

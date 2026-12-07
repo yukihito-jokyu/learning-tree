@@ -63,9 +63,10 @@ func TestServeTools(t *testing.T) {
 			},
 		},
 		{
-			name:     "tools/list は4つの道具を返す",
+			name:     "tools/list は5つの道具を返し、引数の無い voice_list の required は空の配列にする",
 			requests: []string{`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
-			want:     []string{`"name":"guide"`},
+			// 答えは1通なので、最後の道具（voice_list）の説明の末尾と引数の形で確かめる
+			want: []string{`声を使う前に呼ぶ。","inputSchema":{"properties":{},"required":[],"type":"object"}}]}}`},
 		},
 		{
 			name: "tools/call は鍵と依頼の ID を付けて中核に送り、画像は base64 で返す",

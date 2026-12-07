@@ -74,6 +74,12 @@ var toolDefs = []toolDef{
 			},
 		}, argDeck),
 	},
+	{
+		Name: string(agentconnection.AppToolVoiceList),
+		Description: "この依頼の声（current）と、勧めるエンジン・エンジンの準備・登録した声・VOICEVOX の話者を JSON で返す。" +
+			"声を使う前に呼ぶ。",
+		InputSchema: objectSchema(map[string]any{}),
+	},
 }
 
 var deckSchema = map[string]any{
@@ -109,8 +115,9 @@ type toolContent struct {
 	MimeType string `json:"mimeType,omitempty"`
 }
 
+// objectSchema は、引数の形を返す。required が無ければ、null にならないよう空の配列にする。
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	return map[string]any{schemaType: "object", "properties": properties, "required": required}
+	return map[string]any{schemaType: "object", "properties": properties, "required": append([]string{}, required...)}
 }
 
 // errorResult は、誤りのコードと理由を1つの文にした isError の結果を返す。
