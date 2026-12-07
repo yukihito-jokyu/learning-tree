@@ -107,6 +107,54 @@ func TestGuardRuntime(t *testing.T) {
 	}
 }
 
+func TestWithMotionBridge(t *testing.T) {
+	t.Parallel()
+
+	script := "<script>\n" + string(motionBridge) + "</script>\n"
+
+	tests := []struct {
+		name string
+		page string
+		want string
+	}{
+		{
+			name: "最後の body の閉じタグの前に差し込む",
+			page: "<html><body><p>a</p></body></html>",
+			want: "<html><body><p>a</p>" + script + "</body></html>",
+		},
+		{
+			name: "大文字の閉じタグも見つける",
+			page: "<HTML><BODY>a</BODY></HTML>",
+			want: "<HTML><BODY>a" + script + "</BODY></HTML>",
+		},
+		{
+			name: "小文字にすると長さの変わる Ω（U+2126）と K（U+212A）があっても位置がずれない",
+			page: "<body><section><p>抵抗 1kΩ と 300K</p></section>\n</body></html>",
+			want: "<body><section><p>抵抗 1kΩ と 300K</p></section>\n" + script + "</body></html>",
+		},
+		{
+			name: "閉じタグが2つあれば最後のものの前に差し込む",
+			page: "<body><pre></body></pre></body>",
+			want: "<body><pre></body></pre>" + script + "</body>",
+		},
+		{
+			name: "閉じタグが無ければ末尾に足す",
+			page: "<p>a</p>",
+			want: "<p>a</p>" + script,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := string(withMotionBridge([]byte(tt.page))); got != tt.want {
+				t.Fatalf("withMotionBridge() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestVideoFileHandler_Middleware(t *testing.T) {
 	t.Parallel()
 

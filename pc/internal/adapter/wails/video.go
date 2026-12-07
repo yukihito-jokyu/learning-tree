@@ -180,7 +180,7 @@ func fromOtherOrigin(r *http.Request) bool {
 func withMotionBridge(page []byte) []byte {
 	script := append(append([]byte("<script>\n"), motionBridge...), "</script>\n"...)
 
-	at := bytes.LastIndex(bytes.ToLower(page), []byte("</body>"))
+	at := lastIndexASCIIFold(page, []byte("</body>"))
 	if at < 0 {
 		return append(page, script...)
 	}
@@ -190,4 +190,36 @@ func withMotionBridge(page []byte) []byte {
 	out = append(out, script...)
 
 	return append(out, page[at:]...)
+}
+
+// lastIndexASCIIFold は、page の中で最後に sep が現れる位置を、ASCII の英字の大小を区別せずに返す。無ければ -1。
+// bytes.ToLower は Ω（U+2126）や K（U+212A）でバイトの長さが変わり位置がずれるので、元の page をそのまま比べる。
+func lastIndexASCIIFold(page, sep []byte) int {
+	for at := len(page) - len(sep); at >= 0; at-- {
+		if equalASCIIFold(page[at:at+len(sep)], sep) {
+			return at
+		}
+	}
+
+	return -1
+}
+
+// equalASCIIFold は、同じ長さの a と b が、ASCII の英字の大小を除いて同じかを返す。
+func equalASCIIFold(a, b []byte) bool {
+	for i := range a {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// lowerASCII は、ASCII の大文字を小文字にし、ほかのバイトはそのまま返す。
+func lowerASCII(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+
+	return c
 }
