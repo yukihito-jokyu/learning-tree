@@ -261,12 +261,12 @@ erDiagram
 | 主キーの列構成 | id |
 | 一意キーの列構成 | device_id<br>client_request_id |
 | キーの理由 | idで1件を識別する。スマホからの再送を同じ依頼にまとめるため、device_idとclient_request_idの組の重複を許さない（どちらかがNULLの行はSQLiteでは重複と比べない）。 |
-| 制約 | CHECK(origin='pc' OR device_id IS NOT NULL)。CHECK(model IS NULL OR agent IS NOT NULL)。 |
+| 制約 | CHECK(origin='pc' OR device_id IS NOT NULL)。CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))。 |
 | 索引 | idx_requests_state_position(state, queue_position)<br>idx_requests_run(publish_run_id)<br>idx_requests_video_state(video_id, state) |
 | 索引の採用理由 | 処理役の取り出し、公開の処理の完了の判定、動画ごとの進行中の依頼の確認に使う。 |
 | 更新の単位 | 状態の変更は1行の条件付き更新（WHERE state=? AND revision=?）で行う。 |
 | 削除の単位と順序 | 完了・失敗・取り消し済みの行を残す期間は未決「品質の目標と確認方法をどう決めるか」で決める。プロジェクトの削除で消える。 |
-| 移行手順 | アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。 modelの列は、新しい番号の移行でALTER TABLE requests ADD COLUMN model TEXT NULL CHECK(model IS NULL OR agent IS NOT NULL)として足す。前からある行はNULL（指定しない）になる（人が決めた（2026-12-07、PR #196））。 |
+| 移行手順 | アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。 modelの列は、新しい番号の移行でALTER TABLE requests ADD COLUMN model TEXT NULL CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))として足す。前からある行はNULL（指定しない）になる（人が決めた（2026-12-07、PR #196））。CHECKのmodel <> ''は、空の文字列を依頼に入れないために足した（人が決めた（2026-12-07、PR #196））。 |
 
 #### 物理列
 
@@ -281,7 +281,7 @@ erDiagram
 | client_request_id | TEXT | true | NULL | origin=phoneの作成の依頼では必須。 | 参照先なし。 | 非該当 | U1 2 |
 | template_id | TEXT | true | NULL | root_createとderive_createで使ったテンプレート。 | templates.id ON DELETE SET NULL | 非該当 | — |
 | agent | TEXT | true | NULL | CHECK(agent IS NULL OR agent IN ('claude_code','codex'))。root_create・derive_create・instruct_fixでは必須、ほかはNULL（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
-| model | TEXT | true | NULL | 作成のAIのモデル。作成のAIのconfigOptionsのモデルの項目の選択肢のvalueをそのまま持つ。NULLは「指定しない」（作成のAIの既定のモデル）。agentがある依頼だけに許す（CHECK(model IS NULL OR agent IS NOT NULL)）。画面の表示名は今の一覧から引き、無ければ値をそのまま出す（判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」。人が決めた（2026-12-07、PR #196））。 | 参照先なし。 | 非該当 | — |
+| model | TEXT | true | NULL | 作成のAIのモデル。作成のAIのconfigOptionsのモデルの項目の選択肢のvalueをそのまま持つ。NULLは「指定しない」（作成のAIの既定のモデル）。agentがある依頼だけに許す（CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))）。画面の表示名は今の一覧から引き、無ければ値をそのまま出す（判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」。人が決めた（2026-12-07、PR #196））。 | 参照先なし。 | 非該当 | — |
 | instruction | TEXT | true | NULL | 作成のAIに送る指示文の写し。作成のAIが要る依頼では必須。 | 参照先なし。 | 非該当 | — |
 | params_json | TEXT | false | '{}' | 種類ごとの引数（formats、youtube_video_id、送信先の場所など）のJSON。 | 参照先なし。 | 非該当 | — |
 | result_json | TEXT | false | '{}' | 出力の場所などの結果のJSON。 | 参照先なし。 | 非該当 | — |

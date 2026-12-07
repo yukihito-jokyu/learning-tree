@@ -237,7 +237,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | `AGENT_CONNECTION_INVALID_AGENT` | `agentconnection.ErrInvalidAgent` | この作成の AI にはつなげません。 |
 | `APP_SETTING_INVALID_KEY` | `appsetting.ErrInvalidKey` | この設定はまだ保存できません。 |
-| `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。 |
+| `APP_SETTING_INVALID_VALUE` | `appsetting.ErrInvalidValue` | このフォルダは使えません。（key が `default_model_claude_code`・`default_model_codex` のときは「このモデルは選べません。」。人が決めた（2026-12-07、PR #196）） |
 | `PROJECT_INVALID_NAME` | `project.ErrInvalidName` | 名前が正しくありません。 |
 | `PROJECT_INVALID_DESCRIPTION` | `project.ErrInvalidDescription` | 説明が長すぎます。 |
 | `PROJECT_INVALID_VOICE` | `project.ErrInvalidVoice`（声の参照の形が違うか、録音から作った声や VOICEVOX の話者が無い） | この声は選べません。 |
