@@ -3,6 +3,7 @@ package wails
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
@@ -47,5 +48,33 @@ func TestNewVideoListResponse(t *testing.T) {
 				t.Errorf("JSON = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNewDeletedVideoListResponse(t *testing.T) {
+	t.Parallel()
+
+	deadline := time.Date(2026, time.January, 31, 0, 0, 0, 0, time.UTC)
+	out := &usecase.DeletedVideoListOutput{Items: []usecase.DeletedVideoOutput{
+		{DeleteGroupID: "g", Title: "io.Reader", DescendantCount: 2, RestoreDeadline: deadline},
+	}}
+
+	got, err := json.Marshal(newDeletedVideoListResponse(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `{"items":[{"deleteGroupId":"g","title":"io.Reader","descendantCount":2,"restoreDeadline":1769817600000}]}`
+	if string(got) != want {
+		t.Errorf("newDeletedVideoListResponse() = %s, want %s", got, want)
+	}
+
+	empty, err := json.Marshal(newDeletedVideoListResponse(&usecase.DeletedVideoListOutput{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if string(empty) != `{"items":[]}` {
+		t.Errorf("空の一覧 = %s, want items を空の配列に", empty)
 	}
 }

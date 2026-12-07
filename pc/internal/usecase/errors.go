@@ -22,7 +22,8 @@ var ErrRevisionConflict = errors.New("usecase: revision conflict")
 var ErrRequestCanceled = errors.New("usecase: request canceled")
 
 // ErrParentDeleted は、派生の作成の依頼をもう一度試すときに、切り出し元の動画が削除済みか無いことを表す
-// （設計書の「失敗した依頼をもう一度試す」の PARENT_DELETED）。
+// （設計書の「失敗した依頼をもう一度試す」の PARENT_DELETED）。削除した動画を元に戻すときに、まとまりの最上位の動画の
+// 切り出し元が削除済みか無いことも表す（設計書の「削除した動画を元に戻す」の PARENT_DELETED）。
 var ErrParentDeleted = errors.New("usecase: parent deleted")
 
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
@@ -145,6 +146,8 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidParentVideoID, code: "VIDEO_INVALID_PARENT_VIDEO_ID"},
 	{err: video.ErrInvalidCutTimeMs, code: "VIDEO_INVALID_CUT_TIME_MS"},
 	{err: video.ErrInvalidTerm, code: "VIDEO_INVALID_TERM"},
+	{err: video.ErrInvalidDeleteGroupID, code: "VIDEO_INVALID_DELETE_GROUP_ID"},
+	{err: video.ErrExpired, code: "EXPIRED"},
 	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},
 	{err: watchedrange.ErrInvalidEndMs, code: "WATCHED_RANGE_INVALID_END_MS"},
 	{err: voice.ErrInvalidRecording, code: "VOICE_INVALID_RECORDING"},

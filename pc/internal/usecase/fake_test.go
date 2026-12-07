@@ -616,6 +616,7 @@ type fakeVideoRepository struct {
 	renameErr        error // 設定すると Rename がこのエラーを返す
 	softDeleteErr    error // 設定すると Delete がこのエラーを返す
 	deleteGroupErr   error // 設定すると DeleteGroup がこのエラーを返す
+	restoreErr       error // 設定すると Restore がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -889,6 +890,62 @@ func (r *fakeVideoRepository) DeleteGroup(_ context.Context, group video.DeleteG
 	}
 
 	r.videos = slices.DeleteFunc(r.videos, func(v *video.Video) bool { return gone[v.ID()] })
+
+	return nil
+}
+
+// ListDeleted は、そのプロジェクトの削除済みの動画を、削除した時刻の新しい順（同じなら足した順）に写しで返す。
+func (r *fakeVideoRepository) ListDeleted(_ context.Context, projectID project.ID) ([]*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*video.Video
+
+	for _, v := range r.videos {
+		if v.ProjectID() == projectID && v.State() == video.StateDeleted {
+			out = append(out, copyVideo(v))
+		}
+	}
+
+	slices.SortStableFunc(out, func(a, b *video.Video) int { return b.DeletedAt().Compare(a.DeletedAt()) })
+
+	return out, nil
+}
+
+// ListGroup は、削除のまとまりの動画を足した順に写しで返す。
+func (r *fakeVideoRepository) ListGroup(_ context.Context, group video.DeleteGroupID) ([]*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*video.Video
+
+	for _, v := range r.videos {
+		if v.DeleteGroupID() == group {
+			out = append(out, copyVideo(v))
+		}
+	}
+
+	return out, nil
+}
+
+// Restore は、版が v.Revision() - 1 の動画を v の写しに置き換える。版が違えば ErrRevisionConflict を返す。
+func (r *fakeVideoRepository) Restore(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.restoreErr != nil {
+		return r.restoreErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
+	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
 
 	return nil
 }

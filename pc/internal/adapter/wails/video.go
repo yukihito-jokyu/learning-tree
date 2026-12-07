@@ -49,6 +49,8 @@ type videoUsecase interface {
 	Rename(ctx context.Context, in usecase.RenameVideoInput) (*usecase.VideoOutput, error)
 	PreviewDelete(ctx context.Context, in usecase.PreviewDeleteVideoInput) (*usecase.PreviewDeleteVideoOutput, error)
 	Delete(ctx context.Context, in usecase.DeleteVideoInput) (*usecase.DeleteVideoOutput, error)
+	Restore(ctx context.Context, in usecase.RestoreVideoInput) (*usecase.RestoreVideoOutput, error)
+	ListDeleted(ctx context.Context, in usecase.ListDeletedVideoInput) (*usecase.DeletedVideoListOutput, error)
 }
 
 // VideoService は、画面から呼ぶ動画の操作。
@@ -117,6 +119,31 @@ func (s *VideoService) Delete(ctx context.Context, req DeleteVideoRequest) (*Del
 	}
 
 	return &DeleteVideoResponse{DeleteGroupID: out.DeleteGroupID, DeletedCount: out.DeletedCount}, nil
+}
+
+// Restore は、削除のまとまりの動画を全て元に戻す（設計書の「削除した動画を元に戻す」）。
+func (s *VideoService) Restore(ctx context.Context, req RestoreVideoRequest) (*RestoreVideoResponse, error) {
+	out, err := s.uc.Restore(ctx, usecase.RestoreVideoInput{DeleteGroupID: req.DeleteGroupID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &RestoreVideoResponse{RestoredCount: out.RestoredCount}, nil
+}
+
+// ListDeleted は、プロジェクトの元に戻せる削除のまとまりを返す（設計書の「記録を読み取る」の op=deleted_videos）。
+func (s *VideoService) ListDeleted(
+	ctx context.Context,
+	req ListDeletedVideoRequest,
+) (*DeletedVideoListResponse, error) {
+	out, err := s.uc.ListDeleted(ctx, usecase.ListDeletedVideoInput{ProjectID: req.ProjectID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackInternal)
+	}
+
+	res := newDeletedVideoListResponse(out)
+
+	return &res, nil
 }
 
 // GuardRuntime は、画面以外から Wails の受け口への要求を 403 で断る。sandbox の再生の枠の動画の HTML が、
