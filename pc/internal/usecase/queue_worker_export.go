@@ -111,7 +111,7 @@ func (w *QueueWorker) logExported(ctx context.Context, id request.ID, done []str
 }
 
 // markMP4Exported は、MP4 を書き出し終えた動画 v の、最後に MP4 を書き出したときの内容の版を、書き出しを始めたときの
-// 内容の版にして保存する。その間に動画が削除されていれば video.ErrNotFound を返す。
+// 内容の版にして保存する。記録に書けなければ誤りを返す（書き出しの依頼が作成中の間は動画の削除を断るので、動画は残っている）。
 func (w *QueueWorker) markMP4Exported(ctx context.Context, v *video.Video) error {
 	if err := v.MarkMP4Exported(); err != nil {
 		return fmt.Errorf("mark mp4 exported: %w", err)

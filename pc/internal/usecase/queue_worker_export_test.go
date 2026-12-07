@@ -25,7 +25,7 @@ func TestQueueWorker_drain_export(t *testing.T) {
 		formats   []request.Format
 		renderErr error
 		pptxErr   error
-		// mp4Err は、MP4 の内容の版を書くときの誤り（書き出しの間に動画が削除された）
+		// mp4Err は、MP4 の内容の版を記録に書けないときの誤り
 		mp4Err error
 		// stopAt は、いつ依頼を取り消すか PCアプリを止めるか（exportStop。空なら止めない）
 		stopAt exportStop
@@ -107,13 +107,13 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			},
 		},
 		{
-			name:    "MP4 を書き出した後に版を書けなければ失敗にし、残りの形式は書き出さず、書き出せた場所をログに残す",
+			name:    "MP4 を書き出した後に版を記録に書けなければ失敗にし、残りの形式は書き出さず、書き出せた場所をログに残す",
 			formats: both,
-			mp4Err:  video.ErrNotFound,
+			mp4Err:  errVideoStore,
 			want: exportCase{
 				videoState:  video.StateReady,
 				wantState:   request.StateFailed,
-				wantSummary: "MP4を書き出したことを記録できない: update mp4 revision: video: not found",
+				wantSummary: "MP4を書き出したことを記録できない: update mp4 revision: " + errVideoStore.Error(),
 				wantMP4:     "なし",
 				wantRenders: []string{".mp4"},
 				wantLog:     "info 書き出せたファイル: ",
