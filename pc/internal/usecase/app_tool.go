@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
@@ -20,12 +22,23 @@ import (
 // appToolTimeout は、道具が答えるまでの上限（設計書の「どの道具も40秒までに答える」。Codex の道具の呼出しの既定の待ち時間は60秒）。
 const appToolTimeout = 40 * time.Second
 
-// 声の道具（docs/detailed/voice の「声の道具：この依頼の声と使える声を返す（voice_list）」「声の道具：SSMLの区切りを確かめる（voice_plan）」）。
+// 声の道具（docs/detailed/voice の「声の道具：この依頼の声と使える声を返す（voice_list）」「声の道具：SSMLの区切りを確かめる（voice_plan）」
+// 「声の道具：短い文をこの依頼の声でWAVにする（voice_speak）」）。
 const (
 	// maxAppToolText は、声の道具が返す文の上限（設計書の「返す文字は64KiBまで」）。
 	maxAppToolText = 64 << 10
 	// transcriptHeadLength は、voice_list で返す文字起こしの先頭の文字数。
 	transcriptHeadLength = 40
+)
+
+// voice_speak が中核で続けていた合成を止めた理由。
+var (
+	// errAppToolSessionEnded は、依頼の実行が終わるか取り消されたこと。
+	errAppToolSessionEnded = errors.New("usecase: app tool session ended")
+	// errSpeakReplaced は、同じ場所に違う文の voice_speak が来たこと。
+	errSpeakReplaced = errors.New("usecase: voice_speak replaced by another text for the same out")
+	// errAppToolShutdown は、アプリを終了すること。
+	errAppToolShutdown = errors.New("usecase: app shutting down")
 )
 
 // アプリの道具の誤りのコード（設計書の「作成のAIにアプリの道具を提供する」のエラーと終了値）。
@@ -50,6 +63,8 @@ var appToolErrorCodes = []struct {
 	{err: agentconnection.ErrInvalidScenes, code: AppToolCodeInvalidArgument},
 	{err: agentconnection.ErrInvalidPage, code: AppToolCodeInvalidArgument},
 	{err: agentconnection.ErrInvalidSSML, code: AppToolCodeInvalidArgument},
+	{err: agentconnection.ErrInvalidText, code: AppToolCodeInvalidArgument},
+	{err: agentconnection.ErrInvalidOut, code: AppToolCodeInvalidArgument},
 	{err: ErrOutsideFolder, code: AppToolCodeOutsideFolder},
 	{err: ErrAppToolTTSNotReady, code: codeTTSNotReady},
 }
@@ -65,6 +80,8 @@ type CallAppToolInput struct {
 	Scenes    *string
 	Page      *int64
 	SSML      *string
+	Text      *string
+	Out       *string
 }
 
 // AppToolContent は、道具の答えの内容1つ。Image が空でなければ JPEG の画像、空なら Text の文。
@@ -107,6 +124,32 @@ type voiceListVoice struct {
 	Transcript string  `json:"transcript"`
 }
 
+// voiceSpeech は、voice_speak の答えの JSON。Voice は録音から作った声の名前（モデルの声なら省く）、Speaker は VOICEVOX の話者の ID。
+type voiceSpeech struct {
+	Out     string  `json:"out"`
+	Seconds float64 `json:"seconds"`
+	Engine  string  `json:"engine"`
+	Voice   string  `json:"voice,omitempty"`
+	Speaker *int64  `json:"speaker,omitempty"`
+}
+
+// speakKey は、voice_speak の作業を持つ場所（依頼と、出力先の中の実体の絶対パス）。1つの場所には作業を1つだけ持つ。
+type speakKey struct {
+	RequestID request.ID
+	Path      string
+}
+
+// speakJob は、中核で続ける voice_speak の合成1つ。text は読む文で、同じ場所・同じ文の呼出しはこの作業を待つ。
+// cancel は合成を止める。done が閉じたら out と err が決まる（合成の子のプロセスと一時のフォルダの片付けも終わっている）。
+type speakJob struct {
+	text    string
+	started time.Time
+	cancel  context.CancelCauseFunc
+	done    chan struct{}
+	out     *AppToolOutput
+	err     error
+}
+
 type voiceListSpeaker struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -137,11 +180,20 @@ type AppToolUsecase struct {
 	records  AppToolRecords
 	clients  AppToolClients
 	now      func() time.Time
+
+	// speaks は、中核で続けている voice_speak の合成と、まだ返していない結果。closed は Shutdown の後で、新しい合成を始めない。
+	// mu で守る。speaking は、合成の流れ（止めた後の片付けまで）を数える。
+	mu       sync.Mutex
+	speaks   map[speakKey]*speakJob
+	closed   bool
+	speaking sync.WaitGroup
 }
 
 // NewAppToolUsecase は AppToolUsecase を作る。sessions は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
 func NewAppToolUsecase(sessions AppToolSessionReader, records AppToolRecords, clients AppToolClients) *AppToolUsecase {
-	return &AppToolUsecase{sessions: sessions, records: records, clients: clients, now: time.Now}
+	return &AppToolUsecase{
+		sessions: sessions, records: records, clients: clients, now: time.Now, speaks: map[speakKey]*speakJob{},
+	}
 }
 
 // Call は、鍵・依頼が作成中か・道具の名前・引数の形・フォルダが出力先の中か、の順に確かめて道具を動かす。
@@ -162,6 +214,33 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 	}
 
 	return out, nil
+}
+
+// Shutdown は、続けている voice_speak の合成をすべて止め、子のプロセスと一時のフォルダの片付けが終わるまで待つ
+// （終了の手順8）。この後は新しい合成を始めない。ctx が先に止まったら、待つのをやめてその理由を返す。
+func (uc *AppToolUsecase) Shutdown(ctx context.Context) error {
+	uc.mu.Lock()
+	uc.closed = true
+
+	for key, job := range uc.speaks {
+		job.cancel(errAppToolShutdown)
+		delete(uc.speaks, key)
+	}
+	uc.mu.Unlock()
+
+	stopped := make(chan struct{})
+
+	go func() {
+		uc.speaking.Wait()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait voice_speak: %w", context.Cause(ctx))
+	}
 }
 
 // AppToolErrorCode は、Call の誤りを、作成の AI に返すコードにする。表にない誤りは命令の失敗（STEP_FAILED）にする。
@@ -188,6 +267,7 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 
 	call, err := agentconnection.NewAppToolCall(in.Tool, agentconnection.AppToolArguments{
 		Section: in.Section, Deck: in.Deck, Title: in.Title, Scenes: in.Scenes, Page: in.Page, SSML: in.SSML,
+		Text: in.Text, Out: in.Out,
 	})
 	if err != nil {
 		return nil, err
@@ -203,6 +283,8 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 		return uc.voiceList(ctx, r)
 	case agentconnection.AppToolVoicePlan:
 		return uc.voicePlan(ctx, call)
+	case agentconnection.AppToolVoiceSpeak:
+		return uc.voiceSpeak(ctx, sess, r, call)
 	case agentconnection.AppToolDeckInit, agentconnection.AppToolDeckCheck, agentconnection.AppToolDeckStill:
 	}
 
@@ -249,7 +331,7 @@ func (uc *AppToolUsecase) runDeck(
 
 	case agentconnection.AppToolGuide:
 		return uc.guide(ctx, call)
-	case agentconnection.AppToolVoiceList, agentconnection.AppToolVoicePlan:
+	case agentconnection.AppToolVoiceList, agentconnection.AppToolVoicePlan, agentconnection.AppToolVoiceSpeak:
 	}
 
 	if err != nil {
@@ -476,4 +558,180 @@ func (uc *AppToolUsecase) voicePlan(ctx context.Context, call *agentconnection.A
 	}
 
 	return textOutput(text), nil
+}
+
+// voiceSpeak は、out が出力先の中かを確かめてから、文を依頼のプロジェクトの声で WAV にして out に置き、
+// 出力先からの相対パス・長さ・エンジン・声の名前か話者の ID を JSON の文で返す。合成は中核で続け、ctx（40秒）までに
+// 終わらなければ、エラーではなく「作成中」の文を返す。同じ依頼・同じ場所・同じ文の呼出しは、続いている合成を待ち、
+// 終わった結果を1回だけ返す。返した後に呼ぶと作り直す（設計書の再送・重複）。
+func (uc *AppToolUsecase) voiceSpeak(
+	ctx context.Context,
+	sess AppToolSession,
+	r *request.Request,
+	call *agentconnection.AppToolCall,
+) (*AppToolOutput, error) {
+	path, err := uc.clients.Folders.ResolveInside(ctx, sess.Folder, call.Out())
+	if err != nil {
+		return nil, fmt.Errorf("resolve out: %w", err)
+	}
+
+	sel, err := uc.projectVoice(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+
+	key := speakKey{RequestID: sess.RequestID, Path: path}
+	job := uc.startSpeak(ctx, sess.Done, key, call.Text(), func(ctx context.Context) (*AppToolOutput, error) {
+		return uc.speak(ctx, sel, call, path)
+	})
+
+	select {
+	case <-job.done:
+		uc.forgetSpeak(key, job)
+
+		if job.err != nil {
+			return nil, job.err
+		}
+
+		return job.out, nil
+
+	case <-ctx.Done():
+		elapsed := int(uc.now().Sub(job.started).Seconds())
+
+		return textOutput(fmt.Sprintf(
+			"作成中：声を作り始めてから %d 秒たった。中核で続けているので、同じ text と out で voice_speak を呼び直すと、"+
+				"続きを待って結果を返す。", elapsed)), nil
+	}
+}
+
+// projectVoice は、依頼のプロジェクトの声の参照と VOICEVOX ENGINE の場所から、読ませる声を決める（voice_list の current と同じ）。
+func (uc *AppToolUsecase) projectVoice(ctx context.Context, r *request.Request) (voice.Selection, error) {
+	p, err := uc.records.Projects.FindByID(ctx, r.ProjectID())
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("find project: %w", err)
+	}
+
+	settings, err := uc.records.Settings.List(ctx)
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("list app settings: %w", err)
+	}
+
+	return voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL)), nil
+}
+
+// startSpeak は、key の場所に同じ文 text の作業があれば（結果をまだ返していなければ）その作業を、無ければ run を新しく始めた
+// 作業を返す。違う文の作業があれば、それを止めて忘れ、その子のプロセスと一時のフォルダの片付けが終わってから run を始める
+// （同じ場所へ2つの合成を並べて書かない）。合成は呼出しの ctx が止まっても（40秒・道具のサーバーとの接続が切れた）続け、
+// 依頼の実行が終わるか取り消されて done が閉じたら止めて、結果を捨てる（設計書の切断後の扱い）。Shutdown の後は始めずに
+// ErrAppToolNotRunning の作業を返す。
+func (uc *AppToolUsecase) startSpeak(
+	ctx context.Context,
+	done <-chan struct{},
+	key speakKey,
+	text string,
+	run func(context.Context) (*AppToolOutput, error),
+) *speakJob {
+	uc.mu.Lock()
+	defer uc.mu.Unlock()
+
+	prev := uc.speaks[key]
+	if prev != nil && prev.text == text {
+		return prev
+	}
+
+	job := &speakJob{text: text, started: uc.now(), done: make(chan struct{})}
+	if uc.closed {
+		job.err = ErrAppToolNotRunning
+		close(job.done)
+
+		return job
+	}
+
+	jobCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	job.cancel = cancel
+	uc.speaks[key] = job
+
+	if prev != nil {
+		prev.cancel(errSpeakReplaced)
+	}
+
+	uc.speaking.Go(func() {
+		defer close(job.done)
+
+		if prev != nil {
+			<-prev.done
+		}
+
+		if jobCtx.Err() != nil {
+			job.err = fmt.Errorf("speak: %w", context.Cause(jobCtx))
+
+			return
+		}
+
+		job.out, job.err = run(jobCtx)
+	})
+
+	go func() {
+		select {
+		case <-done:
+			cancel(errAppToolSessionEnded)
+		case <-jobCtx.Done():
+		}
+
+		uc.forgetSpeak(key, job)
+	}()
+
+	return job
+}
+
+// forgetSpeak は、key の作業が job のままなら忘れる。次の同じ呼出しは作り直す。
+func (uc *AppToolUsecase) forgetSpeak(key speakKey, job *speakJob) {
+	uc.mu.Lock()
+	defer uc.mu.Unlock()
+
+	if uc.speaks[key] == job {
+		delete(uc.speaks, key)
+	}
+}
+
+// speak は、文を sel の声で local-tts の speak にかけて path に置き、答えの JSON を返す。local-tts を使えなければ
+// ErrAppToolTTSNotReady、speak が失敗したか止められたら STEP_FAILED にする。
+func (uc *AppToolUsecase) speak(
+	ctx context.Context,
+	sel voice.Selection,
+	call *agentconnection.AppToolCall,
+	path string,
+) (*AppToolOutput, error) {
+	seconds, err := uc.clients.TTS.SpeakFile(ctx, TTSSpeech{
+		Text:        call.Text(),
+		Engine:      string(sel.Engine()),
+		Voice:       sel.Voice(),
+		Speaker:     sel.Speaker(),
+		VoicevoxURL: sel.VoicevoxURL(),
+	}, path)
+	if err != nil {
+		if errors.Is(err, ErrLocalTTSMissing) || errors.Is(err, ErrUVMissing) || errors.Is(err, ErrShellNoAnswer) {
+			return nil, fmt.Errorf("%w: %w", ErrAppToolTTSNotReady, err)
+		}
+
+		return nil, fmt.Errorf("speak: %w", err)
+	}
+
+	out := voiceSpeech{
+		Out:     filepath.ToSlash(filepath.Clean(call.Out())),
+		Seconds: seconds,
+		Engine:  string(sel.Engine()),
+		Voice:   sel.Voice(),
+	}
+	if sel.Engine() == voice.EngineVoicevox {
+		speaker := sel.Speaker()
+		out.Speaker = &speaker
+	}
+
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("marshal voice speech: %w", err)
+	}
+
+	return textOutput(string(b)), nil
 }

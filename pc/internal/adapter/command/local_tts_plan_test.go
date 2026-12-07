@@ -84,7 +84,7 @@ JSON
 			rec := t.TempDir()
 			c := newTTSFixture(t, ttsFixture{noLocalTTS: tt.noLocalTTS, uv: speakRecorder(rec) + tt.uv})
 
-			got, err := c.Plan(stoppingContext(t, c, tt.stop, tt.cause), ssml)
+			got, err := c.Plan(stoppingContext(t, c, "plan-", tt.stop, tt.cause), ssml)
 
 			// 一時のフォルダは、成功しても失敗しても返す前に消す
 			checkNoSpeakDir(t, c)
@@ -106,9 +106,9 @@ JSON
 	}
 }
 
-// stoppingContext は、stop でなければ止まらない ctx を返す。stop なら、台本が tmp/tts の一時のフォルダに started を
+// stoppingContext は、stop でなければ止まらない ctx を返す。stop なら、台本が tmp/tts の一時のフォルダ（prefix で始まる）に started を
 // 作ったところで、cause を理由に止める ctx を返す（シェルが uv を答える前に止めないため、時間では止めない）。
-func stoppingContext(t *testing.T, c *LocalTTSClient, stop bool, cause error) context.Context {
+func stoppingContext(t *testing.T, c *LocalTTSClient, prefix string, stop bool, cause error) context.Context {
 	t.Helper()
 
 	if !stop {
@@ -120,7 +120,7 @@ func stoppingContext(t *testing.T, c *LocalTTSClient, stop bool, cause error) co
 
 	go func() {
 		for ctx.Err() == nil {
-			started, err := filepath.Glob(filepath.Join(c.workDir, "plan-*", "started"))
+			started, err := filepath.Glob(filepath.Join(c.workDir, prefix+"*", "started"))
 			if err == nil && len(started) > 0 {
 				cancel(cause)
 

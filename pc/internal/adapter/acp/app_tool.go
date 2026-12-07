@@ -37,6 +37,8 @@ const (
 	schemaType        = "type"
 	typeString        = "string"
 	argDeck           = "deck"
+	argText           = "text"
+	argOut            = "out"
 )
 
 // toolDefs は、tools/list で返す道具の名前・説明・引数の形。
@@ -93,6 +95,22 @@ var toolDefs = []toolDef{
 		InputSchema: objectSchema(map[string]any{
 			"ssml": map[string]any{schemaType: typeString, schemaDescription: "確かめる SSML（<speak> の文書）。64KiB まで"},
 		}, "ssml"),
+	},
+	{
+		Name: string(agentconnection.AppToolVoiceSpeak),
+		Description: "短い文をこの依頼の声で読み、出力先のフォルダの中に WAV を作って、相対パス・長さ（秒）・エンジン・" +
+			"声の名前か話者の ID を JSON で返す。読みや声を試すのに使う。40秒で終わらなければ「作成中」を返すので、" +
+			"同じ text と out で呼び直す。",
+		InputSchema: objectSchema(map[string]any{
+			argText: map[string]any{
+				schemaType: typeString, "minLength": 1, "maxLength": agentconnection.MaxSpeakTextLength,
+				schemaDescription: "読む文。300文字まで。SSML ではなく、そのまま読む文",
+			},
+			argOut: map[string]any{
+				schemaType:        typeString,
+				schemaDescription: "WAV を作る、出力先のフォルダからの相対パス。.wav で終える",
+			},
+		}, argText, argOut),
 	},
 }
 

@@ -19,6 +19,8 @@ func TestNewAppToolCall(t *testing.T) {
 		scenes  []string
 		page    int
 		ssml    string
+		text    string
+		out     string
 	}
 
 	tests := []struct {
@@ -157,7 +159,59 @@ func TestNewAppToolCall(t *testing.T) {
 			args: agentconnection.AppToolArguments{SSML: new("")}, wantErr: agentconnection.ErrInvalidSSML,
 		},
 		{name: "SSML が無ければ断る", tool: "voice_plan", wantErr: agentconnection.ErrInvalidSSML},
-		{name: "まだ作っていない voice_speak は知らない道具", tool: "voice_speak", wantErr: agentconnection.ErrInvalidTool},
+		{
+			name: "voice_speak は文と .wav の相対パスを受け、ほかのキーは無視する", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Text: new("Q&A <入門>"), Out: new("voice/try.wav"), SSML: new("")},
+			want: want{text: "Q&A <入門>", out: "voice/try.wav"},
+		},
+		{
+			name: "文は300文字まで", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Text: new(strings.Repeat("あ", 300)), Out: new("a.wav")},
+			want: want{text: strings.Repeat("あ", 300), out: "a.wav"},
+		},
+		{
+			name: "文が301文字なら断る", tool: "voice_speak",
+			args:    agentconnection.AppToolArguments{Text: new(strings.Repeat("あ", 301)), Out: new("a.wav")},
+			wantErr: agentconnection.ErrInvalidText,
+		},
+		{
+			name: "空白だけの文は空として断る", tool: "voice_speak",
+			args:    agentconnection.AppToolArguments{Text: new(" \n"), Out: new("a.wav")},
+			wantErr: agentconnection.ErrInvalidText,
+		},
+		{
+			name: "文が無ければ断る", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Out: new("a.wav")}, wantErr: agentconnection.ErrInvalidText,
+		},
+		{
+			name: ".wav で終わらない out は断る", tool: "voice_speak",
+			args:    agentconnection.AppToolArguments{Text: new("あ"), Out: new("a.mp3")},
+			wantErr: agentconnection.ErrInvalidOut,
+		},
+		{
+			name: "名前が .wav だけの out は断る", tool: "voice_speak",
+			args:    agentconnection.AppToolArguments{Text: new("あ"), Out: new("voice/.wav")},
+			wantErr: agentconnection.ErrInvalidOut,
+		},
+		{
+			name: "out は1000文字まで", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Text: new("あ"), Out: new(strings.Repeat("a", 996) + ".wav")},
+			want: want{text: "あ", out: strings.Repeat("a", 996) + ".wav"},
+		},
+		{
+			name: "out が1001文字なら断る", tool: "voice_speak",
+			args:    agentconnection.AppToolArguments{Text: new("あ"), Out: new(strings.Repeat("a", 997) + ".wav")},
+			wantErr: agentconnection.ErrInvalidOut,
+		},
+		{
+			name: "外を指す out も形が合えば受け、出力先の中かは次の段で確かめる", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Text: new("あ"), Out: new("../a.wav")},
+			want: want{text: "あ", out: "../a.wav"},
+		},
+		{
+			name: "out が無ければ断る", tool: "voice_speak",
+			args: agentconnection.AppToolArguments{Text: new("あ")}, wantErr: agentconnection.ErrInvalidOut,
+		},
 		{name: "まだ作っていない deck_voice は知らない道具", tool: "deck_voice", wantErr: agentconnection.ErrInvalidTool},
 		{name: "知らない道具は断る", tool: "deck_run", wantErr: agentconnection.ErrInvalidTool},
 	}
@@ -177,10 +231,12 @@ func TestNewAppToolCall(t *testing.T) {
 
 			same := string(got.Tool()) == tt.tool && got.Section() == tt.want.section && got.Deck() == tt.want.deck &&
 				got.Title() == tt.want.title && slices.Equal(got.Scenes(), tt.want.scenes) &&
-				got.Page() == tt.want.page && got.SSML() == tt.want.ssml
+				got.Page() == tt.want.page && got.SSML() == tt.want.ssml && got.Text() == tt.want.text &&
+				got.Out() == tt.want.out
 			if !same {
-				t.Errorf("NewAppToolCall() = %s %q %q %q %v %d, want %+v",
-					got.Tool(), got.Section(), got.Deck(), got.Title(), got.Scenes(), got.Page(), tt.want)
+				t.Errorf("NewAppToolCall() = %s %q %q %q %v %d %q %q, want %+v",
+					got.Tool(), got.Section(), got.Deck(), got.Title(), got.Scenes(), got.Page(), got.Text(), got.Out(),
+					tt.want)
 			}
 		})
 	}

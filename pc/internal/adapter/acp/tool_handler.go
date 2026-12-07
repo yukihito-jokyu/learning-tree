@@ -102,6 +102,8 @@ func inputOf(req toolCallRequest) usecase.CallAppToolInput {
 	in.Deck = stringArg(args, "deck")
 	in.Title = stringArg(args, "title")
 	in.SSML = stringArg(args, "ssml")
+	in.Text = stringArg(args, argText)
+	in.Out = stringArg(args, argOut)
 
 	if raw, ok := args["scenes"]; ok {
 		in.Scenes = stringArg(args, "scenes")
