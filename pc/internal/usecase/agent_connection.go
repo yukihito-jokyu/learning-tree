@@ -41,6 +41,9 @@ type AgentConnectionUsecase struct {
 	notifier Notifier
 	waker    QueueWaker
 	after    func(d time.Duration) <-chan time.Time
+	// beforeWait は、つないでいる間に、つなぎ直しの頼みを待ち始める前に呼ぶ。settled は初めのつなぎが決まると閉じる。
+	// テストが「つなぎ終えてから頼みを読む」順を作るために差し替える。ふだんは何もしない。
+	beforeWait func(agent agentconnection.Agent, settled <-chan struct{})
 
 	mu        sync.Mutex
 	conns     map[agentconnection.Agent]*agentconnection.AgentConnection
@@ -52,12 +55,13 @@ type AgentConnectionUsecase struct {
 func NewAgentConnectionUsecase(agents AgentClient, notifier Notifier, waker QueueWaker) *AgentConnectionUsecase {
 	conns := agentconnection.NewAll()
 	uc := &AgentConnectionUsecase{
-		agents:    agents,
-		notifier:  notifier,
-		waker:     waker,
-		after:     time.After,
-		conns:     make(map[agentconnection.Agent]*agentconnection.AgentConnection, len(conns)),
-		reconnect: make(map[agentconnection.Agent]chan struct{}, len(conns)),
+		agents:     agents,
+		notifier:   notifier,
+		waker:      waker,
+		after:      time.After,
+		beforeWait: func(agentconnection.Agent, <-chan struct{}) {},
+		conns:      make(map[agentconnection.Agent]*agentconnection.AgentConnection, len(conns)),
+		reconnect:  make(map[agentconnection.Agent]chan struct{}, len(conns)),
 	}
 
 	for _, c := range conns {
@@ -133,6 +137,7 @@ func (uc *AgentConnectionUsecase) supervise(ctx context.Context, agent agentconn
 			uc.keep(keepCtx, agent, sync.OnceFunc(func() { close(settled) }))
 		}()
 
+		uc.beforeWait(agent, settled)
 		uc.waitReconnect(ctx, agent, reconnected, settled)
 
 		cancel()
