@@ -20,8 +20,12 @@ const (
 	toolServerName = "learning-tree"
 	// toolCallPath は、中核の道具の受け口の経路。
 	toolCallPath = "/tools/call"
-	// maxToolCall は、道具の呼出しの大きさの上限（設計書の「引数は64KiBまで」）。
-	maxToolCall = 64 << 10
+	// maxToolCall は、中核の受け口が受ける呼出しの本文の上限。voice_plan の ssml を本当に64KiBまで通すため、引数の文字列が
+	// JSON で書き換わる分（"・\・改行・タブは2バイトになる）として ssml の上限の2倍に、包み（依頼の ID・道具の名前・キー）の
+	// 分を足す。ssml そのものの大きさは domain（agentconnection.NewAppToolCall）が数える（人が決めた、2026-12-07、PR #186）。
+	maxToolCall = 2*agentconnection.MaxSSMLBytes + toolCallEnvelope
+	// toolCallEnvelope は、呼出しの本文のうち、引数の文字列でない包みの分の余裕。
+	toolCallEnvelope = 4 << 10
 
 	// jsonNull は、JSON の null の文字。
 	jsonNull = "null"

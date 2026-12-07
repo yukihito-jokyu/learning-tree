@@ -17,7 +17,7 @@ const (
 	bearerPrefix = "Bearer "
 
 	// 中核の受け口が断るときの理由。
-	reasonTooLarge = "呼出しが64KiBを超えた"
+	reasonTooLarge = "呼出しが132KiBを超えた（ssml は64KiBまで）"
 	reasonNotJSON  = "呼出しが JSON でない"
 )
 

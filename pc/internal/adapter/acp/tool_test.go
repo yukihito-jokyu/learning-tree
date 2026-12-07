@@ -112,6 +112,25 @@ func TestServeTools(t *testing.T) {
 			},
 		},
 		{
+			name: "引数の文字列の <・>・& は書き換えずに中核へ渡す",
+			requests: []string{
+				`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"deck_init",` +
+					`"arguments":{"deck":"a<b>","title":"Q&A <入門>"}}}`,
+			},
+			want: []string{`"id":9,"result":{"content":[],"isError":false}`},
+			wantInput: &usecase.CallAppToolInput{
+				Key: "key-1", RequestID: "req-1", Tool: "deck_init", Deck: new("a<b>"), Title: new("Q&A <入門>"),
+			},
+		},
+		{
+			name: "引数の無い voice_list も、今までどおり中核へ渡す",
+			requests: []string{
+				`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"voice_list","arguments":{}}}`,
+			},
+			want:      []string{`"id":10,"result":{"content":[],"isError":false}`},
+			wantInput: &usecase.CallAppToolInput{Key: "key-1", RequestID: "req-1", Tool: "voice_list"},
+		},
+		{
 			name:  "型の違う引数は無いものとして渡し、道具の誤りはコード付きの isError で返す",
 			tools: &fakeAppTools{err: &usecase.StepError{Output: "✗ index.html がありません"}},
 			requests: []string{

@@ -148,12 +148,18 @@ func (s *toolServer) handle(ctx context.Context, m mcpMessage) {
 
 // call は、道具の呼出しを、鍵を Authorization に、依頼の ID を本文に載せて中核の受け口に送る。
 func (s *toolServer) call(ctx context.Context, name string, args json.RawMessage) toolCallResult {
-	body, err := json.Marshal(toolCallRequest{RequestID: s.cfg.RequestID, Tool: name, Arguments: args})
-	if err != nil {
+	// json.Marshal は引数の文字列の中の <・>・& も \u003c などの6バイトに書き換え、SSML が中核の上限より早く大きくなる。
+	// 作成の AI が送った文字のまま包む
+	var body bytes.Buffer
+
+	enc := json.NewEncoder(&body)
+	enc.SetEscapeHTML(false)
+
+	if err := enc.Encode(toolCallRequest{RequestID: s.cfg.RequestID, Tool: name, Arguments: args}); err != nil {
 		return errorResult(usecase.AppToolCodeInvalidArgument, err.Error())
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.URL+toolCallPath, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.URL+toolCallPath, &body)
 	if err != nil {
 		return errorResult(usecase.AppToolCodeStepFailed, err.Error())
 	}
