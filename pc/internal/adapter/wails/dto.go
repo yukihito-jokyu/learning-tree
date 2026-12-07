@@ -626,13 +626,14 @@ type ListVideoRequest struct {
 	ProjectID string `json:"projectId"`
 }
 
-// VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生に要るものだけを返す。
-// State は making・ready のどれか。DurationMs は作成中は 0。
+// VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、再生と再生した範囲に要るものだけを返す。
+// State は making・ready のどれか。DurationMs は作成中は 0。Watched は再生した範囲を始まりの順に並べたもの。
 type VideoResponse struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	State      string `json:"state"`
-	DurationMs int64  `json:"durationMs"`
+	ID         string                 `json:"id"`
+	Title      string                 `json:"title"`
+	State      string                 `json:"state"`
+	DurationMs int64                  `json:"durationMs"`
+	Watched    []WatchedRangeResponse `json:"watched"`
 }
 
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
@@ -648,7 +649,33 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 			Title:      item.Title,
 			State:      item.State,
 			DurationMs: item.DurationMs,
+			Watched:    newWatchedRangeResponses(item.Watched),
 		})
+	}
+
+	return res
+}
+
+// UpdateWatchedRangeRequest は、再生した範囲を保存するときの入力（設計書の「表示の記録を保存する」の op=watched）。
+// StartMs と EndMs は 0 が正しい値なので、欠けたときと null を 0 と見分けられるようにポインタで受け、nil は断る。
+type UpdateWatchedRangeRequest struct {
+	ProjectID string `json:"projectId"`
+	VideoID   string `json:"videoId"`
+	StartMs   *int64 `json:"startMs"`
+	EndMs     *int64 `json:"endMs"`
+}
+
+// WatchedRangeResponse は画面に返す、動画の中の再生した範囲（ミリ秒）。
+type WatchedRangeResponse struct {
+	StartMs int64 `json:"startMs"`
+	EndMs   int64 `json:"endMs"`
+}
+
+// newWatchedRangeResponses は、再生した範囲を詰め替える。無いときも null ではなく空の配列にする。
+func newWatchedRangeResponses(ranges []usecase.WatchedRangeOutput) []WatchedRangeResponse {
+	res := make([]WatchedRangeResponse, 0, len(ranges))
+	for _, r := range ranges {
+		res = append(res, WatchedRangeResponse(r))
 	}
 
 	return res

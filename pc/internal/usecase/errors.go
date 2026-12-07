@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -134,6 +135,8 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidVideoID, code: "VIDEO_INVALID_VIDEO_ID"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: video.ErrNotFound, code: "VIDEO_NOT_FOUND"},
+	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},
+	{err: watchedrange.ErrInvalidEndMs, code: "WATCHED_RANGE_INVALID_END_MS"},
 	{err: voice.ErrInvalidRecording, code: "VOICE_INVALID_RECORDING"},
 	{err: voice.ErrInvalidExt, code: "VOICE_INVALID_EXT"},
 	{err: ErrFFmpegMissing, code: "FFMPEG_NOT_READY"},

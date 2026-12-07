@@ -20,6 +20,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 )
 
 // errFake は、fake が返す失敗。
@@ -1696,4 +1697,80 @@ func (c *fakeMachineClient) Spec(ctx context.Context) (*MachineSpec, error) {
 	}
 
 	return c.spec, nil
+}
+
+// fakeWatchedRangeRepository は、再生した範囲を動画ごとに持つ記録。Replace は、同じ動画の r に含まれる範囲を消して r を足す。
+type fakeWatchedRangeRepository struct {
+	ranges          []*watchedrange.WatchedRange
+	videos          []*video.Video // ListByProject で、範囲の動画のプロジェクトを引く
+	replacedOutside int            // recordingTxManager のトランザクションの外で Replace を呼んだ回数
+	err             error          // 設定すると全メソッドがこのエラーを返す
+	replaceErr      error          // 設定すると Replace がこのエラーを返す
+}
+
+func (r *fakeWatchedRangeRepository) ListByVideo(
+	_ context.Context,
+	videoID video.ID,
+) ([]*watchedrange.WatchedRange, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*watchedrange.WatchedRange
+
+	for _, w := range r.ranges {
+		if w.VideoID() == videoID {
+			out = append(out, w)
+		}
+	}
+
+	return out, nil
+}
+
+func (r *fakeWatchedRangeRepository) ListByProject(
+	_ context.Context,
+	projectID project.ID,
+) ([]*watchedrange.WatchedRange, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*watchedrange.WatchedRange
+
+	for _, w := range r.ranges {
+		for _, v := range r.videos {
+			if v.ID() == w.VideoID() && v.ProjectID() == projectID && v.State() != video.StateDeleted {
+				out = append(out, w)
+			}
+		}
+	}
+
+	return out, nil
+}
+
+func (r *fakeWatchedRangeRepository) Replace(ctx context.Context, w *watchedrange.WatchedRange) error {
+	if !inTx(ctx) {
+		r.replacedOutside++
+	}
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.replaceErr != nil {
+		return r.replaceErr
+	}
+
+	kept := []*watchedrange.WatchedRange{}
+
+	for _, s := range r.ranges {
+		if s.VideoID() != w.VideoID() || s.StartMs() < w.StartMs() || s.EndMs() > w.EndMs() {
+			kept = append(kept, s)
+		}
+	}
+
+	kept = append(kept, w)
+	r.ranges = kept
+
+	return nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -118,6 +119,16 @@ type VideoRepository interface {
 	CountByProject(ctx context.Context, projectID project.ID) (int64, int64, error)
 	// DeleteMaking は、作成中（making）の動画の行を消す。作成中の行が無ければ video.ErrNotFound を返す。
 	DeleteMaking(ctx context.Context, id video.ID) error
+}
+
+// WatchedRangeRepository は、PC アプリで再生した範囲の記録。
+type WatchedRangeRepository interface {
+	// ListByVideo は、動画の再生した範囲を始まりの順に返す。
+	ListByVideo(ctx context.Context, videoID video.ID) ([]*watchedrange.WatchedRange, error)
+	// ListByProject は、プロジェクトの削除していない動画の再生した範囲を、動画ごとに始まりの順に返す。
+	ListByProject(ctx context.Context, projectID project.ID) ([]*watchedrange.WatchedRange, error)
+	// Replace は、同じ動画の r に含まれる範囲の行を消してから、r の行を足す。重なりをまとめた範囲（WatchedRange.Merge）を渡す。
+	Replace(ctx context.Context, r *watchedrange.WatchedRange) error
 }
 
 // RequestRepository は作成の依頼の記録。

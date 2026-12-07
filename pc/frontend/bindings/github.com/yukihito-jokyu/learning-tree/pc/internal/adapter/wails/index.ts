@@ -10,6 +10,7 @@ import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
 import * as VideoService from "./videoservice.js";
 import * as VoiceService from "./voiceservice.js";
+import * as WatchedRangeService from "./watchedrangeservice.js";
 export {
     AgentConnectionService,
     AppSettingService,
@@ -19,7 +20,8 @@ export {
     RequestService,
     TemplateService,
     VideoService,
-    VoiceService
+    VoiceService,
+    WatchedRangeService
 };
 
 export type {
@@ -75,6 +77,7 @@ export type {
     UpdateRequestResponse,
     UpdateTemplateRequest,
     UpdateTemplateResponse,
+    UpdateWatchedRangeRequest,
     VideoListResponse,
     VideoResponse,
     VoiceEngineResponse,
@@ -83,5 +86,6 @@ export type {
     VoiceResponse,
     VoiceSelection,
     VoiceSpecResponse,
-    VoicevoxSpeakerResponse
+    VoicevoxSpeakerResponse,
+    WatchedRangeResponse
 } from "./models.js";
