@@ -485,6 +485,44 @@ flowchart TD
 
 矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
 
+<a id="U006"></a>
+### 中核がシーンごとにlocal-ttsのspeakで作ったWAVと…
+
+| 項目 | 内容 |
+| --- | --- |
+| 未決の内容 | 【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の両方で、各文の始めと終わりの印がそろうか。 |
+| 検証内容・状態 | 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4に書き出す。 |
+| 採用できる結果 | 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。 |
+| 独立して進める範囲 | 声の道具・声の画面・声の登録・性能の勧めは、この調査を待たずに作れる。 |
+| 確認する担当 | 開発者（試作） |
+| 影響する設計 | [デッキのナレーションは、アプリの道具deck_voiceの中で中…](common.md#D007) — デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのsynthは使わない（学習者が決めた。motion-deckとlocal-ttsのスキルは参考であり、アプリの道具はアプリのものとして新しく作る）。中核はシーンごとにSSMLを作り、依頼の声の参照から作ったlocal-ttsの指定（voxcpm2とomnivoiceは--voiceと--engine、voicevoxは判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」の一時の設定の--config）でspeakを呼ぶ。できたWAVと時刻の印（各文の始めと終わり）をシーンごとに置き、続けて時間軸を作る。どのエンジンでも同じ道を通すため、VOICEVOXの話者だけの別の道を作らない。 / 採用: accepted / 検証: unverified<br>[VOICEVOXの話者でナレーションを作り、表記を入れる](features.md#F005) — 録音から声を作れないPCでも、動画のナレーションを作れるようにする。<br>[プロジェクトの声の参照がvoicevox:3の動画があり、VOI…](verification.md#C013) — プロジェクトの声の参照がvoicevox:3（表記はVOICEVOX:話者A）の動画があり、VOICEVOX ENGINEが起動している。 / voice_speakで読ませ、deck_voiceで2つのシーンの見本のデッキのナレーションを作り、その動画をYouTubeに上げる。 / local-ttsは話者3で/synthesisを呼び、WAVができる。deck_voiceはシーンごとのWAVと各文の始めと終わりの時刻の印と時間軸を作る。YouTubeの説明の最後に「VOICEVOX:話者A」が1回だけ入る。 |
+
+#### 中核がシーンごとにlocal-ttsのspeakで作ったWAVと…
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
+<details><summary>Mermaidの記述を確認する</summary>
+
+```mermaid
+flowchart TD
+  n0["中核がシーンごとにlocal-ttsのspeakで作ったWAVと…"]
+  n1["未決の内容: 【技術調査】中核がシーンごとにlocal-ttsのspeakで作ったWAVと時刻の印から、見本のデッキの時間軸と書き出しまでが通るか。voxcpm2の声とVOICEVOXの話者の…"]
+  n2["検証内容・状態: 基盤のコードでdeck_voiceを作り、2つのシーンの見本のデッキで、voxcpm2の声と偽か本物のVOICEVOX ENGINEの話者のそれぞれで声と時間軸を作り、MP4…"]
+  n3["採用できる結果: 両方のエンジンで、シーンごとのWAVと全ての文の印ができ、時間軸と書き出しが通る。"]
+  n4["影響する設計: 判断「デッキのナレーションは、アプリの道具deck_voiceの中で中…」 デッキのナレーションは、アプリの道具deck_voiceの中で中核が作り、motion-deckのs…"]
+  n5["独立して進める範囲: 声の道具・声の画面・声の登録・性能の勧めは、この調査を待たずに作れる。"]
+  n0 --> n1
+  n0 --> n2
+  n0 --> n3
+  n0 --> n4
+  n0 --> n5
+```
+
+</details>
+
+
+矢印は項目と条件の対応を示す。実行順序ではない。厳密な全文は同じ項目の表にある。
+
 ## 変更
 
 <a id="CH001"></a>
