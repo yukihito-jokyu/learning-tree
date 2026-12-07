@@ -366,7 +366,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `Tooltip`（`label`・`side`・`align`・`className`） | web/ui の、PC のアイコンだけのボタンを包んで説明の吹き出しを出す部品。`label` は吹き出しの文（ボタンの `aria-label` と同じ）、`side` は上か下か（`"top"`・`"bottom"`。既定は `"top"`）、`align` は包んだボタンのどの端にそろえるか（`"start"`・`"center"`・`"end"`。既定は `"center"`）、`className` は包む枠の置き場所 | 人が決めた（2026-12-07、PR #206） |
 | `tooltipVariants` | web/ui の Tooltip の吹き出しの見た目の組（`side`・`align`） | 人が決めた（2026-12-07、PR #206） |
 | 「<名前>のメニュー」 | プロジェクトのカードの「…」の Tooltip の文。Menu の `label` と同じ | 人が決めた（2026-12-07、PR #206） |
-| 「<名前>のメニュー」（帯の「…」） | 帯のマップの「…」（`VideoMenu`）の Tooltip の文。<名前> は動画の題で、Menu の `label` と同じ | 作業役の案（PR #211。人が PR #206 で決めたカードの「…」の文にそろえた） |
+| 「<名前>のメニュー」（帯の「…」） | 帯のマップの「…」（`VideoMenu`）の Tooltip の文。<名前> は動画の題で、Menu の `label` と同じ | 人が決めた（2026-12-07、PR #211） |
+| `tooltipVariants`（#211 で改めた） | 上の `tooltipVariants` の行の組は、#211 で `side` だけに改めた（吹き出しの位置を JS で決めるため、`align` は組から外し、Tooltip の props の `align` は残す） | 人が決めた（2026-12-07、PR #211） |
+| `showInTopLayer`・`watchViewportMove`（`web/ui/src/lib/top-layer.ts`） | web/ui の、最上層に出す部品（Menu の一覧・Tooltip の吹き出し）が使う手立て。`showInTopLayer` は要素を popover（manual）にして最上層に出し、`watchViewportMove` は画面の送りと窓の大きさの変化を見張る | 人が決めた（2026-12-07、PR #211） |
 | `Video.Delete`・`Video.DeletedAt`・`Video.DeleteGroupID`（`Record.DeletedAt`・`Record.DeleteGroupID`）・`video.DeleteGroupID`（`NewDeleteGroupID`） | domain/video の、削除の印を付ける操作（遷移「ready → deleted（削除する）」）と、data.md の videos の列 `deleted_at`・`delete_group_id` の値 | 1.1 の列の名前と 1.3 の「削除する」から導いた（#56） |
 | `VideoDeletionRepository`（`ListDescendants`・`Delete`）・`RequestDeletionRepository`（`ListOpenByVideos`・`UpdateState`） | usecase の port の、動画を削除するときに使う動画の記録と依頼の記録。削除していない子孫を読む・削除の印を版付きの UPDATE で書く・動画ごとに取り消していない依頼を読む | 人が決めた（2026-12-07、PR #208）（`VideoRepository`・`RequestRepository` は interfacebloat の上限の10に達したので分けた） |
 | `VideoRecords` | `NewVideoUsecase` の引数の、動画の usecase が読み書きする記録をまとめた型（`RequestRecords` と同じ形） | 人が決めた（2026-12-07、PR #208） |
