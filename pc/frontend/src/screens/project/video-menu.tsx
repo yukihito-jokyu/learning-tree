@@ -53,7 +53,7 @@ export function VideoMenu({ video, onRename, onReparent, onExport, onDelete }: V
               onExport(video);
             }}
           >
-            MP4を書き出す
+            MP4・PowerPointを書き出す
           </MenuItem>
         ) : null}
         <MenuSeparator />

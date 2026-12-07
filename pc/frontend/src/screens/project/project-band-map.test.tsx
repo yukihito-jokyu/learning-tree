@@ -96,7 +96,7 @@ describe("ProjectBandMap", () => {
 
   it.each([
     { item: "名前を変える", want: "onRename" },
-    { item: "MP4を書き出す", want: "onExport" },
+    { item: "MP4・PowerPointを書き出す", want: "onExport" },
     { item: "削除する", want: "onDelete" },
   ] as const)("帯の上の行の「…」から「$item」を選ぶと、その動画で $want を呼ぶ", async ({ item, want }) => {
     const handlers = {

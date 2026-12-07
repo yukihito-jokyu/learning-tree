@@ -42,7 +42,7 @@ function menuHandlers() {
 }
 
 describe("ProjectBandMap の「…」", () => {
-  it("作成中の動画の「…」には「MP4を書き出す」を出さない（書き出せるのは完了の動画だけ）", async () => {
+  it("作成中の動画の「…」には「MP4・PowerPointを書き出す」を出さない（書き出せるのは完了の動画だけ）", async () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
