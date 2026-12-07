@@ -724,7 +724,7 @@ stateDiagram-v2
 | 次状態 | failed |
 | 保存の内容と原子性 | state・error・updated_atを更新する。local-ttsが声を作り終えていれば、その声を消さずに残し、errorに書く。 |
 | 通知 | 画面に理由を返す。 |
-| 確認条件 | [声を作れるPCで、local-ttsのエンジンが入っていない](verification.md#C009) — 声を作れるPCで、local-ttsのエンジンが入っていない。 / 声を登録する。 / 行はfailedになり、local-ttsの出力の末尾が画面に出る。入力は残り、同じ名前で登録し直せる。 |
+| 確認条件 | [声を作れるPCで、local-ttsのエンジンが入っていない](verification.md#C009) — 声を作れるPCで、local-ttsのエンジンが入っていない。 / 声を登録する。 / 行はfailedになり、local-ttsの出力の末尾が行のerrorとログに残る。画面には声を作れなかったことの日本語の文が出る。入力は残り、同じ名前で登録し直せる。 |
 
 #### registering → failed（voice addが失敗した、10分で打ち切った…）
 
