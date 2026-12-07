@@ -21,6 +21,12 @@ const videoPathPrefix = "/videos/"
 // runtimePathPrefix は、画面が中核を呼ぶ Wails の受け口の住所の頭。
 const runtimePathPrefix = "/wails/"
 
+// runtimeCallPath は、bindings とイベントの呼び出しを受ける Wails の受け口。
+const runtimeCallPath = "/wails/runtime"
+
+// runtimeClientHeader は、画面の @wailsio/runtime が中核の呼び出しにいつも付ける見出し。
+const runtimeClientHeader = "x-wails-client-id"
+
 // videoSecurityPolicy は、動画の答えに付ける Content-Security-Policy。iframe の sandbox 属性が外れたり、
 // 動画の住所が枠の外で開かれたりしても、動画は別のオリジンで動き、fetch・sendBeacon・WebSocket で外へ送れない。
 // 台本と画像と音声は動画のフォルダから読めるように、script-src などは絞らない。
@@ -75,12 +81,16 @@ func (s *VideoService) List(ctx context.Context, req ListVideoRequest) (*VideoLi
 	return &res, nil
 }
 
-// GuardRuntime は、別のオリジンから Wails の受け口（/wails/ の下）への要求を 403 で断る。
-// sandbox の再生の枠（Origin: null）の動画の HTML が、no-cors の fetch や sendBeacon で中核の呼び出しを送っても届かないようにする。
-// Wails の部品のいちばん外側の AssetOptions.Middleware に付ける。画面自身の要求は Sec-Fetch-Site が same-origin なので通る。
+// GuardRuntime は、画面以外から Wails の受け口への要求を 403 で断る。sandbox の再生の枠の動画の HTML が、
+// fetch・sendBeacon・<img>・<link>・枠の移動で中核の呼び出しを送っても届かないようにする。
+// Wails の部品のいちばん外側の AssetOptions.Middleware に付ける。
+//   - /wails/runtime は、POST でないか x-wails-client-id が空なら断る。Wails v3.1.0 は GET の住所の object・method・args でも
+//     bindings を呼ぶが、画面の呼び出しはいつも見出し付きの POST で、img・link・移動・no-cors の要求は見出しを付けられない
+//     （付けると CORS になり Origin: null が付く）。macOS の WKWebView は Origin も Sec-Fetch-Site も付けないので、これが主な守り
+//   - /wails/ の下は、Origin が null か Sec-Fetch-Site が cross-site なら断る（その見出しを付ける画面のため）
 func GuardRuntime(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, runtimePathPrefix) && fromOtherOrigin(r) {
+		if strings.HasPrefix(r.URL.Path, runtimePathPrefix) && (fromOtherOrigin(r) || notScreenCall(r)) {
 			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 
 			return
@@ -174,6 +184,11 @@ func (h *VideoFileHandler) serve(w http.ResponseWriter, r *http.Request, rest st
 // fromOtherOrigin は、要求が画面と別のオリジンから来たかを返す。sandbox の枠は Origin を null で送る。
 func fromOtherOrigin(r *http.Request) bool {
 	return r.Header.Get("Origin") == "null" || r.Header.Get("Sec-Fetch-Site") == "cross-site"
+}
+
+// notScreenCall は、/wails/runtime への要求が、画面の呼び出しの形（x-wails-client-id 付きの POST）でないかを返す。
+func notScreenCall(r *http.Request) bool {
+	return r.URL.Path == runtimeCallPath && (r.Method != http.MethodPost || r.Header.Get(runtimeClientHeader) == "")
 }
 
 // withMotionBridge は、page の最後の </body> の前に、再生の枠のつなぎを差し込む。</body> が無ければ末尾に足す。
