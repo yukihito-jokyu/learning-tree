@@ -226,9 +226,13 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				connected := fakeConnectResult{stopDelay: tt.stopDelay}
 
+				// 新しいつなぎが決まってから頼みを読ませる。前の部品を止めている間に来た頼みが残っていれば、
+				// connecting の間に読んで捨てることができず、もう一度つなぎ直してしまう順にする
 				run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
 					agentconnection.AgentClaudeCode: {connected, connected, connected},
 					agentconnection.AgentCodex:      {connected, connected, connected},
+				}, func(uc *AgentConnectionUsecase) {
+					uc.beforeWait = func(_ agentconnection.Agent, settled <-chan struct{}) { <-settled }
 				})
 				defer run.stop()
 
@@ -389,8 +393,12 @@ type connectionsRun struct {
 	stop     func()
 }
 
-// startConnections は、つながりを保つ処理を起こす。
-func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConnectResult) connectionsRun {
+// startConnections は、つながりを保つ処理を起こす。setups は、起こす前に uc を変える。
+func startConnections(
+	t *testing.T,
+	results map[agentconnection.Agent][]fakeConnectResult,
+	setups ...func(uc *AgentConnectionUsecase),
+) connectionsRun {
 	t.Helper()
 
 	client := newFakeAgentClient(results)
@@ -399,6 +407,10 @@ func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConn
 	waker := &fakeQueueWaker{}
 	uc := NewAgentConnectionUsecase(client, notifier, waker)
 	uc.after = after.after
+
+	for _, setup := range setups {
+		setup(uc)
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
