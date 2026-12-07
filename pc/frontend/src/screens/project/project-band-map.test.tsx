@@ -41,6 +41,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => watched}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={vi.fn<(video: VideoResponse) => void>()}
+        onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     expect(screen.getByText(want)).toBeDefined();
@@ -66,6 +67,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => []}
         onPlay={onPlay}
         onRename={vi.fn<(video: VideoResponse) => void>()}
+        onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const cut = screen.getByRole("button", { name: "「Go の io を学ぶ」を「Close」の 11:00 から再生する" });
@@ -75,8 +77,14 @@ describe("ProjectBandMap", () => {
     expect(onPlay).toHaveBeenCalledWith(root, tenMinutesMs);
   });
 
-  it("帯の上の行の「…」から「名前を変える」を選ぶと、その動画で onRename を呼ぶ", async () => {
-    const onRename = vi.fn<(video: VideoResponse) => void>();
+  it.each([
+    { item: "名前を変える", want: "onRename" },
+    { item: "削除する", want: "onDelete" },
+  ] as const)("帯の上の行の「…」から「$item」を選ぶと、その動画で $want を呼ぶ", async ({ item, want }) => {
+    const handlers = {
+      onRename: vi.fn<(video: VideoResponse) => void>(),
+      onDelete: vi.fn<(video: VideoResponse) => void>(),
+    };
     const user = userEvent.setup();
     render(
       <ProjectBandMap
@@ -85,13 +93,13 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-        onRename={onRename}
+        {...handlers}
       />,
     );
     const trigger = screen.getByRole("button", { name: "Go の io を学ぶのメニュー" });
     await user.click(trigger);
-    await user.click(screen.getByRole("menuitem", { name: "名前を変える" }));
-    expect(onRename).toHaveBeenCalledWith(root);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+    expect(handlers[want]).toHaveBeenCalledWith(root);
     // 項目を選ぶと「…」へ戻る（開いたモーダルを閉じたときに戻る先）
     expect(document.activeElement).toBe(trigger);
   });
@@ -107,6 +115,7 @@ describe("ProjectBandMap", () => {
         watchedOf={() => []}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={onRename}
+        onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const band = screen.getAllByRole("button").at(0);
@@ -150,6 +159,7 @@ describe("ProjectBandMap の帯の上の行", () => {
         watchedOf={() => []}
         onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
         onRename={vi.fn<(item: VideoResponse) => void>()}
+        onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const title = screen.getByText("構造体の埋め込みとメソッドの昇格");
