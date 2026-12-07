@@ -95,4 +95,27 @@ describe("ProjectBandMap", () => {
     // 項目を選ぶと「…」へ戻る（開いたモーダルを閉じたときに戻る先）
     expect(document.activeElement).toBe(trigger);
   });
+
+  it("帯で Shift+F10 を押すとその動画のメニューを開き、「名前を変える」を選ぶと帯へ戻る", async () => {
+    const onRename = vi.fn<(video: VideoResponse) => void>();
+    const user = userEvent.setup();
+    render(
+      <ProjectBandMap
+        videos={[root]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={onRename}
+      />,
+    );
+    const band = screen.getAllByRole("button").at(0);
+    band?.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+    await user.keyboard("{Enter}");
+    expect(onRename).toHaveBeenCalledWith(root);
+    // 開いたモーダルを閉じたときは、押した帯へ戻る
+    expect(document.activeElement).toBe(band);
+  });
 });

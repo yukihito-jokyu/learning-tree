@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Menu, MenuItem } from "@learning-tree/ui/components/menu";
+import { EllipsisIcon } from "@learning-tree/ui/icons/ellipsis";
+import { PencilIcon } from "@learning-tree/ui/icons/pencil";
 import type { BandMapLane } from "@learning-tree/ui/map/band-map";
 import { BandMap } from "@learning-tree/ui/map/band-map";
 
@@ -110,12 +113,14 @@ describe("BandMap の帯", () => {
   });
 });
 
-// 帯の上の行の右に置く「…」の代わり
-function menu(id: string) {
+// 帯の上の行の題の右に置く「…」。項目を選ぶと onSelect を呼ぶ
+function menu(id: string, onSelect: () => void = vi.fn<() => void>()) {
   return (
-    <button type="button" aria-label={`${id}のメニュー`}>
-      …
-    </button>
+    <Menu align="start" label={`${id}のメニュー`} icon={<EllipsisIcon />}>
+      <MenuItem icon={<PencilIcon />} onClick={onSelect}>
+        {`${id}の名前を変える`}
+      </MenuItem>
+    </Menu>
   );
 }
 
@@ -179,9 +184,18 @@ describe("BandMap の操作", () => {
     expect(header?.tagName).toBe("foreignObject");
     expect(header?.getAttribute("y")).toBe("0");
     expect(header?.classList).toContain("pointer-events-none");
-    expect(screen.getByRole("button", { name: "rootのメニュー" }).parentElement?.classList).toContain(
-      "pointer-events-auto",
+    expect(screen.getByRole("button", { name: "rootのメニュー" }).closest(".pointer-events-auto")).not.toBeNull();
+  });
+
+  it("「…」の一覧は「…」の左にそろえて右へ開き、題は一覧の幅を残して切る（一覧が行の箱の左右で切れない）", async () => {
+    const user = userEvent.setup();
+    render(
+      <BandMap lanes={[{ ...root, menu: menu("root") }]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
+
+    await user.click(screen.getByRole("button", { name: "rootのメニュー" }));
+    expect(screen.getByRole("menu", { name: "rootのメニュー" }).classList).toContain("left-0");
+    expect(screen.getByText("root").classList).toContain("max-w-[calc(100%-14rem)]");
   });
 
   it("帯を押した位置の時刻から再生を頼む", () => {
@@ -191,5 +205,66 @@ describe("BandMap の操作", () => {
     band.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 0, width: 120, height: 28 });
     fireEvent.click(band, { detail: 1, clientX: 130 });
     expect(onPlay).toHaveBeenCalledWith("root", quarterMs);
+  });
+});
+
+describe("BandMap の動画のメニューのキー", () => {
+  it.each([
+    { name: "帯で Shift+F10", target: "rootを再生する", keys: "{Shift>}{F10}{/Shift}" },
+    { name: "帯で ContextMenu キー", target: "rootを再生する", keys: "{ContextMenu}" },
+    { name: "切り出し点で Shift+F10", target: "「EOF」0:30 から再生する", keys: "{Shift>}{F10}{/Shift}" },
+    { name: "切り出し点で ContextMenu キー", target: "「EOF」0:30 から再生する", keys: "{ContextMenu}" },
+  ])("$name を押すとその段の「…」を開いて最初の項目へ移り、Esc で押した所へ戻る", async ({ target, keys }) => {
+    const user = userEvent.setup();
+    render(
+      <BandMap
+        lanes={[
+          { ...root, menu: menu("root") },
+          { ...child, menu: menu("child") },
+        ]}
+        onPlay={vi.fn<(laneId: string, atMs: number) => void>()}
+      />,
+    );
+    const from = screen.getByRole("button", { name: target });
+    from.focus();
+
+    await user.keyboard(keys);
+    expect(screen.getByRole("menu", { name: "rootのメニュー" })).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "rootの名前を変える" }));
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(from);
+  });
+
+  it("開いた一覧で項目を選ぶと、項目の操作をしてから押した帯へ戻る", async () => {
+    const onSelect = vi.fn<() => void>();
+    const user = userEvent.setup();
+    render(
+      <BandMap
+        lanes={[{ ...root, menu: menu("root", onSelect) }]}
+        onPlay={vi.fn<(laneId: string, atMs: number) => void>()}
+      />,
+    );
+    const band = screen.getByRole("button", { name: "rootを再生する" });
+    band.focus();
+
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(band);
+  });
+
+  it("「…」の無い段と、Shift の無い F10 では何も開かない", async () => {
+    const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
+    const user = userEvent.setup();
+    render(<BandMap lanes={[root, { ...child, menu: menu("child") }]} onPlay={onPlay} />);
+    screen.getByRole("button", { name: "rootを再生する" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    screen.getByRole("button", { name: "childを再生する" }).focus();
+    await user.keyboard("{F10}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onPlay).not.toHaveBeenCalled();
   });
 });

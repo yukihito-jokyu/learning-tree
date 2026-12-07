@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Menu, MenuItem, MenuLink, MenuSeparator } from "@learning-tree/ui/components/menu";
+import type { MenuHandle } from "@learning-tree/ui/components/menu";
+import { Menu, MenuHandleContext, MenuItem, MenuLink, MenuSeparator } from "@learning-tree/ui/components/menu";
 import { EllipsisIcon } from "@learning-tree/ui/icons/ellipsis";
 import { PencilIcon } from "@learning-tree/ui/icons/pencil";
 import { Trash2Icon } from "@learning-tree/ui/icons/trash-2";
@@ -229,5 +231,74 @@ describe("Menu の形", () => {
     expect(destructive.classList).toContain("text-destructive");
     expect(destructive.classList).toContain("font-bold");
     expect(screen.getByRole("separator")).not.toBeNull();
+  });
+});
+
+describe("Menu の一覧の向き", () => {
+  it.each([
+    { align: undefined, side: "right-0" },
+    { align: "end" as const, side: "right-0" },
+    { align: "start" as const, side: "left-0" },
+  ])("align が $align なら一覧を $side にそろえる", async ({ align, side }) => {
+    const user = userEvent.setup();
+    render(
+      <Menu label="Goのメニュー" icon={<EllipsisIcon />} align={align}>
+        <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
+      </Menu>,
+    );
+    await user.click(screen.getByRole("button", { name: "Goのメニュー" }));
+    expect(screen.getByRole("menu").classList).toContain(side);
+  });
+});
+
+// 外の「開いた所」にフォーカスを置き、MenuHandleContext で受け取った MenuHandle で開く
+function renderOpener(onRename = vi.fn<() => void>()) {
+  const handle = createRef<MenuHandle>();
+  render(
+    <>
+      <button type="button">開いた所</button>
+      <MenuHandleContext value={handle}>
+        <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
+          <MenuItem icon={<PencilIcon />} onClick={onRename}>
+            名前を変える
+          </MenuItem>
+        </Menu>
+      </MenuHandleContext>
+    </>,
+  );
+  const from = screen.getByRole("button", { name: "開いた所" });
+  from.focus();
+  act(() => {
+    handle.current?.open(from);
+  });
+  return { from, onRename };
+}
+
+describe("Menu を外から開く", () => {
+  it("MenuHandleContext の open で開くと最初の項目へ移る", () => {
+    renderOpener();
+    expect(screen.getByRole("button", { name: "Goのメニュー" }).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+  });
+
+  it.each([
+    { name: "Esc", keys: "{Escape}" },
+    { name: "項目を選ぶ", keys: "{Enter}" },
+  ])("$name で閉じると、開くボタンではなく開いた所へ戻る", async ({ keys }) => {
+    const user = userEvent.setup();
+    const { from } = renderOpener();
+    await user.keyboard(keys);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(from);
+  });
+
+  it("外から開いて閉じた後に開くボタンで開くと、閉じたら開くボタンへ戻る", async () => {
+    const user = userEvent.setup();
+    renderOpener();
+    await user.keyboard("{Escape}");
+    const trigger = screen.getByRole("button", { name: "Goのメニュー" });
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(trigger);
   });
 });
