@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -399,11 +401,11 @@ func TestVoiceUsecase_Recover(t *testing.T) {
 			wantStates: map[string]voiceregistration.State{"c": voiceregistration.StateFailed},
 		},
 		{
-			name:       "local-tts が答えなければ、行を中断の理由で失敗にして誤りを返す",
+			name:       "声の一覧を読めなければ、行を registering のまま残して誤りを返す",
 			rows:       []*voiceregistration.VoiceRegistration{addRow(t, "b", voiceregistration.StateRegistering)},
 			tts:        &fakeLocalTTSClient{err: ErrShellNoAnswer},
 			wantErr:    ErrShellNoAnswer,
-			wantStates: map[string]voiceregistration.State{"b": voiceregistration.StateFailed},
+			wantStates: map[string]voiceregistration.State{"b": voiceregistration.StateRegistering},
 		},
 		{
 			name:    "記録を読めなければ誤りを返す",
@@ -442,41 +444,147 @@ func TestVoiceUsecase_Recover(t *testing.T) {
 	}
 }
 
-// 起動の回復で local-tts が答えなかった後も、local-tts が答えるようになれば新しい名前で登録できる（見直しで、以後の登録が
-// すべて STATE_CONFLICT になった流れ）。
+// 起動の回復で声の一覧を読めなかった行は registering のまま残し、次の登録の前に一覧を読めたときに決める。声がある行は
+// registered にし、失敗にしない（見直しで、以後の登録がすべて STATE_CONFLICT になった流れと、声がある行を failed にした流れ）。
 func TestVoiceUsecase_Add_AfterRecoverFailed(t *testing.T) {
 	t.Parallel()
 
-	tts := &fakeLocalTTSClient{err: ErrShellNoAnswer, status: ttsStatus, sample: []byte("RIFF-sample")}
-	f := newAddUsecase(t.Context(), t, addSetup{
-		tts:  tts,
-		rows: []*voiceregistration.VoiceRegistration{addRow(t, "b", voiceregistration.StateRegistering)},
-	})
+	withB := *ttsStatus
+	withB.Voices = append(slices.Clone(ttsStatus.Voices), TTSVoice{Name: "b"})
 
-	if err := f.uc.Recover(t.Context()); !errors.Is(err, ErrShellNoAnswer) {
-		t.Fatalf("Recover() error = %v, want ErrShellNoAnswer", err)
+	tests := []struct {
+		name       string
+		status     *LocalTTSStatus
+		wantState  voiceregistration.State
+		wantReason string
+	}{
+		{
+			name: "声 b が無ければ、中断の理由で失敗にしてから登録する", status: ttsStatus, wantState: voiceregistration.StateFailed,
+			wantReason: voiceregistration.InterruptedReason,
+		},
+		{name: "声 b があれば、登録済みにしてから登録する", status: &withB, wantState: voiceregistration.StateRegistered},
 	}
 
-	tts.err = nil
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	_, err := f.uc.Add(t.Context(), AddVoiceInput{
-		Name:       "my-voice-2",
+			tts := &fakeLocalTTSClient{err: ErrShellNoAnswer, status: tt.status, sample: []byte("RIFF-sample")}
+			f := newAddUsecase(t.Context(), t, addSetup{
+				tts:  tts,
+				rows: []*voiceregistration.VoiceRegistration{addRow(t, "b", voiceregistration.StateRegistering)},
+			})
+
+			if err := f.uc.Recover(t.Context()); !errors.Is(err, ErrShellNoAnswer) {
+				t.Fatalf("Recover() error = %v, want ErrShellNoAnswer", err)
+			}
+
+			if got := f.repo.rows["b"].State(); got != voiceregistration.StateRegistering {
+				t.Fatalf("Recover の後の b の状態 = %s, want registering", got)
+			}
+
+			tts.err = nil
+
+			if _, err := f.uc.Add(t.Context(), addInput("my-voice-2")); err != nil {
+				t.Fatalf("Add() error = %v, want nil", err)
+			}
+
+			if got := f.repo.rows["b"]; got.State() != tt.wantState || got.Reason() != tt.wantReason {
+				t.Errorf("b = %s %q, want %s %q", got.State(), got.Reason(), tt.wantState, tt.wantReason)
+			}
+		})
+	}
+}
+
+// 同じ名前の登録が重なり、後の登録が古い声の一覧を読んでも、前の登録の行（同意の記録）を消さずに名前の誤りにする
+// （見直しで、前の登録の registered の行を消して作り直した流れ）。
+func TestVoiceUsecase_Add_SameNameOverlap(t *testing.T) {
+	t.Parallel()
+
+	inAdd := make(chan struct{})
+	releaseA := make(chan struct{})
+	inStatus := make(chan struct{})
+	releaseB := make(chan struct{})
+
+	var statusCalls atomic.Int32
+
+	tts := &fakeLocalTTSClient{status: ttsStatus, sample: []byte("RIFF-sample")}
+	// A の voice add だけを止める（前の作りでは B も voice add まで進む）
+	var first sync.Once
+
+	tts.adding = func() {
+		first.Do(func() {
+			close(inAdd)
+			<-releaseA
+		})
+	}
+	// 2回目の一覧の読み取り（B の登録の始め）では、A の声ができる前の一覧を返す
+	tts.statusHook = func() {
+		if statusCalls.Add(1) == 2 {
+			close(inStatus)
+			<-releaseB
+		}
+	}
+
+	f := newAddUsecase(t.Context(), t, addSetup{tts: tts})
+
+	aUpdating := make(chan struct{}, 1)
+	f.repo.onUpdate = func() {
+		select {
+		case aUpdating <- struct{}{}:
+		default:
+		}
+	}
+
+	errA := make(chan error, 1)
+
+	go func() {
+		_, err := f.uc.Add(t.Context(), addInput("x"))
+		errA <- err
+	}()
+
+	<-inAdd
+
+	errB := make(chan error, 1)
+
+	go func() {
+		_, err := f.uc.Add(t.Context(), addInput("x"))
+		errB <- err
+	}()
+
+	<-inStatus
+	// B が古い一覧を読んでいる間に A の voice add を終わらせ、A が行を書き換えに来るのを少し待つ。A の行の書き換えは、
+	// B の確かめが終わるまで待たされるはずなので、来なくても B を進める
+	close(releaseA)
+
+	select {
+	case <-aUpdating:
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	close(releaseB)
+
+	if err := <-errB; !errors.Is(err, voiceregistration.ErrInvalidName) {
+		t.Errorf("B の Add() error = %v, want ErrInvalidName", err)
+	}
+
+	if err := <-errA; err != nil {
+		t.Fatalf("A の Add() error = %v", err)
+	}
+
+	if got := f.repo.rows["x"]; got.State() != voiceregistration.StateRegistered || len(f.repo.rows) != 1 {
+		t.Errorf("x = %s（行 %d）, want A の registered の行だけ", got.State(), len(f.repo.rows))
+	}
+}
+
+// addInput は、名前 name で、ほかは正しい登録の入力。
+func addInput(name string) AddVoiceInput {
+	return AddVoiceInput{
+		Name:       name,
 		Transcript: "こんにちは。",
 		Recording:  base64.StdEncoding.EncodeToString([]byte("recording")),
 		Ext:        "m4a",
 		Consent:    true,
-	})
-	if err != nil {
-		t.Fatalf("Add() error = %v, want nil", err)
-	}
-
-	if got := f.repo.rows["b"]; got.State() != voiceregistration.StateFailed ||
-		got.Reason() != voiceregistration.InterruptedReason {
-		t.Errorf("b = %s %q, want failed %q", got.State(), got.Reason(), voiceregistration.InterruptedReason)
-	}
-
-	if got := f.repo.rows["my-voice-2"].State(); got != voiceregistration.StateRegistered {
-		t.Errorf("my-voice-2 の状態 = %s, want registered", got)
 	}
 }
 

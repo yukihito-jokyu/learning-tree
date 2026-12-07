@@ -1342,9 +1342,15 @@ type fakeLocalTTSClient struct {
 	addCtxErr error
 	// adding があれば、AddVoice の中で呼ぶ（呼び手の取り消しや、アプリの終了を起こす）
 	adding func()
+	// statusHook があれば、Status の中で答える前に呼ぶ（読み取りの間に、ほかの登録を進める）
+	statusHook func()
 }
 
 func (c *fakeLocalTTSClient) Status(context.Context) (*LocalTTSStatus, error) {
+	if c.statusHook != nil {
+		c.statusHook()
+	}
+
 	if c.err != nil {
 		return nil, c.err
 	}
@@ -1385,6 +1391,8 @@ type fakeVoiceRegistrationRepository struct {
 	// updateErr を決めると Update だけがそれを返す。updatedCtxErr は Update を呼んだときの ctx の誤り
 	updateErr     error
 	updatedCtxErr error
+	// onUpdate があれば、Update の初めに呼ぶ（行を書き換えに来たことを試しに知らせる）
+	onUpdate func()
 }
 
 func newFakeVoiceRegistrationRepository(rows ...*voiceregistration.VoiceRegistration) *fakeVoiceRegistrationRepository {
@@ -1396,12 +1404,29 @@ func newFakeVoiceRegistrationRepository(rows ...*voiceregistration.VoiceRegistra
 	return r
 }
 
+// copyRegistration は、記録に書いた行の写しを作る（本物の記録のように、渡した値と読んだ値が別のものになる）。
+func copyRegistration(v *voiceregistration.VoiceRegistration) *voiceregistration.VoiceRegistration {
+	return voiceregistration.Reconstruct(voiceregistration.Record{
+		ID:               v.ID(),
+		Name:             v.Name(),
+		Engine:           v.Engine(),
+		RecordingSeconds: v.RecordingSeconds(),
+		Transcript:       v.Transcript(),
+		ConsentText:      v.ConsentText(),
+		ConsentedAt:      v.ConsentedAt(),
+		State:            v.State(),
+		Error:            v.Reason(),
+		CreatedAt:        v.CreatedAt(),
+		UpdatedAt:        v.UpdatedAt(),
+	})
+}
+
 func (r *fakeVoiceRegistrationRepository) Create(_ context.Context, v *voiceregistration.VoiceRegistration) error {
 	if r.err != nil {
 		return r.err
 	}
 
-	r.rows[v.Name()] = v
+	r.rows[v.Name()] = copyRegistration(v)
 
 	return nil
 }
@@ -1419,7 +1444,7 @@ func (r *fakeVoiceRegistrationRepository) FindByName(
 		return nil, voiceregistration.ErrNotFound
 	}
 
-	return v, nil
+	return copyRegistration(v), nil
 }
 
 func (r *fakeVoiceRegistrationRepository) ListRegistering(
@@ -1433,7 +1458,7 @@ func (r *fakeVoiceRegistrationRepository) ListRegistering(
 
 	for _, v := range r.rows {
 		if v.State() == voiceregistration.StateRegistering {
-			out = append(out, v)
+			out = append(out, copyRegistration(v))
 		}
 	}
 
@@ -1446,6 +1471,10 @@ func (r *fakeVoiceRegistrationRepository) ListRegistering(
 }
 
 func (r *fakeVoiceRegistrationRepository) Update(ctx context.Context, v *voiceregistration.VoiceRegistration) error {
+	if r.onUpdate != nil {
+		r.onUpdate()
+	}
+
 	r.updatedCtxErr = ctx.Err()
 
 	if r.err != nil {
@@ -1456,7 +1485,7 @@ func (r *fakeVoiceRegistrationRepository) Update(ctx context.Context, v *voicere
 		return r.updateErr
 	}
 
-	r.rows[v.Name()] = v
+	r.rows[v.Name()] = copyRegistration(v)
 
 	return nil
 }

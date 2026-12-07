@@ -315,8 +315,9 @@ func (uc *VoiceUsecase) Add(ctx context.Context, in AddVoiceInput) (*AddVoiceOut
 
 // Recover は、起動の回復として、前に止まったときの登録中の行を決める（設計書の回復「声の登録の途中で、PCアプリかOSが止まった」）。
 // local-tts の声のフォルダにその名前の声があれば registered に、無ければ理由を付けて failed にする。main.go が画面の受付の前に呼ぶ。
-// 登録中の行が無ければ local-tts を呼ばない。local-tts が答えなければ、行を中断の理由で failed にして同じ名前で作り直せるようにし、
-// 答えなかったことをエラーで返す（人が決めた、2026-12-07、PR #182。行を残すと、以後の登録がすべて「ほかの声を登録しています」になる）。
+// 登録中の行が無ければ local-tts を呼ばない。声の一覧を読めなければ（local-tts が答えないなど）、行を registering のまま残して
+// エラーを返す。残した行は、次の登録の前（startRegistration）に一覧を読めたときに同じ決め方で決める（人が決めた、2026-12-07、
+// PR #182。声がある行を failed にしない）。
 func (uc *VoiceUsecase) Recover(ctx context.Context) error {
 	rows, err := uc.registrations.ListRegistering(ctx)
 	if err != nil {
@@ -327,22 +328,12 @@ func (uc *VoiceUsecase) Recover(ctx context.Context) error {
 		return nil
 	}
 
-	status, statusErr := uc.tts.Status(ctx)
-
-	var voices []TTSVoice
-	if statusErr == nil {
-		voices = status.Voices
+	status, err := uc.tts.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("local-tts status: %w", err)
 	}
 
-	if err = uc.settle(ctx, rows, voices); err != nil {
-		return err
-	}
-
-	if statusErr != nil {
-		return fmt.Errorf("local-tts status (registering voices failed as interrupted): %w", statusErr)
-	}
-
-	return nil
+	return uc.settle(ctx, rows, status.Voices)
 }
 
 // Try は、文と声を検査し、local-tts の speak で読ませた WAV を返す（設計書の「試しに読む（VoiceService.Try）」）。
@@ -545,7 +536,12 @@ func (uc *VoiceUsecase) settle(
 // registered）を消して registering の行を書く（設計書の voice_registrations の「更新の単位」「削除の単位と順序」と、IF008 の検査順）。
 // このプロセスが登録を動かしていないのに registering の行があれば、トランザクションの前に起動の回復と同じ決め方で片付ける。
 // 書けたら、このプロセスが登録を動かしている印を立てる（addVoice が終わるときに下ろす）。
+// local-tts の声の一覧は addMu の中で読み、名前の確かめと片付けに使う。前の登録の行の書き換えも addMu の中で行うので、同じ名前の
+// 登録が重なっても、前の登録の行（同意の記録）を古い一覧で消さない（人が決めた、2026-12-07、PR #182）。
 func (uc *VoiceUsecase) startRegistration(ctx context.Context, r *voiceregistration.VoiceRegistration) error {
+	uc.addMu.Lock()
+	defer uc.addMu.Unlock()
+
 	status, err := uc.tts.Status(ctx)
 	if err != nil {
 		return fmt.Errorf("local-tts status: %w", err)
@@ -554,9 +550,6 @@ func (uc *VoiceUsecase) startRegistration(ctx context.Context, r *voiceregistrat
 	if hasVoice(status.Voices, r.Name()) {
 		return voiceregistration.ErrInvalidName
 	}
-
-	uc.addMu.Lock()
-	defer uc.addMu.Unlock()
 
 	if !uc.adding {
 		if err = uc.settleStale(ctx, status.Voices); err != nil {
@@ -626,7 +619,14 @@ func (uc *VoiceUsecase) addVoice(
 	r *voiceregistration.VoiceRegistration,
 	wav []byte,
 ) ([]byte, error) {
+	// 行を書き換える前に返すとき（アプリの終了など）も印を下ろす。書き換えたときは、そこで下ろす（次の登録の印を消さないため）
+	updated := false
+
 	defer func() {
+		if updated {
+			return
+		}
+
 		uc.addMu.Lock()
 		uc.adding = false
 		uc.addMu.Unlock()
@@ -664,7 +664,14 @@ func (uc *VoiceUsecase) addVoice(
 		return nil, fmt.Errorf("complete voice registration: %w", err)
 	}
 
-	if updateErr := uc.registrations.Update(ctx, r); updateErr != nil {
+	// 行の書き換えと印を下ろすのを addMu の中でまとめて行い、次の登録が古い一覧と書き換えた後の行を組み合わせないようにする
+	uc.addMu.Lock()
+	updateErr := uc.registrations.Update(ctx, r)
+	uc.adding = false
+	updated = true
+	uc.addMu.Unlock()
+
+	if updateErr != nil {
 		return nil, fmt.Errorf("update voice registration: %w", errors.Join(err, updateErr))
 	}
 
