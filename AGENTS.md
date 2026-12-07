@@ -47,7 +47,7 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 - interface は **使う側** で定義する。コンストラクタは struct を返す
 - domain のフィールドは非公開にし、`New` で不変条件を検証する。保存したものからの復元は `Reconstruct` で行う
 - domain に setter を作らない。状態を変えるメソッドには操作の名前を付け、`New` と同じ規則で検証する
-- domain は他の集約を ID だけで持つ。数値は下限だけでなく上限も検証する。エラーは `errors.go` に `var ( ErrXxx = errors.New("<集約>: ...") )` のブロックで書く
+- domain は他の集約を ID だけで持つ。数値は下限だけでなく上限も検証する。エラーは `errors.go` に書く。1つなら `var ErrXxx = errors.New("<集約>: ...")` の1行、2つ以上なら `var ( ... )` のブロックにする（gofumpt が整形したあとの形）
 - usecase は `<動詞><集約>Input`・`<集約>Usecase`・`<集約>Output` の形にする。interface は `port.go` にだけ置き、domain の型を外へ出さない
 - adapter は `var _ usecase.X = (*X)(nil)` で port を満たすことを確かめる。`http.Client` や接続先は自分で作らず、コンストラクタで受け取る
 - domain に `json` タグを付けない。画面に渡す型は `adapter/wails` に置き、JSON の名前は camelCase にする
