@@ -37,6 +37,11 @@ func (s *VoiceService) Page(ctx context.Context) (*VoicePageResponse, error) {
 		slog.WarnContext(ctx, "local-tts status", "reason", out.Error, "error", out.Cause)
 	}
 
+	// 性能を読めなかった誤りの中身もログにだけ残す。画面は勧めるエンジンの理由の文を示す
+	if out.SpecCause != nil {
+		slog.WarnContext(ctx, "machine spec", "reason", out.Recommended.Reason, "error", out.SpecCause)
+	}
+
 	res := newVoicePageResponse(out)
 
 	return &res, nil

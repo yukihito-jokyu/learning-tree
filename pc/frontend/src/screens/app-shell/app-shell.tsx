@@ -7,6 +7,7 @@ import { GlobeIcon } from "@learning-tree/ui/icons/globe";
 import { UserIcon } from "@learning-tree/ui/icons/user";
 import { AgentConnectionStatus } from "./agent-connection-status";
 import { NavLink } from "./nav-link";
+import { NoticeList } from "./notice-list";
 
 type AppShellProps = {
   // 右の領域に出す画面
@@ -14,7 +15,7 @@ type AppShellProps = {
 };
 
 // PCアプリの全体の枠。左のメニューは上にロゴと名前、その下に5つの項目、いちばん下に作成の AI との接続を置き、窓の高さに固定する。右の領域だけをスクロールする
-// 左のメニューを先に置き、Tab で左のメニューから右の領域へ移る
+// 左のメニューを先に置き、Tab で左のメニューから右の領域へ移る。中核から届いた知らせは右の領域の上に出す
 export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -52,6 +53,7 @@ export function AppShell({ children }: AppShellProps) {
         tabIndex={0}
         className="min-w-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
+        <NoticeList />
         {children}
       </main>
     </div>

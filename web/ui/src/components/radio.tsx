@@ -9,6 +9,8 @@ type RadioOption = {
   description?: string;
   // list のときに行の右端に添える、選択肢の状態（Badge など）。選択肢の名前には入れず、説明として読ませる
   aside?: React.ReactNode;
+  // この選択肢だけを選べなくする（このPCでは使えないエンジンなど）。矢印のキーでも飛ばす
+  disabled?: boolean;
 };
 
 type RadioProps = {
@@ -75,6 +77,7 @@ function RadioItem({ groupId, name, option, checked, onValueChange, layout }: Ra
           name={name}
           value={option.value}
           checked={checked}
+          disabled={option.disabled}
           aria-labelledby={hasDescription ? labelId : undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
           onChange={() => {

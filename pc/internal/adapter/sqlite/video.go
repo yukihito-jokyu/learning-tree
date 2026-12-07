@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -112,4 +113,85 @@ func (r *VideoRepository) CountByProject(ctx context.Context, projectID project.
 	}
 
 	return roots, derived, nil
+}
+
+// FindByID は ID で動画を取る。なければ video.ErrNotFound を返す。
+func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Video, error) {
+	const q = `
+		SELECT
+			id,
+			project_id,
+			title,
+			folder_name,
+			state,
+			duration_ms,
+			revision,
+			created_at,
+			updated_at
+		FROM videos
+		WHERE id = ?
+	`
+
+	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), func(s scanner) (*video.Video, error) {
+		var (
+			vid, projectID, title, folderName, state string
+			duration                                 sql.Null[int64]
+			revision, createdAt, updatedAt           int64
+		)
+
+		err := s.Scan(&vid, &projectID, &title, &folderName, &state, &duration, &revision, &createdAt, &updatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("scan video: %w", err)
+		}
+
+		return video.Reconstruct(video.Record{
+			ID:         video.ID(vid),
+			ProjectID:  project.ID(projectID),
+			Title:      title,
+			FolderName: folderName,
+			State:      video.State(state),
+			DurationMs: duration.V,
+			Revision:   revision,
+			CreatedAt:  time.UnixMilli(createdAt).UTC(),
+			UpdatedAt:  time.UnixMilli(updatedAt).UTC(),
+		}), nil
+	}, video.ErrNotFound)
+}
+
+// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・版・最後に変えた時刻を書き換える。
+// 版が違えば usecase.ErrRevisionConflict を返す。
+func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
+	const q = `
+		UPDATE videos
+		SET
+			state = ?,
+			duration_ms = ?,
+			revision = ?,
+			updated_at = ?
+		WHERE id = ?
+			AND revision = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		string(v.State()),
+		v.DurationMs(),
+		v.Revision(),
+		v.UpdatedAt().UnixMilli(),
+		v.ID().String(),
+		v.Revision()-1,
+	)
+	if err != nil {
+		return fmt.Errorf("update video ready: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated videos: %w", err)
+	}
+
+	if n == 0 {
+		return usecase.ErrRevisionConflict
+	}
+
+	return nil
 }

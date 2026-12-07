@@ -1,22 +1,42 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { Events } from "@wailsio/runtime";
+import { addNotice } from "./notices";
 
 // 中核から画面への知らせ（設計書の「中核から画面への知らせ」）の名前と、受けたら取り直すキー。
 // キーは各集約の queries の all（[集約]）にそろえる。名前は中核の notifier.go と同じにする
-const refetchKeys: Record<string, QueryKey> = {
-  queue_changed: ["request"],
-  map_changed: ["video"],
-  connection_changed: ["agent-connection"],
-  publication_changed: ["publication"],
+// queue_changed は、依頼の一覧（作成中の段階・最後の1行と上限の戻る時刻を含む）と、依頼のログを取り直す
+const refetchKeys: Record<string, readonly QueryKey[]> = {
+  queue_changed: [["request"], ["request-log"]],
+  map_changed: [["video"]],
+  connection_changed: [["agent-connection"]],
+  publication_changed: [["publication"]],
 };
 
+// 学習者に読ませる文だけの知らせ。取り直す表示は無く、文を画面の上に出す（notices.ts）
+const noticeEvent = "notice";
+
+// data の message を文として読む。形が違えば空にし、出さない
+function messageOf(data: unknown): string {
+  if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string") {
+    return data.message;
+  }
+  return "";
+}
+
 // 知らせを受けたら、対応する表示を取り直す。同じ知らせが2回届いても、取り直すだけで結果は同じになる。
-// 表に無い名前は受けないので、知らない知らせは無視される。
+// notice は文を出す。同じ文が2回届いても1つだけ出す。表に無い名前は受けないので、知らない知らせは無視される。
 // 購読はアプリと同じ寿命なので、React の外（main.tsx）で1回だけ呼ぶ。返す関数は購読を外す（テストと開発中の作り直しのため）
 export function subscribeNotifications(queryClient: QueryClient): () => void {
-  const offs = Object.entries(refetchKeys).map(([name, queryKey]) =>
+  const offs = Object.entries(refetchKeys).map(([name, queryKeys]) =>
     Events.On(name, () => {
-      void queryClient.invalidateQueries({ queryKey });
+      for (const queryKey of queryKeys) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }),
+  );
+  offs.push(
+    Events.On(noticeEvent, (event) => {
+      addNotice(messageOf(event.data));
     }),
   );
   return () => {

@@ -166,6 +166,12 @@ export const missingSpeaker = 99;
 // 声の画面の値の見本。overrides で一部を差し替える
 export function voicePage(overrides: Partial<VoicePageResponse> = {}): VoicePageResponse {
   return {
+    spec: { os: "darwin", arch: "arm64", cpu: "Apple M4", memoryGiB: 32, gpu: "", vramGiB: 0 },
+    recommended: {
+      engine: "voxcpm2",
+      clone: true,
+      reason: "Apple M4・メモリ 32GB。おすすめのエンジンは VoxCPM2 です。",
+    },
     selection: { engine: "omnivoice", voice: "my-voice", speaker: currentSpeaker, voicevoxUrl: url },
     engines: [
       { engine: "voxcpm2", label: "VoxCPM2", installed: true, model: true, listening: false },

@@ -95,7 +95,7 @@ func writeSpeakFiles(dir, project string, speech usecase.TTSSpeech) ([]string, e
 		return nil, fmt.Errorf("write speak ssml: %w", err)
 	}
 
-	args := []string{"run", "--quiet", "--project", project, "local-tts"}
+	args := localTTSArgs(project)
 
 	if speech.Engine == "voicevox" {
 		config := []byte(voicevoxConfig(speech))

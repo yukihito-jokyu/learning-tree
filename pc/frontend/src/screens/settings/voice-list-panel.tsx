@@ -18,10 +18,21 @@ type VoiceListPanelProps = {
   onTry: (name: string) => void;
   trying: string | null;
   tryLocked: boolean;
+  // 録音から声を作れる PC か。作れない PC では録音から作った声で読み上げられないので、「聞く」と「既定にする」を押せなくする
+  canClone: boolean;
 };
 
 // 一覧の中身。local-tts を使えないときと、声がまだ無いときは文だけを出す
-function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, tryLocked }: VoiceListPanelProps) {
+function VoiceList({
+  voices,
+  onMakeDefault,
+  sending,
+  listRef,
+  onTry,
+  trying,
+  tryLocked,
+  canClone,
+}: VoiceListPanelProps) {
   if (voices === null) {
     return <p className="text-label text-muted-foreground">local-tts を使えないため、声の一覧を読めません。</p>;
   }
@@ -46,6 +57,7 @@ function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, try
             variant="outline"
             className={tryLockedClass}
             aria-label={`${voice.name}を聞く`}
+            disabled={!canClone}
             aria-disabled={tryLocked ? true : undefined}
             aria-busy={trying === voice.name ? true : undefined}
             onClick={() => {
@@ -60,6 +72,7 @@ function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, try
               variant="outline"
               aria-label={`${voice.name}を既定にする`}
               data-voice={voice.name}
+              disabled={!canClone}
               aria-disabled={sending === null ? undefined : true}
               aria-busy={sending === voice.name ? true : undefined}
               onClick={() => {
@@ -79,6 +92,9 @@ function VoiceList({ voices, onMakeDefault, sending, listRef, onTry, trying, try
 export function VoiceListPanel(props: VoiceListPanelProps) {
   return (
     <SettingsPanel headingId="voice-list-heading" title="録音から作った声">
+      {props.canClone ? null : (
+        <p className="text-label text-muted-foreground">このPCでは、録音から作った声で読み上げられません。</p>
+      )}
       <VoiceList {...props} />
       {props.trying === null ? null : <output className="text-caption text-muted-foreground">{tryingText}</output>}
     </SettingsPanel>
