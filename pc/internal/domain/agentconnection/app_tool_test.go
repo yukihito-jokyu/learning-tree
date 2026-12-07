@@ -132,6 +132,11 @@ func TestNewAppToolCall(t *testing.T) {
 			args:    agentconnection.AppToolArguments{Deck: new(""), Scenes: new(strings.Repeat("s,", 200) + "s")},
 			wantErr: agentconnection.ErrInvalidScenes,
 		},
+		{
+			name: "voice_list は引数が無く、受けたキーは無視する", tool: "voice_list",
+			args: agentconnection.AppToolArguments{Deck: new("../x"), Page: new(int64(0))},
+		},
+		{name: "まだ作っていない voice_plan は知らない道具", tool: "voice_plan", wantErr: agentconnection.ErrInvalidTool},
 		{name: "まだ作っていない deck_voice は知らない道具", tool: "deck_voice", wantErr: agentconnection.ErrInvalidTool},
 		{name: "知らない道具は断る", tool: "deck_run", wantErr: agentconnection.ErrInvalidTool},
 	}

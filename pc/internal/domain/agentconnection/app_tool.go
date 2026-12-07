@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_list・voice_plan・
+// アプリの道具の名前（設計書の「作成のAIにアプリの道具を提供する」）。声を作る deck_voice と声の道具 voice_plan・
 // voice_speak は、声の作成を中核に作るときに足す。
 const (
 	// AppToolGuide は、作り方の説明の節を返す。
@@ -19,6 +19,8 @@ const (
 	AppToolDeckCheck AppTool = "deck_check"
 	// AppToolDeckStill は、各文の終わりの静止画を返す。
 	AppToolDeckStill AppTool = "deck_still"
+	// AppToolVoiceList は、この依頼の声と使える声を返す（docs/detailed/voice の声の道具）。引数は無い。
+	AppToolVoiceList AppTool = "voice_list"
 )
 
 // 作り方の説明の節。
@@ -43,7 +45,7 @@ const (
 )
 
 var (
-	appTools      = []AppTool{AppToolGuide, AppToolDeckInit, AppToolDeckCheck, AppToolDeckStill}
+	appTools      = []AppTool{AppToolGuide, AppToolDeckInit, AppToolDeckCheck, AppToolDeckStill, AppToolVoiceList}
 	guideSections = []GuideSection{GuideWorkflow, GuideStyle, GuideAuthoring, GuideNarration}
 
 	// sceneID は、シーンの ID の形。命令の選択肢と取り違えないよう、- で始めない。
@@ -101,6 +103,8 @@ func NewAppToolCall(tool string, args AppToolArguments) (*AppToolCall, error) {
 		err = c.withDeck(args.Deck)
 	case AppToolDeckStill:
 		err = errors.Join(c.withDeck(args.Deck), c.withScenes(args.Scenes), c.withPage(args.Page))
+	case AppToolVoiceList:
+		// 引数は無い。受けたキーは使わない引数として無視する
 	default:
 		err = ErrInvalidTool
 	}

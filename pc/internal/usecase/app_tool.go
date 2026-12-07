@@ -3,18 +3,30 @@ package usecase
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // appToolTimeout は、道具が答えるまでの上限（設計書の「どの道具も40秒までに答える」。Codex の道具の呼出しの既定の待ち時間は60秒）。
 const appToolTimeout = 40 * time.Second
+
+// 声の道具（docs/detailed/voice の「声の道具：この依頼の声と使える声を返す（voice_list）」）。
+const (
+	// maxAppToolText は、声の道具が返す文の上限（設計書の「返す文字は64KiBまで」）。
+	maxAppToolText = 64 << 10
+	// transcriptHeadLength は、voice_list で返す文字起こしの先頭の文字数。
+	transcriptHeadLength = 40
+)
 
 // アプリの道具の誤りのコード（設計書の「作成のAIにアプリの道具を提供する」のエラーと終了値）。
 const (
@@ -38,6 +50,7 @@ var appToolErrorCodes = []struct {
 	{err: agentconnection.ErrInvalidScenes, code: AppToolCodeInvalidArgument},
 	{err: agentconnection.ErrInvalidPage, code: AppToolCodeInvalidArgument},
 	{err: ErrOutsideFolder, code: AppToolCodeOutsideFolder},
+	{err: ErrAppToolTTSNotReady, code: codeTTSNotReady},
 }
 
 // CallAppToolInput は、作成の AI の道具の呼出し。引数はキーが無ければ nil。
@@ -63,27 +76,70 @@ type AppToolOutput struct {
 	Content []AppToolContent
 }
 
+// voiceList は、voice_list の答えの JSON。名前は設計書の項目のまま camelCase にする。
+type voiceList struct {
+	Current          string               `json:"current"`
+	Recommended      voiceListRecommended `json:"recommended"`
+	Engines          []voiceListEngine    `json:"engines"`
+	Voices           []voiceListVoice     `json:"voices"`
+	VoicevoxSpeakers *[]voiceListSpeaker  `json:"voicevoxSpeakers,omitempty"`
+	Notes            []string             `json:"notes,omitempty"`
+}
+
+type voiceListRecommended struct {
+	Engine string `json:"engine"`
+	Clone  bool   `json:"clone"`
+	Reason string `json:"reason"`
+}
+
+type voiceListEngine struct {
+	Name  string `json:"name"`
+	Ready bool   `json:"ready"`
+	Clone bool   `json:"clone"`
+}
+
+type voiceListVoice struct {
+	Name       string  `json:"name"`
+	Seconds    float64 `json:"seconds"`
+	CreatedAt  string  `json:"createdAt,omitempty"`
+	Transcript string  `json:"transcript"`
+}
+
+type voiceListSpeaker struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Style  string `json:"style"`
+	Credit string `json:"credit"`
+}
+
+// AppToolRecords は、AppToolUsecase が読み書きするアプリの記録。
+type AppToolRecords struct {
+	Requests RequestQueueRepository
+	Projects ProjectRepository
+	Settings AppSettingRepository
+	Logs     RequestLogRepository
+}
+
+// AppToolClients は、AppToolUsecase が呼ぶ外とのつなぎ。TTS・Voicevox・Machine は声の道具が、VoiceUsecase と同じ部品を使う。
+type AppToolClients struct {
+	Folders  FolderClient
+	Decks    MotionDeckClient
+	TTS      LocalTTSClient
+	Voicevox VoicevoxClient
+	Machine  MachineClient
+}
+
 // AppToolUsecase は、作成の AI に渡したアプリの道具の呼出しに答える（設計書の「作成のAIにアプリの道具を提供する」）。
 type AppToolUsecase struct {
 	sessions AppToolSessionReader
-	requests RequestQueueRepository
-	logs     RequestLogRepository
-	folders  FolderClient
-	decks    MotionDeckClient
+	records  AppToolRecords
+	clients  AppToolClients
 	now      func() time.Time
 }
 
 // NewAppToolUsecase は AppToolUsecase を作る。sessions は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
-func NewAppToolUsecase(
-	sessions AppToolSessionReader,
-	requests RequestQueueRepository,
-	logs RequestLogRepository,
-	folders FolderClient,
-	decks MotionDeckClient,
-) *AppToolUsecase {
-	return &AppToolUsecase{
-		sessions: sessions, requests: requests, logs: logs, folders: folders, decks: decks, now: time.Now,
-	}
+func NewAppToolUsecase(sessions AppToolSessionReader, records AppToolRecords, clients AppToolClients) *AppToolUsecase {
+	return &AppToolUsecase{sessions: sessions, records: records, clients: clients, now: time.Now}
 }
 
 // Call は、鍵・依頼が作成中か・道具の名前・引数の形・フォルダが出力先の中か、の順に確かめて道具を動かす。
@@ -119,7 +175,7 @@ func AppToolErrorCode(err error) string {
 
 // check は、鍵の後の検査（依頼が作成中か・道具の名前・引数の形）をして、道具を動かす。
 func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in CallAppToolInput) (*AppToolOutput, error) {
-	r, err := uc.requests.FindByID(ctx, sess.RequestID)
+	r, err := uc.records.Requests.FindByID(ctx, sess.RequestID)
 	if err != nil {
 		return nil, fmt.Errorf("find request: %w", err)
 	}
@@ -138,12 +194,16 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 	ctx, cancel := context.WithTimeout(ctx, appToolTimeout)
 	defer cancel()
 
-	if call.Tool() == agentconnection.AppToolGuide {
+	switch call.Tool() {
+	case agentconnection.AppToolGuide:
 		return uc.guide(ctx, call)
+	case agentconnection.AppToolVoiceList:
+		return uc.voiceList(ctx, r)
+	case agentconnection.AppToolDeckInit, agentconnection.AppToolDeckCheck, agentconnection.AppToolDeckStill:
 	}
 
 	// deck_ の道具は、フォルダが出力先の中か（シンボリックリンクを解いた実体）を確かめてから動かす
-	deck, err := uc.folders.ResolveInside(ctx, sess.Folder, call.Deck())
+	deck, err := uc.clients.Folders.ResolveInside(ctx, sess.Folder, call.Deck())
 	if err != nil {
 		return nil, fmt.Errorf("resolve deck: %w", err)
 	}
@@ -152,7 +212,7 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 }
 
 func (uc *AppToolUsecase) guide(ctx context.Context, call *agentconnection.AppToolCall) (*AppToolOutput, error) {
-	text, err := uc.decks.Guide(ctx, call.Section())
+	text, err := uc.clients.Decks.Guide(ctx, call.Section())
 	if err != nil {
 		return nil, fmt.Errorf("read guide: %w", err)
 	}
@@ -172,11 +232,11 @@ func (uc *AppToolUsecase) runDeck(
 
 	switch call.Tool() {
 	case agentconnection.AppToolDeckInit:
-		text, err = uc.decks.InitDeck(ctx, deck, call.Title())
+		text, err = uc.clients.Decks.InitDeck(ctx, deck, call.Title())
 	case agentconnection.AppToolDeckCheck:
-		text, err = uc.decks.CheckDeck(ctx, deck)
+		text, err = uc.clients.Decks.CheckDeck(ctx, deck)
 	case agentconnection.AppToolDeckStill:
-		stills, stillErr := uc.decks.StillDeck(ctx, deck, call.Scenes(), call.Page())
+		stills, stillErr := uc.clients.Decks.StillDeck(ctx, deck, call.Scenes(), call.Page())
 		if stillErr != nil {
 			return nil, fmt.Errorf("%s: %w", call.Tool(), stillErr)
 		}
@@ -185,6 +245,7 @@ func (uc *AppToolUsecase) runDeck(
 
 	case agentconnection.AppToolGuide:
 		return uc.guide(ctx, call)
+	case agentconnection.AppToolVoiceList:
 	}
 
 	if err != nil {
@@ -213,13 +274,14 @@ func (uc *AppToolUsecase) log(ctx context.Context, id request.ID, tool, output s
 	}
 
 	//nolint:errcheck // ログの1行で、書けなくても道具の答えは変わらないので返す
-	_ = uc.logs.Append(context.WithoutCancel(ctx), l)
+	_ = uc.records.Logs.Append(context.WithoutCancel(ctx), l)
 }
 
 // commandOutput は、ログに残す命令の出力を返す。deck_ の道具は答えの文（deck_still は静止画の並び）で、
-// guide は命令ではなく説明の文なので残さない。
+// guide は命令ではなく説明の文なので、voice_list は今の声の一覧で長く、録音の文字起こしを含むので残さない。
 func commandOutput(tool string, out *AppToolOutput) string {
-	if out == nil || len(out.Content) == 0 || tool == string(agentconnection.AppToolGuide) {
+	if out == nil || len(out.Content) == 0 || tool == string(agentconnection.AppToolGuide) ||
+		tool == string(agentconnection.AppToolVoiceList) {
 		return ""
 	}
 
@@ -257,4 +319,142 @@ func stillOutput(s *DeckStills, page int) *AppToolOutput {
 	}
 
 	return out
+}
+
+// voiceList は、依頼のプロジェクトの声の参照と、勧めるエンジン・エンジンの準備・登録した声・VOICEVOX の話者を JSON の文で返す。
+// 値は声の画面（VoiceUsecase.Page）と同じ部品から同じ形で読む。local-tts の doctor が失敗したら ErrAppToolTTSNotReady、
+// VOICEVOX ENGINE が答えなければ話者を省いて notes に書く。性能を読めなければ声を作れない PC として勧める。
+func (uc *AppToolUsecase) voiceList(ctx context.Context, r *request.Request) (*AppToolOutput, error) {
+	p, err := uc.records.Projects.FindByID(ctx, r.ProjectID())
+	if err != nil {
+		return nil, fmt.Errorf("find project: %w", err)
+	}
+
+	settings, err := uc.records.Settings.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list app settings: %w", err)
+	}
+
+	status, err := uc.clients.TTS.Status(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrAppToolTTSNotReady, err)
+	}
+
+	rec := uc.recommend(ctx)
+	sel := voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL))
+
+	l := voiceList{
+		Current:     p.Voice(),
+		Recommended: voiceListRecommended{Engine: string(rec.Engine()), Clone: rec.Clone(), Reason: rec.Reason()},
+		Voices:      make([]voiceListVoice, 0, len(status.Voices)),
+	}
+
+	for _, v := range status.Voices {
+		l.Voices = append(l.Voices, newVoiceListVoice(v))
+	}
+
+	speakers, speakersErr := uc.clients.Voicevox.Speakers(ctx, sel.VoicevoxURL())
+	if speakersErr != nil {
+		l.Notes = append(l.Notes, "VOICEVOX ENGINE（"+sel.VoicevoxURL()+"）が答えないため、話者を省いた。")
+	} else {
+		list := make([]voiceListSpeaker, 0, len(speakers))
+		for _, s := range speakers {
+			list = append(list, voiceListSpeaker{ID: s.ID, Name: s.Name, Style: s.Style, Credit: voice.Credit(s.Name)})
+		}
+
+		l.VoicevoxSpeakers = &list
+	}
+
+	for _, e := range voice.Engines() {
+		l.Engines = append(l.Engines, voiceListEngine{
+			Name: string(e), Ready: engineReady(e, status.Engines, speakersErr == nil), Clone: e.Clones(),
+		})
+	}
+
+	text, err := fitVoiceList(l)
+	if err != nil {
+		return nil, err
+	}
+
+	return textOutput(text), nil
+}
+
+// recommend は、PC の性能を読んで勧めるエンジンを決める。VoiceUsecase の起動のときの読み取りと同じ部品と規則を使う
+// （main.go が、1回だけ読んで覚える同じ MachineClient を両方に渡す）。
+// 読めなければ声を作れない PC として扱う（設計書の「PCの性能を調べてエンジンを勧める」の異常）。
+func (uc *AppToolUsecase) recommend(ctx context.Context) voice.Recommendation {
+	s, err := uc.clients.Machine.Spec(ctx)
+	if err != nil {
+		return voice.RecommendUnread()
+	}
+
+	spec, err := newSpec(s)
+	if err != nil {
+		return voice.RecommendUnread()
+	}
+
+	return voice.Recommend(spec)
+}
+
+// engineReady は、エンジンの準備ができているかを返す。VOICEVOX は ENGINE が話者を答えたか、ほかは local-tts が
+// エンジンとモデルを入れたかで決める（声の画面の準備の表示と同じ）。
+func engineReady(e voice.Engine, engines []TTSEngine, voicevoxAnswered bool) bool {
+	if e == voice.EngineVoicevox {
+		return voicevoxAnswered
+	}
+
+	i := slices.IndexFunc(engines, func(t TTSEngine) bool { return t.Engine == string(e) })
+
+	return i >= 0 && engines[i].Installed && engines[i].Model
+}
+
+func newVoiceListVoice(v TTSVoice) voiceListVoice {
+	out := voiceListVoice{Name: v.Name, Seconds: v.Seconds, Transcript: v.Transcript}
+	if !v.CreatedAt.IsZero() {
+		out.CreatedAt = v.CreatedAt.Format(time.RFC3339)
+	}
+
+	if runes := []rune(v.Transcript); len(runes) > transcriptHeadLength {
+		out.Transcript = string(runes[:transcriptHeadLength])
+	}
+
+	return out
+}
+
+// fitVoiceList は、答えを JSON にする。64KiB を超えるときは、VOICEVOX の話者、登録した声の順に後ろから省き、notes に書く。
+func fitVoiceList(l voiceList) (string, error) {
+	b, err := json.Marshal(l)
+	if err != nil {
+		return "", fmt.Errorf("marshal voice list: %w", err)
+	}
+
+	if len(b) <= maxAppToolText {
+		return string(b), nil
+	}
+
+	l.Notes = append(l.Notes, "")
+	note := &l.Notes[len(l.Notes)-1]
+	speakers, voices := 0, len(l.Voices)
+
+	if l.VoicevoxSpeakers != nil {
+		speakers = len(*l.VoicevoxSpeakers)
+	}
+
+	for len(b) > maxAppToolText && (speakers > 0 || voices > 0) {
+		if speakers > 0 {
+			speakers--
+			*l.VoicevoxSpeakers = (*l.VoicevoxSpeakers)[:speakers]
+		} else {
+			voices--
+			l.Voices = l.Voices[:voices]
+		}
+
+		*note = fmt.Sprintf("64KiB に収めるため、話者は先頭の %d 件、声は先頭の %d 件だけを返した。", speakers, voices)
+
+		if b, err = json.Marshal(l); err != nil {
+			return "", fmt.Errorf("marshal voice list: %w", err)
+		}
+	}
+
+	return string(b), nil
 }
