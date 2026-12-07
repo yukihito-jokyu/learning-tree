@@ -56,7 +56,7 @@ const (
 	toolCallTimeout = 50 * time.Second
 	// toolReadHeaderTimeout は、中核の道具の受け口が要求の見出しを待つ上限。
 	toolReadHeaderTimeout = 10 * time.Second
-	// appToolShutdownTimeout は、終了の手順8で、voice_speak が中核で続けている合成が止まりきるのを待つ上限。
+	// appToolShutdownTimeout は、終了の手順8で、voice_speak と deck_voice が中核で続けている合成が止まりきるのを待つ上限。
 	// 処理役が作成中の依頼を待つのと同じ5秒にする。
 	appToolShutdownTimeout = 5 * time.Second
 
@@ -386,7 +386,7 @@ func prepare(
 		defer cancel()
 
 		if err := appTools.Shutdown(stopCtx); err != nil {
-			slog.WarnContext(stopCtx, "stop voice_speak", "error", err)
+			slog.WarnContext(stopCtx, "stop voice jobs", "error", err)
 		}
 	}
 	toolServer := &http.Server{Handler: acp.NewToolHandler(appTools), ReadHeaderTimeout: toolReadHeaderTimeout}
@@ -459,7 +459,7 @@ type resources struct {
 	toolListener io.Closer
 	stopAgents   func()
 	stopWorker   func()
-	// stopAppTools は、voice_speak が中核で続けている合成を止め、子のプロセスと一時のフォルダの片付けまで待つ。stopWorker の後に呼ぶ
+	// stopAppTools は、voice_speak と deck_voice が中核で続けている合成を止め、子のプロセスと一時のフォルダの片付けまで待つ。stopWorker の後に呼ぶ
 	stopAppTools func()
 	stopTools    func()
 	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
@@ -470,7 +470,7 @@ type resources struct {
 
 // close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
 // 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める。依頼の取り消しは10秒待つが、終了のときは取り消しを始めた時から
-// 5秒で打ち切る（AgentPrompt.Shutdown）。続けて voice_speak が続けている合成を止めて待ち（5秒まで）、作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
+// 5秒で打ち切る（AgentPrompt.Shutdown）。続けて voice_speak と deck_voice が続けている合成を止めて待ち（5秒まで）、作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
 // ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error

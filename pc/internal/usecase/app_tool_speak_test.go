@@ -230,8 +230,8 @@ func TestAppToolUsecase_Call_voiceSpeakReplace(t *testing.T) {
 			t.Errorf("同時の SpeakFile = %d, want 前の片付けを待って 1", got)
 		}
 
-		if len(f.uc.speaks) != 1 {
-			t.Errorf("持っている作業 = %d 件, want 前の作業を残さず 1 件", len(f.uc.speaks))
+		if len(f.uc.jobs) != 1 {
+			t.Errorf("持っている作業 = %d 件, want 前の作業を残さず 1 件", len(f.uc.jobs))
 		}
 
 		close(tts.release)
@@ -312,8 +312,8 @@ func checkSpeakEnded(t *testing.T, f speakFixture, tts *fakeLocalTTSClient) {
 		t.Errorf("止めた理由 = %v, want [%v]", stopped, errAppToolSessionEnded)
 	}
 
-	if len(f.uc.speaks) != 0 {
-		t.Errorf("続けている合成 = %d 件, want 結果を捨てて 0 件", len(f.uc.speaks))
+	if len(f.uc.jobs) != 0 {
+		t.Errorf("続けている合成 = %d 件, want 結果を捨てて 0 件", len(f.uc.jobs))
 	}
 }
 

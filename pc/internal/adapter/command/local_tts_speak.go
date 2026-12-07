@@ -55,7 +55,7 @@ var (
 func (c *LocalTTSClient) Speak(ctx context.Context, speech usecase.TTSSpeech) ([]byte, error) {
 	var wav []byte
 
-	err := c.speakIn(ctx, speech, func(dir string) error {
+	err := c.speakIn(ctx, speech, speakSSML(speech.Text), func(dir string) error {
 		read, readErr := readSpeakWAV(filepath.Join(dir, speakOutput))
 		wav = read
 
@@ -75,7 +75,7 @@ func (c *LocalTTSClient) Speak(ctx context.Context, speech usecase.TTSSpeech) ([
 func (c *LocalTTSClient) SpeakFile(ctx context.Context, speech usecase.TTSSpeech, path string) (float64, error) {
 	var seconds float64
 
-	err := c.speakIn(ctx, speech, func(dir string) error {
+	err := c.speakIn(ctx, speech, speakSSML(speech.Text), func(dir string) error {
 		var readErr error
 		if seconds, readErr = readSpeakSeconds(filepath.Join(dir, speakResult)); readErr != nil {
 			return readErr
@@ -94,9 +94,38 @@ func (c *LocalTTSClient) SpeakFile(ctx context.Context, speech usecase.TTSSpeech
 	return seconds, nil
 }
 
-// speakIn は、tmp/tts の中の一時のフォルダで local-tts の speak を動かし、終わったらそのフォルダを use に渡す。
+// SpeakSSML は、ssml を一時のフォルダで speech の声の local-tts の speak にかけ、できた WAV の場所と、同じ名前の時刻の JSON と
+// その印の名前を use に渡す（docs/detailed/voice の判断「デッキのナレーションは…」。deck_voice）。一時のフォルダは use が
+// 戻った後に消す。speak が失敗したか止められたら *usecase.StepError を返す。use の誤りはそのまま返す。
+func (c *LocalTTSClient) SpeakSSML(
+	ctx context.Context,
+	speech usecase.TTSSpeech,
+	ssml string,
+	use func(usecase.TTSSpeechResult) error,
+) error {
+	err := c.speakIn(ctx, speech, ssml, func(dir string) error {
+		result, marks, readErr := readSpeakMarks(filepath.Join(dir, speakResult))
+		if readErr != nil {
+			return readErr
+		}
+
+		return use(usecase.TTSSpeechResult{WAV: filepath.Join(dir, speakOutput), Result: result, Marks: marks})
+	})
+	if run, ok := errors.AsType[*speakRunError](err); ok {
+		return &usecase.StepError{Output: run.Error()}
+	}
+
+	return err
+}
+
+// speakIn は、tmp/tts の中の一時のフォルダで SSML を local-tts の speak にかけ、終わったらそのフォルダを use に渡す。
 // 一時のフォルダは返す前に消す。speak が0以外で終わったか起動できなかったか止められたら *speakRunError を返す。
-func (c *LocalTTSClient) speakIn(ctx context.Context, speech usecase.TTSSpeech, use func(dir string) error) error {
+func (c *LocalTTSClient) speakIn(
+	ctx context.Context,
+	speech usecase.TTSSpeech,
+	ssml string,
+	use func(dir string) error,
+) error {
 	project := filepath.Join(c.localTTS, "tools")
 	if _, err := os.Stat(project); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: %s", usecase.ErrLocalTTSMissing, project)
@@ -118,7 +147,7 @@ func (c *LocalTTSClient) speakIn(ctx context.Context, speech usecase.TTSSpeech, 
 
 	defer func() { _ = os.RemoveAll(dir) }()
 
-	args, err := writeSpeakFiles(dir, project, speech)
+	args, err := writeSpeakFiles(dir, project, speech, ssml)
 	if err != nil {
 		return err
 	}
@@ -159,8 +188,8 @@ func (e *speakRunError) Error() string { return "local-tts speak: " + e.err.Erro
 func (e *speakRunError) Unwrap() error { return e.err }
 
 // writeSpeakFiles は、一時のフォルダ dir に SSML と（voicevox なら）設定を書き、uv に渡す引数を返す。
-func writeSpeakFiles(dir, project string, speech usecase.TTSSpeech) ([]string, error) {
-	if err := os.WriteFile(filepath.Join(dir, speakInput), []byte(speakSSML(speech.Text)), ttsFilePerm); err != nil {
+func writeSpeakFiles(dir, project string, speech usecase.TTSSpeech, ssml string) ([]string, error) {
+	if err := os.WriteFile(filepath.Join(dir, speakInput), []byte(ssml), ttsFilePerm); err != nil {
 		return nil, fmt.Errorf("write speak ssml: %w", err)
 	}
 
@@ -223,37 +252,68 @@ func speakEnv(environ []string) []string {
 
 // readSpeakWAV は、speak が書いた WAV を、上限を超えないことを確かめてから読む。
 func readSpeakWAV(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("stat speak wav: %w", err)
-	}
-
-	if info.Size() > maxSpeakWAV {
-		return nil, fmt.Errorf("%w: %d bytes", errSpeakTooLarge, info.Size())
-	}
-
-	wav, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read speak wav: %w", err)
-	}
-
-	return wav, nil
+	return readCapped(path, "speak wav", maxSpeakWAV, errSpeakTooLarge)
 }
 
-// readSpeakSeconds は、speak が書いた JSON から長さ（audio_seconds）を読む。
-func readSpeakSeconds(path string) (float64, error) {
+// readCapped は、what のファイル path を、大きさが limit を超えれば tooLarge にして、超えなければ読む。
+func readCapped(path, what string, limit int64, tooLarge error) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return 0, fmt.Errorf("stat speak result: %w", err)
+		return nil, fmt.Errorf("stat %s: %w", what, err)
 	}
 
-	if info.Size() > maxSpeakResult {
-		return 0, fmt.Errorf("%w: %d bytes", errSpeakResultTooBig, info.Size())
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%w: %d bytes", tooLarge, info.Size())
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, fmt.Errorf("read speak result: %w", err)
+		return nil, fmt.Errorf("read %s: %w", what, err)
+	}
+
+	return data, nil
+}
+
+// speakMarks は、speak が書いた時刻の JSON のうち、印の名前。
+type speakMarks struct {
+	Marks []speakMark `json:"marks"`
+}
+
+// speakMark は、speak が記録した印1つ。
+type speakMark struct {
+	Name string `json:"name"`
+}
+
+// readSpeakMarks は、speak が書いた時刻の JSON の中身と、そこに記録した印（marks の name）を読む。
+func readSpeakMarks(path string) ([]byte, []string, error) {
+	data, err := readSpeakResult(path)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var result speakMarks
+	if err = json.Unmarshal(data, &result); err != nil {
+		return nil, nil, fmt.Errorf("parse speak result: %w", err)
+	}
+
+	marks := make([]string, 0, len(result.Marks))
+	for _, m := range result.Marks {
+		marks = append(marks, m.Name)
+	}
+
+	return data, marks, nil
+}
+
+// readSpeakResult は、speak が書いた時刻の JSON を、上限を超えないことを確かめてから読む。
+func readSpeakResult(path string) ([]byte, error) {
+	return readCapped(path, "speak result", maxSpeakResult, errSpeakResultTooBig)
+}
+
+// readSpeakSeconds は、speak が書いた JSON から長さ（audio_seconds）を読む。
+func readSpeakSeconds(path string) (float64, error) {
+	data, err := readSpeakResult(path)
+	if err != nil {
+		return 0, err
 	}
 
 	// local-tts の名前（snake_case）のまま読むので、構造体のタグではなくキーで引く

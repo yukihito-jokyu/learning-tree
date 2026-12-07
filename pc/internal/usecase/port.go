@@ -335,6 +335,10 @@ type LocalTTSClient interface {
 	// Plan は、SSML を local-tts の plan にかけ、声を作らずに発話の区間・間・印の JSON を返す。一時のファイルは返す前に消す。
 	// plan が失敗したときは、理由と出力の末尾を持つ *StepError を返す。
 	Plan(ctx context.Context, ssml string) (string, error)
+	// SpeakSSML は、ssml を speech の声（Text は使わない）で local-tts の speak にかけ、一時のフォルダにできた WAV と時刻の
+	// JSON を use に渡す。一時のフォルダは use が戻った後に消す。local-tts を使えないときは Status と同じ理由の分かるエラーを、
+	// speak が失敗したか止められたときは、理由と出力の末尾を持つ *StepError を返す。use の誤りはそのまま返す。
+	SpeakSSML(ctx context.Context, speech TTSSpeech, ssml string, use func(TTSSpeechResult) error) error
 	// AddVoice は、WAV にした録音と話した内容で local-tts の voice add を呼び、確認の文の WAV のバイト列を返す。
 	// 一時のフォルダは返す前に消す。local-tts を使えないときは Status と同じ理由の分かるエラーを、voice add が失敗したか、
 	// 打ち切ったか、確認の文が無いときは *VoiceAddError を返す。
@@ -358,6 +362,14 @@ type TTSSpeech struct {
 	Voice       string
 	Speaker     int64
 	VoicevoxURL string
+}
+
+// TTSSpeechResult は、local-tts の speak が一時のフォルダに作ったもの。WAV は WAV の場所、Result は WAV と同じ名前の時刻の
+// JSON（audio_seconds・sample_rate・marks）の中身、Marks はそこに記録した印の名前。
+type TTSSpeechResult struct {
+	WAV    string
+	Result []byte
+	Marks  []string
 }
 
 // LocalTTSStatus は、local-tts のエンジンの一覧と登録した声。
@@ -405,7 +417,7 @@ type AppToolSession struct {
 	Key string
 	// Folder は、出力先のフォルダの絶対パス。
 	Folder string
-	// Done は、この依頼の実行が終わるか取り消されると閉じる。voice_speak が中核で続ける合成を止め、結果を捨てるのに使う。
+	// Done は、この依頼の実行が終わるか取り消されると閉じる。voice_speak と deck_voice が中核で続ける合成を止め、結果を捨てるのに使う。
 	Done <-chan struct{}
 }
 
@@ -422,6 +434,31 @@ type DeckStills struct {
 	Images [][]byte
 }
 
+// DeckSSML は、motion-deck の ssml がデッキの build/ssml に書いた、シーン1つの SSML。Scene はシーンの ID、SSML はファイルの全文。
+type DeckSSML struct {
+	Scene string
+	SSML  string
+}
+
+// DeckNarration は、デッキの narration/scenes に置くシーン1つの声。WAV は local-tts の speak が一時のフォルダに作った WAV の
+// 場所、Result は speak が WAV と同じ名前で書いた時刻の JSON、Motion はその JSON に足す motion の欄。
+type DeckNarration struct {
+	Scene  string
+	WAV    string
+	Result []byte
+	Motion NarrationMotion
+}
+
+// NarrationMotion は、印の .json に足す motion の欄（docs/detailed/voice/common.md の判断「デッキのナレーションは…」）。
+// Voice は声の参照（例 voicevox:3）、Engine はエンジンの名前、Created は声を作った時刻。
+type NarrationMotion struct {
+	Hash    string
+	TTS     string
+	Voice   string
+	Engine  string
+	Created time.Time
+}
+
 // MotionDeckClient は、同梱した motion-deck の説明を読み、デッキに命令を実行する。deck はデッキのフォルダの絶対パス。
 // 命令が0以外で終わったか起動できなかったときは *StepError を返す。
 type MotionDeckClient interface {
@@ -433,6 +470,16 @@ type MotionDeckClient interface {
 	CheckDeck(ctx context.Context, deck string) (string, error)
 	// StillDeck は、scenes（空ならすべて）の各文の終わりの静止画のうち、page 回目の24枚を返す。
 	StillDeck(ctx context.Context, deck string, scenes []string, page int) (*DeckStills, error)
+	// SSMLDeck は、deck の build/ssml を消してから ssml を動かし、できたシーンごとの SSML をシーンの ID の順に返す。
+	SSMLDeck(ctx context.Context, deck string) ([]DeckSSML, error)
+	// NarrationHash は、deck の narration/scenes/<scene>.json の motion.hash を返す。.json か同じ名前の .wav が無いか、
+	// hash を読めなければ空を返す。
+	NarrationHash(ctx context.Context, deck, scene string) (string, error)
+	// PlaceNarration は、n の WAV を deck の narration/scenes/<シーンのID>.wav に写し、最後に speak の JSON に motion の欄を
+	// 足した .json を書く。どちらも一時のファイルに書いてから名前を変え、デッキの外には書かない。
+	PlaceNarration(ctx context.Context, deck string, n DeckNarration) error
+	// TimelineDeck は、deck の timeline で時間軸を作り、命令の出力を返す。
+	TimelineDeck(ctx context.Context, deck string) (string, error)
 }
 
 // RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。

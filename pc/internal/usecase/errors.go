@@ -47,6 +47,8 @@ var (
 	ErrOutsideFolder = errors.New("usecase: outside output folder")
 	// ErrAppToolTTSNotReady は、声の道具で local-tts の doctor が失敗したことを表す（設計書の声の道具の TTS_NOT_READY）。
 	ErrAppToolTTSNotReady = errors.New("usecase: app tool local-tts not ready")
+	// ErrAppToolBusy は、その動画の声を deck_voice で作成中であることを表す（設計書の「作成のAIにアプリの道具を提供する」の BUSY）。
+	ErrAppToolBusy = errors.New("usecase: app tool deck_voice running")
 )
 
 // StepError は、命令が0以外で終わったか起動できなかったことを表す。Output は理由と命令の出力の末尾。
