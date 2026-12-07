@@ -72,10 +72,14 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 		SELECT
 			id,
 			project_id,
+			parent_video_id,
+			cut_time_ms,
+			term,
 			title,
 			folder_name,
 			state,
 			duration_ms,
+			needs_cut_check,
 			revision,
 			created_at,
 			updated_at
@@ -95,6 +99,38 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 	videos, err := scanAll(rows, scanVideo)
 
 	return videos, errors.Join(err, closeRows(rows))
+}
+
+// ListFailedIDs は、プロジェクトの、作成の依頼（元の動画と派生）が失敗している動画の ID を返す（ui.md の「ツリー」の、
+// 失敗した作成の帯に「失敗」を付ける）。もう一度試すと同じ依頼が待ちに戻るので、失敗の依頼を持つ動画が、今失敗している動画になる。
+func (r *VideoRepository) ListFailedIDs(ctx context.Context, projectID project.ID) ([]video.ID, error) {
+	const q = `
+		SELECT DISTINCT
+			v.id
+		FROM videos v
+		JOIN requests r ON r.video_id = v.id
+		WHERE v.project_id = ?
+			AND r.kind IN ('root_create', 'derive_create')
+			AND r.state = 'failed'
+		ORDER BY
+			v.id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, projectID.String())
+	if err != nil {
+		return nil, fmt.Errorf("select failed videos: %w", err)
+	}
+
+	ids, err := scanAll(rows, func(s scanner) (video.ID, error) {
+		var id string
+		if scanErr := s.Scan(&id); scanErr != nil {
+			return "", fmt.Errorf("scan failed video: %w", scanErr)
+		}
+
+		return video.ID(id), nil
+	})
+
+	return ids, errors.Join(err, closeRows(rows))
 }
 
 // LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
@@ -152,10 +188,14 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 		SELECT
 			id,
 			project_id,
+			parent_video_id,
+			cut_time_ms,
+			term,
 			title,
 			folder_name,
 			state,
 			duration_ms,
+			needs_cut_check,
 			revision,
 			created_at,
 			updated_at
@@ -230,28 +270,40 @@ func (r *VideoRepository) DeleteMaking(ctx context.Context, id video.ID) error {
 	return nil
 }
 
-// scanVideo は、FindByID と ListByProject の1行を動画にする。
+// scanVideo は、FindByID と ListByProject の1行を動画にする。切り出しの3列は、どれも NULL（元の動画）か、どれも値を持つ（表の CHECK）。
 func scanVideo(s scanner) (*video.Video, error) {
 	var (
 		vid, projectID, title, folderName, state string
-		duration                                 sql.Null[int64]
+		parentID, term                           sql.Null[string]
+		cutTimeMs, duration                      sql.Null[int64]
+		needsCutCheck                            bool
 		revision, createdAt, updatedAt           int64
 	)
 
-	err := s.Scan(&vid, &projectID, &title, &folderName, &state, &duration, &revision, &createdAt, &updatedAt)
+	err := s.Scan(
+		&vid, &projectID, &parentID, &cutTimeMs, &term, &title, &folderName, &state, &duration, &needsCutCheck,
+		&revision, &createdAt, &updatedAt,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("scan video: %w", err)
 	}
 
+	var cut *video.Cut
+	if parentID.Valid {
+		cut = &video.Cut{ParentID: video.ID(parentID.V), TimeMs: cutTimeMs.V, Term: term.V}
+	}
+
 	return video.Reconstruct(video.Record{
-		ID:         video.ID(vid),
-		ProjectID:  project.ID(projectID),
-		Title:      title,
-		FolderName: folderName,
-		State:      video.State(state),
-		DurationMs: duration.V,
-		Revision:   revision,
-		CreatedAt:  time.UnixMilli(createdAt).UTC(),
-		UpdatedAt:  time.UnixMilli(updatedAt).UTC(),
+		ID:            video.ID(vid),
+		ProjectID:     project.ID(projectID),
+		Cut:           cut,
+		Title:         title,
+		FolderName:    folderName,
+		State:         video.State(state),
+		DurationMs:    duration.V,
+		NeedsCutCheck: needsCutCheck,
+		Revision:      revision,
+		CreatedAt:     time.UnixMilli(createdAt).UTC(),
+		UpdatedAt:     time.UnixMilli(updatedAt).UTC(),
 	}), nil
 }

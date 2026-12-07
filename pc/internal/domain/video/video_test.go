@@ -205,3 +205,49 @@ func TestVideo_Playable(t *testing.T) {
 		})
 	}
 }
+
+func TestVideo_Cut(t *testing.T) {
+	t.Parallel()
+
+	parent := video.NewID()
+
+	tests := []struct {
+		name   string
+		cut    *video.Cut
+		want   video.Cut
+		wantOK bool
+	}{
+		{name: "元の動画は切り出し元を持たない", cut: nil, want: video.Cut{}, wantOK: false},
+		{
+			name:   "派生は親と切り出し点と用語を返す",
+			cut:    &video.Cut{ParentID: parent, TimeMs: 134000, Term: "io.Reader"},
+			want:   video.Cut{ParentID: parent, TimeMs: 134000, Term: "io.Reader"},
+			wantOK: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{ID: video.NewID(), ProjectID: project.NewID(), Cut: tt.cut})
+
+			got, ok := v.Cut()
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("Cut() = %+v, %v, want %+v, %v", got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestReconstruct_CopiesCut(t *testing.T) {
+	t.Parallel()
+
+	cut := &video.Cut{ParentID: video.NewID(), TimeMs: 1000, Term: "EOF"}
+	v := video.Reconstruct(video.Record{ID: video.NewID(), ProjectID: project.NewID(), Cut: cut})
+	cut.Term = "書き換えた"
+
+	if got, _ := v.Cut(); got.Term != "EOF" {
+		t.Errorf("Cut().Term = %q, want %q（渡した値を後から書き換えても動画は変わらない）", got.Term, "EOF")
+	}
+}

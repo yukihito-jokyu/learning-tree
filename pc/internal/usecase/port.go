@@ -105,6 +105,8 @@ type TemplateRepository interface {
 
 // VideoRepository は動画の記録。
 type VideoRepository interface {
+	// ListFailedIDs は、プロジェクトの、作成の依頼（元の動画と派生）が失敗している動画の ID を返す。
+	ListFailedIDs(ctx context.Context, projectID project.ID) ([]video.ID, error)
 	Create(ctx context.Context, v *video.Video) error
 	// FindByID は ID で動画を取る。なければ video.ErrNotFound を返す。
 	FindByID(ctx context.Context, id video.ID) (*video.Video, error)

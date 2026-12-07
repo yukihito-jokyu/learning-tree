@@ -551,6 +551,25 @@ type fakeVideoRepository struct {
 	deleteErr        error // 設定すると DeleteMaking がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
+	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
+	failed []video.ID
+}
+
+// ListFailedIDs は、failed のうち、そのプロジェクトの動画を返す。
+func (r *fakeVideoRepository) ListFailedIDs(_ context.Context, projectID project.ID) ([]video.ID, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var ids []video.ID
+
+	for _, v := range r.videos {
+		if v.ProjectID() == projectID && slices.Contains(r.failed, v.ID()) {
+			ids = append(ids, v.ID())
+		}
+	}
+
+	return ids, nil
 }
 
 func (r *fakeVideoRepository) Create(ctx context.Context, v *video.Video) error {
@@ -663,9 +682,15 @@ func (r *fakeVideoRepository) DeleteMaking(_ context.Context, id video.ID) error
 
 // copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
 func copyVideo(v *video.Video) *video.Video {
+	var cut *video.Cut
+	if c, ok := v.Cut(); ok {
+		cut = &c
+	}
+
 	return video.Reconstruct(video.Record{
-		ID: v.ID(), ProjectID: v.ProjectID(), Title: v.Title(), FolderName: v.FolderName(), State: v.State(),
-		DurationMs: v.DurationMs(), Revision: v.Revision(), CreatedAt: v.CreatedAt(), UpdatedAt: v.UpdatedAt(),
+		ID: v.ID(), ProjectID: v.ProjectID(), Cut: cut, Title: v.Title(), FolderName: v.FolderName(), State: v.State(),
+		DurationMs: v.DurationMs(), NeedsCutCheck: v.NeedsCutCheck(), Revision: v.Revision(),
+		CreatedAt: v.CreatedAt(), UpdatedAt: v.UpdatedAt(),
 	})
 }
 

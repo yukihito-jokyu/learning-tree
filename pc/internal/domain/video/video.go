@@ -30,30 +30,43 @@ const (
 	StateDeleted State = "deleted"
 )
 
+// Cut は、派生の切り出し元（設計書の videos の parent_video_id・cut_time_ms・term）。
+// 親の動画の TimeMs ミリ秒に出てくる用語 Term から切り出したことを表す。
+type Cut struct {
+	ParentID ID
+	TimeMs   int64
+	Term     string
+}
+
 // Video は、プロジェクトの中の1本の動画。元の動画は切り出し元を持たない。
 type Video struct {
-	id         ID
-	projectID  project.ID
-	title      string
-	folderName string
-	state      State
-	durationMs int64
-	revision   int64
-	createdAt  time.Time
-	updatedAt  time.Time
+	id            ID
+	projectID     project.ID
+	cut           *Cut
+	title         string
+	folderName    string
+	state         State
+	durationMs    int64
+	needsCutCheck bool
+	revision      int64
+	createdAt     time.Time
+	updatedAt     time.Time
 }
 
 // Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
+// Cut は元の動画なら nil。NeedsCutCheck は、長さが変わって切り出し点を確かめてほしい派生か。
 type Record struct {
-	ID         ID
-	ProjectID  project.ID
-	Title      string
-	FolderName string
-	State      State
-	DurationMs int64
-	Revision   int64
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID            ID
+	ProjectID     project.ID
+	Cut           *Cut
+	Title         string
+	FolderName    string
+	State         State
+	DurationMs    int64
+	NeedsCutCheck bool
+	Revision      int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // NewRoot は、作成を頼んだばかりの元の動画を作る（設計書の「元の動画の作成を頼む」）。
@@ -79,17 +92,25 @@ func NewRoot(projectID project.ID, title string, now time.Time) (*Video, error) 
 
 // Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
 func Reconstruct(r Record) *Video {
-	return &Video{
-		id:         r.ID,
-		projectID:  r.ProjectID,
-		title:      r.Title,
-		folderName: r.FolderName,
-		state:      r.State,
-		durationMs: r.DurationMs,
-		revision:   r.Revision,
-		createdAt:  r.CreatedAt,
-		updatedAt:  r.UpdatedAt,
+	v := &Video{
+		id:            r.ID,
+		projectID:     r.ProjectID,
+		title:         r.Title,
+		folderName:    r.FolderName,
+		state:         r.State,
+		durationMs:    r.DurationMs,
+		needsCutCheck: r.NeedsCutCheck,
+		revision:      r.Revision,
+		createdAt:     r.CreatedAt,
+		updatedAt:     r.UpdatedAt,
 	}
+
+	if r.Cut != nil {
+		c := *r.Cut
+		v.cut = &c
+	}
+
+	return v
 }
 
 // MarkReady は、作り終えた動画を完了にする（設計書の「作成の処理役が依頼を1本ずつ処理する」の8）。
@@ -117,6 +138,18 @@ func (v *Video) ID() ID { return v.id }
 
 // ProjectID は所属するプロジェクトの ID を返す。
 func (v *Video) ProjectID() project.ID { return v.projectID }
+
+// Cut は、派生の切り出し元を返す。元の動画なら false を返す。
+func (v *Video) Cut() (Cut, bool) {
+	if v.cut == nil {
+		return Cut{}, false
+	}
+
+	return *v.cut, true
+}
+
+// NeedsCutCheck は、切り出し点を確かめてほしい派生か（設計書の videos.needs_cut_check）を返す。
+func (v *Video) NeedsCutCheck() bool { return v.needsCutCheck }
 
 // Title は題を返す。
 func (v *Video) Title() string { return v.title }
