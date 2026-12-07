@@ -347,6 +347,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoMenu` | `screens/project/` の、帯の上の行の「…」（ui.md の「動画のメニュー」）の部品 | 人が決めた（2026-12-07、PR #201） |
 | `ProjectMap` | `screens/project/` の、`ProjectBandMap` と「名前を変える」のモーダルをまとめる部品 | 人が決めた（2026-12-07、PR #201） |
 | `useVideoRename` | `screens/project/` の、題を変えるモーダルの判断を持つフック | 人が決めた（2026-12-07、PR #201） |
+| `align`（`"start"`・`"end"`。既定は `"end"`） | web/ui の Menu の props。一覧を開くボタンのどちらの端にそろえるか（`start` は左端をそろえて右へ開く） | 人が決めた（2026-12-07、PR #201） |
+| `MenuHandle`（`open(returnTo)`） | web/ui の Menu を開くボタンの外から開く手立て。閉じるとフォーカスを `returnTo` へ戻す | 人が決めた（2026-12-07、PR #201） |
+| `MenuHandleContext` | web/ui の、中の Menu から `MenuHandle` を受け取る ref を配る context。帯のマップが段ごとに置き、帯と切り出し点の Shift+F10 で開く | 人が決めた（2026-12-07、PR #201） |
 
 ### 2.9 作成のAIのモデル
 
