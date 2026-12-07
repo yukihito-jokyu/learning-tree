@@ -80,6 +80,14 @@ var toolDefs = []toolDef{
 			"声を使う前に呼ぶ。",
 		InputSchema: objectSchema(map[string]any{}),
 	},
+	{
+		Name: string(agentconnection.AppToolVoicePlan),
+		Description: "声を作らずに、SSML が分かれる発話の区間・間・印を JSON で返す。数秒で終わる。" +
+			"ナレーションの区切りと間を、声を作る前に確かめるのに使う。",
+		InputSchema: objectSchema(map[string]any{
+			"ssml": map[string]any{schemaType: typeString, schemaDescription: "確かめる SSML（<speak> の文書）。64KiB まで"},
+		}, "ssml"),
+	},
 }
 
 var deckSchema = map[string]any{

@@ -20,7 +20,7 @@ import (
 // appToolTimeout は、道具が答えるまでの上限（設計書の「どの道具も40秒までに答える」。Codex の道具の呼出しの既定の待ち時間は60秒）。
 const appToolTimeout = 40 * time.Second
 
-// 声の道具（docs/detailed/voice の「声の道具：この依頼の声と使える声を返す（voice_list）」）。
+// 声の道具（docs/detailed/voice の「声の道具：この依頼の声と使える声を返す（voice_list）」「声の道具：SSMLの区切りを確かめる（voice_plan）」）。
 const (
 	// maxAppToolText は、声の道具が返す文の上限（設計書の「返す文字は64KiBまで」）。
 	maxAppToolText = 64 << 10
@@ -49,6 +49,7 @@ var appToolErrorCodes = []struct {
 	{err: agentconnection.ErrInvalidTitle, code: AppToolCodeInvalidArgument},
 	{err: agentconnection.ErrInvalidScenes, code: AppToolCodeInvalidArgument},
 	{err: agentconnection.ErrInvalidPage, code: AppToolCodeInvalidArgument},
+	{err: agentconnection.ErrInvalidSSML, code: AppToolCodeInvalidArgument},
 	{err: ErrOutsideFolder, code: AppToolCodeOutsideFolder},
 	{err: ErrAppToolTTSNotReady, code: codeTTSNotReady},
 }
@@ -63,6 +64,7 @@ type CallAppToolInput struct {
 	Title     *string
 	Scenes    *string
 	Page      *int64
+	SSML      *string
 }
 
 // AppToolContent は、道具の答えの内容1つ。Image が空でなければ JPEG の画像、空なら Text の文。
@@ -185,7 +187,7 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 	}
 
 	call, err := agentconnection.NewAppToolCall(in.Tool, agentconnection.AppToolArguments{
-		Section: in.Section, Deck: in.Deck, Title: in.Title, Scenes: in.Scenes, Page: in.Page,
+		Section: in.Section, Deck: in.Deck, Title: in.Title, Scenes: in.Scenes, Page: in.Page, SSML: in.SSML,
 	})
 	if err != nil {
 		return nil, err
@@ -199,6 +201,8 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 		return uc.guide(ctx, call)
 	case agentconnection.AppToolVoiceList:
 		return uc.voiceList(ctx, r)
+	case agentconnection.AppToolVoicePlan:
+		return uc.voicePlan(ctx, call)
 	case agentconnection.AppToolDeckInit, agentconnection.AppToolDeckCheck, agentconnection.AppToolDeckStill:
 	}
 
@@ -245,7 +249,7 @@ func (uc *AppToolUsecase) runDeck(
 
 	case agentconnection.AppToolGuide:
 		return uc.guide(ctx, call)
-	case agentconnection.AppToolVoiceList:
+	case agentconnection.AppToolVoiceList, agentconnection.AppToolVoicePlan:
 	}
 
 	if err != nil {
@@ -457,4 +461,19 @@ func fitVoiceList(l voiceList) (string, error) {
 	}
 
 	return string(b), nil
+}
+
+// voicePlan は、SSML を local-tts の plan にかけ、発話の区間・間・印の JSON をそのまま返す。声を作らないので状態を変えない。
+// plan が失敗したら STEP_FAILED、答えが64KiBを超えたら、SSML を分けて呼ぶよう書いた STEP_FAILED にする。
+func (uc *AppToolUsecase) voicePlan(ctx context.Context, call *agentconnection.AppToolCall) (*AppToolOutput, error) {
+	text, err := uc.clients.TTS.Plan(ctx, call.SSML())
+	if err != nil {
+		return nil, fmt.Errorf("plan ssml: %w", err)
+	}
+
+	if len(text) > maxAppToolText {
+		return nil, &StepError{Output: fmt.Sprintf("区切りの JSON が %d バイトで、返せる64KiBを超えた。SSML を分けて呼ぶ。", len(text))}
+	}
+
+	return textOutput(text), nil
 }
