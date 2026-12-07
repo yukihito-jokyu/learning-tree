@@ -101,3 +101,24 @@ export function queryWrapper(queryClient = new QueryClient({ defaultOptions: { q
       createElement(QueryClientProvider, { client: queryClient }, children),
   };
 }
+
+// 再生の枠のフックのテストで使う、動画の HTML を読み込んだ iframe の差し替え。画面が中へ送ったものを sent に順に残し、
+// receive で中のつなぎの台本（中核の motion-bridge.js）が送ったことにする
+export function fakeVideoFrame(): { frame: HTMLIFrameElement; sent: unknown[]; receive: (data: unknown) => void } {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const win = frame.contentWindow;
+  if (win === null) {
+    throw new Error("iframe の window が無い");
+  }
+  const sent: unknown[] = [];
+  Object.defineProperty(win, "postMessage", {
+    value: (message: unknown) => {
+      sent.push(message);
+    },
+  });
+  const receive = (data: unknown) => {
+    globalThis.dispatchEvent(new MessageEvent("message", { data, source: win }));
+  };
+  return { frame, sent, receive };
+}
