@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { useUpdateWatchedRangeMutation } from "../../queries/watched-range";
+import { formatPlayTime } from "./use-video-player";
 
 // 動画の中の再生した範囲（ミリ秒）。終わりは始まりより後
 export type WatchedSpan = { startMs: number; endMs: number };
@@ -140,4 +141,13 @@ export function useWatchedRange(projectId: string) {
     mergeSpans([...(video.watched ?? []), ...spansOf(seen, video.id)]);
 
   return { observe, leave, watchedOf };
+}
+
+function totalMs(spans: readonly WatchedSpan[]): number {
+  return spans.reduce((sum, span) => sum + span.endMs - span.startMs, 0);
+}
+
+// 再生した長さと動画の長さの文（「再生 2:00 / 10:00」）。再生した部分を帯の色だけでなく文でも示す（rules 10.4）
+export function watchedText(video: VideoResponse, watched: readonly WatchedSpan[]): string {
+  return `再生 ${formatPlayTime(totalMs(watched))} / ${formatPlayTime(video.durationMs)}`;
 }

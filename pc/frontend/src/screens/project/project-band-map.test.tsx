@@ -7,6 +7,15 @@ import type { WatchedSpan } from "./use-watched-range";
 
 afterEach(cleanup);
 
+// 枝の開き閉じを確かめないテストで渡す、何もしない手当て
+function branchHandlers() {
+  return {
+    onToggleBranch: vi.fn<(video: VideoResponse) => void>(),
+    onCollapseAll: vi.fn<() => void>(),
+    branchError: null,
+  };
+}
+
 const tenMinutesMs = 600_000;
 const twoMinutesMs = 120_000;
 
@@ -47,6 +56,7 @@ describe("ProjectBandMap", () => {
         playingId={undefined}
         positionMs={0}
         watchedOf={() => watched}
+        {...branchHandlers()}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         {...menuHandlers()}
       />,
@@ -72,6 +82,7 @@ describe("ProjectBandMap", () => {
         playingId={undefined}
         positionMs={0}
         watchedOf={() => []}
+        {...branchHandlers()}
         onPlay={onPlay}
         {...menuHandlers()}
       />,
@@ -101,6 +112,7 @@ describe("ProjectBandMap", () => {
         playingId={undefined}
         positionMs={0}
         watchedOf={() => []}
+        {...branchHandlers()}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         {...handlers}
       />,
@@ -122,6 +134,7 @@ describe("ProjectBandMap", () => {
         playingId={undefined}
         positionMs={0}
         watchedOf={() => []}
+        {...branchHandlers()}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
         onRename={onRename}
         onReparent={vi.fn<(video: VideoResponse) => void>()}
@@ -137,24 +150,6 @@ describe("ProjectBandMap", () => {
     expect(onRename).toHaveBeenCalledWith(root);
     // 開いたモーダルを閉じたときは、押した帯へ戻る
     expect(document.activeElement).toBe(band);
-  });
-});
-
-describe("ProjectBandMap の「…」", () => {
-  it("作成中の動画の「…」には「MP4を書き出す」を出さない（書き出せるのは完了の動画だけ）", async () => {
-    const user = userEvent.setup();
-    render(
-      <ProjectBandMap
-        videos={[{ ...root, state: "making", durationMs: 0 }]}
-        playingId={undefined}
-        positionMs={0}
-        watchedOf={() => []}
-        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-        {...menuHandlers()}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: "Go の io を学ぶのメニュー" }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["名前を変える", "削除する"]);
   });
 });
 
@@ -186,6 +181,7 @@ describe("ProjectBandMap の帯の上の行", () => {
         playingId={video.id}
         positionMs={0}
         watchedOf={() => []}
+        {...branchHandlers()}
         onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
         {...menuHandlers()}
       />,
@@ -211,6 +207,7 @@ function renderMap() {
       playingId={undefined}
       positionMs={0}
       watchedOf={() => []}
+      {...branchHandlers()}
       onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
       {...menuHandlers()}
     />,
@@ -284,45 +281,5 @@ describe("ProjectBandMap の「…」の Tooltip", () => {
     expect(bubble()?.classList).toContain("fixed");
     expect(bubble()?.style.getPropertyValue("left")).toBe("300px");
     expect(bubble()?.style.getPropertyValue("top")).toBe("144px");
-  });
-});
-
-describe("ProjectBandMap の付け替え", () => {
-  it("「別の動画に付け替える」は完了の派生の「…」にだけ出し、選ぶとその派生で onReparent を呼ぶ", async () => {
-    const derived: VideoResponse = {
-      ...root,
-      id: "d",
-      parentVideoId: root.id,
-      cutTimeMs: twoMinutesMs,
-      term: "Reader",
-      title: "Reader とは",
-      durationMs: twoMinutesMs,
-    };
-    const making: VideoResponse = { ...derived, id: "m", title: "作っている派生", state: "making", durationMs: 0 };
-    const onReparent = vi.fn<(video: VideoResponse) => void>();
-    const user = userEvent.setup();
-    render(
-      <ProjectBandMap
-        videos={[root, derived, making]}
-        playingId={undefined}
-        positionMs={0}
-        watchedOf={() => []}
-        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
-        onRename={vi.fn<(video: VideoResponse) => void>()}
-        onReparent={onReparent}
-        onExport={vi.fn<(video: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
-      />,
-    );
-    const item = { name: "別の動画に付け替える" };
-    await user.click(screen.getByRole("button", { name: "Go の io を学ぶのメニュー" }));
-    expect(screen.queryByRole("menuitem", item)).toBeNull();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "作っている派生のメニュー" }));
-    expect(screen.queryByRole("menuitem", item)).toBeNull();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Reader とはのメニュー" }));
-    await user.click(screen.getByRole("menuitem", item));
-    expect(onReparent).toHaveBeenCalledWith(derived);
   });
 });

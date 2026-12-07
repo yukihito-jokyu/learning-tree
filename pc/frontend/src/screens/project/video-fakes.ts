@@ -6,8 +6,8 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル）のフックのテストで使う、手書きの差し替え。
-// bindings の RequestService・VideoService・WatchedRangeService・showToast・
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル・枝の開き閉じ）のフックのテストで使う、手書きの差し替え。
+// bindings の RequestService・VideoService・WatchedRangeService・CollapsedBranchService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核へ送った依頼（一覧の読み直しは残さない）
@@ -144,6 +144,42 @@ export function answerWatched(value: Error | null) {
   watchedAnswer = value;
 }
 
+// 中核へ送った枝の開き閉じ（CollapsedBranchService の名前と要求）
+export const branchCalls: Array<{ op: string; request: unknown }> = [];
+// 開き閉じの答え。Error なら失敗として返す。pending なら答えを返さずに待たせ、release で返す
+let branchAnswer: Error | null = null;
+let branchRelease: (() => void) | null = null;
+let branchPending = false;
+
+function answerBranchCall(op: string, request: unknown): Promise<void> {
+  branchCalls.push({ op, request });
+  if (branchPending) {
+    return new Promise((resolve) => {
+      branchRelease = resolve;
+    });
+  }
+  return branchAnswer === null ? Promise.resolve() : Promise.reject(branchAnswer);
+}
+
+export const fakeCollapsedBranchService = {
+  Collapse: (request: unknown) => answerBranchCall("Collapse", request),
+  Expand: (request: unknown) => answerBranchCall("Expand", request),
+  CollapseAll: (request: unknown) => answerBranchCall("CollapseAll", request),
+};
+
+export function answerBranch(value: Error | null) {
+  branchAnswer = value;
+}
+
+// 次の開き閉じの答えを release まで待たせる
+export function holdBranch(): () => void {
+  branchPending = true;
+  return () => {
+    branchPending = false;
+    branchRelease?.();
+  };
+}
+
 export function resetFakes() {
   createdRequests.length = 0;
   shownToasts.length = 0;
@@ -162,6 +198,10 @@ export function resetFakes() {
   deletedListAnswer = null;
   exportedVideos.length = 0;
   exportAnswer = null;
+  branchCalls.length = 0;
+  branchAnswer = null;
+  branchRelease = null;
+  branchPending = false;
 }
 
 // 中核が返す AppError の形（error.cause.code）

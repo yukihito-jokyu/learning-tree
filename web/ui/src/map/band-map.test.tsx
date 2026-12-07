@@ -34,7 +34,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
 const root = lane({
   id: "root",
   watched: [{ startMs: 0, endMs: 15_000 }],
-  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する" }],
+  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する", fold: null }],
 });
 const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
 const making = lane({ id: "making", parentId: "root", depth: 1, offsetMs: 10_000, making: true, playLabel: null });

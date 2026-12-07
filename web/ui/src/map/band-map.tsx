@@ -1,14 +1,19 @@
 import type * as React from "react";
+import type { BandMapFold } from "@learning-tree/ui/map/band-map-fold";
 import { useId, useRef } from "react";
 import type { MenuHandle } from "@learning-tree/ui/components/menu";
 import { MenuHandleContext } from "@learning-tree/ui/components/menu";
 import { cn } from "@learning-tree/ui/lib/utils";
+import { BandMapFoldButton } from "@learning-tree/ui/map/band-map-fold";
 
 // 動画の中の範囲（ミリ秒）。終わりは始まりより後
 export type BandMapSpan = { startMs: number; endMs: number };
 
-// 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前
-export type BandMapCut = { id: string; atMs: number; time: string; label: string };
+// 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前。
+// fold は枝の開き閉じで、出さなければ null
+export type { BandMapFold };
+
+export type BandMapCut = { id: string; atMs: number; time: string; label: string; fold: BandMapFold | null };
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
@@ -73,6 +78,9 @@ const menuListSpace = 224;
 const mapPadding = 24;
 // 切り出し点の時刻の文の箱。輪の右下、帯の下に置く
 const cutTime = { gap: 4, offset: 6, width: 64, height: 20 } as const;
+// 枝の開き閉じのボタン（BandMapFoldButton）の大きさ。時刻の文をボタンの右に、ボタンの上下の真ん中にそろえて置くのに使う
+const foldSize = 28;
+
 // 再生位置の印の幅と、帯からはみ出す長さ
 const headWidth = 4;
 const headOverhang = 8;
@@ -189,14 +197,16 @@ function PlayHead({ box, headMs }: { box: Box; headMs: number }) {
 }
 
 // 切り出し点のボタン。押せる所は切り出し点に重ねた輪（18px）とその周りの 24px だけにし、輪の右の帯は帯のボタンが受ける。
-// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す
+// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す。枝の開き閉じがあれば、そのボタンを切り出し点の真下に置き
+// （Tab では切り出し点の次に移る）、時刻の文はその右に出す
 function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: () => void }) {
   const x = box.x + px(cut.atMs);
+  const below = box.y + box.height + cutTime.gap;
   return (
     <>
       <foreignObject
-        x={x + cutTime.offset}
-        y={box.y + box.height + cutTime.gap}
+        x={x + (cut.fold === null ? cutTime.offset : half(foldSize) + cutTime.gap)}
+        y={cut.fold === null ? below : below + half(foldSize - cutTime.height)}
         width={cutTime.width}
         height={cutTime.height}
         className="pointer-events-none"
@@ -222,6 +232,7 @@ function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: ()
           <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
         </button>
       </foreignObject>
+      {cut.fold === null ? null : <BandMapFoldButton fold={cut.fold} x={x} y={below} />}
     </>
   );
 }
@@ -313,7 +324,7 @@ function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
 
 // 帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。1本の動画を始まりから終わりまでの帯で表し、切り出し点から派生の帯へ枝を出す。
 // 位置はミリ秒を px にした SVG の座標で描き、style を書かない。押せるもの（帯と切り出し点と「…」）は foreignObject の中のボタンにし、
-// Tab で上の段から順に（段の中は帯・切り出し点・「…」の順に）移れて Enter で再生でき、Shift+F10 で動画のメニューを開ける。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
+// Tab で上の段から順に（段の中は帯・切り出し点とその枝の開き閉じ・「…」の順に）移れて Enter で再生でき、Shift+F10 で動画のメニューを開ける。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
 // 再生位置の印は brand-edge、切り出し点の時刻は link、作成中の帯は muted の点線
 export function BandMap({ lanes, onPlay, className }: BandMapProps) {
   const uid = useId();
