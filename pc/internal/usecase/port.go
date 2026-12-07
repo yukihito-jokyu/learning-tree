@@ -138,6 +138,17 @@ type VideoDeletionRepository interface {
 	Delete(ctx context.Context, v *video.Video) error
 }
 
+// VideoCleanupRepository は、30日後の掃除で使う動画の記録（設計書の「題を変える・削除する・元に戻す・30日後に消す」の5）。
+type VideoCleanupRepository interface {
+	// ListExpiredGroups は、削除した時刻が cutoff 以下の削除のまとまりを、削除した順（同じ時刻ならまとまりの ID の順）に返す。
+	ListExpiredGroups(ctx context.Context, cutoff time.Time) ([]video.DeleteGroupID, error)
+	// ListGroupWithDescendants は、まとまりの動画と、それらから切り出した派生とその先の派生（状態を問わない）を作った順に返す。
+	// まとまりの行を消すと、子孫の行も表の ON DELETE CASCADE で消えるので、そのフォルダも先に消すのに使う。
+	ListGroupWithDescendants(ctx context.Context, group video.DeleteGroupID) ([]*video.Video, error)
+	// DeleteGroup は、まとまりの、削除済みで削除した時刻が cutoff 以下の行を消す。消す行が無ければ video.ErrNotFound を返す。
+	DeleteGroup(ctx context.Context, group video.DeleteGroupID, cutoff time.Time) error
+}
+
 // WatchedRangeRepository は、PC アプリで再生した範囲の記録。
 type WatchedRangeRepository interface {
 	// ListByVideo は、動画の再生した範囲を始まりの順に返す。

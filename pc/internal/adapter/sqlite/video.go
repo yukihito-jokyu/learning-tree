@@ -15,6 +15,7 @@ import (
 var (
 	_ usecase.VideoRepository         = (*VideoRepository)(nil)
 	_ usecase.VideoDeletionRepository = (*VideoRepository)(nil)
+	_ usecase.VideoCleanupRepository  = (*VideoRepository)(nil)
 )
 
 // VideoRepository は動画の記録の SQLite での実装。
@@ -127,21 +128,7 @@ func (r *VideoRepository) ListFailedIDs(ctx context.Context, projectID project.I
 			v.id
 	`
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q, projectID.String())
-	if err != nil {
-		return nil, fmt.Errorf("select failed videos: %w", err)
-	}
-
-	ids, err := scanAll(rows, func(s scanner) (video.ID, error) {
-		var id string
-		if scanErr := s.Scan(&id); scanErr != nil {
-			return "", fmt.Errorf("scan failed video: %w", scanErr)
-		}
-
-		return video.ID(id), nil
-	})
-
-	return ids, errors.Join(err, closeRows(rows))
+	return listStrings[video.ID](ctx, r.db, "failed videos", q, projectID.String())
 }
 
 // LatestRootTitle は、プロジェクトで最後に作った、削除していない元の動画の題を返す。無ければ空を返す。
@@ -409,7 +396,82 @@ func (r *VideoRepository) Delete(ctx context.Context, v *video.Video) error {
 	return nil
 }
 
-// list は、q で動画の行を読む。ListByProject と ListDescendants で使う。
+// ListExpiredGroups は、削除した時刻が cutoff 以下の削除のまとまりを、削除した順（同じ時刻ならまとまりの ID の順）に返す。
+func (r *VideoRepository) ListExpiredGroups(ctx context.Context, cutoff time.Time) ([]video.DeleteGroupID, error) {
+	const q = `
+		SELECT
+			delete_group_id
+		FROM videos
+		WHERE state = 'deleted'
+			AND deleted_at <= ?
+		GROUP BY
+			delete_group_id
+		ORDER BY
+			MIN(deleted_at),
+			delete_group_id
+	`
+
+	return listStrings[video.DeleteGroupID](ctx, r.db, "expired delete groups", q, cutoff.UnixMilli())
+}
+
+// ListGroupWithDescendants は、まとまりの動画と、それらから切り出した派生とその先の派生（状態を問わない）を作った順に返す。
+func (r *VideoRepository) ListGroupWithDescendants(
+	ctx context.Context,
+	group video.DeleteGroupID,
+) ([]*video.Video, error) {
+	const q = `
+		WITH RECURSIVE tree (id) AS (
+			SELECT
+				id
+			FROM videos
+			WHERE delete_group_id = ?
+			UNION
+			SELECT
+				v.id
+			FROM videos v
+			JOIN tree t ON v.parent_video_id = t.id
+		)
+		SELECT
+			id,
+			project_id,
+			parent_video_id,
+			cut_time_ms,
+			term,
+			title,
+			folder_name,
+			state,
+			duration_ms,
+			needs_cut_check,
+			title_edited,
+			deleted_at,
+			delete_group_id,
+			revision,
+			created_at,
+			updated_at
+		FROM videos
+		WHERE id IN (SELECT id FROM tree)
+		ORDER BY
+			created_at,
+			id
+	`
+
+	return r.list(ctx, q, group.String())
+}
+
+// DeleteGroup は、まとまりの、削除済みで削除した時刻が cutoff 以下の行を消す。子孫の行と再生した範囲は表の ON DELETE CASCADE で
+// 一緒に消え、依頼の video_id は ON DELETE SET NULL で NULL になる。消す行が無ければ video.ErrNotFound を返す。
+func (r *VideoRepository) DeleteGroup(ctx context.Context, group video.DeleteGroupID, cutoff time.Time) error {
+	const q = `
+		DELETE FROM videos
+		WHERE delete_group_id = ?
+			AND state = 'deleted'
+			AND deleted_at <= ?
+	`
+
+	return deleteRows(ctx, r.db, q, video.ErrNotFound, group.String(), cutoff.UnixMilli())
+}
+
+// list は、q で動画の行を読む。ListByProject と ListDescendants と ListGroupWithDescendants で使う。
 func (r *VideoRepository) list(ctx context.Context, q, arg string) ([]*video.Video, error) {
 	rows, err := conn(ctx, r.db).QueryContext(ctx, q, arg)
 	if err != nil {
