@@ -82,6 +82,7 @@ export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFo
       />
       <div className="grid grid-cols-2 gap-3">
         <VideoTemplateField
+          kind="root"
           ref={templateRef}
           templates={choices}
           value={templateId}

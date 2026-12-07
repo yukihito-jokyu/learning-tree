@@ -4,9 +4,12 @@ import { buttonVariants } from "@learning-tree/ui/components/button";
 import { Select } from "@learning-tree/ui/components/select";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { templateLabel } from "./video-create-fields";
+import type { TemplateKind } from "../templates/template-fields";
 
 type VideoTemplateFieldProps = {
-  // 選べるテンプレート（元の動画用の保存済み）
+  // 選べるテンプレートの種類。無いときに移るテンプレートの画面の一覧を決める
+  kind: TemplateKind;
+  // 選べるテンプレート（その種類の保存済み）
   templates: readonly TemplateResponse[];
   value: string;
   onChange: (value: string) => void;
@@ -16,14 +19,14 @@ type VideoTemplateFieldProps = {
 };
 
 // テンプレートを1つ選ぶ欄。保存済みのテンプレートが無いときは「先にテンプレートを作ってください」と示し（ui.md）、
-// テンプレートの画面の元の動画用の一覧へ移れるようにする
-export function VideoTemplateField({ templates, value, onChange, error, ref }: VideoTemplateFieldProps) {
+// テンプレートの画面のその種類の一覧へ移れるようにする
+export function VideoTemplateField({ kind, templates, value, onChange, error, ref }: VideoTemplateFieldProps) {
   if (templates.length === 0) {
     return (
       <div className="flex flex-col gap-2">
         <span className="text-caption font-bold text-foreground">テンプレート</span>
         <p className="text-label text-muted-foreground">先にテンプレートを作ってください。</p>
-        <Link to="/templates" search={{ kind: "root" }} className={buttonVariants({ variant: "outline" })}>
+        <Link to="/templates" search={{ kind }} className={buttonVariants({ variant: "outline" })}>
           テンプレートを作る
         </Link>
       </div>
