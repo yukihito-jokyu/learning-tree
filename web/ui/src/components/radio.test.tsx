@@ -189,3 +189,33 @@ describe("Radio の説明と状態を添えた list の行", () => {
     expect(onValueChange).toHaveBeenCalledWith("voicevox");
   });
 });
+
+describe("Radio の選べない選択肢", () => {
+  const engines = [
+    { value: "voxcpm2", label: "VoxCPM2", description: "このPCでは使えません。", disabled: true },
+    { value: "omnivoice", label: "OmniVoice", description: "このPCでは使えません。", disabled: true },
+    { value: "voicevox", label: "VOICEVOX", description: "キャラクターの声です" },
+  ];
+
+  it.each([
+    {
+      name: "選べない選択肢を押しても onValueChange を呼ばない",
+      act: (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByText("VoxCPM2")),
+    },
+    {
+      name: "矢印のキーでも選べない選択肢には移らない",
+      act: async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.tab();
+        await user.keyboard("{ArrowUp}");
+      },
+    },
+  ])("$name", async ({ act }) => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn<(value: string) => void>();
+    render(<Radio legend="エンジン" name="engine" options={engines} value="voicevox" onValueChange={onValueChange} />);
+    await act(user);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "VoxCPM2" }).matches(":disabled")).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "VOICEVOX" }).matches(":disabled")).toBe(false);
+  });
+});

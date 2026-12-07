@@ -22,6 +22,23 @@ type AppSettingRepository interface {
 	Save(ctx context.Context, s *appsetting.AppSetting) error
 }
 
+// MachineClient は、この PC の性能を OS の命令で読む（設計書の「PCの性能を調べてエンジンを勧める」の1）。
+type MachineClient interface {
+	// Spec は、OS・中央処理装置・メモリ・NVIDIA の GPU とそのメモリを読む。読めなかったときはエラーを返す。
+	// 答えを待つ上限（5秒）は adapter が守る。
+	Spec(ctx context.Context) (*MachineSpec, error)
+}
+
+// MachineSpec は、読んだ PC の性能。OS と Arch は Go の GOOS と GOARCH の値。読めなかった項目と、無い GPU は空か 0 にする。
+type MachineSpec struct {
+	OS          string
+	Arch        string
+	CPU         string
+	MemoryBytes int64
+	GPU         string
+	VRAMBytes   int64
+}
+
 // FolderClient は OS のフォルダを調べ、作り、消す。
 type FolderClient interface {
 	// CheckWritable は、path が既存のフォルダで書き込めるかを調べ、そうでなければエラーを返す。

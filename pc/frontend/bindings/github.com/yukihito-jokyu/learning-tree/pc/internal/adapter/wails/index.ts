@@ -61,7 +61,9 @@ export type {
     UpdateTemplateResponse,
     VoiceEngineResponse,
     VoicePageResponse,
+    VoiceRecommendationResponse,
     VoiceResponse,
     VoiceSelection,
+    VoiceSpecResponse,
     VoicevoxSpeakerResponse
 } from "./models.js";

@@ -50,7 +50,9 @@ export function VoiceEnginePanel({
 }: VoiceEnginePanelProps) {
   return (
     <SettingsPanel headingId="voice-engine-heading" title="使うエンジン">
-      <p className="text-label text-muted-foreground">動画のナレーションを作るエンジンです。</p>
+      <p className="text-label text-muted-foreground">
+        動画のナレーションを作るエンジンです。PCの性能を調べて、おすすめを選んであります。
+      </p>
       <Radio
         legend="エンジン"
         legendClassName="sr-only"

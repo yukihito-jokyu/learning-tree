@@ -1283,3 +1283,38 @@ func (c *fakeVoicevoxClient) Version(context.Context, string) (string, error) {
 
 	return c.version, nil
 }
+
+// fakeMachineClient は、決めた性能かエラーを返す PC。読まれた回数を calls に残す。
+// wait があれば、閉じるか ctx が取り消されるまで答えを止める。entered があれば、読み始めたときに閉じる。
+// ctxErr は答えるときの ctx の誤り（取り消されていなければ nil）。
+type fakeMachineClient struct {
+	spec    *MachineSpec
+	err     error
+	wait    chan struct{}
+	entered chan struct{}
+	calls   int
+	ctxErr  error
+}
+
+func (c *fakeMachineClient) Spec(ctx context.Context) (*MachineSpec, error) {
+	c.calls++
+
+	if c.entered != nil {
+		close(c.entered)
+	}
+
+	if c.wait != nil {
+		select {
+		case <-c.wait:
+		case <-ctx.Done():
+		}
+	}
+
+	c.ctxErr = ctx.Err()
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.spec, nil
+}

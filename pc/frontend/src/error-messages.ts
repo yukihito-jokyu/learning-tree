@@ -96,7 +96,8 @@ const messages: Record<string, ErrorText> = {
   },
   VOICE_INVALID_SELECTION_ENGINE: {
     title: "このエンジンは選べません。",
-    description: "VoxCPM2・OmniVoice・VOICEVOX から選んでください。",
+    // 声を作れない PC で VoxCPM2・OmniVoice を断ったときにも出るので、エンジンの名前を並べない
+    description: "このPCで使えるエンジンから選び直してください。",
   },
   VOICE_INVALID_SELECTION_VOICE: {
     title: "登録した声ではありません。",

@@ -1,4 +1,4 @@
-// Package command は、motion-deck・local-tts の命令を子のプロセスとして実行する。
+// Package command は、motion-deck・local-tts の命令と、PC の性能を読む OS の命令（sysctl・nvidia-smi）を子のプロセスとして実行する。
 package command
 
 import (

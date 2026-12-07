@@ -454,19 +454,52 @@ type VoicevoxSpeakerResponse struct {
 	NonCommercial bool   `json:"nonCommercial"`
 }
 
+// VoiceSpecResponse は、PC の性能（設計書の「声の画面の値を読む」の spec）。MemoryGiB と VRAMGiB は小数1桁の GiB で、
+// 読めなかったか無いときは 0。
+type VoiceSpecResponse struct {
+	OS        string  `json:"os"`
+	Arch      string  `json:"arch"`
+	CPU       string  `json:"cpu"`
+	MemoryGiB float64 `json:"memoryGiB"`
+	GPU       string  `json:"gpu"`
+	VRAMGiB   float64 `json:"vramGiB"`
+}
+
+// VoiceRecommendationResponse は、勧めるエンジン（設計書の「声の画面の値を読む」の recommended）。
+// Clone は録音から声を作れる PC か、Reason は学習者に見せる理由の文。
+type VoiceRecommendationResponse struct {
+	Engine string `json:"engine"`
+	Clone  bool   `json:"clone"`
+	Reason string `json:"reason"`
+}
+
 // VoicePageResponse は、声の画面の値（設計書の「声の画面の値を読む」）。
-// 性能（spec）と勧めるエンジン（recommended）は、性能を調べる #47 で足す。
 type VoicePageResponse struct {
-	Selection        VoiceSelection             `json:"selection"`
-	Engines          *[]VoiceEngineResponse     `json:"engines"`
-	Voices           *[]VoiceResponse           `json:"voices"`
-	VoicevoxVersion  string                     `json:"voicevoxVersion"`
-	VoicevoxSpeakers *[]VoicevoxSpeakerResponse `json:"voicevoxSpeakers"`
-	Error            string                     `json:"error"`
+	Spec             VoiceSpecResponse           `json:"spec"`
+	Recommended      VoiceRecommendationResponse `json:"recommended"`
+	Selection        VoiceSelection              `json:"selection"`
+	Engines          *[]VoiceEngineResponse      `json:"engines"`
+	Voices           *[]VoiceResponse            `json:"voices"`
+	VoicevoxVersion  string                      `json:"voicevoxVersion"`
+	VoicevoxSpeakers *[]VoicevoxSpeakerResponse  `json:"voicevoxSpeakers"`
+	Error            string                      `json:"error"`
 }
 
 func newVoicePageResponse(out *usecase.VoicePageOutput) VoicePageResponse {
 	res := VoicePageResponse{
+		Spec: VoiceSpecResponse{
+			OS:        out.Spec.OS,
+			Arch:      out.Spec.Arch,
+			CPU:       out.Spec.CPU,
+			MemoryGiB: out.Spec.MemoryGiB,
+			GPU:       out.Spec.GPU,
+			VRAMGiB:   out.Spec.VRAMGiB,
+		},
+		Recommended: VoiceRecommendationResponse{
+			Engine: out.Recommended.Engine,
+			Clone:  out.Recommended.Clone,
+			Reason: out.Recommended.Reason,
+		},
 		Selection: VoiceSelection{
 			Engine:      out.Selection.Engine,
 			Voice:       out.Selection.Voice,

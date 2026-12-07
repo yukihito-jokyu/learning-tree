@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 
@@ -45,6 +46,12 @@ const (
 
 	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
 	voicevoxTimeout = 3 * time.Second
+
+	// specTimeout は、PC の性能を読む命令の答えを待つ上限（設計書の「PCの性能を調べてエンジンを勧める」の1）。
+	specTimeout = 5 * time.Second
+	// sysctlPath と nvidiaSMIName は、性能を読む命令。nvidia-smi は NVIDIA のドライバーが PATH に入れる。
+	sysctlPath    = "/usr/sbin/sysctl"
+	nvidiaSMIName = "nvidia-smi"
 )
 
 //go:embed all:frontend/dist
@@ -229,11 +236,18 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		worker,
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
+	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
+	voiceLife, stopVoice := context.WithCancel(ctx)
+	res.stopVoice = stopVoice
 	voices := usecase.NewVoiceUsecase(
+		voiceLife,
 		settingRepo,
 		sqlite.NewTxManager(db),
-		tts,
-		voicevoxClient,
+		usecase.VoiceClients{
+			TTS:      tts,
+			Voicevox: voicevoxClient,
+			Machine:  command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+		},
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
@@ -248,6 +262,8 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
+	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
+	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
 	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
@@ -298,10 +314,14 @@ type resources struct {
 	log        io.Closer
 	stopAgents func()
 	stopWorker func()
+	// stopVoice は、声の usecase に渡したアプリの終了の ctx を取り消し、性能を読む命令を止める。stopInspect の前に呼ぶ
+	stopVoice context.CancelFunc
+	// stopInspect は、起動のときの性能の調べを止めて待つ。記録を閉じる前に呼ぶ
+	stopInspect func()
 }
 
 // close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
-// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める）。続けて作成の AI の部品を止め、記録を閉じ、
+// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める）。続けて作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
 // ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
@@ -312,6 +332,15 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	// 先にアプリの終了の取り消しをしておくと、Inspect は性能を読む命令が止まるのを待ってから返る
+	if r.stopVoice != nil {
+		r.stopVoice()
+	}
+
+	if r.stopInspect != nil {
+		r.stopInspect()
 	}
 
 	if r.db != nil {

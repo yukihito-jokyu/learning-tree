@@ -69,6 +69,12 @@ export function answerVoicePage(value: unknown) {
 // 声の画面の値の見本。既定の声は VOICEVOX の話者3。overrides で一部を差し替える
 export function voicePage(overrides: Partial<VoicePageResponse> = {}): VoicePageResponse {
   return {
+    spec: { os: "darwin", arch: "arm64", cpu: "Apple M4", memoryGiB: 32, gpu: "", vramGiB: 0 },
+    recommended: {
+      engine: "voxcpm2",
+      clone: true,
+      reason: "Apple M4・メモリ 32GB。おすすめのエンジンは VoxCPM2 です。",
+    },
     selection: { engine: "voicevox", voice: "", speaker: 3, voicevoxUrl: "http://127.0.0.1:50021" },
     engines: [
       { engine: "voxcpm2", label: "VoxCPM2", installed: true, model: true, listening: false },
