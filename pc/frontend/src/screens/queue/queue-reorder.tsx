@@ -1,5 +1,6 @@
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
+import { Tooltip } from "@learning-tree/ui/components/tooltip";
 import { ChevIcon } from "@learning-tree/ui/icons/chev";
 import type { QueueReorderOptions } from "./use-queue-reorder";
 import { useQueueReorder } from "./use-queue-reorder";
@@ -20,24 +21,29 @@ export function QueueReorder({ requests, request }: QueueReorderOptions) {
       {waiting ? (
         <div ref={controlsRef} className="flex items-center gap-2">
           <span className="flex-auto text-caption text-muted-foreground">順番を変える</span>
-          <Button
-            variant="outline"
-            aria-label="順番を1つ上げる"
-            aria-disabled={!canMoveUp || pending ? true : undefined}
-            className={buttonClass}
-            onClick={moveUp}
-          >
-            <ChevIcon className="size-5 -rotate-90" />
-          </Button>
-          <Button
-            variant="outline"
-            aria-label="順番を1つ下げる"
-            aria-disabled={!canMoveDown || pending ? true : undefined}
-            className={buttonClass}
-            onClick={moveDown}
-          >
-            <ChevIcon className="size-5 rotate-90" />
-          </Button>
+          {/* 枠の右端に並ぶので、吹き出しは右端にそろえる */}
+          <Tooltip label="順番を1つ上げる" align="end">
+            <Button
+              variant="outline"
+              aria-label="順番を1つ上げる"
+              aria-disabled={!canMoveUp || pending ? true : undefined}
+              className={buttonClass}
+              onClick={moveUp}
+            >
+              <ChevIcon className="size-5 -rotate-90" />
+            </Button>
+          </Tooltip>
+          <Tooltip label="順番を1つ下げる" align="end">
+            <Button
+              variant="outline"
+              aria-label="順番を1つ下げる"
+              aria-disabled={!canMoveDown || pending ? true : undefined}
+              className={buttonClass}
+              onClick={moveDown}
+            >
+              <ChevIcon className="size-5 rotate-90" />
+            </Button>
+          </Tooltip>
         </div>
       ) : null}
       {error === null ? null : (

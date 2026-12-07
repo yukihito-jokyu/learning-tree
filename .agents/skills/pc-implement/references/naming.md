@@ -360,6 +360,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `align`（`"start"`・`"end"`。既定は `"end"`） | web/ui の Menu の props。一覧を開くボタンのどちらの端にそろえるか（`start` は左端をそろえて右へ開く） | 人が決めた（2026-12-07、PR #201） |
 | `MenuHandle`（`open(returnTo)`） | web/ui の Menu を開くボタンの外から開く手立て。閉じるとフォーカスを `returnTo` へ戻す | 人が決めた（2026-12-07、PR #201） |
 | `MenuHandleContext` | web/ui の、中の Menu から `MenuHandle` を受け取る ref を配る context。帯のマップが段ごとに置き、帯と切り出し点の Shift+F10 で開く | 人が決めた（2026-12-07、PR #201） |
+| `Tooltip`（`label`・`side`・`align`・`className`） | web/ui の、PC のアイコンだけのボタンを包んで説明の吹き出しを出す部品。`label` は吹き出しの文（ボタンの `aria-label` と同じ）、`side` は上か下か（`"top"`・`"bottom"`。既定は `"top"`）、`align` は包んだボタンのどの端にそろえるか（`"start"`・`"center"`・`"end"`。既定は `"center"`）、`className` は包む枠の置き場所 | 人が決めた（2026-12-07、PR #206） |
+| `tooltipVariants` | web/ui の Tooltip の吹き出しの見た目の組（`side`・`align`） | 人が決めた（2026-12-07、PR #206） |
+| 「<名前>のメニュー」 | プロジェクトのカードの「…」の Tooltip の文。Menu の `label` と同じ | 人が決めた（2026-12-07、PR #206） |
 
 ### 2.9 作成のAIのモデル
 
