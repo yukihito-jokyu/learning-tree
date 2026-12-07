@@ -256,6 +256,7 @@ func prepare(
 	requestRepo := sqlite.NewRequestRepository(db)
 	requestLogRepo := sqlite.NewRequestLogRepository(db)
 	watchedRangeRepo := sqlite.NewWatchedRangeRepository(db)
+	collapsedBranchRepo := sqlite.NewCollapsedBranchRepository(db)
 	folders := folder.NewClient()
 
 	// 3. 起動時の回復として、画面の受付より前に、前に消せなかったプロジェクトのフォルダを消し直す。
@@ -409,6 +410,7 @@ func prepare(
 			Ranges:    watchedRangeRepo,
 			Requests:  requestRepo,
 			Exports:   requestRepo,
+			Branches:  collapsedBranchRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -431,6 +433,9 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 	app.RegisterService(application.NewService(wails.NewWatchedRangeService(
 		usecase.NewWatchedRangeUsecase(watchedRangeRepo, videoRepo, sqlite.NewTxManager(db)),
+	)))
+	app.RegisterService(application.NewService(wails.NewCollapsedBranchService(
+		usecase.NewCollapsedBranchUsecase(collapsedBranchRepo, videoRepo, projectRepo, sqlite.NewTxManager(db)),
 	)))
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 

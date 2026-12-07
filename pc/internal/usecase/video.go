@@ -65,7 +65,8 @@ type DeleteVideoOutput struct {
 // ParentVideoID・CutTimeMs・Term は派生の切り出し元で、元の動画は空と 0。NeedsCutCheck は切り出し点を確かめてほしい派生か。
 // Folder は動画のフォルダの絶対パスで、再生の枠に動画の HTML を配るときに使う。
 // Watched は PC アプリで再生した範囲を始まりの順に並べたもので、Failed は作成の依頼が失敗している作成中の動画か。
-// この2つは一覧（op=map）でだけ入れる。
+// Collapsed は、この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生をマップから隠す）。
+// この3つは一覧（op=map）でだけ入れる。
 type VideoOutput struct {
 	ID            string
 	ParentVideoID string
@@ -79,6 +80,7 @@ type VideoOutput struct {
 	Folder        string
 	Watched       []WatchedRangeOutput
 	Failed        bool
+	Collapsed     bool
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -143,6 +145,7 @@ type deleteResult struct {
 // VideoRecords は、VideoUsecase が読み書きする記録。Deletions と Requests は、削除で子孫と依頼を読み書きするのに使う。
 // Reparents は、派生の切り出し元を付け替えるのに使う。
 // Exports は、書き出しの依頼を足すのに使う。
+// Branches は、一覧（op=map）に閉じている枝を付けるのに使う。
 type VideoRecords struct {
 	Videos    VideoRepository
 	Deletions VideoDeletionRepository
@@ -151,6 +154,7 @@ type VideoRecords struct {
 	Ranges    WatchedRangeRepository
 	Requests  RequestDeletionRepository
 	Exports   RequestExportRepository
+	Branches  CollapsedBranchRepository
 }
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
@@ -169,6 +173,7 @@ type VideoUsecase struct {
 	ranges    WatchedRangeRepository
 	requests  RequestDeletionRepository
 	exports   RequestExportRepository
+	branches  CollapsedBranchRepository
 	tx        TxManager
 	notifier  Notifier
 	folders   FolderClient
@@ -186,6 +191,7 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		ranges:    records.Ranges,
 		requests:  records.Requests,
 		exports:   records.Exports,
+		branches:  records.Branches,
 		tx:        tx,
 		notifier:  notifier,
 		folders:   clients.Folders,
@@ -399,7 +405,7 @@ func (uc *VideoUsecase) Delete(ctx context.Context, in DeleteVideoInput) (*Delet
 	return &res.out, nil
 }
 
-// List は、プロジェクトの削除していない動画を作った順に、再生した範囲と、作成の依頼が失敗しているかを付けて返す
+// List は、プロジェクトの削除していない動画を作った順に、再生した範囲と、作成の依頼が失敗しているかと、枝を閉じているかを付けて返す
 // （設計書の「記録を読み取る」の op=map と、ui.md の「ツリー」の失敗した作成の帯）。
 func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoListOutput, error) {
 	projectID, err := project.ParseID(in.ProjectID)
@@ -427,6 +433,16 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		return nil, fmt.Errorf("list failed videos: %w", err)
 	}
 
+	branches, err := uc.branches.ListByProject(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list collapsed branches: %w", err)
+	}
+
+	collapsed := make(map[video.ID]bool, len(branches))
+	for _, b := range branches {
+		collapsed[b.VideoID()] = true
+	}
+
 	failed := make(map[video.ID]bool, len(failedIDs))
 	for _, id := range failedIDs {
 		failed[id] = true
@@ -443,6 +459,7 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		item.Folder = videoFolder(v, p)
 		item.Watched = watched[v.ID()]
 		item.Failed = v.State() == video.StateMaking && failed[v.ID()]
+		item.Collapsed = collapsed[v.ID()]
 		out.Items = append(out.Items, item)
 	}
 
@@ -567,7 +584,7 @@ func videoFolder(v *video.Video, p *project.Project) string {
 	return filepath.Join(p.FolderPath(), filepath.FromSlash(v.FolderName()))
 }
 
-// newVideoOutput は、動画を Output にする。Folder・Watched・Failed は使う側が入れる。
+// newVideoOutput は、動画を Output にする。Folder・Watched・Failed・Collapsed は使う側が入れる。
 func newVideoOutput(v *video.Video) VideoOutput {
 	out := VideoOutput{
 		ID:            v.ID().String(),

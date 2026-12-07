@@ -94,6 +94,10 @@ const messages: Record<string, ErrorText> = {
     title: "自分の派生には付け替えられません。",
     description: "自分と自分の派生のほかの動画を選んでください。",
   },
+  COLLAPSED_BRANCH_INVALID_VIDEO_ID: {
+    title: "元の動画には閉じる枝がありません。",
+    description: "派生の切り出し点の下の印から閉じてください。",
+  },
   VIDEO_NOT_FOUND: {
     title: "動画が見つかりませんでした。",
     description: "削除されたかもしれません。閉じて、マップを確かめてください。",

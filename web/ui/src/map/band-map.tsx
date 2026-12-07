@@ -1,14 +1,22 @@
 import type * as React from "react";
+import type { BandMapFold } from "@learning-tree/ui/map/band-map-fold";
 import { useId, useRef } from "react";
 import type { MenuHandle } from "@learning-tree/ui/components/menu";
 import { MenuHandleContext } from "@learning-tree/ui/components/menu";
 import { cn } from "@learning-tree/ui/lib/utils";
+import type { FoldPlace } from "@learning-tree/ui/lib/band-map-fold-place";
+import { branchPath, foldPlaces } from "@learning-tree/ui/lib/band-map-fold-place";
+import { BandMapCutButton } from "@learning-tree/ui/map/band-map-cut";
 
 // 動画の中の範囲（ミリ秒）。終わりは始まりより後
 export type BandMapSpan = { startMs: number; endMs: number };
 
-// 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前
-export type BandMapCut = { id: string; atMs: number; time: string; label: string };
+// 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前。
+// fold は枝の開き閉じで、出さなければ null
+export type { BandMapFold };
+
+// 1つの帯の cuts は時刻の順に渡す（開き閉じのボタンが重なるときに、後のボタンを右へ寄せる順）
+export type BandMapCut = { id: string; atMs: number; time: string; label: string; fold: BandMapFold | null };
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
@@ -61,8 +69,6 @@ const deeperThickness = 10;
 const thicknesses = [rootThickness, childThickness, grandchildThickness, deeperThickness] as const;
 const minThickness = 8;
 const minTarget = 24;
-// 切り出し点のフォーカスの輪（focus-ring の 2px と、離す 2px）が foreignObject に切られないよう、箱を周りに広げる幅
-const focusRingSpace = 4;
 // 枝の帯の上の行は、枝の線から少し右に寄せる。元の動画は帯の左端にそろえる
 const childHeaderGap = 8;
 const rootHeaderShift = -4;
@@ -71,8 +77,6 @@ const headerMinWidth = 480;
 // 帯の上の行の右に空ける「…」の一覧の幅（一覧の min-w-55 と間の gap-1 で 14rem。ブラウザの既定の 1rem の 16px で数える）。行の幅の下限はこれとは別に取る
 const menuListSpace = 224;
 const mapPadding = 24;
-// 切り出し点の時刻の文の箱。輪の右下、帯の下に置く
-const cutTime = { gap: 4, offset: 6, width: 64, height: 20 } as const;
 // 再生位置の印の幅と、帯からはみ出す長さ
 const headWidth = 4;
 const headOverhang = 8;
@@ -188,44 +192,6 @@ function PlayHead({ box, headMs }: { box: Box; headMs: number }) {
   );
 }
 
-// 切り出し点のボタン。押せる所は切り出し点に重ねた輪（18px）とその周りの 24px だけにし、輪の右の帯は帯のボタンが受ける。
-// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す
-function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: () => void }) {
-  const x = box.x + px(cut.atMs);
-  return (
-    <>
-      <foreignObject
-        x={x + cutTime.offset}
-        y={box.y + box.height + cutTime.gap}
-        width={cutTime.width}
-        height={cutTime.height}
-        className="pointer-events-none"
-      >
-        <span aria-hidden="true" className="text-caption font-bold text-link">
-          {cut.time}
-        </span>
-      </foreignObject>
-      {/* 箱は輪の分だけ広げ、広げた所は押せない（下の帯が受ける）。押せるのはボタンの 24px だけ */}
-      <foreignObject
-        x={x - half(minTarget) - focusRingSpace}
-        y={box.mid - half(minTarget) - focusRingSpace}
-        width={minTarget + focusRingSpace * sides}
-        height={minTarget + focusRingSpace * sides}
-        className="pointer-events-none"
-      >
-        <button
-          type="button"
-          aria-label={cut.label}
-          className="pointer-events-auto m-1 flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          onClick={onPlay}
-        >
-          <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
-        </button>
-      </foreignObject>
-    </>
-  );
-}
-
 // 帯を押して再生するボタン。描く帯が細くても、押せる高さは 24px 以上にする（帯の中心に合わせる）
 function BandButton({ lane, box, onPlay }: { lane: BandMapLane; box: Box; onPlay: (atMs: number) => void }) {
   const height = Math.max(box.height, minTarget);
@@ -265,15 +231,19 @@ type LaneProps = {
   index: number;
   clipId: string;
   mapWidth: number;
+  // この段の切り出し点の開き閉じのボタンの置き場所（切り出し点の id から）と、親の段から来る枝の線の x（元の動画は null）
+  folds: Map<string, FoldPlace>;
+  branchX: number | null;
   onPlay: (laneId: string, atMs: number) => void;
 };
 
 // 帯のマップの1段。帯と切り出し点で Shift+F10（か ContextMenu キー）を押すと、その段の「…」の Menu を開き、閉じたら押した所へ戻る。
 // キーは段で受け、「…」の Menu の中（開くボタンと一覧）で押したものは Menu に任せる
-function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
+function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LaneProps) {
   const menuRef = useRef<MenuHandle>(null);
   const box = bandBox(index, lane);
-  const headerX = Math.max(box.x + (lane.parentId === null ? rootHeaderShift : childHeaderGap), 0);
+  // 派生の帯の上の行は枝の線の右に寄せる（寄せた印から引いた線が題に重ならないよう、線が帯の中に下りるときは線から測る）
+  const headerX = Math.max(branchX === null ? box.x + rootHeaderShift : Math.max(box.x, branchX) + childHeaderGap, 0);
   const openMenu = (event: React.KeyboardEvent<SVGGElement>) => {
     const from = event.target;
     if (isMenuKey(event) && from instanceof HTMLButtonElement && from.closest('[data-slot="menu"]') === null) {
@@ -294,10 +264,13 @@ function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
         />
       )}
       {lane.cuts.map((cut) => (
-        <CutButton
+        <BandMapCutButton
           key={cut.id}
           cut={cut}
-          box={box}
+          x={box.x + px(cut.atMs)}
+          mid={box.mid}
+          bottom={box.y + box.height}
+          place={folds.get(cut.id) ?? null}
           onPlay={() => {
             onPlay(lane.id, cut.atMs);
           }}
@@ -313,7 +286,7 @@ function Lane({ lane, index, clipId, mapWidth, onPlay }: LaneProps) {
 
 // 帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。1本の動画を始まりから終わりまでの帯で表し、切り出し点から派生の帯へ枝を出す。
 // 位置はミリ秒を px にした SVG の座標で描き、style を書かない。押せるもの（帯と切り出し点と「…」）は foreignObject の中のボタンにし、
-// Tab で上の段から順に（段の中は帯・切り出し点・「…」の順に）移れて Enter で再生でき、Shift+F10 で動画のメニューを開ける。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
+// Tab で上の段から順に（段の中は帯・切り出し点とその枝の開き閉じ・「…」の順に）移れて Enter で再生でき、Shift+F10 で動画のメニューを開ける。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
 // 再生位置の印は brand-edge、切り出し点の時刻は link、作成中の帯は muted の点線
 export function BandMap({ lanes, onPlay, className }: BandMapProps) {
   const uid = useId();
@@ -325,39 +298,53 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
       ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth + menuListSpace),
     ) || headerMinWidth;
   const height = headerOverhang + lanes.length * laneHeight;
+  // 段ごとの開き閉じのボタンの置き場所。寄せたボタンが SVG の右端で切れないよう、SVG の幅の中に詰める
+  const places = lanes.map((lane, index) => {
+    const box = bandBox(index, lane);
+    const folded = lane.cuts.filter((cut) => cut.fold !== null);
+    return foldPlaces(
+      folded.map((cut) => ({ id: cut.id, x: box.x + px(cut.atMs) })),
+      width,
+    );
+  });
 
   return (
     <div data-slot="band-map" className={cn("overflow-x-auto px-3 py-5", className)}>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="mx-auto block">
         {lanes.map((lane, index) => {
           const parentRow = lane.parentId === null ? undefined : rowOf.get(lane.parentId);
+          const place = parentRow === undefined ? undefined : places[parentRow.index]?.get(lane.id);
+          return (
+            <Lane
+              key={lane.id}
+              lane={lane}
+              index={index}
+              clipId={`${uid}-clip-${lane.id}`}
+              mapWidth={width}
+              folds={places[index] ?? new Map<string, FoldPlace>()}
+              branchX={lane.parentId === null ? null : (place?.x ?? bandBox(index, lane).x)}
+              onPlay={onPlay}
+            />
+          );
+        })}
+        {/* 枝の線は段の後に描く。寄せた印から下ろす線が、間の段の帯の下に隠れて、その帯から出ているように見えないようにするため */}
+        {lanes.map((lane, index) => {
+          const parentRow = lane.parentId === null ? undefined : rowOf.get(lane.parentId);
           if (parentRow === undefined) {
             return null;
           }
           const parent = bandBox(parentRow.index, parentRow.lane);
-          const self = bandBox(index, lane);
+          const place = places[parentRow.index]?.get(lane.id) ?? null;
           return (
-            <line
+            <path
               key={`line-${lane.id}`}
-              x1={self.x}
-              x2={self.x}
-              y1={parent.y + parent.height}
-              y2={self.y}
+              d={branchPath(parent.y + parent.height, bandBox(index, lane), place)}
+              fill="none"
               strokeWidth={lineWidth}
-              className="stroke-muted-foreground"
+              className="pointer-events-none stroke-muted-foreground"
             />
           );
         })}
-        {lanes.map((lane, index) => (
-          <Lane
-            key={lane.id}
-            lane={lane}
-            index={index}
-            clipId={`${uid}-clip-${lane.id}`}
-            mapWidth={width}
-            onPlay={onPlay}
-          />
-        ))}
       </svg>
     </div>
   );

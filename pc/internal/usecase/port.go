@@ -7,6 +7,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
@@ -174,6 +175,16 @@ type WatchedRangeRepository interface {
 	ListByProject(ctx context.Context, projectID project.ID) ([]*watchedrange.WatchedRange, error)
 	// Replace は、同じ動画の r に含まれる範囲の行を消してから、r の行を足す。重なりをまとめた範囲（WatchedRange.Merge）を渡す。
 	Replace(ctx context.Context, r *watchedrange.WatchedRange) error
+}
+
+// CollapsedBranchRepository は、マップで折りたたんでいる枝の記録。
+type CollapsedBranchRepository interface {
+	// ListByProject は、プロジェクトの削除していない動画へ出る、閉じている枝を返す。
+	ListByProject(ctx context.Context, projectID project.ID) ([]*collapsedbranch.CollapsedBranch, error)
+	// Add は枝の行を足す。もう閉じていれば何も変えない。
+	Add(ctx context.Context, b *collapsedbranch.CollapsedBranch) error
+	// Remove は枝の行を消す。行が無ければ collapsedbranch.ErrNotFound を返す。
+	Remove(ctx context.Context, b *collapsedbranch.CollapsedBranch) error
 }
 
 // RequestRepository は作成の依頼の記録。

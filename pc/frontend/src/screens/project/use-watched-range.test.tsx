@@ -77,6 +77,7 @@ function video(fields: Partial<VideoResponse> = {}): VideoResponse {
     watched: [],
     failed: false,
     revision: 0,
+    collapsed: false,
     ...fields,
   };
 }

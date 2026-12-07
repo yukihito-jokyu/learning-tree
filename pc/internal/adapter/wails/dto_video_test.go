@@ -20,16 +20,16 @@ func TestNewVideoListResponse(t *testing.T) {
 			name: "元の動画は切り出し元を null にする",
 			item: usecase.VideoOutput{ID: "r", Title: "第1回", State: "ready", DurationMs: 1000, Revision: 2},
 			want: `{"id":"r","parentVideoId":null,"cutTimeMs":null,"term":null,"title":"第1回","state":"ready",` +
-				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2}`,
+				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2,"collapsed":false}`,
 		},
 		{
-			name: "派生は切り出し元を返す。切り出し点の 0 ミリ秒も null にしない",
+			name: "派生は切り出し元と枝を閉じているかを返す。切り出し点の 0 ミリ秒も null にしない",
 			item: usecase.VideoOutput{
 				ID: "c", ParentVideoID: "r", CutTimeMs: 0, Term: "EOF", Title: "EOF とは", State: "making",
-				NeedsCutCheck: true, Failed: true,
+				NeedsCutCheck: true, Failed: true, Collapsed: true,
 			},
 			want: `{"id":"c","parentVideoId":"r","cutTimeMs":0,"term":"EOF","title":"EOF とは","state":"making",` +
-				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0}`,
+				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0,"collapsed":true}`,
 		},
 	}
 

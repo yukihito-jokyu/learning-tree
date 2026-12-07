@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { DeletedVideos } from "./deleted-videos";
 import { ProjectBandMap } from "./project-band-map";
+import { useCollapsedBranch } from "./use-collapsed-branch";
 import { useVideoRestore } from "./use-video-restore";
 import { VideoDeleteDialog } from "./video-delete-dialog";
 import { VideoExportDialog } from "./video-export-dialog";
@@ -11,15 +12,16 @@ import { VideoReparentDialog } from "./video-reparent-dialog";
 
 type ProjectMapProps = Omit<
   ComponentProps<typeof ProjectBandMap>,
-  "onRename" | "onReparent" | "onExport" | "onDelete"
+  "onRename" | "onReparent" | "onExport" | "onDelete" | "onToggleBranch" | "onCollapseAll" | "branchError"
 > & {
   projectId: string;
 };
 
 // プロジェクトの帯のマップと、帯の「…」から開くモーダル（ui.md の「動画のメニュー」。今は名前を変える・付け替える・書き出す・削除する）と、
-// マップの下の「削除した動画」。削除の後の知らせの「元に戻す」と一覧の「元に戻す」は、同じ元に戻す判断を使う
+// マップの下の「削除した動画」と、枝の開き閉じ。削除の後の知らせの「元に戻す」と一覧の「元に戻す」は、同じ元に戻す判断を使う
 export function ProjectMap({ projectId, ...props }: ProjectMapProps) {
   const restore = useVideoRestore(projectId);
+  const branches = useCollapsedBranch(projectId);
   const [renaming, setRenaming] = useState<VideoResponse | null>(null);
   const [reparenting, setReparenting] = useState<VideoResponse | null>(null);
   const [exporting, setExporting] = useState<VideoResponse | null>(null);
@@ -37,6 +39,13 @@ export function ProjectMap({ projectId, ...props }: ProjectMapProps) {
         onReparent={setReparenting}
         onExport={setExporting}
         onDelete={setDeleting}
+        onToggleBranch={(video) => {
+          void branches.toggle(video);
+        }}
+        onCollapseAll={() => {
+          void branches.collapseAll();
+        }}
+        branchError={branches.errorText}
       />
       {renaming === null ? null : (
         <VideoRenameDialog

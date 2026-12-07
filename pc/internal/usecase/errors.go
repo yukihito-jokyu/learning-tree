@@ -5,6 +5,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
@@ -152,6 +153,7 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidTerm, code: "VIDEO_INVALID_TERM"},
 	{err: video.ErrInvalidDeleteGroupID, code: "VIDEO_INVALID_DELETE_GROUP_ID"},
 	{err: video.ErrExpired, code: "EXPIRED"},
+	{err: collapsedbranch.ErrInvalidVideoID, code: "COLLAPSED_BRANCH_INVALID_VIDEO_ID"},
 	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},
 	{err: watchedrange.ErrInvalidEndMs, code: "WATCHED_RANGE_INVALID_END_MS"},
 	{err: voice.ErrInvalidRecording, code: "VOICE_INVALID_RECORDING"},

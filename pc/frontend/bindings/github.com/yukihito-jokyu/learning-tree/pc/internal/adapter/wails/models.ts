@@ -99,6 +99,21 @@ export interface CheckRecordingResponse {
 }
 
 /**
+ * CollapseAllBranchesRequest は、すべての枝を閉じるプロジェクト（設計書の「表示の記録を保存する」の op=collapse_all）。
+ */
+export interface CollapseAllBranchesRequest {
+    "projectId": string;
+}
+
+/**
+ * CollapseBranchRequest は、閉じる枝（設計書の「表示の記録を保存する」の op=collapse）。VideoID は枝の先の派生。
+ */
+export interface CollapseBranchRequest {
+    "projectId": string;
+    "videoId": string;
+}
+
+/**
  * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
@@ -228,6 +243,14 @@ export interface DuplicateTemplateResponse {
     "templateId": string;
     "revision": number;
     "state": string;
+}
+
+/**
+ * ExpandBranchRequest は、開く枝（設計書の「表示の記録を保存する」の op=expand）。VideoID は枝の先の派生。
+ */
+export interface ExpandBranchRequest {
+    "projectId": string;
+    "videoId": string;
 }
 
 /**
@@ -667,12 +690,13 @@ export interface VideoListResponse {
 }
 
 /**
- * VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、帯のマップと再生と再生した範囲に要るものだけを返す
- * （depth は画面が親子からたどって決める。折りたたみと画面の画像は、それぞれの issue で足す）。
+ * VideoResponse は画面に返すマップの動画の1本。op=map の項目のうち、帯のマップと再生と再生した範囲と折りたたみに要るものだけを返す
+ * （depth は画面が親子からたどって決める。画面の画像は、その issue で足す）。
  * ParentVideoID・CutTimeMs・Term は派生の切り出し元で、元の動画は null。State は making・ready のどれか。
  * DurationMs は作成中は 0。NeedsCutCheck は切り出し点を確かめてほしい派生か。Watched は再生した範囲を始まりの順に並べたもの。
  * Failed は作成の依頼が失敗している作成中の動画か（ui.md の「ツリー」の、失敗した作成の帯に「失敗」を付ける）。
  * Revision は op=map の項目の revision。題を変えるとき（「動画の題を変える」の expected_revision）に送る。
+ * Collapsed は op=map の項目の collapsed。この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生を隠す）。
  */
 export interface VideoResponse {
     "id": string;
@@ -686,6 +710,7 @@ export interface VideoResponse {
     "watched": WatchedRangeResponse[] | null;
     "failed": boolean;
     "revision": number;
+    "collapsed": boolean;
 }
 
 /**

@@ -189,6 +189,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |
 | 使うエンジンと既定の声を保存する（VoiceService.Save） | `voice` | `Save` | `useSaveVoiceMutation` |
 | 文を試しに読む（VoiceService.Try） | `voice` | `Try` | `useTryVoiceMutation` |
+| 表示の記録を保存する（`op=collapse`） | `collapsed_branch` | `Collapse` | `useCollapseCollapsedBranchMutation` |
+| 表示の記録を保存する（`op=expand`） | `collapsed_branch` | `Expand` | `useExpandCollapsedBranchMutation` |
+| 表示の記録を保存する（`op=collapse_all`） | `collapsed_branch` | `CollapseAll` | `useCollapseAllCollapsedBranchMutation` |
 | PCの性能を調べてエンジンを勧める | `voice` | `Inspect` | —（`main.go` が起動のときに起こす） |
 | 録音を確かめる（VoiceService.CheckRecording） | `voice` | `CheckRecording` | `useCheckRecordingMutation` |
 | 作成のAIにアプリの道具を提供する（interfaces.md の IF040。人が決めた（2026-12-07、PR #179）。usecase は `AppToolUsecase`、入力は `CallAppToolInput`、答えは `AppToolOutput`。道具の名前と引数の規則は domain/agentconnection の `NewAppToolCall`） | `agent_connection` | `Call` | —（`adapter/acp` の `ToolHandler` が中核の受け口で呼ぶ） |
@@ -409,6 +412,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `CommandRunner.RenderMP4` | usecase の port の、motion-deck の render で動画のフォルダを MP4 に書き出すメソッド（`adapter/command`。一時のファイルに書いてから名前を変える） | 人が決めた（2026-12-08、PR #214） |
 | `useVideoExport`・`exportFormats`・`formatsRuleText` | `screens/project/` の、書き出すモーダルの判断を持つフックと、形式の選択肢と、形式を選んでいないときの文 | 人が決めた（2026-12-08、PR #214）（`useVideoRename` にならった） |
 | `DownloadIcon` | web/ui の、書き出すの項目のアイコン（Lucide の Download） | 人が決めた（2026-12-08、PR #214） |
+| `collapsedbranch`（`CollapsedBranch`・`New`・`Reconstruct`・`RootBranches`・`ErrInvalidVideoID`・`ErrNotFound`） | domain の、マップで閉じている枝（表 `collapsed_branches` の1行）。枝の先の派生を `video_id` に持つ。`RootBranches` は「すべて閉じる」で閉じる、元の動画から出る枝 | 集約と項目の名前は 1.1・1.2 の規則から導いた。`RootBranches` は人が決めた（2026-12-08、PR #213） |
+| `CollapsedBranchService`（`Collapse`・`Expand`・`CollapseAll`）・`CollapsedBranchUsecase`・`CollapsedBranchRepository`（`ListByProject`・`Add`・`Remove`） | 表示の記録を保存する（op=collapse・expand・collapse_all）の窓口と usecase と port。動詞は設計書の op の名前をそのまま使った | 人が決めた（2026-12-08、PR #213） |
+| `CollapseBranchInput`・`ExpandBranchInput`・`CollapseAllBranchesInput`（`CollapseBranchRequest`・`ExpandBranchRequest`・`CollapseAllBranchesRequest`） | usecase の入力と画面の要求。`<動詞><集約>Input` の規則どおりだと `CollapseCollapsedBranchInput` になり読みにくいので、集約の名前を「Branch」に縮めた | 人が決めた（2026-12-08、PR #213） |
+| `collapsed`（`VideoOutput.Collapsed`・`VideoResponse.Collapsed`・`VideoRecords.Branches`） | 記録を読み取る（op=map）の項目。この派生へ出る枝を閉じているか | 設計書の項目名 `collapsed` から 1.1 の規則で導いた |
+| `COLLAPSED_BRANCH_INVALID_VIDEO_ID` | 元の動画（枝の無い動画）の枝を閉じる・開くよう頼まれたときのコード | 2.3 の規則で `collapsedbranch.ErrInvalidVideoID` から導いた |
+| `BandMapFold`（`collapsed`・`hiddenCount`・`label`・`onToggle`）・`BandMapCut.fold`・`BandMapFoldButton`（`web/ui/src/map/band-map-fold.tsx`） | web/ui の帯のマップの、切り出し点から出る枝の開き閉じのボタンの値と部品 | 人が決めた（2026-12-08、PR #213） |
+| `foldPlaces`・`FoldPlace`（`x`・`timeWidth`）・`cutTimeBox`・`branchPath`（`web/ui/src/lib/band-map-fold-place.ts`）・`BandMapCutButton`（`web/ui/src/map/band-map-cut.tsx`） | web/ui の帯のマップの、枝の開き閉じのボタンと切り出し点の時刻の文の置き場所と枝の線の道筋を決める関数と、切り出し点のボタンの部品。近い切り出し点でボタンが重なるときは後のボタンを右に寄せ、SVG の右端を超えるときは左へ詰め、入らない時刻の文は出さない。寄せたボタンには切り出し点から引き出し線を引き、枝の線はボタンの下から出す | 人が決めた（2026-12-08、PR #213） |
+| `BandCut.branchCount` | `useBandMap` の切り出し点の、枝の先の帯の本数（閉じると隠れる本数） | 人が決めた（2026-12-08、PR #213） |
+| `useCollapsedBranch`（`toggle`・`collapseAll`・`errorText`）・`ProjectMapSummary`・`project-lane-header.tsx` | `screens/project/` の、枝の開き閉じの判断を持つフック、帯のマップの上の行（本数と「すべて閉じる」）の部品、帯の上の行（`LaneHeader`）を分けたファイル | 人が決めた（2026-12-08、PR #213） |
+| 「「<用語>」（<時刻>）の枝を閉じる」・「「<用語>」（<時刻>）の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えたもので、人が決めた（2026-12-08、PR #213） |
 
 ### 2.9 作成のAIのモデル
 

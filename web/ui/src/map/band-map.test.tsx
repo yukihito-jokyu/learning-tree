@@ -34,7 +34,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
 const root = lane({
   id: "root",
   watched: [{ startMs: 0, endMs: 15_000 }],
-  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する" }],
+  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する", fold: null }],
 });
 const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
 const making = lane({ id: "making", parentId: "root", depth: 1, offsetMs: 10_000, making: true, playLabel: null });
@@ -96,9 +96,10 @@ describe("BandMap の帯", () => {
     expect(watched).toHaveLength(1);
     // 15秒を 2px/秒で 30px
     expect(watched.item(0).getAttribute("width")).toBe("30");
-    const lines = container.querySelectorAll("line");
+    const lines = container.querySelectorAll("path.stroke-muted-foreground");
     expect(lines).toHaveLength(1);
-    expect(lines.item(0).getAttribute("x1")).toBe("60");
+    // 30秒の 60px で、親の帯の下端（9 + 44 + 14 = 67px）から派生の帯の上端（9 + 100 + 44 - 10 = 143px）へ下ろす
+    expect(lines.item(0).getAttribute("d")).toBe("M60 67V143");
   });
 
   it("再生中の帯は枠をブランドの青にし、再生位置の印を濃い青で出す", () => {

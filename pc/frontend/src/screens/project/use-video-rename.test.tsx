@@ -26,6 +26,7 @@ const video: VideoResponse = {
   watched: [],
   failed: false,
   revision: 3,
+  collapsed: false,
 };
 
 type Rename = ReturnType<typeof useVideoRename>;

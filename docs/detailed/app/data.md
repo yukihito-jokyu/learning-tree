@@ -543,7 +543,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | project_id | TEXT | false | なし | プロジェクト。 | projects.id ON DELETE CASCADE | 非該当 | PK 1 |
-| video_id | TEXT | false | なし | その先を隠している動画。 | videos.id ON DELETE CASCADE | 非該当 | PK 2 |
+| video_id | TEXT | false | なし | 閉じている枝の先の派生。枝は切り出し元から派生へ1本ずつ出るので、1行が1本の枝を表す（人が決めた（2026-12-08、PR #213））。 | videos.id ON DELETE CASCADE | 非該当 | PK 2 |
 
 #### collapsed_branches
 
