@@ -172,6 +172,53 @@ func TestRunSession(t *testing.T) {
 	}
 }
 
+func TestRunSession_mcpServers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		tools ToolServer
+		want  string
+	}{
+		{
+			name: "アプリの道具のサーバーを、受け口の住所・鍵・依頼の ID を環境変数に載せて渡す",
+			tools: ToolServer{
+				Command: "/Applications/学習ツリー.app/Contents/MacOS/learning-tree",
+				Args:    []string{"mcp"},
+				URL:     "http://127.0.0.1:5000",
+			},
+			want: `"mcpServers":[{"args":["mcp"],"command":"/Applications/学習ツリー.app/Contents/MacOS/learning-tree",` +
+				`"env":[{"name":"LEARNING_TREE_TOOLS_URL","value":"http://127.0.0.1:5000"},` +
+				`{"name":"LEARNING_TREE_TOOLS_KEY","value":"key-1"},` +
+				`{"name":"LEARNING_TREE_REQUEST_ID","value":"req-1"}],` +
+				`"name":"learning-tree"}]`,
+		},
+		{name: "道具のサーバーが決まっていなければ空で渡す", want: `"mcpServers":[]`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			lc, _ := startFakeAgent(t, "end", dir)
+			lc.tools = tt.tools
+
+			_, err := runSession(t.Context(), lc, usecase.AgentPrompt{
+				Agent: agentconnection.AgentClaudeCode, Cwd: dir, OutputFolder: outputFolder(dir), Text: "行列を3分で",
+				RequestID: "req-1", ToolKey: "key-1",
+			}, func(usecase.AgentUpdate) {})
+			if err != nil {
+				t.Fatalf("runSession() error = %v", err)
+			}
+
+			if got := readRecord(t, dir, "session"); !strings.Contains(got, tt.want) {
+				t.Errorf("session/new = %s, want %s を含む", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestUsageLimitOf(t *testing.T) {
 	t.Parallel()
 
@@ -219,7 +266,7 @@ func TestUsageLimitOf(t *testing.T) {
 func TestClient_Prompt_notConnected(t *testing.T) {
 	t.Parallel()
 
-	c := NewClient(t.TempDir(), "/bin/sh", t.TempDir(), nil)
+	c := NewClient(t.TempDir(), "/bin/sh", t.TempDir(), nil, ToolServer{})
 
 	_, err := c.Prompt(
 		t.Context(),
@@ -384,7 +431,7 @@ func startFakeAgent(t *testing.T, scenario, dir string) (*liveConn, <-chan agent
 		t.Fatalf("handshake() error = %v", err)
 	}
 
-	c := NewClient(dir, "/bin/sh", dir, nil)
+	c := NewClient(dir, "/bin/sh", dir, nil, ToolServer{})
 	reasons := c.keepLive(
 		agentconnection.AgentClaudeCode,
 		newLiveConn(agentconnection.AgentClaudeCode, cmd, proc, conv, stop),
@@ -496,6 +543,8 @@ func runFakeAgent(scenario, dir string) {
 			a.notify("_auth/status_update", map[string]any{"authStatus": map[string]any{"kind": "account"}})
 
 		case "session/new":
+			a.record("session", string(m.Params))
+
 			if scenario == "auth" {
 				a.send(
 					rpcMessage{ID: m.ID, Error: map[string]any{"code": -32000, "message": "Authentication required"}},

@@ -21,6 +21,11 @@ const (
 	defaultShell = "/bin/zsh"
 
 	dirPerm = 0o750
+
+	// アプリの道具のサーバーとして起動したときに受ける環境変数。名前は adapter/acp が session/new の mcpServers で渡すものと同じ。
+	envToolURL       = "LEARNING_TREE_TOOLS_URL"
+	envToolKey       = "LEARNING_TREE_TOOLS_KEY"
+	envToolRequestID = "LEARNING_TREE_REQUEST_ID"
 )
 
 // Config は、アプリのデータのフォルダと、その中の場所。
@@ -71,6 +76,18 @@ func New(dataDir string) Config {
 		MotionDeckDir: filepath.Join(dataDir, runtimeDir, "motion-deck"),
 		LocalTTSDir:   filepath.Join(dataDir, runtimeDir, "local-tts"),
 	}
+}
+
+// ToolServerEnv は、アプリの道具のサーバーとして起動したアプリが受けた、中核の受け口の住所・一度だけの鍵・依頼の ID。
+type ToolServerEnv struct {
+	URL       string
+	Key       string
+	RequestID string
+}
+
+// LoadToolServerEnv は、アプリの道具のサーバーの環境変数を読む（設計書の「作成のAIにアプリの道具を提供する」の通信経路）。
+func LoadToolServerEnv() ToolServerEnv {
+	return ToolServerEnv{URL: os.Getenv(envToolURL), Key: os.Getenv(envToolKey), RequestID: os.Getenv(envToolRequestID)}
 }
 
 // LoadAgentEnv は、環境変数 SHELL と、学習者のホームのフォルダと、アプリの環境変数から AgentEnv を返す。

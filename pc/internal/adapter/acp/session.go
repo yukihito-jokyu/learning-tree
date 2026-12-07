@@ -51,6 +51,8 @@ type liveConn struct {
 	proc  *process
 	conv  *conversation
 	stop  func()
+	// tools は、セッションに渡すアプリの道具のサーバー。
+	tools ToolServer
 
 	// sessionMu は、セッションを1つずつ開く。
 	sessionMu sync.Mutex
@@ -185,12 +187,12 @@ func runSession(
 
 // openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決める。
 // Claude Code には、学習者の設定（フック・CLAUDE.md・プラグイン）を読ませないよう settingSources を空にして渡す。
-// アプリの道具のサーバー（mcpServers）は #33 で渡す。
+// mcpServers には、アプリの道具のサーバーを、依頼の ID と一度だけの鍵を環境変数に載せて渡す。
 func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt) (sdk.SessionId, error) {
 	setupCtx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 
-	req := sdk.NewSessionRequest{Cwd: in.Cwd, McpServers: []sdk.McpServer{}}
+	req := sdk.NewSessionRequest{Cwd: in.Cwd, McpServers: mcpServers(lc.tools, in)}
 	if lc.agent == agentconnection.AgentClaudeCode {
 		req.Meta = sdk.Meta{"claudeCode": json.RawMessage(`{"options":{"settingSources":[]}}`)}
 	}
@@ -209,6 +211,24 @@ func openSession(ctx context.Context, lc *liveConn, in usecase.AgentPrompt) (sdk
 	}
 
 	return sess.SessionId, nil
+}
+
+// mcpServers は、session/new で渡す道具のサーバーを返す。道具のサーバーが決まっていなければ空にする。
+func mcpServers(tools ToolServer, in usecase.AgentPrompt) []sdk.McpServer {
+	if tools.Command == "" {
+		return []sdk.McpServer{}
+	}
+
+	return []sdk.McpServer{{Stdio: &sdk.McpServerStdio{
+		Name:    toolServerName,
+		Command: tools.Command,
+		Args:    append([]string{}, tools.Args...),
+		Env: []sdk.EnvVariable{
+			{Name: envToolURL, Value: tools.URL},
+			{Name: envToolKey, Value: in.ToolKey},
+			{Name: envToolRequestID, Value: in.RequestID},
+		},
+	}}}
 }
 
 // answerOf は、session/prompt の答えを、処理役に返す結果にする。end_turn 以外で終わり、最後の行が上限の1行なら上限とする。
