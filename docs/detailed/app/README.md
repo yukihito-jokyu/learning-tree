@@ -19,7 +19,7 @@
 
 対象外: 公開ページからの動画の作成・編集・削除。<br>マップのドラッグ&ドロップによる操作。<br>複数人での共同編集。<br>PC以外での動画の作成。<br>複数台のPCの間での同期。<br>Claude Code・Codex・motion-deck・local-tts・YouTube・Cloudflareそのものの作り。<br>声の道具・「設定 › 声」の画面・録音から声を登録する・性能によるエンジンの勧め・VOICEVOX（docs/detailed-design-voiceの詳細設計で扱う）。<br>公開・反映・公開をやめる、公開ページ、YouTubeへの投稿と設定（docs/detailed-design-publishの詳細設計で扱う。学習者が決めた）。
 
-機能 / 要件 / 未決: 20 / 24 / 5
+機能 / 要件 / 未決: 20 / 24 / 6
 
 ## 読む順序
 
