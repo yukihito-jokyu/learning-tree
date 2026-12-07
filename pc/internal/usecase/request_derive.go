@@ -13,19 +13,20 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
-// deriveTarget は、派生を切り出す動画と時刻。
+// deriveTarget は、派生を切り出す動画と時刻。cutTimeMs は nil なら切り出し点が無い。
 type deriveTarget struct {
 	projectID project.ID
 	parentID  video.ID
-	cutTimeMs int64
+	cutTimeMs *int64
 }
 
 // createDerive は、派生の作成の依頼を作る（設計書の「用語と時刻から派生の作成を頼む」）。
-// 設計書の検査順（用語 → 切り出し元が ready か → 切り出し点 → テンプレート）のとおり、入力だけで決まる検査を先にする。
-// 次に、切り出し元を確かめて、そのデッキの字幕を読む（ファイルの読み取りなので、トランザクションの外で行う）。
+// 設計書の検査順（用語 → 切り出し元が ready か → 切り出し点 → テンプレート）のとおりに確かめる。
+// 切り出し元は記録を読んで確かめるので、切り出し点とテンプレートの ID の形はその後に見る。
+// 次に、切り出し元のデッキの字幕を読む（ファイルの読み取りなので、トランザクションの外で行う）。
 // その後に1つのトランザクションの中で、切り出し元をもう一度確かめ、テンプレートを確かめ、作成中の派生と待ちの依頼を足す。
 // 切り出し元が無いか、削除済みか、ほかのプロジェクトの動画なら video.ErrNotFound、完了でなければ今の状態を付けた
-// *StateConflictError、切り出し点が長さの外なら video.ErrInvalidCutTimeMs を返す。
+// *StateConflictError、切り出し点が無いか長さの外なら video.ErrInvalidCutTimeMs を返す。
 func (uc *RequestUsecase) createDerive(
 	ctx context.Context,
 	projectID project.ID,
@@ -40,11 +41,10 @@ func (uc *RequestUsecase) createDerive(
 		return nil, video.ErrInvalidParentVideoID
 	}
 
-	if in.CutTimeMs == nil {
-		return nil, video.ErrInvalidCutTimeMs
-	}
+	target := deriveTarget{projectID: projectID, parentID: parentID, cutTimeMs: in.CutTimeMs}
 
-	if err = video.ValidateCutTimeMs(*in.CutTimeMs); err != nil {
+	parent, err := uc.findCuttable(ctx, target)
+	if err != nil {
 		return nil, err
 	}
 
@@ -57,9 +57,7 @@ func (uc *RequestUsecase) createDerive(
 		return nil, err
 	}
 
-	target := deriveTarget{projectID: projectID, parentID: parentID, cutTimeMs: *in.CutTimeMs}
-
-	cues, err := uc.readParentCues(ctx, target)
+	cues, err := uc.readParentCues(ctx, projectID, parent)
 	if err != nil {
 		return nil, err
 	}
@@ -69,16 +67,15 @@ func (uc *RequestUsecase) createDerive(
 	})
 }
 
-// readParentCues は、切り出し元を確かめて、そのデッキの字幕を読む。
-func (uc *RequestUsecase) readParentCues(ctx context.Context, target deriveTarget) ([]request.Cue, error) {
-	p, err := uc.projects.FindByID(ctx, target.projectID)
+// readParentCues は、切り出し元のデッキの字幕を読む。
+func (uc *RequestUsecase) readParentCues(
+	ctx context.Context,
+	projectID project.ID,
+	parent *video.Video,
+) ([]request.Cue, error) {
+	p, err := uc.projects.FindByID(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("find project: %w", err)
-	}
-
-	parent, err := uc.findCuttable(ctx, target)
-	if err != nil {
-		return nil, err
 	}
 
 	cues, err := uc.cues.Cues(ctx, filepath.Join(p.FolderPath(), filepath.FromSlash(parent.FolderName())))
@@ -89,7 +86,8 @@ func (uc *RequestUsecase) readParentCues(ctx context.Context, target deriveTarge
 	return cues, nil
 }
 
-// findCuttable は、target の切り出し元を取り、そのプロジェクトの、切り出せる動画かを確かめる。
+// findCuttable は、target の切り出し元を取り、そのプロジェクトの、切り出せる動画かと、切り出し点を確かめる。
+// 切り出し元の有無と状態を先に、切り出し点を後に確かめる（設計書の検査順）。
 func (uc *RequestUsecase) findCuttable(ctx context.Context, target deriveTarget) (*video.Video, error) {
 	parent, err := uc.videos.FindByID(ctx, target.parentID)
 	if errors.Is(err, video.ErrNotFound) {
@@ -104,11 +102,25 @@ func (uc *RequestUsecase) findCuttable(ctx context.Context, target deriveTarget)
 		return nil, video.ErrNotFound
 	}
 
-	if err = parent.CheckCuttable(target.cutTimeMs); err != nil {
+	// 切り出し点が無いときも、先に切り出し元の状態を確かめるため、0 で確かめてから断る
+	var cutTimeMs int64
+	if target.cutTimeMs != nil {
+		cutTimeMs = *target.cutTimeMs
+	}
+
+	if err = parent.CheckCuttable(cutTimeMs); err != nil {
 		if errors.Is(err, video.ErrInvalidTransition) {
 			return nil, &StateConflictError{CurrentState: string(parent.State())}
 		}
 
+		return nil, err
+	}
+
+	if target.cutTimeMs == nil {
+		return nil, video.ErrInvalidCutTimeMs
+	}
+
+	if err = video.ValidateCutTimeMs(cutTimeMs); err != nil {
 		return nil, err
 	}
 
@@ -157,7 +169,7 @@ func (uc *RequestUsecase) newDeriveCreate(
 
 	now := uc.now()
 
-	v, err := video.NewDerive(parent, target.cutTimeMs, in.Term, now)
+	v, err := video.NewDerive(parent, *target.cutTimeMs, in.Term, now)
 	if err != nil {
 		return nil, nil, err
 	}

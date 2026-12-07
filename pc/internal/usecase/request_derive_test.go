@@ -141,6 +141,44 @@ func TestRequestUsecase_Create_derive(t *testing.T) {
 			wantErr: &StateConflictError{CurrentState: "making"}, wantNoCues: true,
 		},
 		{name: "字幕を読めなければエラーを包んで返す", input: valid(), cuesErr: errFake, wantErr: errFake},
+		// 設計書の検査順（用語 → 切り出し元 → 切り出し点 → テンプレート）
+		{
+			name: "切り出し元が作成中なら、切り出し点が負でも StateConflictError",
+			input: with(func(in *CreateRequestInput) {
+				in.ParentVideoID = making.ID().String()
+				in.CutTimeMs = cut(-1)
+			}),
+			wantErr: &StateConflictError{CurrentState: "making"}, wantNoCues: true,
+		},
+		{
+			name: "切り出し元が作成中なら、テンプレートの ID の形が違っても StateConflictError",
+			input: with(func(in *CreateRequestInput) {
+				in.ParentVideoID = making.ID().String()
+				in.TemplateID = "x"
+			}),
+			wantErr: &StateConflictError{CurrentState: "making"}, wantNoCues: true,
+		},
+		{
+			name: "切り出し元が無ければ、切り出し点が無くても video.ErrNotFound",
+			input: with(func(in *CreateRequestInput) {
+				in.ParentVideoID = video.NewID().String()
+				in.CutTimeMs = nil
+			}),
+			wantErr: video.ErrNotFound, wantNoCues: true,
+		},
+		{
+			name: "切り出し点が長さの外なら、テンプレートの ID の形が違っても ErrInvalidCutTimeMs",
+			input: with(func(in *CreateRequestInput) {
+				in.CutTimeMs = cut(60000)
+				in.TemplateID = "x"
+			}),
+			wantErr: video.ErrInvalidCutTimeMs, wantNoCues: true,
+		},
+		{
+			name:    "用語が空なら、切り出し元が作成中でも ErrInvalidTerm",
+			input:   with(func(in *CreateRequestInput) { in.Term = ""; in.ParentVideoID = making.ID().String() }),
+			wantErr: video.ErrInvalidTerm, wantNoCues: true,
+		},
 	}
 
 	for _, tt := range tests {
