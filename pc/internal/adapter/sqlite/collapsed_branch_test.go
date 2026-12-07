@@ -16,7 +16,7 @@ func TestCollapsedBranchRepository(t *testing.T) {
 	t.Parallel()
 
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	db := openDB(t, 0)
+	db := openDBWithForeignKeys(t)
 	migrateApp(t, db)
 
 	p := createProject(t, NewProjectRepository(db), base)
@@ -65,8 +65,20 @@ func TestCollapsedBranchRepository(t *testing.T) {
 	// 動画の行を消すと枝の行も消える（ON DELETE CASCADE）
 	execOrFatal(t, db, `DELETE FROM videos WHERE id = ?`, foreign.ID().String())
 
-	if got := listedIDs(t, repo, other); len(got) != 0 {
-		t.Errorf("ListByProject() after video delete = %v, want none", got)
+	// ListByProject は videos と JOIN するので、行が残っても結果に出ない。表の行の数を直接見る
+	var rows int
+
+	row := db.QueryRowContext(
+		t.Context(),
+		`SELECT COUNT(*) FROM collapsed_branches WHERE video_id = ?`,
+		foreign.ID().String(),
+	)
+	if err := row.Scan(&rows); err != nil {
+		t.Fatalf("count collapsed_branches: %v", err)
+	}
+
+	if rows != 0 {
+		t.Errorf("collapsed_branches rows after video delete = %d, want 0", rows)
 	}
 }
 
