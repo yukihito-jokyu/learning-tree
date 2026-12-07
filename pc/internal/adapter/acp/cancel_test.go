@@ -132,6 +132,9 @@ func TestWaitStopped(t *testing.T) {
 			answers := make(chan struct{}, 1)
 			shutdown := make(chan struct{})
 
+			// 答えと終了を予約する前に測り始める（予約の後に測ると、戻るまでが予約の時より短く見える）
+			start := time.Now()
+
 			if tt.answerAt > 0 {
 				time.AfterFunc(tt.answerAt, func() { answers <- struct{}{} })
 			}
@@ -139,8 +142,6 @@ func TestWaitStopped(t *testing.T) {
 			if tt.shutdownAt > 0 {
 				time.AfterFunc(tt.shutdownAt, func() { close(shutdown) })
 			}
-
-			start := time.Now()
 
 			waitStopped(answers, make(chan struct{}), tt.first, shutdown)
 
