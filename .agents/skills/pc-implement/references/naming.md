@@ -146,6 +146,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設計書の境界の名前 | 集約 | usecase とサービスのメソッド | 画面の変更（`use<動詞><集約>Mutation`） |
 |---|---|---|---|
 | 記録を読み取る（`op=settings`） | `app_setting` | `List` | — |
+| 記録を読み取る（`op=agent_models`。作成のAIごとの今のモデルの一覧を、接続の状態と一緒に返す。人が決めた（2026-12-07、PR #196）） | `agent_connection` | `List` | — |
 | 設定を保存する | `app_setting` | `Update` | `useUpdateAppSettingMutation` |
 | プロジェクトを作る・直す（`op=create`） | `project` | `Create` | `useCreateProjectMutation` |
 | 記録を読み取る（`op=projects`） | `project` | `List` | — |
@@ -263,6 +264,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `REQUEST_INVALID_TEMPLATE_ID` | `request.ErrInvalidTemplateID` | このテンプレートは使えません。 |
 | `REQUEST_INVALID_DESCRIPTION` | `request.ErrInvalidDescription` | 解説する内容が長すぎます。 |
 | `REQUEST_INVALID_AGENT` | `request.ErrInvalidAgent` | 作成のAIが正しくありません。 |
+| `REQUEST_INVALID_MODEL` | `request.ErrInvalidModel`（設計書の IF001 の INVALID_INPUT（field=model）から 1.4 の規則で導いた） | 選んだモデルが使えません。（スマホは「PCの設定の既定のモデルが使えません。PCの設定で選び直してください」。ui.md の UI012・UI015） |
 | `REQUEST_INVALID_REQUEST_ID` | `request.ErrInvalidRequestID` | 依頼が見つかりませんでした。 |
 | `REQUEST_INVALID_DIRECTION` | `request.ErrInvalidDirection` | 順番を動かす向きが正しくありません。 |
 | `REQUEST_INVALID_INSTRUCTION` | `request.ErrInvalidInstruction` | 指示文が正しくありません。 |
@@ -327,3 +329,13 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoPlayerOptions`（`onPosition`・`onLeave`） | `useVideoPlayer` の引数。枠から位置が届いたときと、枠を閉じるか別の動画や時刻へ移る直前を使う側へ知らせる | 人が決めた（2026-12-07、PR #193） |
 | `PlayTarget` | `useVideoPlayer.play` に渡す、再生の枠で開く動画（`id` と `durationMs`） | 人が決めた（2026-12-07、PR #193） |
 | `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出す | 人が決めた（2026-12-07、PR #193） |
+
+### 2.9 作成のAIのモデル
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `requests.model` | 依頼の作成のAIのモデル。configOptions のモデルの項目の選択肢の value をそのまま持ち、NULL は「指定しない」 | 人が決めた（2026-12-07、issue #95） |
+| `default_model_claude_code`・`default_model_codex` | `app_settings` の key。作成のAIごとの既定のモデル | 人が決めた（2026-12-07、issue #95） |
+| `""`（空の文字列） | `default_model_claude_code`・`default_model_codex` の値で「指定しない」を表す | 人が決めた（2026-12-07、PR #196） |
+| `agent_models` | 「記録を読み取る」の op。作成のAIごとの今のモデルの一覧（`agent`・`models`。`models` は `value`・`name` の配列）を返す | 人が決めた（2026-12-07、PR #196） |
+| `model_unavailable` | 「作成のAIのセッションで指示文を送る」の failed の reason。選んだモデルに変えられなかった | 人が決めた（2026-12-07、PR #196） |
