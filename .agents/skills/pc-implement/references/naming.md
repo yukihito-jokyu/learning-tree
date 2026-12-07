@@ -294,6 +294,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `TTS_NOT_READY`（声の道具） | 設計書の声の道具の「local-ttsのdoctorが失敗するとTTS_NOT_READY」（`usecase.ErrAppToolTTSNotReady`。人が決めた（2026-12-07、PR #184）） | —（作成のAIに返す） |
 | `INVALID_ARGUMENT`（voice_plan） | 設計書の voice_plan の「ssmlが無いか空なら・64KiBを超えるとINVALID_ARGUMENT」（`agentconnection.ErrInvalidSSML`。名前は引数 `arguments.ssml` から 1.4 の規則で導いた） | —（作成のAIに返す） |
 | `INVALID_ARGUMENT`（voice_speak） | 設計書の voice_speak の「textが無いか空か300文字を超えると・outが.wavで終わらないとINVALID_ARGUMENT」（`agentconnection.ErrInvalidText`・`ErrInvalidOut`。名前は引数 `arguments.text`・`arguments.out` から 1.4 の規則で導いた） | —（作成のAIに返す） |
+| `BUSY` | 設計書の「作成のAIにアプリの道具を提供する」の「その動画の声を作成中にほかのdeck_の道具を呼ぶとBUSY」と、voice_speak の「その動画の声をdeck_voiceで作成中ならBUSY」（`usecase.ErrAppToolBusy`。人が決めた（2026-12-07、PR #198）） | —（作成のAIに返す） |
 
 ### 2.7 アプリの道具のつなぎ
 
@@ -311,6 +312,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `voice.Engines`・`voice.Engine.Clones` | domain/voice の、選べるエンジンを画面の順で返す関数と、録音から声を作れるエンジンかを返すメソッド（voice_list の engines） | 人が決めた（2026-12-07、PR #184） |
 | `agentconnection.AppToolVoicePlan`・`LocalTTSClient.Plan` | voice_plan の道具の名前と、usecase の port の、SSML を local-tts の plan にかけて区切りの JSON を返すメソッド（`adapter/command`） | 設計書の名前（道具 `voice_plan`・local-tts の `plan`）から導いた |
 | `agentconnection.AppToolVoiceSpeak` | voice_speak の道具の名前 | 設計書の名前（道具 `voice_speak`）から導いた |
+| `agentconnection.AppToolDeckVoice` | deck_voice の道具の名前 | 設計書の名前（道具 `deck_voice`）から導いた |
+| `MotionDeckClient.SSMLDeck`・`MotionDeckClient.TimelineDeck` | usecase の port の、motion-deck の ssml と timeline の命令をデッキに実行するメソッド（`adapter/command`。deck_voice） | 設計書の命令の名前（`ssml`・`timeline`）と、同じ port の `InitDeck`・`CheckDeck`・`StillDeck` の形から導いた |
+| `MotionDeckClient.NarrationHash`・`MotionDeckClient.PlaceNarration` | usecase の port の、デッキの narration/scenes/<シーンのID>.json の motion.hash を読むメソッドと、シーンの WAV と印の .json（motion の欄を足したもの）を置くメソッド（`adapter/command`。deck_voice） | 人が決めた（2026-12-07、PR #198） |
+| `LocalTTSClient.SpeakSSML` | usecase の port の、SSML をそのまま local-tts の speak にかけ、一時のフォルダの WAV と時刻の JSON と印の名前を渡すメソッド（`adapter/command`。deck_voice） | 人が決めた（2026-12-07、PR #198） |
+| `DeckSSML`・`DeckNarration`・`NarrationMotion`・`TTSSpeechResult` | usecase の型。ssml が書いたシーン1つの SSML、デッキに置くシーン1つの声、印の .json の motion の欄、speak が一時のフォルダに作ったもの | 人が決めた（2026-12-07、PR #198） |
+| `voice.NarrationHash`・`voice.MissingMarks`・`voice.NarrationTTS` | domain/voice の、motion.hash を計算する関数、SSML の印のうち speak の記録に無いものを返す関数、motion の tts の値（local） | 人が決めた（2026-12-07、PR #198） |
 | `LocalTTSClient.SpeakFile` | usecase の port の、文を local-tts の speak で読ませ、できた WAV を指定の場所に置いて長さ（秒）を返すメソッド（`adapter/command`。voice_speak） | 人が決めた（2026-12-07、PR #189） |
 | `AppToolSession.Done` | `AppToolSession` の、依頼の実行が終わるか取り消されると閉じる channel。voice_speak が続ける合成を止めて結果を捨てるのに使う | 人が決めた（2026-12-07、PR #189） |
 | `AppToolUsecase.Shutdown` | voice_speak が中核で続けている合成をすべて止め、子のプロセスと一時のフォルダの片付けまで待つメソッド。`main.go` の終了の手順8で、処理役を止めた後に5秒までで呼ぶ | 人が決めた（2026-12-07、PR #189） |

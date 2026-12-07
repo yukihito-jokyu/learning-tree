@@ -230,8 +230,8 @@ func TestAppToolUsecase_Call_voiceSpeakReplace(t *testing.T) {
 			t.Errorf("同時の SpeakFile = %d, want 前の片付けを待って 1", got)
 		}
 
-		if len(f.uc.speaks) != 1 {
-			t.Errorf("持っている作業 = %d 件, want 前の作業を残さず 1 件", len(f.uc.speaks))
+		if len(f.uc.jobs) != 1 {
+			t.Errorf("持っている作業 = %d 件, want 前の作業を残さず 1 件", len(f.uc.jobs))
 		}
 
 		close(tts.release)
@@ -239,6 +239,40 @@ func TestAppToolUsecase_Call_voiceSpeakReplace(t *testing.T) {
 
 		if files := tts.files(); len(files) != 2 || files[1].speech.Text != "二つ目" {
 			t.Errorf("SpeakFile = %+v, want 一つ目・二つ目の2回", files)
+		}
+
+		close(f.end)
+	})
+}
+
+// TestAppToolUsecase_Call_voiceSpeakReplaceTwice は、同じ場所に違う文が3回続いても、2つ目が止められて先に終わったときに
+// 3つ目が1つ目の片付けを追い越さず、同時の合成が1つだけであることを確かめる。
+func TestAppToolUsecase_Call_voiceSpeakReplaceTwice(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		tts := &fakeLocalTTSClient{seconds: 1.25, release: make(chan struct{}), cleanup: 2 * time.Second}
+		f := newSpeakFixture(t, "voxcpm2:learner", nil, tts, &fakeFolderClient{})
+		f.uc.now = time.Now
+
+		// 呼出しはすぐ戻し（道具のサーバーとの接続が切れた）、1つ目の片付け（2秒）の間に3つを続ける
+		for _, text := range []string{"一つ目", "二つ目", "三つ目"} {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+			checkSpeakText(ctx, t, f.uc, speakInput(f.id, new(text), new("a.wav")), "作成中：")
+			cancel()
+		}
+
+		synctest.Wait()
+
+		if got := tts.mostActive(); got != 1 {
+			t.Errorf("同時の SpeakFile = %d, want 前の片付けを待って 1", got)
+		}
+
+		close(tts.release)
+		checkSpeakText(t.Context(), t, f.uc, speakInput(f.id, new("三つ目"), new("a.wav")), `{"out":"a.wav"`)
+
+		if got := tts.mostActive(); got != 1 {
+			t.Errorf("同時の SpeakFile = %d, want 1", got)
 		}
 
 		close(f.end)
@@ -312,8 +346,8 @@ func checkSpeakEnded(t *testing.T, f speakFixture, tts *fakeLocalTTSClient) {
 		t.Errorf("止めた理由 = %v, want [%v]", stopped, errAppToolSessionEnded)
 	}
 
-	if len(f.uc.speaks) != 0 {
-		t.Errorf("続けている合成 = %d 件, want 結果を捨てて 0 件", len(f.uc.speaks))
+	if len(f.uc.jobs) != 0 {
+		t.Errorf("続けている合成 = %d 件, want 結果を捨てて 0 件", len(f.uc.jobs))
 	}
 }
 

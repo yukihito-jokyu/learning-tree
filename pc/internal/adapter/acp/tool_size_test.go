@@ -168,6 +168,10 @@ func (*sizeTTS) Speak(context.Context, usecase.TTSSpeech) ([]byte, error) { retu
 
 func (*sizeTTS) SpeakFile(context.Context, usecase.TTSSpeech, string) (float64, error) { return 0, nil }
 
+func (*sizeTTS) SpeakSSML(context.Context, usecase.TTSSpeech, string, func(usecase.TTSSpeechResult) error) error {
+	return nil
+}
+
 func (*sizeTTS) AddVoice(context.Context, usecase.TTSVoiceAddition) ([]byte, error) { return nil, nil }
 
 func (s *sizeTTS) Plan(_ context.Context, ssml string) (string, error) {

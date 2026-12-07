@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -1453,10 +1454,24 @@ type fakeLocalTTSClient struct {
 	fileMu      sync.Mutex
 	spokenFiles []spokenFile
 	stoppedBy   []error
-	// active は今答えていない SpeakFile の数、maxActive はその最大
+	// active は今答えていない SpeakFile と SpeakSSML の数、maxActive はその最大
 	active    int
 	maxActive int
+	// ssmlErr は SpeakSSML の答え。lostMarks の印は、speak の記録から除く。fileMu の下で、受けた声と SSML を ssmls に残す。
+	// SpeakSSML も release と cleanup で SpeakFile と同じく待ち、止めた理由を stoppedBy に残す
+	ssmlErr   error
+	lostMarks []string
+	ssmls     []spokenSSML
 }
+
+// spokenSSML は、SpeakSSML が受けた声と SSML。
+type spokenSSML struct {
+	speech TTSSpeech
+	ssml   string
+}
+
+// fakeMarkPattern は、偽の speak が記録する SSML の印。
+var fakeMarkPattern = regexp.MustCompile(`<mark name="([^"]*)"/>`)
 
 // spokenFile は、SpeakFile が受けた声と場所。
 type spokenFile struct {
@@ -1489,28 +1504,10 @@ func (c *fakeLocalTTSClient) Speak(_ context.Context, speech TTSSpeech) ([]byte,
 func (c *fakeLocalTTSClient) SpeakFile(ctx context.Context, speech TTSSpeech, path string) (float64, error) {
 	c.fileMu.Lock()
 	c.spokenFiles = append(c.spokenFiles, spokenFile{speech: speech, path: path})
-	c.active++
-	c.maxActive = max(c.maxActive, c.active)
 	c.fileMu.Unlock()
 
-	defer func() {
-		c.fileMu.Lock()
-		c.active--
-		c.fileMu.Unlock()
-	}()
-
-	if c.release != nil {
-		select {
-		case <-c.release:
-		case <-ctx.Done():
-			time.Sleep(c.cleanup)
-
-			c.fileMu.Lock()
-			c.stoppedBy = append(c.stoppedBy, context.Cause(ctx))
-			c.fileMu.Unlock()
-
-			return 0, &StepError{Output: "local-tts speak: signal: killed: " + context.Cause(ctx).Error()}
-		}
+	if err := c.hold(ctx); err != nil {
+		return 0, err
 	}
 
 	if c.speakFileErr != nil {
@@ -1518,6 +1515,36 @@ func (c *fakeLocalTTSClient) SpeakFile(ctx context.Context, speech TTSSpeech, pa
 	}
 
 	return c.seconds, nil
+}
+
+// SpeakSSML は、SSML の印のうち lostMarks に無いものを記録した結果を use に渡す。
+func (c *fakeLocalTTSClient) SpeakSSML(
+	ctx context.Context,
+	speech TTSSpeech,
+	ssml string,
+	use func(TTSSpeechResult) error,
+) error {
+	c.fileMu.Lock()
+	c.ssmls = append(c.ssmls, spokenSSML{speech: speech, ssml: ssml})
+	c.fileMu.Unlock()
+
+	if err := c.hold(ctx); err != nil {
+		return err
+	}
+
+	if c.ssmlErr != nil {
+		return c.ssmlErr
+	}
+
+	var marks []string
+
+	for _, m := range fakeMarkPattern.FindAllStringSubmatch(ssml, -1) {
+		if !slices.Contains(c.lostMarks, m[1]) {
+			marks = append(marks, m[1])
+		}
+	}
+
+	return use(TTSSpeechResult{WAV: "/tts/speak-1/output.wav", Result: []byte(`{"audio_seconds": 1.5}`), Marks: marks})
 }
 
 func (c *fakeLocalTTSClient) Plan(_ context.Context, ssml string) (string, error) {
@@ -1544,6 +1571,46 @@ func (c *fakeLocalTTSClient) AddVoice(ctx context.Context, addition TTSVoiceAddi
 	}
 
 	return c.sample, nil
+}
+
+// hold は、答えていない数を数え、release があれば閉じるまで待つ。先に ctx が止まったら、片付けの時間の後に、止めた理由を
+// 残して StepError を返す。
+func (c *fakeLocalTTSClient) hold(ctx context.Context) error {
+	c.fileMu.Lock()
+	c.active++
+	c.maxActive = max(c.maxActive, c.active)
+	c.fileMu.Unlock()
+
+	defer func() {
+		c.fileMu.Lock()
+		c.active--
+		c.fileMu.Unlock()
+	}()
+
+	if c.release == nil {
+		return nil
+	}
+
+	select {
+	case <-c.release:
+		return nil
+	case <-ctx.Done():
+		time.Sleep(c.cleanup)
+
+		c.fileMu.Lock()
+		c.stoppedBy = append(c.stoppedBy, context.Cause(ctx))
+		c.fileMu.Unlock()
+
+		return &StepError{Output: "local-tts speak: signal: killed: " + context.Cause(ctx).Error()}
+	}
+}
+
+// spokenSSMLs は、SpeakSSML が受けた声と SSML を返す。
+func (c *fakeLocalTTSClient) spokenSSMLs() []spokenSSML {
+	c.fileMu.Lock()
+	defer c.fileMu.Unlock()
+
+	return slices.Clone(c.ssmls)
 }
 
 // files は、SpeakFile が受けた声と場所を返す。
@@ -1730,29 +1797,80 @@ type fakeAppToolSessionReader struct {
 func (r fakeAppToolSessionReader) AppToolSession() AppToolSession { return r.session }
 
 // fakeMotionDeckClient は、呼ばれた命令を calls に「命令 引数」の形で残し、決まった答えを返す。
+// deck_voice では、ssml が SSMLDeck の答え、hashes がシーンごとの前の motion.hash、placed が置いた声、
+// stepErrs が命令（ssml・timeline・place）ごとの誤り。ssmlOut は ssml の出力（空なら ssml ok）、ssmlReadErr は ssml の後に
+// SSML を読めない誤り（出力と一緒に返す）。mu で守る。
 type fakeMotionDeckClient struct {
-	text   string
-	stills *DeckStills
-	err    error // 設定すると全メソッドがこのエラーを返す
-	calls  []string
+	text        string
+	stills      *DeckStills
+	err         error // 設定すると全メソッドがこのエラーを返す
+	ssml        []DeckSSML
+	hashes      map[string]string
+	stepErrs    map[string]error
+	ssmlOut     string
+	ssmlReadErr error
+	mu          sync.Mutex
+	calls       []string
+	placed      []DeckNarration
 }
 
 func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.GuideSection) (string, error) {
-	c.calls = append(c.calls, "guide "+string(section))
+	c.call("guide " + string(section))
 
 	return c.text, c.err
 }
 
 func (c *fakeMotionDeckClient) InitDeck(_ context.Context, deck, title string) (string, error) {
-	c.calls = append(c.calls, "init "+deck+" "+title)
+	c.call("init " + deck + " " + title)
 
 	return c.text, c.err
 }
 
 func (c *fakeMotionDeckClient) CheckDeck(_ context.Context, deck string) (string, error) {
-	c.calls = append(c.calls, "check "+deck)
+	c.call("check " + deck)
 
 	return c.text, c.err
+}
+
+func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckSSML, string, error) {
+	if err := c.step("ssml", "ssml "+deck); err != nil {
+		return nil, "", err
+	}
+
+	out := c.ssmlOut
+	if out == "" {
+		out = "ssml ok"
+	}
+
+	if c.ssmlReadErr != nil {
+		return nil, out, c.ssmlReadErr
+	}
+
+	return c.ssml, out, nil
+}
+
+func (c *fakeMotionDeckClient) NarrationHash(_ context.Context, _, scene string) (string, error) {
+	return c.hashes[scene], c.err
+}
+
+func (c *fakeMotionDeckClient) PlaceNarration(_ context.Context, deck string, n DeckNarration) error {
+	if err := c.step("place", "place "+deck+" "+n.Scene); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.placed = append(c.placed, n)
+	c.mu.Unlock()
+
+	return nil
+}
+
+func (c *fakeMotionDeckClient) TimelineDeck(_ context.Context, deck string) (string, error) {
+	if err := c.step("timeline", "timeline "+deck); err != nil {
+		return "", err
+	}
+
+	return c.text, nil
 }
 
 func (c *fakeMotionDeckClient) StillDeck(
@@ -1761,13 +1879,40 @@ func (c *fakeMotionDeckClient) StillDeck(
 	scenes []string,
 	page int,
 ) (*DeckStills, error) {
-	c.calls = append(c.calls, fmt.Sprintf("still %s %v %d", deck, scenes, page))
+	c.call(fmt.Sprintf("still %s %v %d", deck, scenes, page))
 
 	if c.err != nil {
 		return nil, c.err
 	}
 
 	return c.stills, nil
+}
+
+// call は、呼ばれた命令を残す。
+func (c *fakeMotionDeckClient) call(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.calls = append(c.calls, name)
+}
+
+// step は、呼ばれた命令を残し、全メソッドの誤りか、命令 kind の誤りを返す。
+func (c *fakeMotionDeckClient) step(kind, name string) error {
+	c.call(name)
+
+	if c.err != nil {
+		return c.err
+	}
+
+	return c.stepErrs[kind]
+}
+
+// called は、呼ばれた命令を順に返す。
+func (c *fakeMotionDeckClient) called() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Clone(c.calls)
 }
 
 // fakeRecordingConverter は、決めた長さかエラーを返す FFmpeg。渡された拡張子と大きさと切る長さを「webm 9 30」の形で measured に順に残す。
