@@ -210,6 +210,42 @@ describe("useVideoPlayer の再生中", () => {
   });
 });
 
+describe("useVideoPlayer の位置の値", () => {
+  const brokenPositions = [
+    { name: "NaN は位置にしない", ms: Number.NaN },
+    { name: "負の数は位置にしない", ms: -startMs },
+    { name: "Infinity は位置にしない", ms: Number.POSITIVE_INFINITY },
+    { name: "-Infinity は位置にしない", ms: Number.NEGATIVE_INFINITY },
+  ];
+  for (const tt of brokenPositions) {
+    it(tt.name, () => {
+      const { result } = renderHook(() => useVideoPlayer());
+      const fake = openReady(result, videoA, 0);
+
+      act(() => {
+        fake.receive({ type: "motion:position", ms: laterMs, playing: true });
+        fake.receive({ type: "motion:position", ms: tt.ms, playing: false });
+      });
+
+      expect(result.current.positionMs).toBe(laterMs);
+      expect(result.current.playing).toBe(true);
+    });
+  }
+
+  it("0 は位置にする", () => {
+    const { result } = renderHook(() => useVideoPlayer());
+    const fake = openReady(result, videoA, 0);
+
+    act(() => {
+      fake.receive({ type: "motion:position", ms: laterMs, playing: true });
+      fake.receive({ type: "motion:position", ms: 0, playing: false });
+    });
+
+    expect(result.current.positionMs).toBe(0);
+    expect(result.current.playing).toBe(false);
+  });
+});
+
 describe("formatPlayTime", () => {
   const cases: Array<{ name: string; ms: number; want: string }> = [
     { name: "0は 0:00", ms: 0, want: "0:00" },

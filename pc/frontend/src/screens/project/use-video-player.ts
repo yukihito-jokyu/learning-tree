@@ -37,9 +37,17 @@ export function formatPlayTime(ms: number): string {
   return `${Math.floor(seconds / secondsPerMinute)}:${String(seconds % secondsPerMinute).padStart(secondsPad, "0")}`;
 }
 
-// motion:position の位置と再生中か。形が違えば null
+// motion:position の位置と再生中か。形が違うときと、位置が 0 以上の有限の数でないときは null
+// （枠の中は作成の AI が書いた HTML なので、NaN・負の数・Infinity が届いても位置にしない）
 function positionOf(data: object): { ms: number; playing: boolean } | null {
-  if ("ms" in data && typeof data.ms === "number" && "playing" in data && typeof data.playing === "boolean") {
+  if (
+    "ms" in data &&
+    typeof data.ms === "number" &&
+    Number.isFinite(data.ms) &&
+    data.ms >= 0 &&
+    "playing" in data &&
+    typeof data.playing === "boolean"
+  ) {
     return { ms: data.ms, playing: data.playing };
   }
   return null;

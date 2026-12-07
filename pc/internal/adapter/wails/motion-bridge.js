@@ -43,7 +43,12 @@
   const fps = () => {
     /** @type {unknown} */
     const timeline = Reflect.get(globalThis, "MOTION_TIMELINE");
-    return typeof timeline === "object" && timeline !== null && "fps" in timeline && typeof timeline.fps === "number"
+    return typeof timeline === "object" &&
+      timeline !== null &&
+      "fps" in timeline &&
+      typeof timeline.fps === "number" &&
+      Number.isFinite(timeline.fps) &&
+      timeline.fps > 0
       ? timeline.fps
       : defaultFps;
   };
@@ -60,6 +65,10 @@
   /** @param {MotionPlayer} player */
   const sendPosition = (player) => {
     const ms = Math.round((player.frame / fps()) * msPerSecond);
+    // frame が壊れていて NaN・負の数・Infinity になったときは送らない
+    if (!Number.isFinite(ms) || ms < 0) {
+      return;
+    }
     if (ms !== last.ms || player.playing !== last.playing) {
       last = { ms, playing: player.playing };
       send({ type: "motion:position", ms, playing: player.playing });
