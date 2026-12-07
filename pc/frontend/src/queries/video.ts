@@ -1,11 +1,13 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   DeleteVideoRequest,
+  ExportVideoRequest,
   RenameVideoRequest,
   ReparentVideoRequest,
   RestoreVideoRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { requestKeys } from "./request";
 
 // キーは中核の知らせ map_changed で取り直す ["video"] の下に置く（notifications.ts）
 export const videoKeys = {
@@ -125,6 +127,17 @@ export function useReparentVideoMutation() {
     mutationFn: (request: ReparentVideoRequest) => VideoService.Reparent(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: videoKeys.all });
+    },
+  });
+}
+
+// 完了の動画の書き出しを作成キューに入れる（設計書の「書き出しを頼む」）。動画は変わらないので、読み直すのは作成キューの一覧だけにする
+export function useExportVideoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ExportVideoRequest) => VideoService.Export(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: requestKeys.all });
     },
   });
 }

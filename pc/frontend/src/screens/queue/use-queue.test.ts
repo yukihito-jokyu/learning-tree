@@ -77,6 +77,14 @@ describe("useQueue の並べ方と順番", () => {
       agent: "Codex",
     });
   });
+
+  it("書き出しは、補足に種類の名前だけを出す（作成の AI を使わない）", () => {
+    const { result } = renderHook(() =>
+      useQueue([request({ id: "e", state: "waiting", kind: "export", title: "第1回 fmt", agent: null })]),
+    );
+
+    expect(result.current.rows[0]).toMatchObject({ title: "第1回 fmt", detail: "書き出し", agent: "" });
+  });
 });
 
 describe("useQueue の絞り込み", () => {
