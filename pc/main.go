@@ -302,7 +302,10 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
 	voiceLife, stopVoice := context.WithCancel(ctx)
 	res.stopVoice = stopVoice
-	machine := command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout)
+	// 性能は起動のときに1回だけ読み、声の画面と声の道具で同じ結果を使う（設計書の判断「PCアプリは起動のときにPCの性能を調べ…」）
+	machine := command.NewOnceMachineClient(
+		command.NewMachineClient(runtime.GOOS, runtime.GOARCH, sysctlPath, nvidiaSMIName, specTimeout),
+	)
 	voices := usecase.NewVoiceUsecase(
 		voiceLife,
 		settingRepo,

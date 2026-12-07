@@ -379,7 +379,8 @@ func (uc *AppToolUsecase) voiceList(ctx context.Context, r *request.Request) (*A
 	return textOutput(text), nil
 }
 
-// recommend は、PC の性能を読んで勧めるエンジンを決める。VoiceUsecase の起動のときの読み取りと同じ部品と規則を使う。
+// recommend は、PC の性能を読んで勧めるエンジンを決める。VoiceUsecase の起動のときの読み取りと同じ部品と規則を使う
+// （main.go が、1回だけ読んで覚える同じ MachineClient を両方に渡す）。
 // 読めなければ声を作れない PC として扱う（設計書の「PCの性能を調べてエンジンを勧める」の異常）。
 func (uc *AppToolUsecase) recommend(ctx context.Context) voice.Recommendation {
 	s, err := uc.clients.Machine.Spec(ctx)

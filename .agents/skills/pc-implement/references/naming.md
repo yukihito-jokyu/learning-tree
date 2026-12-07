@@ -286,3 +286,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `LEARNING_TREE_REQUEST_ID` | 道具のサーバーが受ける環境変数。作成中の依頼の ID | 人が決めた（2026-12-07、PR #179） |
 | `AppToolRecords` | `AppToolUsecase` が読み書きするアプリの記録をまとめた型（依頼・プロジェクト・設定・ログ） | `QueueWorkerRecords`・`ProjectRecords` の前例から導いた |
 | `AppToolClients` | `AppToolUsecase` が呼ぶ外とのつなぎをまとめた型（フォルダ・motion-deck・local-tts・VOICEVOX ENGINE・PC の性能） | `QueueWorkerClients`・`VoiceClients` の前例から導いた |
+| `OnceMachineClient` | `adapter/command` の、PC の性能を1回だけ読んで覚える `MachineClient`。`VoiceUsecase` と `AppToolUsecase` に同じものを渡す | `MachineClient` に「1回だけ」を付けて導いた（PR #184 の見直し） |
