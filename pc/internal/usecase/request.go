@@ -111,6 +111,16 @@ type CancelRequestOutput struct {
 	State string
 }
 
+// RetryRequestInput は、失敗した依頼をもう一度試すときの入力（設計書の「失敗した依頼をもう一度試す」）。
+type RetryRequestInput struct {
+	RequestID string
+}
+
+// RetryRequestOutput は、待ちに戻した依頼の新しい待ちの並び（今の最大 + 1）。
+type RetryRequestOutput struct {
+	QueuePosition int64
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -426,6 +436,58 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 	}
 
 	return &CancelRequestOutput{State: string(r.State())}, nil
+}
+
+// Retry は、失敗した依頼を待ちに戻し、待ちの並びを今の最大 + 1 にする（設計書の「失敗した依頼をもう一度試す」）。
+// ID の形を先に確かめ、1つのトランザクションの中で、依頼の有無、失敗か、の順に確かめて、待ちの並びの最大を読み、状態を書く。
+// 失敗でなければ今の状態を付けた *StateConflictError を返す（送り直しの2回目は、既に待ちなので二重に並ばない）。
+// 状態は版を見た条件付きの更新で書くので、読んだ後にほかの操作（スマホからの取り消しなど）が先に状態を変えていたら
+// ErrRevisionConflict を返し、記録を変えない。作成中の動画の行は失敗の間も残しているので、動画もマップも変えない。
+// 確定の後に、作成キューが変わったことを知らせ、取り出せるように処理役を起こす。
+// 派生の作成と手直しの、切り出し元か対象の動画が削除済みかの検査（PARENT_DELETED）は、それらの種類を作る issue で足す。
+func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
+	id, err := request.ParseID(in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+
+	var position int64
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		r, txErr := uc.requests.FindByID(ctx, id)
+		if txErr != nil {
+			return fmt.Errorf("find request: %w", txErr)
+		}
+
+		if r.State() != request.StateFailed {
+			return &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		maxPosition, txErr := uc.requests.MaxQueuePosition(ctx)
+		if txErr != nil {
+			return fmt.Errorf("find max queue position: %w", txErr)
+		}
+
+		if txErr = r.Retry(maxPosition + 1); txErr != nil {
+			return &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		if txErr = uc.requests.UpdateState(ctx, r); txErr != nil {
+			return fmt.Errorf("retry request: %w", txErr)
+		}
+
+		position = r.QueuePosition()
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	uc.notifier.QueueChanged(ctx, id.String())
+	uc.waker.Wake()
+
+	return &RetryRequestOutput{QueuePosition: position}, nil
 }
 
 // discardMakingVideo は、取り消し済みにした作成の依頼の、作成中の動画の行を消し、作りかけのフォルダの絶対パスを返す

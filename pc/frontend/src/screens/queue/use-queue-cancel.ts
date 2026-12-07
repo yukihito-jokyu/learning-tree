@@ -61,8 +61,8 @@ const focusFirstButton = (node: HTMLDivElement | null) => {
 
 // 取り消せずに閉じたときの誤り。依頼ごとに作り直す QueueCancel ではなく、作成キューの中身（QueueContent）で持つ。
 // 断られた時には一覧の読み直しが済んでいて、選んでいた依頼が完了で並びの下へ移るか一覧から消え、右の枠が別の依頼に
-// 替わって QueueCancel が作り直されるため。消えるのは、行を選んだとき・絞り込みを変えたとき（useQueue が clear を呼ぶ）、
-// 次に確かめを開いたとき、「閉じる」を押したとき（ui.md の「作成キュー」の保存結果）。
+// 替わって QueueCancel が作り直されるため。もう一度試せなかったとき（use-queue-retry.ts）も同じ置き場に出す。消えるのは、行を選んだとき・絞り込みを変えたとき（useQueue が clear を呼ぶ）、
+// 次に確かめを開いたとき、「閉じる」を押したとき（ui.md の「作成キュー」の保存結果）と、「もう一度試す」を押したとき。
 // 「閉じる」で消したら、押したボタンが無くなるので、いつもある画面の見出しへフォーカスを移す（rules 10.10。描いてから移す）
 export function useQueueCancelNotice() {
   const [notice, setNotice] = useState<ErrorText | null>(null);

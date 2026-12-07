@@ -18,6 +18,8 @@ export const updateCalls: unknown[] = [];
 export const switchAgentCalls: unknown[] = [];
 // 中核へ送った取り消しの中身の記録
 export const cancelCalls: unknown[] = [];
+// 中核へ送ったもう一度試すの中身の記録
+export const retryCalls: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 
@@ -29,6 +31,8 @@ let updateAnswer: unknown = null;
 let switchAgentAnswer: unknown = null;
 // 次の取り消しの答え。Error なら失敗として返す
 let cancelAnswer: unknown = null;
+// 次のもう一度試すの答え。Error なら失敗として返す。Promise なら、それが決まるまで待たせる
+let retryAnswer: unknown = null;
 // 一覧の答え。並べ替えか指示文の直しを送った後は listAfterReorder に替える（中核の側で状態が変わった場面）
 let listItems: readonly RequestResponse[] = [];
 let listAfterReorder: readonly RequestResponse[] | null = null;
@@ -73,6 +77,16 @@ export const fakeRequestService = {
       return Promise.reject(cancelAnswer);
     }
     return Promise.resolve(cancelAnswer);
+  },
+  Retry: (request: unknown): Promise<unknown> => {
+    retryCalls.push(request);
+    if (listAfterReorder !== null) {
+      listItems = listAfterReorder;
+    }
+    if (retryAnswer instanceof Error) {
+      return Promise.reject(retryAnswer);
+    }
+    return Promise.resolve(retryAnswer);
   },
   List: (): Promise<unknown> => Promise.resolve({ items: listItems }),
 };
@@ -123,6 +137,10 @@ export function answerCancel(value: unknown) {
   cancelAnswer = value;
 }
 
+export function answerRetry(value: unknown) {
+  retryAnswer = value;
+}
+
 // 次の指示文の直しの答えを、返す関数を呼ぶまで止めておく。value が Error なら失敗として返す
 export function holdUpdate(value: unknown): () => void {
   const handlers: { resolve?: (answer: unknown) => void; reject?: (error: unknown) => void } = {};
@@ -155,7 +173,7 @@ export function holdSwitchAgent(value: unknown): () => void {
   };
 }
 
-// 一覧の答えを決める。after を渡すと、並べ替え・指示文の直し・AI の変更・取り消しを送った後の読み直しからは after を返す
+// 一覧の答えを決める。after を渡すと、並べ替え・指示文の直し・AI の変更・取り消し・もう一度試すを送った後の読み直しからは after を返す
 export function answerList(items: readonly RequestResponse[], after: readonly RequestResponse[] | null = null) {
   listItems = items;
   listAfterReorder = after;
@@ -168,6 +186,8 @@ export function resetFakes() {
   switchAgentAnswer = null;
   cancelCalls.length = 0;
   cancelAnswer = null;
+  retryCalls.length = 0;
+  retryAnswer = null;
   connectionItems = [];
   shownToasts.length = 0;
   reorderAnswer = null;
