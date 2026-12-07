@@ -199,6 +199,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画の題を変える | `video` | `Rename` | `useRenameVideoMutation` |
 | 動画を削除する（`confirm=false`） | `video` | `PreviewDelete` | —（`videoDeletePreviewQueryOptions` で読む） |
 | 動画を削除する（`confirm=true`） | `video` | `Delete` | `useDeleteVideoMutation` |
+| 削除した動画を元に戻す | `video` | `Restore` | `useRestoreVideoMutation` |
+| 記録を読み取る（`op=deleted_videos`。プロジェクトの元に戻せる削除のまとまりを、削除した時刻の新しい順に返す。作業役の案（人の確認待ち、#57）。`op=map` の `List` と分けるため `ListDeleted` にした） | `video` | `ListDeleted` | —（`deletedVideoListQueryOptions` で読む） |
 | 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
 | 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
 | 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
@@ -273,6 +275,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
+| `VIDEO_INVALID_DELETE_GROUP_ID` | `video.ErrInvalidDeleteGroupID`（削除した動画を元に戻すときのまとまりの ID の形が違う） | 元に戻す動画が見つかりませんでした。 |
+| `VIDEO_NOT_FOUND`（削除した動画を元に戻す） | 設計書の「削除した動画を元に戻す」（IF010）のまとまりの有無（`video.ErrNotFound`。戻した後にもう一度送ったときも同じ） | 元に戻す動画が見つかりませんでした。（画面の `missingGroupMessage`。作業役の案（人の確認待ち、#57）） |
+| `EXPIRED` | 設計書の「削除した動画を元に戻す」（`video.ErrExpired`。今が削除した時刻の30日後と等しいかその後。rules 2.3 の「共通のコードとは別の名前のコード」の形） | 30日を過ぎたため戻せません。（ui.md の UI005） |
+| `PARENT_DELETED`（削除した動画を元に戻す） | 設計書の「削除した動画を元に戻す」（`usecase.ErrParentDeleted`。まとまりの最上位の動画の切り出し元が削除済みか無い） | 切り出し元の動画が削除されています。 |
 | `WATCHED_RANGE_INVALID_START_MS` | `watchedrange.ErrInvalidStartMs` | —（再生した範囲の保存は画面に誤りを出さず、再生を続けて次に送り直す。features.md の F010 の「異常・競合・中断」） |
 | `WATCHED_RANGE_INVALID_END_MS` | `watchedrange.ErrInvalidEndMs` | —（同じ） |
 | `REQUEST_INVALID_KIND` | `request.ErrInvalidKind` | この種類の依頼はまだ作れません。 |
@@ -382,6 +388,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `useVideoDelete`・`deleteText` | `screens/project/` の、動画の削除の確かめの判断を持つフックと、確かめの文を作る関数 | 人が決めた（2026-12-07、PR #208）（`useProjectDelete` にならった） |
 | `VideoCleanupRepository`（`ListExpiredGroups`・`ListGroupWithDescendants`・`DeleteGroup`） | usecase の port の、30日後の掃除で使う動画の記録。削除した時刻が上限以下の削除のまとまりを読む・まとまりと子孫（行を消すと ON DELETE CASCADE で一緒に消える）を読む・まとまりの行を消す | 人が決めた（2026-12-08、PR #212）（`VideoRepository` は interfacebloat の上限の10に達しているので分けた。#56 の `VideoDeletionRepository` にならった） |
 | `video.CleanupCutoff` | domain/video の、今から30日（2592000000ミリ秒）を引いた、掃除の対象になる削除した時刻の上限を返す関数 | 人が決めた（2026-12-08、PR #212）（rules.md 3.7 の `Cleanup` にそろえた） |
+| `Video.Restore`・`Video.RestoreDeadline`・`video.ParseDeleteGroupID`・`video.ErrExpired` | domain/video の、削除の印を外す操作（遷移「deleted → ready（元に戻す）」）と、元に戻せる期限（削除した時刻の30日後）と、削除のまとまりの ID の読み取りと、期限切れの誤り | 1.3 の「元に戻す」と 1.1 の列 `delete_group_id`、設計書のコード `EXPIRED` から導いた（#57） |
+| `VideoDeletionRepository`（`ListDeleted`・`ListGroup`・`Restore`） | usecase の port の、動画を元に戻すときに使う動画の記録。プロジェクトの削除済みを読む・まとまりの動画を読む・削除の印を版付きの UPDATE で外す。#56 の port にメソッドを足した | 作業役の案（人の確認待ち、#57） |
+| `RestoreVideoInput`・`RestoreVideoOutput`・`ListDeletedVideoInput`・`DeletedVideoOutput`・`DeletedVideoListOutput`・`RestoreVideoRequest`・`RestoreVideoResponse`・`ListDeletedVideoRequest`・`DeletedVideoResponse`・`DeletedVideoListResponse`（`restoreDeadline`） | 元に戻す・削除した動画の一覧の usecase と画面に渡す型。`restoreDeadline` は元に戻せる期限（UTC のミリ秒） | 作業役の案（人の確認待ち、#57）（#56 の `DeleteVideoInput`・`PreviewDeleteVideoOutput` の形にならった） |
+| `DeletedVideos`・`DeletedVideoRow` | `screens/project/` の、帯のマップの下の「削除した動画」（ui.md の UI003）と、その1行の部品 | 作業役の案（人の確認待ち、#57） |
+| `useVideoRestore`（`restore`・`restoreFromList`）・`RestoreTarget`・`missingGroupMessage` | `screens/project/` の、元に戻す判断を持つフック（削除の後の知らせから・一覧から）と、戻すまとまりと題と、まとまりがもう無いときの文 | 作業役の案（人の確認待ち、#57）（`useVideoDelete` にならった） |
+| 「削除した動画」・「30日の間に削除した動画はありません。」・「派生n本も一緒に削除・<日時>まで元に戻せます」・「「<題>」を元に戻しました」 | 「削除した動画」の見出し・空のときの文・行の補足と、元に戻した後の知らせの文 | 作業役の案（人の確認待ち、#57）（見出しは ui.md の UI003 の項目の名前） |
 
 ### 2.9 作成のAIのモデル
 
