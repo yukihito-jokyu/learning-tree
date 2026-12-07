@@ -57,6 +57,11 @@ func (uc *RequestUsecase) createDerive(
 		return nil, err
 	}
 
+	// テンプレートとモデルは、字幕を読む前にも確かめる。字幕を読めない切り出し元でも、欄の誤りを返すため
+	if err = uc.checkDeriveChoices(ctx, templateID, in); err != nil {
+		return nil, err
+	}
+
 	cues, err := uc.readParentCues(ctx, projectID, parent)
 	if err != nil {
 		return nil, err
@@ -65,6 +70,28 @@ func (uc *RequestUsecase) createDerive(
 	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		return uc.newDeriveCreate(ctx, target, templateID, cues, in)
 	})
+}
+
+// checkDeriveChoices は、選んだテンプレートが派生用の保存済みかと、作成の AI とモデルが決められるかを確かめる
+// （設計書の検査順の、テンプレートの有無と種類と、モデルがそのAIの一覧にあるか）。トランザクションの中でも確かめ直す。
+func (uc *RequestUsecase) checkDeriveChoices(ctx context.Context, templateID template.ID, in CreateRequestInput) error {
+	t, err := uc.findTemplate(ctx, templateID)
+	if err != nil {
+		return err
+	}
+
+	if err = request.CheckDeriveTemplate(t); err != nil {
+		return err
+	}
+
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list app settings: %w", err)
+	}
+
+	_, _, err = uc.resolveAgentModel(settings, in.Agent, in.Model)
+
+	return err
 }
 
 // readParentCues は、切り出し元のデッキの字幕を読む。

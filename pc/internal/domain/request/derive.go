@@ -58,14 +58,23 @@ type DeriveCreate struct {
 	QueuePosition int64
 }
 
+// CheckDeriveTemplate は、t が派生の作成に使える（派生用の保存済みの）テンプレートかを確かめる。使えなければ ErrInvalidTemplateID を返す。
+func CheckDeriveTemplate(t *template.Template) error {
+	if t.Kind() != template.KindDerive || t.State() != template.StateSaved {
+		return ErrInvalidTemplateID
+	}
+
+	return nil
+}
+
 // NewDeriveCreate は、派生の作成の依頼を、待ちの状態で作る（設計書の「用語と時刻から派生の作成を頼む」の2〜3）。
 // テンプレートが派生用の保存済みでなければ ErrInvalidTemplateID を返す。
 // 指示文は、テンプレートの差し込む項目を値に置き換えて作り、「どこから来たか」の場面を入れるなら決まった文を足す。
 // 時刻は分:秒の2けたずつ、字幕は切り出し点を含む文、前後の字幕は切り出し点の前後30秒に始まる文を、改行でつなぐ。
 func NewDeriveCreate(in DeriveCreate, now time.Time) (*Request, error) {
 	t := in.Template
-	if t.Kind() != template.KindDerive || t.State() != template.StateSaved {
-		return nil, ErrInvalidTemplateID
+	if err := CheckDeriveTemplate(t); err != nil {
+		return nil, err
 	}
 
 	cut, _ := in.Video.Cut()

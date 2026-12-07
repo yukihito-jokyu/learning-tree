@@ -113,7 +113,23 @@ func TestRequestUsecase_Create_derive(t *testing.T) {
 		{
 			name:    "元の動画用のテンプレートなら ErrInvalidTemplateID",
 			input:   with(func(in *CreateRequestInput) { in.TemplateID = f.root.ID().String() }),
-			wantErr: request.ErrInvalidTemplateID,
+			wantErr: request.ErrInvalidTemplateID, wantNoCues: true,
+		},
+		// テンプレートとモデルは字幕を読む前に確かめるので、字幕を読めない切り出し元でも欄の誤りを返す
+		{
+			name:    "字幕を読めなくても、元の動画用のテンプレートなら ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = f.root.ID().String() }),
+			cuesErr: errFake, wantErr: request.ErrInvalidTemplateID, wantNoCues: true,
+		},
+		{
+			name:    "字幕を読めなくても、無いテンプレートなら ErrInvalidTemplateID",
+			input:   with(func(in *CreateRequestInput) { in.TemplateID = template.NewID().String() }),
+			cuesErr: errFake, wantErr: request.ErrInvalidTemplateID, wantNoCues: true,
+		},
+		{
+			name:    "字幕を読めなくても、一覧に無いモデルなら ErrInvalidModel",
+			input:   with(func(in *CreateRequestInput) { in.Model = new("haiku") }),
+			cuesErr: errFake, wantErr: request.ErrInvalidModel, wantNoCues: true,
 		},
 		{
 			name:    "作成の AI が決まった値でなければ ErrInvalidAgent",
