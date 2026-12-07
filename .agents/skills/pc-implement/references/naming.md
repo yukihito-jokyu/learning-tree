@@ -328,7 +328,14 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `useWatchedRange`（`observe`・`leave`・`watchedOf`） | `screens/project/` の、再生した範囲の判断を持つフック。枠から届いた位置を受ける・枠を離れるときに今の範囲を閉じて送る・帯に見せる範囲を返す | 人が決めた（2026-12-07、PR #193） |
 | `VideoPlayerOptions`（`onPosition`・`onLeave`） | `useVideoPlayer` の引数。枠から位置が届いたときと、枠を閉じるか別の動画や時刻へ移る直前を使う側へ知らせる | 人が決めた（2026-12-07、PR #193） |
 | `PlayTarget` | `useVideoPlayer.play` に渡す、再生の枠で開く動画（`id` と `durationMs`） | 人が決めた（2026-12-07、PR #193） |
-| `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出す | 人が決めた（2026-12-07、PR #193） |
+| `WatchedBand` | `screens/project/` の、動画の帯と再生した部分を描く部品。帯のマップ（#51）ができるまで動画の一覧の行に出した（#51 で消した） | 人が決めた（2026-12-07、PR #193） |
+| `video.Cut` | domain/video の、派生の切り出し点（親の動画の ID・親の中の時刻・用語）。`Video.Cut` は元の動画なら false を返す | 人が決めた（2026-12-07、PR #197） |
+| `VideoRepository.ListFailedIDs` | usecase の port の、プロジェクトの中で作成の依頼が失敗している動画の ID を返すメソッド | 人が決めた（2026-12-07、PR #197） |
+| `failed` | 記録を読み取る（op=map）の項目。作成中の動画の作成の依頼が失敗しているか。帯に「失敗」を付ける | 人が決めた（2026-12-07、PR #197） |
+| `BandMap`（`BandMapLane`・`BandMapCut`） | `web/ui/src/map/` の、帯のマップを描く部品と、1本の帯と切り出し点の値 | 人が決めた（2026-12-07、PR #197） |
+| `useBandMap`（`layoutBands`・`BandRow`） | `screens/project/` の、動画を帯の並びと位置に置くフックと、並べる関数と、1本の帯の値 | 人が決めた（2026-12-07、PR #197） |
+| `ProjectBandMap` | `screens/project/` の、プロジェクトの動画を帯のマップに出す部品 | 人が決めた（2026-12-07、PR #197） |
+| `ProjectService.Open`・`ProjectUsecase.Open`・`OpenProjectInput`・`ProjectRepository.UpdateOpenedAt` | 表示の記録を保存する（op=open）の窓口と、projects.opened_at だけを書くメソッド | 設計書の名前（op=open・opened_at）から導いた |
 
 ### 2.9 作成のAIのモデル
 
