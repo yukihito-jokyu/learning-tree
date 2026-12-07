@@ -244,13 +244,14 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		cfg.LocalTTSDir,
 		command.DefaultBrowsers(agentEnv.HomeDir),
 	)
+	queueControlRepo := sqlite.NewQueueControlRepository(db)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
 			Requests:     requestRepo,
 			Videos:       videoRepo,
 			Projects:     projectRepo,
 			Settings:     settingRepo,
-			QueueControl: sqlite.NewQueueControlRepository(db),
+			QueueControl: queueControlRepo,
 			Logs:         requestLogRepo,
 		},
 		usecase.QueueWorkerClients{
@@ -331,6 +332,9 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
+	app.RegisterService(application.NewService(wails.NewQueueControlService(
+		usecase.NewQueueControlUsecase(queueControlRepo, sqlite.NewTxManager(db), notifier, worker),
+	)))
 	app.RegisterService(
 		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
 	)

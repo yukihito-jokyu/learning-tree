@@ -1,0 +1,50 @@
+package wails
+
+import (
+	"maps"
+	"testing"
+)
+
+// recordEmitter は、送った知らせの名前と data を残す。
+type recordEmitter struct {
+	name string
+	data []any
+}
+
+func (e *recordEmitter) Emit(name string, data ...any) bool {
+	e.name = name
+	e.data = data
+
+	return true
+}
+
+func TestNotifier_QueueChanged(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		requestID string
+		want      map[string]string
+	}{
+		{name: "依頼が変わったら request_id を入れる", requestID: "r1", want: map[string]string{"request_id": "r1"}},
+		{name: "運転の状態の変化（依頼の ID が空）は request_id を入れない", requestID: "", want: map[string]string{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			events := &recordEmitter{}
+			NewNotifier(events).QueueChanged(t.Context(), tt.requestID)
+
+			if events.name != eventQueueChanged || len(events.data) != 1 {
+				t.Fatalf("送った知らせ = %q %v, want %q と data 1つ", events.name, events.data, eventQueueChanged)
+			}
+
+			got, ok := events.data[0].(map[string]string)
+			if !ok || !maps.Equal(got, tt.want) {
+				t.Errorf("data = %#v, want %#v", events.data[0], tt.want)
+			}
+		})
+	}
+}

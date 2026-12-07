@@ -164,7 +164,7 @@ type AgentClient interface {
 // Notifier は中核の変化を画面へ知らせる（設計書の「中核から画面への知らせ」）。中身は対象の ID だけにし、画面は受けたら取り直す。
 // 記録を変える操作では、確定した後に呼ぶ。知らせは送りっぱなしで、失敗しても操作の答えは変えない。
 type Notifier interface {
-	// QueueChanged は作成キューの依頼が変わったことを知らせる。
+	// QueueChanged は作成キューが変わったことを知らせる。requestID は変わった依頼の ID で、依頼ごとでない変化（キューの運転の状態）は空にする。
 	QueueChanged(ctx context.Context, requestID string)
 	// MapChanged はプロジェクトのマップが変わったことを知らせる。
 	MapChanged(ctx context.Context, projectID string)
@@ -224,6 +224,9 @@ type QueueControlRepository interface {
 	// Release は、記録の実行枠が released の依頼のときだけ、q の実行枠と運転の状態を書く。
 	// 実行枠が別の依頼なら queuecontrol.ErrSlotEmpty を返す。
 	Release(ctx context.Context, q *queuecontrol.QueueControl, released request.ID) error
+	// UpdateRunState は、記録の運転の状態が from で実行枠が q と同じときだけ、q の運転の状態を書く（止める・再開する）。
+	// 記録が変わっていれば queuecontrol.ErrRunStateChanged を返す。
+	UpdateRunState(ctx context.Context, q *queuecontrol.QueueControl, from queuecontrol.RunState) error
 }
 
 // RequestLogRepository は依頼ごとのログの記録。追記だけを行う。

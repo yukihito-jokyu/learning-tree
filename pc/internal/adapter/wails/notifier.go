@@ -37,9 +37,15 @@ func NewNotifier(events emitter) *Notifier {
 	return &Notifier{events: events}
 }
 
-// QueueChanged は作成キューの依頼が変わったことを知らせる。
+// QueueChanged は作成キューが変わったことを知らせる。依頼の ID が空（キューの運転の状態の変化）なら、data に request_id を入れない
+// （設計書の「中核から画面への知らせ」の data は、その知らせに要るものだけ）。
 func (n *Notifier) QueueChanged(_ context.Context, requestID string) {
-	n.events.Emit(eventQueueChanged, map[string]string{"request_id": requestID})
+	data := map[string]string{}
+	if requestID != "" {
+		data["request_id"] = requestID
+	}
+
+	n.events.Emit(eventQueueChanged, data)
 }
 
 // MapChanged はプロジェクトのマップが変わったことを知らせる。

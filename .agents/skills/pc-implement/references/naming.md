@@ -170,6 +170,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
 | 依頼を取り消す | `request` | `Cancel` | `useCancelRequestMutation` |
 | 失敗した依頼をもう一度試す | `request` | `Retry` | `useRetryRequestMutation` |
+| 作成キューを止める（action=stop） | `queue_control` | `Pause` | `usePauseQueueControlMutation` |
+| 作成キューを再開する（action=resume） | `queue_control` | `Resume` | `useResumeQueueControlMutation` |
+| 作成キューの運転の状態を取る（画面の「キューを止める」「キューを再開する」の出し分け） | `queue_control` | `Get` | —（`queueControlQueryOptions` で読む） |
+| 作成キューの運転の状態を条件付きの更新で書く（止める・再開する）と、書く間に運転の状態か実行枠が変わっていたこと（SAVE_FAILED になる）。人が決めた（2026-12-07、PR #188） | `queue_control` | `QueueControlRepository.UpdateRunState`・`queuecontrol.ErrRunStateChanged` | — |
 | 作成のAIに取り消しを送る（処理役へ停止を伝える。取り消し中にした依頼の実行を止める） | `queue_worker` | `Cancel` | —（依頼を取り消す usecase が `QueueCanceler` で呼ぶ） |
 | 作成のAIに取り消しを送る（処理役へ停止を伝える port と、作成のAIの ctx を止めた理由）。人が決めた（2026-12-07、PR #180） | `queue_worker` | `QueueCanceler`（usecase の port）・`ErrRequestCanceled`（`context.Cause` で取り消しと終了を分ける） | — |
 | 依頼を取り消す（待ち・失敗の作りかけの動画の行を消す）。人が決めた（2026-12-07、PR #180） | `video` | `VideoRepository.DeleteMaking` | — |

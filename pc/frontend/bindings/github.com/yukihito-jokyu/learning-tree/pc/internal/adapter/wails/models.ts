@@ -224,6 +224,14 @@ export interface ProjectResponse {
 }
 
 /**
+ * QueueControlResponse は、作成キューの運転の状態（設計書の「作成キューを止める・再開する」の応答の run_state）。
+ * active・stopping・stopped のどれか。
+ */
+export interface QueueControlResponse {
+    "runState": string;
+}
+
+/**
  * ReconnectAgentConnectionRequest は、つなぎ直す作成の AI（claude_code か codex）。
  */
 export interface ReconnectAgentConnectionRequest {

@@ -4,9 +4,9 @@ import { addNotice } from "./notices";
 
 // 中核から画面への知らせ（設計書の「中核から画面への知らせ」）の名前と、受けたら取り直すキー。
 // キーは各集約の queries の all（[集約]）にそろえる。名前は中核の notifier.go と同じにする
-// queue_changed は、依頼の一覧（作成中の段階・最後の1行と上限の戻る時刻を含む）と、依頼のログを取り直す
+// queue_changed は、依頼の一覧（作成中の段階・最後の1行と上限の戻る時刻を含む）と、依頼のログと、キューの運転の状態を取り直す
 const refetchKeys: Record<string, readonly QueryKey[]> = {
-  queue_changed: [["request"], ["request-log"]],
+  queue_changed: [["request"], ["request-log"], ["queue-control"]],
   map_changed: [["video"]],
   connection_changed: [["agent-connection"]],
   publication_changed: [["publication"]],
