@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+  CancelRequestRequest,
   CreateRequestRequest,
   ReorderRequestRequest,
   RequestResponse,
@@ -103,6 +104,18 @@ export function useSwitchAgentRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: SwitchAgentRequestRequest) => RequestService.SwitchAgent(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: requestKeys.all });
+    },
+  });
+}
+
+// 依頼を取り消す（設計書の「依頼を取り消す」）。待ちと失敗はすぐ取り消し済み（canceled）に、作成中は取り消し中（canceling）になる。
+// 並べ替えと同じく、失敗のときも読み直す。STATE_CONFLICT と REQUEST_NOT_FOUND は、画面の一覧が古いことを表すため
+export function useCancelRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CancelRequestRequest) => RequestService.Cancel(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });
     },

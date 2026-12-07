@@ -11,6 +11,7 @@ import { getClock, subscribeClock, subscribeNothing } from "../../clock";
 import { agentConnectionListQueryOptions } from "../../queries/agent-connection";
 import { requestLogQueryOptions } from "../../queries/request";
 import type { QueueRow } from "./use-queue";
+import { detailTitleId } from "./use-queue-cancel";
 
 // 選んだ依頼の中身の判断。作成中の段階・経過時間・AI の最後の1行、待ちの依頼の AI がつながっていないときと上限のときの知らせ、
 // ログの開け閉めと行を決める。部品はこの答えを見せるだけ
@@ -174,5 +175,7 @@ export function useQueueDetail(row: QueueRow) {
     running,
     waiting: waitingOf(request, connections, now),
     log,
+    // 依頼の題の id。取り消し中にした後に、フォーカスをここへ移す（use-queue-cancel.ts）
+    titleId: detailTitleId,
   };
 }
