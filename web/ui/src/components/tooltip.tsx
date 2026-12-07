@@ -43,8 +43,9 @@ type TooltipProps = VariantProps<typeof tooltipVariants> & {
 };
 
 // 晴天の Tooltip（rules 3.1）。PC のアイコンだけのボタンを包み、マウスを乗せるか、キーボードでフォーカスすると0.5秒後に説明を出す。
-// Esc・押す・離れる・フォーカスが外へ出ると消す。shadcn の tooltip は radix-ui などの外の部品が増えるので使わず、包む枠のイベントで作る。
-// 読み上げの名前はボタンの aria-label のままにし、吹き出しを aria-describedby で結ばない（同じ文を2回読ませないため）
+// Esc・押す・離れる・フォーカスが外へ出ると消す。Esc は、出ている間はフォーカスがどこにあっても受ける（マウスで出したときはフォーカスが外にあるため）。
+// shadcn の tooltip は radix-ui などの外の部品が増えるので使わず、包む枠のイベントで作る。
+// 吹き出しの文はボタンの aria-label の写しなので、aria-hidden で読み上げから隠す（読み進めで同じ文を2回読ませないため）
 export function Tooltip({ label, children, side, align, className }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
@@ -55,6 +56,24 @@ export function Tooltip({ label, children, side, align, className }: TooltipProp
     wrapperRef.current = wrapper;
     return () => {
       clearTimeout(timer.current);
+    };
+  }, []);
+
+  // 出ている間だけ、文書で Esc を受けて消す。吹き出しは出ている間だけ描くので、付いたときに張り、外れるときの片付けで外す。
+  // 周りの dialog が一緒に閉じないよう、既定の動きを止める
+  const attachBubble = useCallback((bubble: HTMLSpanElement | null) => {
+    // 片付けを返すので、React 19 は外れるときに null では呼ばない
+    const doc = bubble?.ownerDocument;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        clearTimeout(timer.current);
+        setOpen(false);
+      }
+    };
+    doc?.addEventListener("keydown", closeOnEscape);
+    return () => {
+      doc?.removeEventListener("keydown", closeOnEscape);
     };
   }, []);
 
@@ -73,9 +92,10 @@ export function Tooltip({ label, children, side, align, className }: TooltipProp
   };
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- 枠は押せるものではなく、包んだボタンから泡立つ pointer・focus・keydown を受けて吹き出しを出し消しするだけ。role を付けると読み上げに要らない区切りが増える
+    // 枠は押せるものではなく、包んだボタンから泡立つイベントを受けるだけなので、意味を持たない presentation にする
     <span
       ref={attachWrapper}
+      role="presentation"
       data-slot="tooltip"
       className={cn("relative inline-flex", className)}
       onPointerEnter={(event) => {
@@ -100,18 +120,20 @@ export function Tooltip({ label, children, side, align, className }: TooltipProp
         }
       }}
       onKeyDown={(event) => {
-        // 吹き出しが出ていれば、それだけを消す（周りの dialog が Esc で閉じないよう、既定の動きを止める）
+        // 出す前の待ちを Esc で捨てる。出ているときは attachBubble が消す
         if (event.key === "Escape") {
-          if (open) {
-            event.preventDefault();
-          }
-          hide();
+          clearTimeout(timer.current);
         }
       }}
     >
       {children}
       {open ? (
-        <span role="tooltip" className={tooltipVariants({ side, align })}>
+        <span
+          ref={attachBubble}
+          aria-hidden="true"
+          data-slot="tooltip-content"
+          className={tooltipVariants({ side, align })}
+        >
           {label}
         </span>
       ) : null}

@@ -52,8 +52,13 @@ function renderButton() {
   };
 }
 
+// 吹き出しは aria-hidden なので、role ではなく data-slot で探す
+function bubble(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-slot=tooltip-content]");
+}
+
 function shown(): boolean {
-  return screen.queryByRole("tooltip") !== null;
+  return bubble() !== null;
 }
 
 describe("Tooltip", () => {
@@ -76,7 +81,7 @@ describe("Tooltip", () => {
     wait(elapsedMs);
     expect(shown()).toBe(want);
     if (want) {
-      expect(screen.getByRole("tooltip").textContent).toBe("順番を1つ上げる");
+      expect(bubble()?.textContent).toBe("順番を1つ上げる");
     }
   });
 
@@ -127,6 +132,34 @@ describe("Tooltip", () => {
   });
 
   it.each([
+    { name: "マウスで出した吹き出しを消し、既定の動きを止める", hovered: true, wantPrevented: true },
+    { name: "出ていないときは何もしない（周りの dialog は閉じる）", hovered: false, wantPrevented: false },
+  ])("フォーカスが外にあるときの Esc は、$name", ({ hovered, wantPrevented }) => {
+    const { button } = renderButton();
+    if (hovered) {
+      hover(button);
+      wait(showDelayMs);
+      expect(shown()).toBe(true);
+    }
+    expect(document.activeElement).toBe(document.body);
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(!wantPrevented);
+    wait(showDelayMs);
+    expect(shown()).toBe(false);
+  });
+});
+
+describe("Tooltip の見た目と読み上げ", () => {
+  it("吹き出しは読み上げから隠し、名前はボタンの aria-label だけにする", () => {
+    const { button } = renderButton();
+    focus(button);
+    wait(showDelayMs);
+    expect(bubble()?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(screen.getAllByText("順番を1つ上げる")).toHaveLength(1);
+    expect(button.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it.each([
     { name: "既定は上の真ん中", props: {}, want: ["bottom-full", "left-1/2", "-translate-x-1/2"] },
     { name: "下の右端", props: { side: "bottom", align: "end" } as const, want: ["top-full", "right-0"] },
     { name: "上の左端", props: { align: "start" } as const, want: ["bottom-full", "left-0"] },
@@ -140,7 +173,10 @@ describe("Tooltip", () => {
     );
     focus(screen.getByRole("button", { name: "再生する" }));
     wait(showDelayMs);
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = bubble();
+    if (tooltip === null) {
+      throw new Error("吹き出しが出ていない");
+    }
     for (const name of [
       ...want,
       "bg-foreground",
