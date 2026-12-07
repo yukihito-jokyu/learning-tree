@@ -383,3 +383,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `AgentModelResponse`・`AgentConnectionResponse.Models`・`CreateRequestRequest.Model`・`RequestResponse.Model` | adapter/wails。画面に渡す型 | 人が決めた（2026-12-07、PR #200） |
 | `agent-models.ts`・`use-default-model.ts`・`default-model-field.tsx`・`agent-connection-row.tsx`・`video-model-field.tsx` | 画面のファイル。選択肢の補助・設定の既定のモデルの判断と欄・接続の行・動画を作るのモデルの欄 | 人が決めた（2026-12-07、PR #200） |
 | 「モデル」・「既定のモデル」 | 画面の文。動画を作るの欄と作成キューの項目は「モデル」、設定の欄は「既定のモデル」 | 人が決めた（2026-12-07、PR #200） |
+
+### 2.10 明暗
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `watchSystemTheme`（`web/ui/src/lib/system-theme.ts`） | web/ui の、`<html>` の `data-theme` を端末の明暗（`prefers-color-scheme`）に合わせ、端末の明暗が変わるたびに当て直す関数。設定を持たないスマホアプリと公開ページが `main.tsx` で1回だけ呼ぶ。返す関数で見るのをやめる | 人が決めた（2026-12-07、PR #209） |
+| `theme.js`（`web/public/public/theme.js`） | 公開ページの、最初の描画の前に端末の明暗を当てる script。`index.html` が `<script src="/theme.js">` で読む（CSP の `script-src 'self'` に通すため、インラインにしない） | 人が決めた（2026-12-07、PR #209） |
