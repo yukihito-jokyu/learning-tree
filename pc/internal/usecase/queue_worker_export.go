@@ -21,8 +21,8 @@ var formatNames = map[request.Format]string{
 
 // runExport は、書き出しの依頼の形式ごとに、motion-deck の書き出しの命令を動画のフォルダに対して直接実行する
 // （設計書の「MP4とPowerPointに書き出す」の3。作成の AI を通さない）。命令の出力はログに残す。
-// 命令が0以外で終わったら失敗にし、それより前に書き出せた形式のファイルは残してログに場所を書く
-// （設計書の「異常・競合・中断」の「片方の形式だけ成功した場合も依頼は失敗とし、できたファイルは残して」）。
+// 命令が0以外で終わったときと、PCアプリが止まって失敗にするときは、それより前に書き出せた形式のファイルは残して
+// ログに場所を書く（設計書の「異常・競合・中断」の「片方の形式だけ成功した場合も依頼は失敗とし、できたファイルは残して」）。
 // MP4 を書き出せたら、その場で動画の最後に MP4 を書き出したときの内容の版を写すので、後の形式が失敗しても写したまま残る
 // （設計書の手順3「MP4を書き出したら、videos.mp4_revisionを今の内容の版にする」）。
 // 書きかけのファイルは命令のつなぎが消すので、取り消しと失敗で前に書き出したファイルを壊さない。
@@ -54,6 +54,8 @@ func (w *QueueWorker) runExport(ctx context.Context, r *request.Request) outcome
 			if errors.Is(context.Cause(ctx), ErrRequestCanceled) {
 				return outcome{kind: outcomeCanceled, summary: summaryCanceled}
 			}
+
+			w.logExported(ctx, r.ID(), outputs)
 
 			return failed(summaryShutdown)
 		}

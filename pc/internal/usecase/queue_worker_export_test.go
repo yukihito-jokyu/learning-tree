@@ -27,9 +27,10 @@ func TestQueueWorker_drain_export(t *testing.T) {
 		pptxErr   error
 		// mp4Err は、MP4 の内容の版を書くときの誤り（書き出しの間に動画が削除された）
 		mp4Err error
-		// cancel は、書き出しの間に依頼を取り消すか
-		cancel bool
-		want   exportCase
+		// cancel は、書き出しの間に依頼を取り消すか。shutdown は、2つ目の形式の書き出しの間に PCアプリを止めるか
+		cancel   bool
+		shutdown bool
+		want     exportCase
 	}{
 		{
 			name:    "MP4 を書き出して完了にし、場所を持たせ、内容の版を写して知らせる",
@@ -88,6 +89,19 @@ func TestQueueWorker_drain_export(t *testing.T) {
 				videoState:  video.StateReady,
 				wantState:   request.StateFailed,
 				wantSummary: "PowerPointを書き出せない: ブラウザを起動できません",
+				wantMP4:     "3",
+				wantRenders: []string{".mp4", ".pptx"},
+				wantLog:     "info 書き出せたファイル: ",
+			},
+		},
+		{
+			name:     "MP4 の後の PowerPoint の間に PCアプリが止まったら失敗にし、書き出せた MP4 の場所をログに残す",
+			formats:  both,
+			shutdown: true,
+			want: exportCase{
+				videoState:  video.StateReady,
+				wantState:   request.StateFailed,
+				wantSummary: summaryShutdown,
 				wantMP4:     "3",
 				wantRenders: []string{".mp4", ".pptx"},
 				wantLog:     "info 書き出せたファイル: ",
@@ -170,13 +184,27 @@ func TestQueueWorker_drain_export(t *testing.T) {
 			run.commands.pptxErr = tt.pptxErr
 			run.videos.mp4Err = tt.mp4Err
 
-			if tt.cancel {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+
+			calls := 0
+
+			switch {
+			case tt.cancel:
 				run.commands.renderHook = func(context.Context) {
 					cancelWhileRunning(t, run, r.ID())
 				}
+
+			case tt.shutdown:
+				run.commands.renderHook = func(context.Context) {
+					calls++
+					if calls == 2 {
+						stop()
+					}
+				}
 			}
 
-			run.w.drain(t.Context())
+			run.w.drain(ctx)
 
 			tt.want.check(t, run, v, r)
 		})
