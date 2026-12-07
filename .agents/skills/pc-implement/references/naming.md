@@ -441,3 +441,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoCutDialog`・`useVideoCut`・`useVideoCutForm` | pc の画面。ここから切り出すモーダルと、その判断のフック | 人が決めた（2026-12-07、PR #210） |
 | `useAgentModel` | pc の画面。動画を作る・ここから切り出すモーダルの、作成の AI とモデルの欄の判断 | 人が決めた（2026-12-07、PR #210） |
 | `ProjectPlayer` | pc の画面。再生の枠と、その横の「ここから切り出す」 | 人が決めた（2026-12-07、PR #210） |
+
+### 2.12 切り出し元の付け替え
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `VideoUsecase.Reparent`・`VideoService.Reparent`・`ReparentVideoInput`・`ReparentVideoRequest`・`ReparentVideoResponse`・`useReparentVideoMutation` | 切り出し元を付け替える（IF007）の usecase・サービス・入力・要求・応答・画面の変更 | 1.3 の「付け替える」（`Reparent`・`ReparentVideo`）と 1.2・4.2 の形から導いた（#54） |
+| `newParentVideoId`・`newCutTimeMs`・`expectedRevision` | `ReparentVideoRequest` の項目（設計書の要求の項目 `new_parent_video_id`・`new_cut_time_ms`・`expected_revision` の camelCase） | 1.1 から導いた（#54） |
+| `ReparentVideoInput.ParentVideoID`・`CutTimeMs` | usecase の入力の、新しい切り出し元と時刻。`New` で始まる名前は lint（forbidigo の `^usecase\.New\w+$`）が DI の呼び出しと見なすので、`New` を外した | 作業役の案（人の確認待ち、#54） |
+| `Video.Reparent` | domain/video の、派生の切り出し元と切り出し点を付け替え、`needs_cut_check` を外す操作 | 1.3 の「付け替える」から導いた（#54） |
+| `VideoReparentRepository`（`Reparent`）・`VideoRecords.Reparents` | usecase の port の、付け替えを版付きの UPDATE で書く記録と、`NewVideoUsecase` に渡す束の項目（`VideoRepository` は interfacebloat の上限の10に達しているので分けた。`VideoDeletionRepository` と同じ形） | 作業役の案（人の確認待ち、#54） |
+| `CYCLE` | 設計書の「切り出し元を付け替える」の CYCLE（`usecase.ErrCycle`。新しい切り出し元が自分か子孫）。画面の文は「自分の派生には付け替えられません。」（ui.md の UI005）と「自分と自分の派生のほかの動画を選んでください。」 | コードは 1.4 の「そのまま」。説明の文は作業役の案（人の確認待ち、#54） |
+| `VideoReparentDialog`・`useVideoReparent`・`reparentChoices` | pc の画面。切り出し元を付け替えるモーダル（`/projects/$projectId` の上。帯の上の行の「…」の「別の動画に付け替える」から開く）と、その判断のフックと、付け替え先の選択肢を作る関数 | 作業役の案（人の確認待ち、#54）（`VideoRenameDialog`・`useVideoRename` にならった） |
+| 「別の動画に付け替える」・「「<題>」を付け替える」・「付け替え先の動画」・「付け替える」・「「<題>」を付け替えました」 | 画面の文。メニューの項目・モーダルの題・欄・主ボタン・知らせ | デザインの BandMapD.dc.html の「付け替え」の文（#54） |
