@@ -4,6 +4,7 @@ import type {
   CreateRequestRequest,
   ReorderRequestRequest,
   RequestResponse,
+  RetryRequestRequest,
   SwitchAgentRequestRequest,
   UpdateRequestRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -116,6 +117,18 @@ export function useCancelRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: CancelRequestRequest) => RequestService.Cancel(request),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: requestKeys.all });
+    },
+  });
+}
+
+// 失敗した依頼を待ちに戻し、待ちの最後に並べる（設計書の「失敗した依頼をもう一度試す」）。
+// 取り消しと同じく、失敗のときも読み直す。STATE_CONFLICT・REVISION_CONFLICT・REQUEST_NOT_FOUND は、画面の一覧が古いことを表すため
+export function useRetryRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: RetryRequestRequest) => RequestService.Retry(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });
     },

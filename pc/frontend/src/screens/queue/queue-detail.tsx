@@ -1,28 +1,25 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
-import { Button } from "@learning-tree/ui/components/button";
-import { QueueAgentSwitch } from "./queue-agent-switch";
-import { QueueCancel } from "./queue-cancel";
-import { QueueInstructionEdit } from "./queue-instruction-edit";
+import { QueueActions } from "./queue-actions";
 import { QueueReorder } from "./queue-reorder";
-import type { QueueRow } from "./use-queue";
-import { QueueLog } from "./queue-log";
+import type { QueueFilter, QueueRow } from "./use-queue";
+import type { CancelNotice } from "./use-queue-cancel";
 import { useQueueDetail } from "./use-queue-detail";
 
 type QueueDetailProps = {
   // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
   requests: ReadonlyArray<QueueRow["request"]>;
   row: QueueRow;
-  // 取り消せずに閉じたときの誤りの置き場（QueueContent が持つ）
-  cancelNotice: Parameters<typeof QueueCancel>[0]["notice"];
+  // 取り消せずに閉じたときと、もう一度試せなかったときの誤りの置き場（QueueContent が持つ）
+  cancelNotice: CancelNotice;
+  // 今の絞り込み。もう一度試した後のフォーカスの行き先を決める
+  filter: QueueFilter;
 };
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
 // 作成の AI の最後の1行を、待ちで AI とつながっていないときと上限のときはその旨と戻る時刻を示す（ui.md の「表示状態」）。
-// 待ちの依頼には「順番を変える」「指示文を直す」「AIを変える」を、待ち・作成中・失敗の依頼には「依頼を取り消す」を出す。
-// もう一度試すは、その issue で足す。下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べ、
-// デザインに無い「AIを変える」はその下に、「依頼を取り消す」はデザインどおりいちばん下に置く
-export function QueueDetail({ requests, row, cancelNotice }: QueueDetailProps) {
+// 待ちの依頼には「順番を変える」を出し、下には操作の区画（QueueActions）を置く
+export function QueueDetail({ requests, row, cancelNotice, filter }: QueueDetailProps) {
   const { request } = row;
   const { facts, running, waiting, log, titleId } = useQueueDetail(row);
   return (
@@ -75,23 +72,7 @@ export function QueueDetail({ requests, row, cancelNotice }: QueueDetailProps) {
       )}
       {/* 待ちでなくなっても誤りを示せるよう、状態にかかわらず置く。選び直したら、前の依頼の誤りを残さないよう作り直す */}
       <QueueReorder key={request.id} requests={requests} request={request} />
-      <div className="mt-auto flex flex-col gap-2.5">
-        <div className="flex flex-wrap gap-2.5">
-          <QueueInstructionEdit key={`instruction-${request.id}`} request={request} />
-          <Button
-            variant="outline"
-            className="flex-1"
-            aria-expanded={log.open}
-            aria-controls="queue-log"
-            onClick={log.toggle}
-          >
-            {log.open ? "ログを閉じる" : "ログを見る"}
-          </Button>
-        </div>
-        <QueueAgentSwitch key={`agent-${request.id}`} request={request} />
-        {log.open ? <QueueLog id="queue-log" log={log} /> : null}
-        <QueueCancel key={`cancel-${request.id}`} request={request} title={row.title} notice={cancelNotice} />
-      </div>
+      <QueueActions row={row} log={log} notice={cancelNotice} filter={filter} />
     </aside>
   );
 }
