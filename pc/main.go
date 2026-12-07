@@ -87,6 +87,28 @@ func main() {
 	}
 }
 
+// extractBundles は、同梱の motion-deck と local-tts を runtimeDir に版ごとに展開し、その場所を返す。展開できなければ起動の失敗にする。
+// 今の版を展開できた後に古い版を消し、消せなくても起動は止めずにログに残して、次の起動でまた消す（人が決めた、2026-12-07、PR #205）。
+func extractBundles(ctx context.Context, runtimeDir string) (string, string, error) {
+	motionDeckDir, err := bundle.ExtractMotionDeck(runtimeDir)
+	if err != nil {
+		return "", "", fmt.Errorf("extract motion-deck: %w", err)
+	}
+
+	localTTSDir, err := bundle.ExtractLocalTTS(runtimeDir)
+	if err != nil {
+		return "", "", fmt.Errorf("extract local-tts: %w", err)
+	}
+
+	for _, dir := range []string{motionDeckDir, localTTSDir} {
+		if err := bundle.RemoveOldVersions(dir); err != nil {
+			slog.WarnContext(ctx, "remove old bundle versions failed", "error", err)
+		}
+	}
+
+	return motionDeckDir, localTTSDir, nil
+}
+
 // runToolServer は、アプリの道具のサーバーとして、標準入出力の MCP を中核の受け口に取り次ぐ。窓もデータのフォルダも開かない。
 // 中核の受け口は同じ PC の中なので、プロキシを通さない。
 func runToolServer() error {
@@ -240,14 +262,9 @@ func prepare(
 	}
 
 	// 4. 同梱の motion-deck と local-tts を版ごとに展開する（設計書の「PCアプリを起動し、終了する」の手順4）
-	motionDeckDir, extractErr := bundle.ExtractMotionDeck(cfg.RuntimeDir)
+	motionDeckDir, localTTSDir, extractErr := extractBundles(ctx, cfg.RuntimeDir)
 	if extractErr != nil {
-		return fmt.Errorf("extract motion-deck: %w", extractErr)
-	}
-
-	localTTSDir, extractErr := bundle.ExtractLocalTTS(cfg.RuntimeDir)
-	if extractErr != nil {
-		return fmt.Errorf("extract local-tts: %w", extractErr)
+		return extractErr
 	}
 
 	agentEnv, envErr := config.LoadAgentEnv()

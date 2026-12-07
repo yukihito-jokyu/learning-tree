@@ -84,6 +84,43 @@ func Extract(fsys fs.FS, top, runtimeDir string) (string, error) {
 	return filepath.Join(parent, version), nil
 }
 
+// RemoveOldVersions は、Extract が返した今の版のフォルダ current と同じ場所（runtime/<名前>/ の直下）にある、
+// 今の版でない版のフォルダを消す（人が決めた、2026-12-07、PR #205）。版のフォルダは名前が12桁の16進のフォルダだけで、
+// ファイルとリンクは消さない。消すのは runtime/<名前> を根にした os.Root の中だけ。local-tts の古い版の .venv も一緒に消える。
+func RemoveOldVersions(current string) error {
+	parent, keep := filepath.Dir(current), filepath.Base(current)
+
+	root, err := os.OpenRoot(parent)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", parent, err)
+	}
+	defer root.Close()
+
+	names, err := readNames(root)
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+
+	for _, name := range names {
+		if name == keep || !isVersion(name) {
+			continue
+		}
+
+		info, err := root.Lstat(name)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+
+		if err := root.RemoveAll(name); err != nil {
+			errs = append(errs, fmt.Errorf("remove old version %s: %w", name, err))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 // bundledFile は、組み込んだファイル1つ。name は top からの / 区切りの相対パス。
 type bundledFile struct {
 	name string
@@ -133,16 +170,9 @@ func versionOf(files []bundledFile) string {
 
 // removePartials は、前の展開が途中で止まって残った一時のフォルダを消す。
 func removePartials(root *os.Root) error {
-	dir, err := root.Open(".")
+	names, err := readNames(root)
 	if err != nil {
-		return fmt.Errorf("open runtime dir: %w", err)
-	}
-
-	names, err := dir.Readdirnames(-1)
-	_ = dir.Close()
-
-	if err != nil {
-		return fmt.Errorf("read runtime dir: %w", err)
+		return err
 	}
 
 	for _, name := range names {
@@ -219,4 +249,36 @@ func replace(root *os.Root, partial, version string) error {
 	}
 
 	return nil
+}
+
+// readNames は、root の直下の名前を返す。
+func readNames(root *os.Root) ([]string, error) {
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("open runtime dir: %w", err)
+	}
+
+	names, err := dir.Readdirnames(-1)
+	_ = dir.Close()
+
+	if err != nil {
+		return nil, fmt.Errorf("read runtime dir: %w", err)
+	}
+
+	return names, nil
+}
+
+// isVersion は、name が版の名前（versionOf が返す、12桁の小文字の16進）かを返す。
+func isVersion(name string) bool {
+	if len(name) != versionLen {
+		return false
+	}
+
+	for _, r := range name {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+
+	return true
 }

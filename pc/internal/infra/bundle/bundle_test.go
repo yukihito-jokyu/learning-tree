@@ -191,6 +191,86 @@ func TestExtractBundled(t *testing.T) {
 	}
 }
 
+func TestRemoveOldVersions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// prepare は、今の版 current と同じ場所 parent に、ほかのものを作る。
+		prepare func(t *testing.T, parent, outside string)
+		// wantGone と wantKept は、parent からの相対パス。
+		wantGone []string
+		wantKept []string
+		// wantOutside は、runtime/tool の外のファイルが残ること。
+		wantOutside bool
+	}{
+		{
+			name: "今の版でない版のフォルダを、中の .venv ごと消す",
+			prepare: func(t *testing.T, parent, _ string) {
+				t.Helper()
+				writeFile(t, filepath.Join(parent, "0123456789ab", "run.mjs"), "old")
+				writeFile(t, filepath.Join(parent, "0123456789ab", ".venv", "pyvenv.cfg"), "old")
+				writeFile(t, filepath.Join(parent, "ba9876543210", "run.mjs"), "old")
+			},
+			wantGone: []string{"0123456789ab", "ba9876543210"},
+		},
+		{
+			name: "版の名前でないフォルダとファイルは残す",
+			prepare: func(t *testing.T, parent, _ string) {
+				t.Helper()
+				writeFile(t, filepath.Join(parent, "notes", "a.txt"), "a")
+				writeFile(t, filepath.Join(parent, "0123456789ag", "a.txt"), "a")
+				writeFile(t, filepath.Join(parent, "0123456789abc", "a.txt"), "a")
+				writeFile(t, filepath.Join(parent, "0123456789ab"), "file")
+			},
+			wantKept: []string{"notes", "0123456789ag", "0123456789abc", "0123456789ab"},
+		},
+		{
+			name: "版の名前のリンクは、たどらずに残す",
+			prepare: func(t *testing.T, parent, outside string) {
+				t.Helper()
+				writeFile(t, filepath.Join(outside, "keep.txt"), "keep")
+				symlink(t, outside, filepath.Join(parent, "0123456789ab"))
+			},
+			wantKept:    []string{"0123456789ab"},
+			wantOutside: true,
+		},
+		{
+			name:    "古い版が無ければ何もしない",
+			prepare: func(*testing.T, string, string) {},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			runtimeDir := t.TempDir()
+			current := extract(t, runtimeDir)
+			parent := filepath.Dir(current)
+			outside := filepath.Join(runtimeDir, "outside")
+			tt.prepare(t, parent, outside)
+
+			if err := bundle.RemoveOldVersions(current); err != nil {
+				t.Fatalf("RemoveOldVersions() error = %v", err)
+			}
+
+			assertFiles(t, current, map[string]string{"run.mjs": "console.log('run')\n"})
+			assertGone(t, parent, tt.wantGone)
+
+			for _, name := range tt.wantKept {
+				if _, err := os.Lstat(filepath.Join(parent, name)); err != nil {
+					t.Errorf("%s is gone: %v", name, err)
+				}
+			}
+
+			if tt.wantOutside {
+				assertExist(t, outside, []string{"keep.txt"})
+			}
+		})
+	}
+}
+
 // extract は、tool を runtimeDir に展開し、その場所を返す。
 func extract(t *testing.T, runtimeDir string) string {
 	t.Helper()
