@@ -233,8 +233,8 @@ func TestAppToolUsecase_Call_deckVoiceWaitsSpeak(t *testing.T) {
 	})
 }
 
-// checkBusy は、deck_voice の作成中に、そのデッキの deck_ の道具と、デッキの中への voice_speak を BUSY で断り、
-// デッキの外への voice_speak は断らないことを確かめる。
+// checkBusy は、deck_voice の作成中に、同じ依頼の deck_ の道具と voice_speak を、デッキの場所によらず BUSY で断り、
+// 命令を呼ばないことを確かめる。
 func checkBusy(t *testing.T, f speakFixture, decks *fakeMotionDeckClient) {
 	t.Helper()
 
@@ -243,8 +243,10 @@ func checkBusy(t *testing.T, f speakFixture, decks *fakeMotionDeckClient) {
 	for _, in := range []CallAppToolInput{
 		deckInput(f, "deck_check", "deck"),
 		deckInput(f, "deck_check", ""),
+		deckInput(f, "deck_check", "other"),
 		{Key: "k", RequestID: f.id.String(), Tool: "deck_still", Deck: new("deck")},
 		speakInput(f.id, new("あ"), new("deck/narration/try.wav")),
+		speakInput(f.id, new("あ"), new("other/try.wav")),
 	} {
 		if _, err := f.uc.Call(t.Context(), in); AppToolErrorCode(err) != AppToolCodeBusy {
 			t.Errorf("作成中の %s %v error = %v, want BUSY", in.Tool, in, err)
@@ -253,10 +255,6 @@ func checkBusy(t *testing.T, f speakFixture, decks *fakeMotionDeckClient) {
 
 	if calls := decks.called(); len(calls) != before {
 		t.Errorf("BUSY の後の命令 = %q, want 呼ばない", calls[before:])
-	}
-
-	if _, err := f.uc.Call(t.Context(), deckInput(f, "deck_check", "other")); err != nil {
-		t.Errorf("ほかのデッキの deck_check error = %v, want 断らない", err)
 	}
 }
 

@@ -305,7 +305,7 @@ func (uc *AppToolUsecase) check(ctx context.Context, sess AppToolSession, in Cal
 	}
 
 	// その動画の声を deck_voice で作成中なら、ほかの deck_ の道具は動かさない（検査順の最後）
-	if uc.voicing(sess.RequestID, deck) {
+	if uc.voicing(sess.RequestID) {
 		return nil, ErrAppToolBusy
 	}
 
@@ -579,7 +579,7 @@ func (uc *AppToolUsecase) voicePlan(ctx context.Context, call *agentconnection.A
 // voiceSpeak は、out が出力先の中かを確かめてから、文を依頼のプロジェクトの声で WAV にして out に置き、
 // 出力先からの相対パス・長さ・エンジン・声の名前か話者の ID を JSON の文で返す。合成は中核で続け、ctx（40秒）までに
 // 終わらなければ、エラーではなく「作成中」の文を返す。同じ依頼・同じ場所・同じ文の呼出しは、続いている合成を待ち、
-// 終わった結果を1回だけ返す。返した後に呼ぶと作り直す（設計書の再送・重複）。out を含むデッキの声を deck_voice で
+// 終わった結果を1回だけ返す。返した後に呼ぶと作り直す（設計書の再送・重複）。この依頼の声を deck_voice で
 // 作成中なら ErrAppToolBusy を返す。
 func (uc *AppToolUsecase) voiceSpeak(
 	ctx context.Context,
@@ -592,7 +592,7 @@ func (uc *AppToolUsecase) voiceSpeak(
 		return nil, fmt.Errorf("resolve out: %w", err)
 	}
 
-	if uc.voicing(sess.RequestID, path) {
+	if uc.voicing(sess.RequestID) {
 		return nil, ErrAppToolBusy
 	}
 
@@ -820,13 +820,14 @@ func (uc *AppToolUsecase) overlapping(key jobKey) []*toolJob {
 	return out
 }
 
-// voicing は、依頼 id で、path と場所の重なるデッキの声を deck_voice で作成中（終わっていない）かを返す。
-func (uc *AppToolUsecase) voicing(id request.ID, path string) bool {
+// voicing は、依頼 id で deck_voice が声を作成中（終わっていない）かを返す（設計書の「その動画の声を作成中」。依頼の
+// 動画は1つなので、デッキの場所は見ない）。
+func (uc *AppToolUsecase) voicing(id request.ID) bool {
 	uc.mu.Lock()
 	defer uc.mu.Unlock()
 
 	for k, job := range uc.jobs {
-		if k.RequestID != id || k.Tool != agentconnection.AppToolDeckVoice || !overlaps(k.Path, path) {
+		if k.RequestID != id || k.Tool != agentconnection.AppToolDeckVoice {
 			continue
 		}
 

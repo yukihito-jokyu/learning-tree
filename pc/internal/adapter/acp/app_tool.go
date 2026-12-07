@@ -85,7 +85,7 @@ var toolDefs = []toolDef{
 	{
 		Name: string(agentconnection.AppToolDeckVoice),
 		Description: "この依頼の声で、デッキのシーンごとのナレーション（narration/scenes の WAV と各文の始めと終わりの印）を作り、" +
-			"時間軸（timeline.js）を作る。原稿か声が変わったシーンだけを作り直す。作成中は、そのデッキのほかの deck_ の道具と " +
+			"時間軸（timeline.js）を作る。原稿か声が変わったシーンだけを作り直す。作成中は、ほかの deck_ の道具と " +
 			"voice_speak は BUSY になる。40秒で終わらなければ「作成中」を返すので、同じ deck で呼び直す。",
 		InputSchema: objectSchema(map[string]any{argDeck: deckSchema}, argDeck),
 	},
