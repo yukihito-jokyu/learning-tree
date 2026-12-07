@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -69,6 +70,7 @@ type QueueWorker struct {
 	notifier Notifier
 	now      func() time.Time
 	after    func(d time.Duration) <-chan time.Time
+	newKey   func() string
 	wake     chan struct{}
 
 	mu         sync.Mutex
@@ -83,6 +85,9 @@ type runProgress struct {
 	stage      request.Stage
 	lastLine   string
 	notifiedAt time.Time
+	// toolKey と folder は、このセッションのアプリの道具の鍵と出力先。セッションを開く前は空。
+	toolKey string
+	folder  string
 }
 
 // outcome は、1本の実行の結果。
@@ -115,6 +120,7 @@ func NewQueueWorker(
 		notifier: notifier,
 		now:      time.Now,
 		after:    time.After,
+		newKey:   rand.Text,
 		wake:     make(chan struct{}, 1),
 		limits:   make(map[agentconnection.Agent]time.Time, len(agentconnection.Agents())),
 	}
@@ -183,6 +189,18 @@ func (w *QueueWorker) Progress() QueueProgress {
 	}
 
 	return out
+}
+
+// AppToolSession は、作成中の依頼のセッションに渡したアプリの道具の鍵と出力先を返す。作成中でなければゼロの値を返す。
+func (w *QueueWorker) AppToolSession() AppToolSession {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.running == nil || w.running.toolKey == "" {
+		return AppToolSession{}
+	}
+
+	return AppToolSession{RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder}
 }
 
 // failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」）を行う。Run の初めに1回だけ行う。
@@ -486,11 +504,23 @@ func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome 
 		return failed("前の作りかけのフォルダを消せない: " + osReason(err))
 	}
 
+	// アプリの道具の鍵は依頼ごとに作り、作成中の間だけ持つ（設計書の「作成のAIにアプリの道具を提供する」）
+	key := w.newKey()
+
+	w.mu.Lock()
+	if w.running != nil && w.running.requestID == r.ID() {
+		w.running.toolKey = key
+		w.running.folder = folder
+	}
+	w.mu.Unlock()
+
 	res, err := w.clients.Agents.Prompt(ctx, AgentPrompt{
 		Agent:        agentconnection.Agent(r.Agent()),
 		Cwd:          p.FolderPath(),
 		OutputFolder: folder,
 		Text:         r.Prompt(folder, p.Voice()),
+		RequestID:    r.ID().String(),
+		ToolKey:      key,
 	}, func(u AgentUpdate) { w.recordUpdate(ctx, r.ID(), u) })
 
 	if ctx.Err() != nil {
