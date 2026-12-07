@@ -450,7 +450,7 @@ sequenceDiagram
 | 通信経路 | HTTPのGET /version と GET /speakers。プロキシを通さず、5秒で打ち切る。 |
 | 入力と制約 | 場所はapp_settingsのvoicevox_url（既定 http://127.0.0.1:50021）。 |
 | 出力 | 版の文字列と、話者（キャラクター名・スタイルの名前・ID）の一覧を返す。stylesのtypeがtalkか無いものだけを残し、表記の表から作った表記を付ける。非営利だけで使えるキャラクター（No.7とユーレイちゃん）には、そのことを示す印を付ける。 |
-| エラーと終了値 | VOICEVOX ENGINEが答えないとき（つながらないときと、合成の途中で止まったときを含む）はVOICEVOX_NOT_RUNNINGにし、local-ttsを使えないときのTTS_NOT_READYと分ける。200以外は失敗とする。 |
+| エラーと終了値 | GET /versionとGET /speakersにVOICEVOX ENGINEが答えないとき（つながらないときと打ち切り）と、200以外の答えは失敗とする。この失敗の扱いは呼ぶ関数ごとに分ける。試しに読む（VoiceService.Try）はVOICEVOX_NOT_RUNNINGを返す。声の画面の値を読む（VoiceService.Page）はエラーにせず、版と話者を空にして返す。使うエンジンと既定の声を保存する（VoiceService.Save）は、話者を確かめずに形だけで保存する。 |
 | 最大サイズ | 応答は4MiBまで読む。 |
 | 検査順 | /version、/speakers、の順とする。 |
 | 再送・重複 | 画面を開くたびと「確かめ直す」で読む。 |
