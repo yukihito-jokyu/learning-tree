@@ -41,18 +41,24 @@ const pxPerMs = 0.002;
 const laneHeight = 100;
 const bandMid = 44;
 const headerHeight = 26;
-// 階層ごとの帯の太さ（元の動画・派生・それより深い派生）
+// 階層ごとの帯の太さ（元の動画・派生・派生の派生・その下）。深いほど細くし、それより深い帯は下限の太さで止める
+// （人が決めた（2026-12-07、PR #197））。下限の 8px は、再生した部分の青と作成中の点線（6 4・2px）の枠が見分けられる細さとして
+// 選んだ。押せる所は描く太さと分け、帯も切り出し点も 24px 以上にする（WCAG 2.2 の 2.5.8 の押す的の最小 24×24 CSS px）
 const rootThickness = 28;
 const childThickness = 20;
-const deepThickness = 14;
+const grandchildThickness = 14;
+const deeperThickness = 10;
+const thicknesses = [rootThickness, childThickness, grandchildThickness, deeperThickness] as const;
+const minThickness = 8;
+const minTarget = 24;
 // 枝の帯の上の行は、枝の線から少し右に寄せる。元の動画は帯の左端にそろえる
 const childHeaderGap = 8;
 const rootHeaderShift = -4;
 // 帯の上の行の幅の下限と、マップの右の余白
 const headerMinWidth = 480;
 const mapPadding = 24;
-// 切り出し点のボタンの大きさ。輪（18px）の中心を切り出し点に合わせる
-const cutButton = { width: 96, height: 52, ringCenter: 12 } as const;
+// 切り出し点の時刻の文の箱。輪の右下、帯の下に置く
+const cutTime = { gap: 4, offset: 6, width: 64, height: 20 } as const;
 // 再生位置の印の幅と、帯からはみ出す長さ
 const headWidth = 4;
 const headOverhang = 8;
@@ -69,10 +75,7 @@ const sides = 2;
 type Box = { x: number; y: number; width: number; height: number; mid: number };
 
 function thicknessOf(depth: number): number {
-  if (depth === 0) {
-    return rootThickness;
-  }
-  return depth === 1 ? childThickness : deepThickness;
+  return thicknesses[depth] ?? minThickness;
 }
 
 function px(ms: number): number {
@@ -158,26 +161,50 @@ function PlayHead({ box, headMs }: { box: Box; headMs: number }) {
   );
 }
 
-// 切り出し点のボタン。輪を切り出し点に重ね、時刻を枝の線の右に出す
+// 切り出し点のボタン。押せる所は切り出し点に重ねた輪（18px）とその周りの 24px だけにし、輪の右の帯は帯のボタンが受ける。
+// 時刻の文は押せない文として、輪の右下（帯の下、枝の線の右）に出す
 function CutButton({ cut, box, onPlay }: { cut: BandMapCut; box: Box; onPlay: () => void }) {
+  const x = box.x + px(cut.atMs);
   return (
-    <foreignObject
-      x={box.x + px(cut.atMs) - cutButton.ringCenter}
-      y={box.mid - cutButton.ringCenter}
-      width={cutButton.width}
-      height={cutButton.height}
-    >
-      <button
-        type="button"
-        aria-label={cut.label}
-        className="flex cursor-pointer flex-col items-start gap-2 rounded-sm p-0.75 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onPlay}
+    <>
+      <foreignObject
+        x={x + cutTime.offset}
+        y={box.y + box.height + cutTime.gap}
+        width={cutTime.width}
+        height={cutTime.height}
+        className="pointer-events-none"
       >
-        <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
-        <span aria-hidden="true" className="pl-5 text-caption font-bold text-link">
+        <span aria-hidden="true" className="text-caption font-bold text-link">
           {cut.time}
         </span>
-      </button>
+      </foreignObject>
+      <foreignObject x={x - half(minTarget)} y={box.mid - half(minTarget)} width={minTarget} height={minTarget}>
+        <button
+          type="button"
+          aria-label={cut.label}
+          className="flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={onPlay}
+        >
+          <span aria-hidden="true" className="size-4.5 rounded-full border-3 border-primary bg-card ring-2 ring-card" />
+        </button>
+      </foreignObject>
+    </>
+  );
+}
+
+// 帯を押して再生するボタン。描く帯が細くても、押せる高さは 24px 以上にする（帯の中心に合わせる）
+function BandButton({ lane, box, onPlay }: { lane: BandMapLane; box: Box; onPlay: (atMs: number) => void }) {
+  const height = Math.max(box.height, minTarget);
+  return (
+    <foreignObject x={box.x} y={box.mid - half(height)} width={box.width} height={height}>
+      <button
+        type="button"
+        aria-label={lane.playLabel ?? undefined}
+        className="block size-full cursor-pointer rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        onClick={(event) => {
+          onPlay(playAt(event, lane.lengthMs));
+        }}
+      />
     </foreignObject>
   );
 }
@@ -229,16 +256,13 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
               </foreignObject>
               <BandShape lane={lane} box={box} clipId={`${uid}-clip-${lane.id}`} />
               {lane.playLabel === null ? null : (
-                <foreignObject x={box.x} y={box.y} width={box.width} height={box.height}>
-                  <button
-                    type="button"
-                    aria-label={lane.playLabel}
-                    className="block size-full cursor-pointer rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    onClick={(event) => {
-                      onPlay(lane.id, playAt(event, lane.lengthMs));
-                    }}
-                  />
-                </foreignObject>
+                <BandButton
+                  lane={lane}
+                  box={box}
+                  onPlay={(atMs) => {
+                    onPlay(lane.id, atMs);
+                  }}
+                />
               )}
               {lane.cuts.map((cut) => (
                 <CutButton

@@ -63,6 +63,27 @@ describe("BandMap の帯", () => {
     expect(band.getAttribute("stroke-dasharray")).toBe(wantDash);
   });
 
+  it.each([
+    { depth: 2, want: "14" },
+    { depth: 3, want: "10" },
+    { depth: 4, want: "8" },
+    { depth: 6, want: "8" },
+  ])("深さ $depth の帯は $want px（深いほど細くし、8px で止める）", ({ depth, want }) => {
+    const { container } = render(
+      <BandMap lanes={[lane({ id: "deep", depth })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+    );
+    expect(container.querySelector(":scope svg > g > rect")?.getAttribute("height")).toBe(want);
+  });
+
+  it("細い帯でも、押せる高さは帯の中心に合わせて 24px にする", () => {
+    render(
+      <BandMap lanes={[lane({ id: "deep", depth: 4 })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+    );
+    const target = screen.getByRole("button", { name: "deepを再生する" }).parentElement;
+    // 帯の中心は 44px。24px の高さで 32px から
+    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["32", "24"]);
+  });
+
   it("再生した部分をブランドの青で塗り、派生へ親から枝の線を引く", () => {
     const { container } = render(
       <BandMap lanes={[root, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
@@ -105,6 +126,18 @@ describe("BandMap の操作", () => {
       ["root", 0],
       ["root", cutAtMs],
     ]);
+  });
+
+  it("切り出し点の押せる所は輪の周りの 24px だけにし、時刻の文は押せない（輪の右の帯は帯のボタンが受ける）", () => {
+    const { container } = render(
+      <BandMap lanes={[root, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+    );
+    const cut = screen.getByRole("button", { name: "「EOF」0:30 から再生する" }).parentElement;
+    // 切り出し点は 30秒で 60px。輪の中心を合わせて 48〜72px、帯の中心 44px の上下 12px
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["48", "32", "24", "24"]);
+    const time = [...container.querySelectorAll("foreignObject")].find((item) => item.textContent === "0:30");
+    expect(time?.classList).toContain("pointer-events-none");
+    expect(time?.querySelector("button")).toBeNull();
   });
 
   it("帯を押した位置の時刻から再生を頼む", () => {
