@@ -299,3 +299,15 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `OnceMachineClient` | `adapter/command` の、PC の性能を1回だけ読んで覚える `MachineClient`。`VoiceUsecase` と `AppToolUsecase` に同じものを渡す | 人が決めた（2026-12-07、PR #184） |
 | `voice.Engines`・`voice.Engine.Clones` | domain/voice の、選べるエンジンを画面の順で返す関数と、録音から声を作れるエンジンかを返すメソッド（voice_list の engines） | 人が決めた（2026-12-07、PR #184） |
 | `agentconnection.AppToolVoicePlan`・`LocalTTSClient.Plan` | voice_plan の道具の名前と、usecase の port の、SSML を local-tts の plan にかけて区切りの JSON を返すメソッド（`adapter/command`） | 設計書の名前（道具 `voice_plan`・local-tts の `plan`）から導いた |
+
+### 2.8 再生の枠
+
+再生の枠は、動画の HTML を sandbox の iframe（`sandbox="allow-scripts"`）で別のオリジンにして開き、画面は中を直に読まずに postMessage でやり取りする。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `/videos/<動画のID>/<動画のフォルダの中のパス>` | 再生の枠で開く動画のファイルの住所。入口は `index.html` | 人が決めた（2026-12-07、PR #187） |
+| `VideoFileHandler` | `adapter/wails` の、完了の動画のファイルを動画のフォルダから配る部品。`AssetOptions.Middleware` に付ける | 人が決めた（2026-12-07、PR #187） |
+| `Video.Playable` | domain/video の、再生の枠で開ける（完了の）動画かを返すメソッド | 人が決めた（2026-12-07、PR #187） |
+| `motion-bridge.js` | `adapter/wails` に埋め込み、動画の `index.html` に差し込む台本。motion-deck の再生の部品と画面を postMessage でつなぐ | 人が決めた（2026-12-07、PR #187） |
+| `motion:hello`・`motion:start`・`motion:toggle`・`motion:ready`・`motion:failed`・`motion:position` | 画面と `motion-bridge.js` の間の知らせの `type`。台本が名乗る・時刻から再生を頼む・一時停止と再生を切り替える・再生の部品がそろった・そろわなかった・位置（`ms`）と再生中か（`playing`） | 人が決めた（2026-12-07、PR #187） |
