@@ -15,8 +15,8 @@ type QueueContentProps = {
 // 読めた作成キューの中身。絞り込みと件数の下に、依頼の一覧と選んだ依頼の中身を並べる。依頼が1つも無ければ空の画面にする。
 // 取り消せずに閉じたときの誤りは、右の枠が別の依頼に替わっても、一覧が空になっても残るよう、ここで持っていちばん上に出す
 export function QueueContent({ requests }: QueueContentProps) {
-  const { filter, changeFilter, rows, selected, select } = useQueue(requests);
   const cancelNotice = useQueueCancelNotice();
+  const { filter, changeFilter, rows, selected, select } = useQueue(requests, cancelNotice.clear);
   if (requests.length === 0) {
     return (
       <>
@@ -52,14 +52,7 @@ export function QueueContent({ requests }: QueueContentProps) {
       ) : (
         <div className="flex flex-wrap items-start gap-6">
           <section aria-label="依頼の一覧" className="min-w-0 grow-999 basis-140">
-            <QueueTable
-              rows={rows}
-              selectedId={selected.request.id}
-              onSelect={(id) => {
-                cancelNotice.clear();
-                select(id);
-              }}
-            />
+            <QueueTable rows={rows} selectedId={selected.request.id} onSelect={select} />
           </section>
           <QueueDetail requests={requests} row={selected} cancelNotice={cancelNotice} />
         </div>

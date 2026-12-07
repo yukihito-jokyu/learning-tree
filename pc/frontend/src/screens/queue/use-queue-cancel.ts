@@ -21,22 +21,6 @@ export type QueueCancelOptions = {
 // 取り消せずに閉じたときの誤りの要素の id
 export const cancelNoticeId = "queue-cancel-notice";
 
-// 取り消せずに閉じたときの誤り。依頼ごとに作り直す QueueCancel ではなく、作成キューの中身（QueueContent）で持つ。
-// 断られた時には一覧の読み直しが済んでいて、選んでいた依頼が完了で並びの下へ移るか一覧から消え、右の枠が別の依頼に
-// 替わって QueueCancel が作り直されるため。行を選び直したときと、次に確かめを開いたときに消す
-export function useQueueCancelNotice() {
-  const [notice, setNotice] = useState<ErrorText | null>(null);
-  return {
-    notice,
-    show: setNotice,
-    clear: () => {
-      setNotice(null);
-    },
-  };
-}
-
-export type CancelNotice = ReturnType<typeof useQueueCancelNotice>;
-
 // 取り消せる状態（設計書の「waiting・running・failed・cancelingで許可する」）。取り消し中は止まるのを待つだけなので出さない
 const cancelableStates = new Set(["waiting", "running", "failed"]);
 
@@ -74,6 +58,30 @@ function focusById(id: string) {
 const focusFirstButton = (node: HTMLDivElement | null) => {
   node?.closest("dialog")?.querySelector("button")?.focus();
 };
+
+// 取り消せずに閉じたときの誤り。依頼ごとに作り直す QueueCancel ではなく、作成キューの中身（QueueContent）で持つ。
+// 断られた時には一覧の読み直しが済んでいて、選んでいた依頼が完了で並びの下へ移るか一覧から消え、右の枠が別の依頼に
+// 替わって QueueCancel が作り直されるため。消えるのは、行を選んだとき・絞り込みを変えたとき（useQueue が clear を呼ぶ）、
+// 次に確かめを開いたとき、「閉じる」を押したとき（ui.md の「作成キュー」の保存結果）。
+// 「閉じる」で消したら、押したボタンが無くなるので、いつもある画面の見出しへフォーカスを移す（rules 10.10。描いてから移す）
+export function useQueueCancelNotice() {
+  const [notice, setNotice] = useState<ErrorText | null>(null);
+  return {
+    notice,
+    show: setNotice,
+    clear: () => {
+      setNotice(null);
+    },
+    dismiss: () => {
+      flushSync(() => {
+        setNotice(null);
+      });
+      focusById(screenTitleId);
+    },
+  };
+}
+
+export type CancelNotice = ReturnType<typeof useQueueCancelNotice>;
 
 // 「依頼を取り消す」で確かめを開き、「取り消す」で中核を呼ぶ。開いたときは「やめる」へフォーカスが移る（Dialog）。
 // 確かめは外側を押しても閉じない（Dialog は scrim の上の押下で閉じない）。Esc と「やめる」で閉じる。

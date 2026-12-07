@@ -50,7 +50,8 @@ export function QueueCancel({ request, title, notice }: QueueCancelOptions) {
   );
 }
 
-// 取り消せずに閉じたときの誤り（「状態が変わりました」）。作成キューの中身の上に出し、フォーカスの行き先にする。Tab では止まらない
+// 取り消せずに閉じたときの誤り（「状態が変わりました」）。作成キューの中身の上に出し、フォーカスの行き先にする。Tab では止まらない。
+// 晴天の Banner に閉じる形が無いので、右端に「閉じる」の控えめなボタンを重ねる（Toast の「閉じる」と同じ言葉）
 export function QueueCancelNotice({ notice }: { notice: CancelNotice }) {
   if (notice.notice === null) {
     return null;
@@ -59,9 +60,17 @@ export function QueueCancelNotice({ notice }: { notice: CancelNotice }) {
     <div
       id={cancelNoticeId}
       tabIndex={-1}
-      className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Banner kind="destructive" title={notice.notice.title} description={notice.notice.description} />
+      <Banner
+        kind="destructive"
+        title={notice.notice.title}
+        description={notice.notice.description}
+        className="pr-32"
+      />
+      <Button variant="outline" className="absolute top-1/2 right-4 -translate-y-1/2" onClick={notice.dismiss}>
+        閉じる
+      </Button>
     </div>
   );
 }

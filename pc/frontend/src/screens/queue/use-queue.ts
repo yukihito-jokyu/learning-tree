@@ -112,15 +112,23 @@ export function pickRow(rows: readonly QueueRow[], selectedId: string | undefine
   return rows.find((row) => row.request.id === selectedId) ?? rows[0];
 }
 
-export function useQueue(requests: readonly RequestResponse[]) {
+// 絞り込みと選んだ依頼を持つ。onChoose は、行を選んだときと絞り込みを変えたときに呼ぶ（右の枠の依頼が替わるので、
+// 取り消しが断られた知らせを消す。use-queue-cancel.ts の useQueueCancelNotice の clear を渡す）
+export function useQueue(requests: readonly RequestResponse[], onChoose?: () => void) {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string>();
   const rows = filterRows(queueRows(requests), filter);
   return {
     filter,
-    changeFilter: setFilter,
+    changeFilter: (next: QueueFilter) => {
+      onChoose?.();
+      setFilter(next);
+    },
     rows,
     selected: pickRow(rows, selectedId),
-    select: setSelectedId,
+    select: (id: string) => {
+      onChoose?.();
+      setSelectedId(id);
+    },
   };
 }
