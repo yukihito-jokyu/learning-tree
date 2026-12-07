@@ -138,6 +138,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 依頼のログ | `request_logs` | `request_log` | pc |
 | 作成キューの運転と実行枠 | `queue_control` | `queue_control` | pc |
 | 作成キューの処理役（設計書の「処理役は1つだけ」。rules.md 3.7 の `QueueWorker`） | なし（中核のメモリの状態で保存しない） | `queue_worker` | pc |
+| 30日後の掃除（rules.md 3.7 の `cleanup.go` の `Cleanup`。コンストラクタは `NewCleanup`） | なし（videos の削除のまとまりを消す処理で、自分の表を持たない） | `cleanup` | pc |
 | 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
 | 声の登録（voice/data.md の `voice_registrations`） | `voice_registrations` | `voice_registration` | pc |
 | PCアプリで再生した範囲 | `watched_ranges` | `watched_range` | pc |
@@ -171,6 +172,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
+| 30日後の掃除（features.md の「題を変える・削除する・元に戻す・30日後に消す」の5。`Run` は1回だけ掃除する。rules.md 3.7） | `cleanup` | `Run` | —（`main.go` が起動のときと、起動している間の24時間ごとに呼ぶ） |
 | 依頼を取り消す | `request` | `Cancel` | `useCancelRequestMutation` |
 | 失敗した依頼をもう一度試す | `request` | `Retry` | `useRetryRequestMutation` |
 | 作成キューを止める（action=stop） | `queue_control` | `Pause` | `usePauseQueueControlMutation` |
@@ -378,6 +380,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoDeletionRepository`（`ListDescendants`・`Delete`）・`RequestDeletionRepository`（`ListOpenByVideos`・`UpdateState`） | usecase の port の、動画を削除するときに使う動画の記録と依頼の記録。削除していない子孫を読む・削除の印を版付きの UPDATE で書く・動画ごとに取り消していない依頼を読む | 人が決めた（2026-12-07、PR #208）（`VideoRepository`・`RequestRepository` は interfacebloat の上限の10に達したので分けた） |
 | `VideoRecords` | `NewVideoUsecase` の引数の、動画の usecase が読み書きする記録をまとめた型（`RequestRecords` と同じ形） | 人が決めた（2026-12-07、PR #208） |
 | `useVideoDelete`・`deleteText` | `screens/project/` の、動画の削除の確かめの判断を持つフックと、確かめの文を作る関数 | 人が決めた（2026-12-07、PR #208）（`useProjectDelete` にならった） |
+| `VideoCleanupRepository`（`ListExpiredGroups`・`ListGroupWithDescendants`・`DeleteGroup`） | usecase の port の、30日後の掃除で使う動画の記録。削除した時刻が上限以下の削除のまとまりを読む・まとまりと子孫（行を消すと ON DELETE CASCADE で一緒に消える）を読む・まとまりの行を消す | 作業役の案（人の確認待ち、#58）（`VideoRepository` は interfacebloat の上限の10に達しているので分けた。#56 の `VideoDeletionRepository` にならった） |
+| `video.CleanupCutoff` | domain/video の、今から30日（2592000000ミリ秒）を引いた、掃除の対象になる削除した時刻の上限を返す関数 | 作業役の案（人の確認待ち、#58）（rules.md 3.7 の `Cleanup` にそろえた） |
 
 ### 2.9 作成のAIのモデル
 
