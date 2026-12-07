@@ -301,6 +301,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `voice.Engines`・`voice.Engine.Clones` | domain/voice の、選べるエンジンを画面の順で返す関数と、録音から声を作れるエンジンかを返すメソッド（voice_list の engines） | 人が決めた（2026-12-07、PR #184） |
 | `agentconnection.AppToolVoicePlan`・`LocalTTSClient.Plan` | voice_plan の道具の名前と、usecase の port の、SSML を local-tts の plan にかけて区切りの JSON を返すメソッド（`adapter/command`） | 設計書の名前（道具 `voice_plan`・local-tts の `plan`）から導いた |
 | `agentconnection.AppToolVoiceSpeak` | voice_speak の道具の名前 | 設計書の名前（道具 `voice_speak`）から導いた |
+| `LocalTTSClient.SpeakFile` | usecase の port の、文を local-tts の speak で読ませ、できた WAV を指定の場所に置いて長さ（秒）を返すメソッド（`adapter/command`。voice_speak） | 人が決めた（2026-12-07、PR #189） |
+| `AppToolSession.Done` | `AppToolSession` の、依頼の実行が終わるか取り消されると閉じる channel。voice_speak が続ける合成を止めて結果を捨てるのに使う | 人が決めた（2026-12-07、PR #189） |
+| `AppToolUsecase.Shutdown` | voice_speak が中核で続けている合成をすべて止め、子のプロセスと一時のフォルダの片付けまで待つメソッド。`main.go` の終了の手順8で、処理役を止めた後に5秒までで呼ぶ | 人が決めた（2026-12-07、PR #189） |
 
 ### 2.8 再生の枠
 
