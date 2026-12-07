@@ -12,6 +12,7 @@ export type BandMapCut = { id: string; atMs: number; time: string; label: string
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
 // making は作成中で、灰色の点線で描く。playing は再生の枠で開いている帯で、枠をブランドの青にする。
 // headMs は再生位置の印を出す、帯の中の時刻（出さなければ null）。header は帯の上の行に出す題などで、使う側が組む。
+// menu は帯の上の行の右に出す「…」の Menu で、出さなければ null。
 // playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null
 export type BandMapLane = {
   id: string;
@@ -25,6 +26,7 @@ export type BandMapLane = {
   headMs: number | null;
   cuts: BandMapCut[];
   header: React.ReactNode;
+  menu: React.ReactElement | null;
   playLabel: string | null;
 };
 
@@ -41,6 +43,9 @@ const pxPerMs = 0.002;
 const laneHeight = 100;
 const bandMid = 44;
 const headerHeight = 26;
+// 帯の上の行の「…」（Menu の開くボタン。晴天の size-11）の高さ。行より高いので、行の中心に合わせて上下にはみ出す分を
+// 箱に足し、いちばん上の段がマップの上で切れないよう、マップの上にも同じだけ空ける
+const menuButtonHeight = 44;
 // 階層ごとの帯の太さ（元の動画・派生・派生の派生・その下）。深いほど細くし、それより深い帯は下限の太さで止める
 // （人が決めた（2026-12-07、PR #197））。下限の 8px は、再生した部分の青と作成中の点線（6 4・2px）の枠が見分けられる細さとして
 // 選んだ。押せる所は描く太さと分け、帯も切り出し点も 24px 以上にする（WCAG 2.2 の 2.5.8 の押す的の最小 24×24 CSS px）
@@ -88,10 +93,18 @@ function half(value: number): number {
   return value / sides;
 }
 
+// 帯の上の行の「…」が行の上にはみ出す高さ。マップの上の余白にもする
+const headerOverhang = half(menuButtonHeight - headerHeight);
+
+// 段の上端
+function laneTop(index: number): number {
+  return headerOverhang + index * laneHeight;
+}
+
 // 帯の上下の位置（段の番号から）
 function bandBox(index: number, lane: BandMapLane): Box {
   const thickness = thicknessOf(lane.depth);
-  const mid = index * laneHeight + bandMid;
+  const mid = laneTop(index) + bandMid;
   return { x: px(lane.offsetMs), y: mid - half(thickness), width: px(lane.lengthMs), height: thickness, mid };
 }
 
@@ -218,9 +231,24 @@ function BandButton({ lane, box, onPlay }: { lane: BandMapLane; box: Box; onPlay
   );
 }
 
+// 帯の上の行（題などと「…」の Menu）。Menu の一覧が下の帯に重なって見えるよう、段の中で最後に描き、箱を段の下まで広げる。
+// 広げた箱は押せなくし（下の帯と切り出し点が受ける）、押せるのは行の中身と Menu だけにする
+function LaneHeader({ lane, x, y, width }: { lane: BandMapLane; x: number; y: number; width: number }) {
+  return (
+    <foreignObject x={x} y={y} width={width} height={laneHeight + headerOverhang} className="pointer-events-none">
+      <div className="flex h-11 items-center gap-1">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+          {lane.header}
+        </div>
+        {lane.menu === null ? null : <div className="pointer-events-auto shrink-0">{lane.menu}</div>}
+      </div>
+    </foreignObject>
+  );
+}
+
 // 帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。1本の動画を始まりから終わりまでの帯で表し、切り出し点から派生の帯へ枝を出す。
-// 位置はミリ秒を px にした SVG の座標で描き、style を書かない。押せるもの（帯と切り出し点）は foreignObject の中のボタンにし、
-// Tab で上の段から順に移れて Enter で再生できる。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
+// 位置はミリ秒を px にした SVG の座標で描き、style を書かない。押せるもの（帯と切り出し点と「…」）は foreignObject の中のボタンにし、
+// Tab で上の段から順に（段の中は帯・切り出し点・「…」の順に）移れて Enter で再生できる。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
 // 再生位置の印は brand-edge、切り出し点の時刻は link、作成中の帯は muted の点線
 export function BandMap({ lanes, onPlay, className }: BandMapProps) {
   const uid = useId();
@@ -231,7 +259,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
       ...lanes.map((lane) => px(lane.offsetMs + lane.lengthMs) + mapPadding),
       ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth),
     ) || headerMinWidth;
-  const height = lanes.length * laneHeight;
+  const height = headerOverhang + lanes.length * laneHeight;
 
   return (
     <div data-slot="band-map" className={cn("overflow-x-auto px-3 py-5", className)}>
@@ -260,9 +288,6 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
           const headerX = Math.max(box.x + (lane.parentId === null ? rootHeaderShift : childHeaderGap), 0);
           return (
             <g key={lane.id}>
-              <foreignObject x={headerX} y={index * laneHeight} width={width - headerX} height={headerHeight}>
-                <div className="flex h-6.5 items-center gap-2 overflow-hidden whitespace-nowrap">{lane.header}</div>
-              </foreignObject>
               <BandShape lane={lane} box={box} clipId={`${uid}-clip-${lane.id}`} />
               {lane.playLabel === null ? null : (
                 <BandButton
@@ -284,6 +309,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
                 />
               ))}
               {lane.headMs === null ? null : <PlayHead box={box} headMs={lane.headMs} />}
+              <LaneHeader lane={lane} x={headerX} y={laneTop(index) - headerOverhang} width={width - headerX} />
             </g>
           );
         })}

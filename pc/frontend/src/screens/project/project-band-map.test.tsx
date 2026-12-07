@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectBandMap } from "./project-band-map";
@@ -39,6 +40,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => watched}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     expect(screen.getByText(want)).toBeDefined();
@@ -63,6 +65,7 @@ describe("ProjectBandMap", () => {
         positionMs={0}
         watchedOf={() => []}
         onPlay={onPlay}
+        onRename={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const cut = screen.getByRole("button", { name: "「Go の io を学ぶ」を「Close」の 11:00 から再生する" });
@@ -70,5 +73,26 @@ describe("ProjectBandMap", () => {
     expect(screen.getByText("「Close」11:00 から")).toBeDefined();
     cut.click();
     expect(onPlay).toHaveBeenCalledWith(root, tenMinutesMs);
+  });
+
+  it("帯の上の行の「…」から「名前を変える」を選ぶと、その動画で onRename を呼ぶ", async () => {
+    const onRename = vi.fn<(video: VideoResponse) => void>();
+    const user = userEvent.setup();
+    render(
+      <ProjectBandMap
+        videos={[root]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        onRename={onRename}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Go の io を学ぶのメニュー" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "名前を変える" }));
+    expect(onRename).toHaveBeenCalledWith(root);
+    // 項目を選ぶと「…」へ戻る（開いたモーダルを閉じたときに戻る先）
+    expect(document.activeElement).toBe(trigger);
   });
 });

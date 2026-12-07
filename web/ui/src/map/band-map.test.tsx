@@ -22,6 +22,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
     headMs: null,
     cuts: [],
     header: fields.id,
+    menu: null,
     playLabel: `${fields.id}を再生する`,
     ...fields,
   };
@@ -80,8 +81,8 @@ describe("BandMap の帯", () => {
       <BandMap lanes={[lane({ id: "deep", depth: 4 })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
     const target = screen.getByRole("button", { name: "deepを再生する" }).parentElement;
-    // 帯の中心は 44px。24px の高さで 32px から
-    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["32", "24"]);
+    // 帯の中心は、マップの上の余白（「…」がはみ出す 9px）と段の中の 44px で 53px。24px の高さで 41px から
+    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["41", "24"]);
   });
 
   it("再生した部分をブランドの青で塗り、派生へ親から枝の線を引く", () => {
@@ -109,6 +110,15 @@ describe("BandMap の帯", () => {
   });
 });
 
+// 帯の上の行の右に置く「…」の代わり
+function menu(id: string) {
+  return (
+    <button type="button" aria-label={`${id}のメニュー`}>
+      …
+    </button>
+  );
+}
+
 describe("BandMap の操作", () => {
   it("Tab で帯と切り出し点を上から順に移れ、Enter で再生を頼む。作成中の帯は押せない", async () => {
     const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
@@ -135,7 +145,7 @@ describe("BandMap の操作", () => {
     const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
     const cut = button.parentElement;
     // 切り出し点は 30秒で 60px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
-    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "28", "32", "32"]);
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "37", "32", "32"]);
     expect(cut?.classList).toContain("pointer-events-none");
     expect(button.classList).toContain("size-6");
     expect(button.classList).toContain("pointer-events-auto");
@@ -143,6 +153,35 @@ describe("BandMap の操作", () => {
     const time = [...container.querySelectorAll("foreignObject")].find((item) => item.textContent === "0:30");
     expect(time?.classList).toContain("pointer-events-none");
     expect(time?.querySelector("button")).toBeNull();
+  });
+
+  it("「…」は段の中で帯と切り出し点の後に Tab で移れ、行の箱は押せない（下の帯が受ける）", () => {
+    const { container } = render(
+      <BandMap
+        lanes={[
+          { ...root, menu: menu("root") },
+          { ...child, menu: menu("child") },
+        ]}
+        onPlay={vi.fn<(laneId: string, atMs: number) => void>()}
+      />,
+    );
+
+    const names = screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "rootを再生する",
+      "「EOF」0:30 から再生する",
+      "rootのメニュー",
+      "childを再生する",
+      "childのメニュー",
+    ]);
+    // 行の箱は段の中で最後に描き（Menu の一覧を下の帯の上に出す）、段の上端から「…」のはみ出す分だけ上に置く
+    const header = container.querySelector(":scope svg > g")?.lastElementChild;
+    expect(header?.tagName).toBe("foreignObject");
+    expect(header?.getAttribute("y")).toBe("0");
+    expect(header?.classList).toContain("pointer-events-none");
+    expect(screen.getByRole("button", { name: "rootのメニュー" }).parentElement?.classList).toContain(
+      "pointer-events-auto",
+    );
   });
 
   it("帯を押した位置の時刻から再生を頼む", () => {

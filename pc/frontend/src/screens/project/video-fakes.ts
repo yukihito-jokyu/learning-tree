@@ -6,8 +6,8 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダルと再生した範囲）のフックのテストで使う、手書きの差し替え。bindings の RequestService・
-// WatchedRangeService・showToast・
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル）のフックのテストで使う、手書きの差し替え。
+// bindings の RequestService・VideoService・WatchedRangeService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核へ送った依頼（一覧の読み直しは残さない）
@@ -53,6 +53,23 @@ export function answerCreate(value: unknown) {
   createAnswer = value;
 }
 
+// 中核へ送った題の変更（VideoService.Rename の要求）
+export const renamedVideos: unknown[] = [];
+// 題の変更の答え。Error なら失敗として返す
+let renameAnswer: unknown = null;
+
+export const fakeVideoService = {
+  List: () => Promise.resolve(null),
+  Rename: (request: unknown) => {
+    renamedVideos.push(request);
+    return renameAnswer instanceof Error ? Promise.reject(renameAnswer) : Promise.resolve(renameAnswer);
+  },
+};
+
+export function answerRename(value: unknown) {
+  renameAnswer = value;
+}
+
 // 中核へ送った再生した範囲（WatchedRangeService.Update の要求）
 export const savedRanges: unknown[] = [];
 // 再生した範囲の保存の答え。Error なら失敗として返す
@@ -77,6 +94,8 @@ export function resetFakes() {
   createAnswer = null;
   savedRanges.length = 0;
   watchedAnswer = null;
+  renamedVideos.length = 0;
+  renameAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）
