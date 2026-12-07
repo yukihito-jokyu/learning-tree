@@ -1591,7 +1591,7 @@ sequenceDiagram
 | --- | --- |
 | 呼出し元 | 作成のAI（接続の部品が起動したアプリの道具のサーバー） |
 | 呼出し先 | PCの中核：外の命令とのつなぎ |
-| 通信経路 | MCPのstdio。接続の部品が、session/newのmcpServersで渡された命令（アプリの実行ファイルを道具のサーバーとして起動する引数）で子のプロセスを起動する。道具のサーバーは、環境変数で受けた依頼のIDと一度だけの鍵で、実行中の中核とこのPCの中だけの接続で話す。中核は127.0.0.1の空いているポートでHTTPの受け口を開き、道具のサーバーは鍵をAuthorization: Bearerで、依頼のIDを本文で送る（試作で確かめた）。 |
+| 通信経路 | MCPのstdio。接続の部品が、session/newのmcpServersで渡された命令（アプリの実行ファイルを道具のサーバーとして起動する引数）で子のプロセスを起動する。道具のサーバーは、環境変数で受けた依頼のIDと、一度だけの鍵を書いたファイル（利用者だけが読める0700のフォルダの0600のファイル。セッションの後に消す）のパスで、実行中の中核とこのPCの中だけの接続で話す。中核は127.0.0.1の空いているポートでHTTPの受け口を開き、道具のサーバーは鍵をAuthorization: Bearerで、依頼のIDを本文で送る（試作で確かめた）。 |
 | 入力と制約 | tools/listで道具の一覧を返し、tools/callで道具の名前と引数を受ける。道具はguide（作り方の説明の節を返す。節はworkflow・style・authoring・narrationの4つ）、deck_init（雛形を作る）、deck_check（検査する）、deck_still（各文の終わりの静止画を返す）、deck_voice（依頼の声の参照で、中核がシーンごとにlocal-ttsで声を作り、時間軸を作る）の5つと、声の道具voice_list・voice_plan・voice_speakの3つである。声の道具の契約はdocs/detailed-design-voiceの詳細設計にあり、作成のAIにはlocal-ttsのスキルを読ませない。声の登録は道具にしない。どの道具も40秒までに答える（Codexの道具の呼出しの既定の待ち時間は60秒である）。deck_voiceは作業を中核で続け、40秒で終わらなければ「作成中」を返し、作成のAIに同じ引数で呼び直させる。説明の節は、motion-deckの見た目の決まり・シーンの書き方・原稿とナレーションの文書と、道具向けに書いた作り方を、実行ファイルに組み込む。 |
 | 出力 | MCPのtools/callの結果として、文字か画像の内容と、失敗かどうか（isError）を返す。deck_stillは、各文の終わりの静止画を1枚に6枚（2列×3段、各800×450）並べたJPEGにして、1回24枚までを返し、続きはpageで取らせる。命令の出力はrequest_logsに残す。 |
 | エラーと終了値 | 出力先のフォルダの外を指すとOUTSIDE_FOLDER、依頼がrunningでないとNOT_RUNNING、鍵が合わないとUNAUTHORIZED、引数が足りないか形が違うか、呼出しが64KiBを超えるとINVALID_ARGUMENT（本文の無い答えにしない）、その動画の声を作成中にほかのdeck_の道具を呼ぶとBUSY、命令が0以外で終わるとSTEP_FAILEDを、local-ttsを使えないとTTS_NOT_READYを、isError=trueの内容で返す。中核の答えがJSONでなければ、MCPのサーバーがSTEP_FAILEDの内容に変える（根拠「detailed-design/research.md の186〜194行目」）。 |
