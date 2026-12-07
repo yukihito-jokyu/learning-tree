@@ -398,7 +398,11 @@ func prepare(
 
 	videos := usecase.NewVideoUsecase(
 		usecase.VideoRecords{
-			Videos: videoRepo, Projects: projectRepo, Ranges: watchedRangeRepo, Requests: requestRepo,
+			Videos:    videoRepo,
+			Deletions: videoRepo,
+			Projects:  projectRepo,
+			Ranges:    watchedRangeRepo,
+			Requests:  requestRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
