@@ -10,18 +10,18 @@ import (
 // maxErrorSummaryLength は、失敗の要約（一覧に出す1行）の文字数の上限。長い理由はログに残し、要約は切り詰める。
 const maxErrorSummaryLength = 200
 
-// transitions は、処理役が使う設計書の遷移の表（「作成の依頼の状態」）。状態ごとに、次に移れる状態を持つ。
-// 画面の操作の遷移（並べ替え・取り消し・もう一度）は、それを作る issue で足す。
+// transitions は、設計書の遷移の表（「作成の依頼の状態」）。状態ごとに、次に移れる状態を持つ。
+// もう一度試す遷移（failed → waiting）は、それを作る issue で足す。
 var transitions = map[State][]State{
-	// 処理役が取り出す
-	StateWaiting: {StateRunning},
-	// 実行が終わる・作成できなかった・作成の AI が利用の上限に当たった
-	StateRunning: {StateDone, StateFailed, StateWaiting},
-	// 取り消し中から取り消し済みへの遷移は、取り消しの issue（#37）で足す
-	StateCanceling: {},
+	// 処理役が取り出す・待ちを取り消す
+	StateWaiting: {StateRunning, StateCanceled},
+	// 実行が終わる・作成できなかった・作成の AI が利用の上限に当たった・作成中を取り消す
+	StateRunning: {StateDone, StateFailed, StateWaiting, StateCanceling},
+	// 実行が止まった
+	StateCanceling: {StateCanceled},
 	StateDone:      {},
-	// もう一度試す遷移は、それを作る issue で足す
-	StateFailed:   {},
+	// 失敗をやめる
+	StateFailed:   {StateCanceled},
 	StateCanceled: {},
 }
 

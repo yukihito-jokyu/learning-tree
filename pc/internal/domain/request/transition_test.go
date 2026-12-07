@@ -71,6 +71,46 @@ func TestRequest_transitions(t *testing.T) {
 			name: "完了は待ちに戻せず ErrInvalidTransition", state: request.StateDone,
 			do: func(r *request.Request) error { return r.Postpone() }, wantErr: request.ErrInvalidTransition,
 		},
+		{
+			name: "待ちを取り消すと、すぐ取り消し済みになり、終えた時刻を持つ", state: request.StateWaiting,
+			do:        func(r *request.Request) error { return r.Cancel(now) },
+			wantState: request.StateCanceled, wantEnded: true,
+		},
+		{
+			name: "失敗を取り消すと、すぐ取り消し済みになる", state: request.StateFailed,
+			do:        func(r *request.Request) error { return r.Cancel(now) },
+			wantState: request.StateCanceled, wantEnded: true,
+		},
+		{
+			name: "作成中を取り消すと取り消し中になり、まだ終えた時刻を持たない", state: request.StateRunning,
+			do:        func(r *request.Request) error { return r.Cancel(now) },
+			wantState: request.StateCanceling, wantStarted: true,
+		},
+		{
+			name: "取り消し中は取り消しを受けず ErrInvalidTransition", state: request.StateCanceling,
+			do: func(r *request.Request) error { return r.Cancel(now) }, wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name: "完了は取り消せず ErrInvalidTransition", state: request.StateDone,
+			do: func(r *request.Request) error { return r.Cancel(now) }, wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name: "取り消し済みは取り消せず ErrInvalidTransition", state: request.StateCanceled,
+			do: func(r *request.Request) error { return r.Cancel(now) }, wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name: "取り消し中の実行が止まると取り消し済みになり、終えた時刻を持つ", state: request.StateCanceling,
+			do:        func(r *request.Request) error { return r.FinishCancel(now) },
+			wantState: request.StateCanceled, wantEnded: true,
+		},
+		{
+			name: "作成中は止まった取り消しにできず ErrInvalidTransition", state: request.StateRunning,
+			do: func(r *request.Request) error { return r.FinishCancel(now) }, wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name: "取り消し中は完了にできず ErrInvalidTransition", state: request.StateCanceling,
+			do: func(r *request.Request) error { return r.Complete(now) }, wantErr: request.ErrInvalidTransition,
+		},
 	}
 
 	for _, tt := range tests {

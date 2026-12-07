@@ -195,3 +195,29 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 
 	return nil
 }
+
+// DeleteMaking は、作成中（making）の動画の行を消す（取り消した作成の依頼の後始末）。依頼の video_id は、表の
+// ON DELETE SET NULL で NULL になる。作成中の行が無ければ video.ErrNotFound を返す。
+func (r *VideoRepository) DeleteMaking(ctx context.Context, id video.ID) error {
+	const q = `
+		DELETE FROM videos
+		WHERE id = ?
+			AND state = 'making'
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, id.String())
+	if err != nil {
+		return fmt.Errorf("delete making video: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count deleted videos: %w", err)
+	}
+
+	if n == 0 {
+		return video.ErrNotFound
+	}
+
+	return nil
+}

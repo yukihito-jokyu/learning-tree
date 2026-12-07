@@ -39,6 +39,7 @@ const (
 	summaryDisconnected = "作成のAIとの接続が切れた"
 	summaryLoginNeeded  = "作成のAIにログインが要る"
 	summaryNoKind       = "この種類の依頼はまだ作れない"
+	summaryCanceled     = "取り消したため止めた"
 	noticeMissingTools  = "作成に要る道具が足りないため、作成を止めています。"
 	noticeToolCheck     = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
 	noticeWorkerFailed  = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
@@ -79,12 +80,14 @@ type QueueWorker struct {
 	lastNotice string
 }
 
-// runProgress は、作成中の依頼の進み具合。メモリにだけ持つ。
+// runProgress は、作成中の依頼の進み具合と、その実行を止める関数。メモリにだけ持つ。
 type runProgress struct {
 	requestID  request.ID
 	stage      request.Stage
 	lastLine   string
 	notifiedAt time.Time
+	// cancel は、依頼の実行の ctx を、理由を ErrRequestCanceled にして止める（Cancel）。
+	cancel context.CancelCauseFunc
 	// toolKey と folder は、このセッションのアプリの道具の鍵と出力先。セッションを開く前は空。
 	toolKey string
 	folder  string
@@ -104,6 +107,7 @@ const (
 	outcomeDone outcomeKind = iota
 	outcomeFailed
 	outcomePostponed
+	outcomeCanceled
 )
 
 // NewQueueWorker は QueueWorker を作る。
@@ -167,6 +171,18 @@ func (w *QueueWorker) Run(ctx context.Context) error {
 	return nil
 }
 
+// Cancel は、取り消し中にした依頼 id を実行していれば、その実行の ctx を止める（設計書の「作成のAIに取り消しを送る」）。
+// 作成の AI のつなぎは session/cancel を送り、10秒待ってから部品を止める。止まった後に、処理役が依頼を取り消し済みにする。
+// 実行していなければ何もしない。取り出してから実行を終えるまで id を覚えているので、取り出しの確定と取り消しが前後しても漏れない。
+func (w *QueueWorker) Cancel(id request.ID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if p := w.running; p != nil && p.requestID == id {
+		p.cancel(ErrRequestCanceled)
+	}
+}
+
 // Progress は、作成中の依頼の段階と作成の AI の最後の1行と、いま利用の上限に当たっている作成の AI と戻る時刻を返す。
 func (w *QueueWorker) Progress() QueueProgress {
 	w.mu.Lock()
@@ -203,10 +219,15 @@ func (w *QueueWorker) AppToolSession() AppToolSession {
 	return AppToolSession{RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder}
 }
 
-// failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」）を行う。Run の初めに1回だけ行う。
-// 作成中の依頼を失敗にしてログに中断の理由を書き、実行枠を空ける。
+// failLeftRunning は、起動の回復処理（回復「作成中の依頼の実行中に、PCアプリかOSが止まった」・
+// 回復「取り消し中の依頼の停止を待つ間に、PCアプリが止まった」）を行う。Run の初めに1回だけ行う。
+// 作成中の依頼を失敗にしてログに中断の理由を書き、取り消し中の依頼を取り消し済みにして作成中の動画の行を消し、実行枠を空ける。
+// 確定の後に、取り消し済みにした依頼の作りかけのフォルダを消す。
 func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
-	var ids []string
+	var (
+		ids      []string
+		canceled []canceledLeft
+	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
 		now := w.now()
@@ -218,6 +239,11 @@ func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 
 		ids = failedIDs
 
+		canceled, err = w.cancelLeftCanceling(ctx, now)
+		if err != nil {
+			return err
+		}
+
 		return w.releaseHeldSlot(ctx, now)
 	})
 	if err != nil {
@@ -228,7 +254,45 @@ func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 		w.notifier.QueueChanged(ctx, id)
 	}
 
+	for _, c := range canceled {
+		w.notifier.QueueChanged(ctx, c.requestID)
+		w.notifier.MapChanged(ctx, c.projectID)
+		removeLeftFolder(ctx, w.clients.Folders, c.folder)
+	}
+
 	return nil
+}
+
+// canceledLeft は、起動の回復処理で取り消し済みにした依頼と、確定の後に消す作りかけのフォルダ。
+type canceledLeft struct {
+	requestID string
+	projectID string
+	folder    string
+}
+
+// cancelLeftCanceling は、取り消し中のまま残った依頼を取り消し済みにし、作成中の動画の行を消す。
+func (w *QueueWorker) cancelLeftCanceling(ctx context.Context, now time.Time) ([]canceledLeft, error) {
+	left, err := w.records.Requests.ListByState(ctx, request.StateCanceling)
+	if err != nil {
+		return nil, fmt.Errorf("list canceling requests: %w", err)
+	}
+
+	out := make([]canceledLeft, 0, len(left))
+
+	for _, r := range left {
+		folder, err := w.finishCancel(ctx, r, now)
+		if err != nil {
+			return nil, err
+		}
+
+		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
+			return nil, fmt.Errorf("cancel left request: %w", err)
+		}
+
+		out = append(out, canceledLeft{requestID: r.ID().String(), projectID: r.ProjectID().String(), folder: folder})
+	}
+
+	return out, nil
 }
 
 // drain は、取り出せる依頼が無くなるか ctx が止まるまで、1本ずつ作る。道具を確かめられないか記録を読み書きできなければ、
@@ -283,21 +347,33 @@ func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("list settings: %w", err)
 	}
 
+	// 取り出しを確定する前に、実行を止める関数を覚えておく。確定した直後に取り消されても、Cancel がこの実行を止められるように
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	w.mu.Lock()
+	w.running = &runProgress{requestID: picked.ID(), stage: request.StageScript, cancel: cancel}
+	w.mu.Unlock()
+
 	r, err := w.claim(
 		ctx,
 		picked.ID(),
 		appsetting.AutoAdvanceQueue(findSetting(settings, appsetting.KeyAutoAdvanceQueue)),
 	)
-	if errors.Is(err, errClaimLost) {
-		return false, nil
-	}
-
 	if err != nil {
+		w.mu.Lock()
+		w.running = nil
+		w.mu.Unlock()
+
+		if errors.Is(err, errClaimLost) {
+			return false, nil
+		}
+
 		return false, err
 	}
 
 	w.notifier.QueueChanged(ctx, r.ID().String())
-	w.execute(ctx, r)
+	w.execute(ctx, runCtx, r)
 
 	return true, nil
 }
@@ -453,15 +529,12 @@ func (w *QueueWorker) claim(ctx context.Context, id request.ID, autoAdvance bool
 	return claimed, nil
 }
 
-// execute は、取り出した依頼を種類に応じて実行し、結果を保存する。保存は ctx が止まっていても行う。
-func (w *QueueWorker) execute(ctx context.Context, r *request.Request) {
-	w.mu.Lock()
-	w.running = &runProgress{requestID: r.ID(), stage: request.StageScript}
-	w.mu.Unlock()
-
+// execute は、取り出した依頼を種類に応じて runCtx で実行し、結果を保存する。保存は ctx が止まっていても行う。
+// runCtx は ctx から作った依頼の実行の ctx で、取り消しで止まる。
+func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 	var o outcome
 	if r.Kind() == request.KindRootCreate {
-		o = w.runAgent(ctx, r)
+		o = w.runAgent(runCtx, ctx.Done(), r)
 	} else {
 		o = outcome{kind: outcomeFailed, summary: summaryNoKind}
 	}
@@ -482,7 +555,7 @@ func (w *QueueWorker) execute(ctx context.Context, r *request.Request) {
 
 // runAgent は、作成の AI のセッションで指示文を送り、作り終えたら出力先のフォルダを確かめる
 // （設計書の「作成のAIのセッションで指示文を送る」）。
-func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome {
+func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r *request.Request) outcome {
 	p, err := w.records.Projects.FindByID(ctx, r.ProjectID())
 	if err != nil {
 		return failed(fmt.Sprintf("プロジェクトを読めない: %v", err))
@@ -519,11 +592,16 @@ func (w *QueueWorker) runAgent(ctx context.Context, r *request.Request) outcome 
 		Cwd:          p.FolderPath(),
 		OutputFolder: folder,
 		Text:         r.Prompt(folder, p.Voice()),
+		Shutdown:     shutdown,
 		RequestID:    r.ID().String(),
 		ToolKey:      key,
 	}, func(u AgentUpdate) { w.recordUpdate(ctx, r.ID(), u) })
 
 	if ctx.Err() != nil {
+		if errors.Is(context.Cause(ctx), ErrRequestCanceled) {
+			return outcome{kind: outcomeCanceled, summary: summaryCanceled}
+		}
+
 		return failed(summaryShutdown)
 	}
 
@@ -627,8 +705,14 @@ func (w *QueueWorker) recordUpdate(ctx context.Context, id request.ID, u AgentUp
 }
 
 // finish は、1つのトランザクションで、結果と依頼の状態を保存し、実行枠を空ける（設計書の「作成の処理役が依頼を1本ずつ処理する」の8・9と6）。
+// 実行の間に取り消し中になっていたら、結果にかかわらず取り消し済みにし（遷移「canceling → canceled（実行が止まった）」。
+// 設計書の確認「取り消しが先にコミットされた場合、依頼はcanceled、動画の行とフォルダが消え、帯は出ない」）、
+// 作成中の動画の行を消して、確定の後に作りかけのフォルダを消す。
 func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o outcome) error {
-	var projectID string
+	var (
+		projectID string
+		folder    string
+	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
 		r, err := w.records.Requests.FindByID(ctx, claimed.ID())
@@ -638,7 +722,8 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 
 		now := w.now()
 
-		if err = w.settle(ctx, r, o, now); err != nil {
+		o, folder, err = w.settleOrCancel(ctx, r, o, now)
+		if err != nil {
 			return err
 		}
 
@@ -672,6 +757,9 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	switch o.kind {
 	case outcomeDone:
 		w.notifier.MapChanged(ctx, projectID)
+	case outcomeCanceled:
+		w.notifier.MapChanged(ctx, projectID)
+		removeLeftFolder(ctx, w.clients.Folders, folder)
 	case outcomePostponed:
 		w.mu.Lock()
 		w.limits[agentconnection.Agent(claimed.Agent())] = o.resetAt
@@ -714,7 +802,7 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		return w.appendLog(ctx, r.ID(), requestlog.LevelWarn,
 			"作成のAIが利用の上限に当たったため待ちに戻した。戻る時刻: "+o.resetAt.Format(time.RFC3339))
 
-	case outcomeFailed:
+	case outcomeFailed, outcomeCanceled:
 	}
 
 	if err := r.Fail(o.summary, now); err != nil {
@@ -722,6 +810,42 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 	}
 
 	return w.appendLog(ctx, r.ID(), requestlog.LevelError, o.summary)
+}
+
+// settleOrCancel は、取り消し中なら結果にかかわらず取り消し済みにして、取り消しの結果と作りかけのフォルダを返す。
+// 取り消し中でなければ、結果に応じて次の状態にし（settle）、結果をそのまま返す。
+func (w *QueueWorker) settleOrCancel(
+	ctx context.Context,
+	r *request.Request,
+	o outcome,
+	now time.Time,
+) (outcome, string, error) {
+	if r.State() != request.StateCanceling {
+		return o, "", w.settle(ctx, r, o, now)
+	}
+
+	folder, err := w.finishCancel(ctx, r, now)
+
+	return outcome{kind: outcomeCanceled}, folder, err
+}
+
+// finishCancel は、取り消し中の依頼を取り消し済みにし、作成中の動画の行を消してログを書き、作りかけのフォルダの絶対パスを返す
+// （遷移「canceling → canceled（実行が止まった）」の後始末）。状態は呼び手が保存する。
+func (w *QueueWorker) finishCancel(ctx context.Context, r *request.Request, now time.Time) (string, error) {
+	if err := r.FinishCancel(now); err != nil {
+		return "", err
+	}
+
+	folder, err := discardMakingVideo(ctx, w.records.Projects, w.records.Videos, r)
+	if err != nil {
+		return "", err
+	}
+
+	if err = w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "取り消した"); err != nil {
+		return "", err
+	}
+
+	return folder, nil
 }
 
 // stopIdleVoiceServer は、作成の AI の作成が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める

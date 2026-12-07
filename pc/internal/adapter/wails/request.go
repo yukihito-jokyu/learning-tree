@@ -13,6 +13,7 @@ type requestUsecase interface {
 	Reorder(ctx context.Context, in usecase.ReorderRequestInput) (*usecase.ReorderRequestOutput, error)
 	Update(ctx context.Context, in usecase.UpdateRequestInput) (*usecase.UpdateRequestOutput, error)
 	SwitchAgent(ctx context.Context, in usecase.SwitchAgentRequestInput) (*usecase.SwitchAgentRequestOutput, error)
+	Cancel(ctx context.Context, in usecase.CancelRequestInput) (*usecase.CancelRequestOutput, error)
 }
 
 // RequestService は画面から呼ぶ作成の依頼の操作。
@@ -97,6 +98,19 @@ func (s *RequestService) SwitchAgent(
 	}
 
 	res := SwitchAgentRequestResponse(*out)
+
+	return &res, nil
+}
+
+// Cancel は、依頼を取り消す（設計書の「依頼を取り消す」）。待ちと失敗はすぐ取り消し済みにし、作成中は取り消し中にして処理役に止めさせる。
+// 入力と usecase の入力は同じ項目なので、型の変換で渡す。
+func (s *RequestService) Cancel(ctx context.Context, req CancelRequestRequest) (*CancelRequestResponse, error) {
+	out, err := s.uc.Cancel(ctx, usecase.CancelRequestInput(req))
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	res := CancelRequestResponse(*out)
 
 	return &res, nil
 }

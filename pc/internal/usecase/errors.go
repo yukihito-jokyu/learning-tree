@@ -15,6 +15,10 @@ import (
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
 var ErrRevisionConflict = errors.New("usecase: revision conflict")
 
+// ErrRequestCanceled は、学習者が作成中の依頼を取り消したことを表す。処理役が依頼の実行の ctx を止めるときの理由
+// （context.Cause）にし、作成の AI のつなぎが、PC アプリの終了と見分けて待ち時間を決める（AgentSessionClient の Prompt）。
+var ErrRequestCanceled = errors.New("usecase: request canceled")
+
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
 // 設計書の声の道具（「声の道具：この依頼の声と使える声を返す」など）の TTS_NOT_READY と同じ意味なので、名前をそのまま使う。
 const codeTTSNotReady = "TTS_NOT_READY"

@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Cancel は、依頼を取り消す（設計書の「依頼を取り消す」）。待ちと失敗はすぐ取り消し済みにし、作成中は取り消し中にして処理役に止めさせる。
+ * 入力と usecase の入力は同じ項目なので、型の変換で渡す。
+ */
+export function Cancel(req: $models.CancelRequestRequest): $CancellablePromise<$models.CancelRequestResponse | null> {
+    return $Call.ByID(347065732, req);
+}
+
+/**
  * Create は、依頼を作って作成キューに入れる（設計書の「作成キューに入れる依頼を作る」）。
  */
 export function Create(req: $models.CreateRequestRequest): $CancellablePromise<$models.CreateRequestResponse | null> {

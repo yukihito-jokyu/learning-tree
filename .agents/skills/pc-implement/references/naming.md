@@ -165,6 +165,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
+| 依頼を取り消す | `request` | `Cancel` | `useCancelRequestMutation` |
+| 作成のAIに取り消しを送る（処理役へ停止を伝える。取り消し中にした依頼の実行を止める） | `queue_worker` | `Cancel` | —（依頼を取り消す usecase が `QueueCanceler` で呼ぶ） |
+| 作成のAIに取り消しを送る（処理役へ停止を伝える port と、作成のAIの ctx を止めた理由）。人が決めた（2026-12-07、PR #180） | `queue_worker` | `QueueCanceler`（usecase の port）・`ErrRequestCanceled`（`context.Cause` で取り消しと終了を分ける） | — |
+| 依頼を取り消す（待ち・失敗の作りかけの動画の行を消す）。人が決めた（2026-12-07、PR #180） | `video` | `VideoRepository.DeleteMaking` | — |
+| 依頼の状態を条件付きの更新で書く（取り出し・取り消し・結果の保存）。人が決めた（2026-12-07、PR #180） | `request` | `RequestRepository.UpdateState` | — |
+| 依頼の usecase に渡す外とのつなぎをまとめる（`NewRequestUsecase` の引数。処理役を起こす・進みを読む・止める・フォルダ）。人が決めた（2026-12-07、PR #180） | `request` | `RequestClients`（`Waker`・`Progress`・`Canceler`・`Folders`） | — |
 | 作成のAIの許可の要求に答える（interfaces.md の IF021。要求と答えの型は `PermissionRequest`・`PermissionResponse`） | `agent_connection` | `RespondPermission`（domain の関数。`adapter/acp` が許可の要求を受けて呼ぶ） | — |
 | 作成キューの項目のログ（ui.md の「作成キュー」の項目の「ログ」） | `request_log` | `List` | —（`requestLogQueryOptions` で読む） |
 | 声の画面の値を読む（VoiceService.Page） | `voice` | `Page` | —（`voicePageQueryOptions` で読む） |

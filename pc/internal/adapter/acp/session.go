@@ -25,6 +25,8 @@ const (
 	// cancelWait は、session/cancel を送ってから session/prompt が返るのを待つ上限（終了の手順8の5秒）。
 	// 過ぎても返らなければ部品を止める。
 	cancelWait = 5 * time.Second
+	// requestCancelWait は、学習者が依頼を取り消したときに待つ上限（設計書の「作成のAIに取り消しを送る」の10秒）。
+	requestCancelWait = 10 * time.Second
 	// setupTimeout は、session/new と session/set_mode の答えを待つ上限。
 	setupTimeout = 60 * time.Second
 	// keyFileMode は、一度だけの鍵のファイルの権限。学習者だけが読める。
@@ -181,19 +183,50 @@ func runSession(
 	//nolint:errcheck // 送れなくても、この後に待ってから部品を止めるので結果は同じ
 	_ = lc.conv.conn.Cancel(context.WithoutCancel(ctx), sdk.CancelNotification{SessionId: id})
 
-	wait := time.NewTimer(cancelWait)
-	defer wait.Stop()
-
-	select {
-	case <-answers:
-	case <-lc.proc.exited:
-	case <-wait.C:
-	}
+	waitStopped(answers, lc.proc.exited, cancelWaitOf(ctx), in.Shutdown)
 
 	s.flush()
 	lc.kill()
 
 	return &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled), Rejected: s.rejected()}, nil
+}
+
+// waitStopped は、session/cancel を送った後、答え（answers）か部品の終わり（exited）を、上限 first まで待つ。
+// 待っている間に PC アプリの終了（shutdown）が来たら、上限を待ち始めた時から終了の手順8の5秒（cancelWait）に縮める。
+// 依頼の取り消しの10秒を待っている間に閉じても、終了の5秒を守るため。
+func waitStopped[T any](answers <-chan T, exited <-chan struct{}, first time.Duration, shutdown <-chan struct{}) {
+	start := time.Now()
+
+	wait := time.NewTimer(first)
+	defer wait.Stop()
+
+	for {
+		select {
+		case <-answers:
+			return
+		case <-exited:
+			return
+		case <-wait.C:
+			return
+		case <-shutdown:
+			// 2度目は見ない（閉じた通り道は何度でも受け取れるため）
+			shutdown = nil
+
+			if left := cancelWait - time.Since(start); left < first-time.Since(start) {
+				wait.Reset(max(left, 0))
+			}
+		}
+	}
+}
+
+// cancelWaitOf は、セッションを止めてから返るのを待つ上限を返す。ctx を止めた理由が依頼の取り消しなら10秒、
+// ほか（PC アプリの終了・許可の要求を断った）は5秒にする。
+func cancelWaitOf(ctx context.Context) time.Duration {
+	if errors.Is(context.Cause(ctx), usecase.ErrRequestCanceled) {
+		return requestCancelWait
+	}
+
+	return cancelWait
 }
 
 // openSession は、session/new で作業の場所を渡してセッションを開き、session/set_mode でモードを決める。

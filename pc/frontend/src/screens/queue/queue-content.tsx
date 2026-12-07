@@ -2,19 +2,36 @@ import type { RequestResponse } from "../../../bindings/github.com/yukihito-joky
 import { EmptyState } from "@learning-tree/ui/components/empty-state";
 import { SegmentedControl } from "@learning-tree/ui/components/segmented-control";
 import { ClockIcon } from "@learning-tree/ui/icons/clock";
+import { QueueCancelNotice } from "./queue-cancel";
 import { QueueDetail } from "./queue-detail";
 import { QueueTable } from "./queue-table";
 import { queueFilters, useQueue } from "./use-queue";
+import { useQueueCancelNotice } from "./use-queue-cancel";
 
 type QueueContentProps = {
   requests: readonly RequestResponse[];
 };
 
-// 依頼のある作成キューの中身。絞り込みと件数の下に、依頼の一覧と選んだ依頼の中身を並べる
+// 読めた作成キューの中身。絞り込みと件数の下に、依頼の一覧と選んだ依頼の中身を並べる。依頼が1つも無ければ空の画面にする。
+// 取り消せずに閉じたときの誤りは、右の枠が別の依頼に替わっても、一覧が空になっても残るよう、ここで持っていちばん上に出す
 export function QueueContent({ requests }: QueueContentProps) {
-  const { filter, changeFilter, rows, selected, select } = useQueue(requests);
+  const cancelNotice = useQueueCancelNotice();
+  const { filter, changeFilter, rows, selected, select } = useQueue(requests, cancelNotice.clear);
+  if (requests.length === 0) {
+    return (
+      <>
+        <QueueCancelNotice notice={cancelNotice} />
+        <EmptyState
+          icon={<ClockIcon className="size-8" />}
+          title="ここに出る依頼はありません"
+          description="プロジェクトのマップの「動画を作る」で頼むと、ここに入ります。"
+        />
+      </>
+    );
+  }
   return (
     <>
+      <QueueCancelNotice notice={cancelNotice} />
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl
           legend="絞り込み"
@@ -37,7 +54,7 @@ export function QueueContent({ requests }: QueueContentProps) {
           <section aria-label="依頼の一覧" className="min-w-0 grow-999 basis-140">
             <QueueTable rows={rows} selectedId={selected.request.id} onSelect={select} />
           </section>
-          <QueueDetail requests={requests} row={selected} />
+          <QueueDetail requests={requests} row={selected} cancelNotice={cancelNotice} />
         </div>
       )}
     </>

@@ -352,8 +352,7 @@ func newReorderUsecase(db *sql.DB) *usecase.RequestUsecase {
 		usecase.RequestRecords{Requests: NewRequestRepository(db)},
 		NewTxManager(db),
 		nopNotifier{},
-		nopNotifier{},
-		nopNotifier{},
+		usecase.RequestClients{Waker: nopNotifier{}, Progress: nopNotifier{}},
 	)
 }
 

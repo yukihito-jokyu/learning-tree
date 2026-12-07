@@ -1,8 +1,8 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
-import type { RequestResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { QueueAgentSwitch } from "./queue-agent-switch";
+import { QueueCancel } from "./queue-cancel";
 import { QueueInstructionEdit } from "./queue-instruction-edit";
 import { QueueReorder } from "./queue-reorder";
 import type { QueueRow } from "./use-queue";
@@ -11,17 +11,20 @@ import { useQueueDetail } from "./use-queue-detail";
 
 type QueueDetailProps = {
   // 作成キューのすべての依頼。順番を変えるときに、待ちのいちばん上か下かを数えるのに使う
-  requests: readonly RequestResponse[];
+  requests: ReadonlyArray<QueueRow["request"]>;
   row: QueueRow;
+  // 取り消せずに閉じたときの誤りの置き場（QueueContent が持つ）
+  cancelNotice: Parameters<typeof QueueCancel>[0]["notice"];
 };
 
 // 選んだ依頼の中身。並びはデザインの Queue.dc.html の右の枠。失敗は error_summary を、作成中は段階・始まってからの時間・
 // 作成の AI の最後の1行を、待ちで AI とつながっていないときと上限のときはその旨と戻る時刻を示す（ui.md の「表示状態」）。
-// 待ちの依頼には「順番を変える」「指示文を直す」「AIを変える」を出す。ほかの操作（取り消す・もう一度試す）は、それぞれの issue で足す。
-// 下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べ、デザインに無い「AIを変える」はその下に置く
-export function QueueDetail({ requests, row }: QueueDetailProps) {
+// 待ちの依頼には「順番を変える」「指示文を直す」「AIを変える」を、待ち・作成中・失敗の依頼には「依頼を取り消す」を出す。
+// もう一度試すは、その issue で足す。下の操作の区画は、デザインどおり「指示文を直す」と「ログを見る」を同じ行に並べ、
+// デザインに無い「AIを変える」はその下に、「依頼を取り消す」はデザインどおりいちばん下に置く
+export function QueueDetail({ requests, row, cancelNotice }: QueueDetailProps) {
   const { request } = row;
-  const { facts, running, waiting, log } = useQueueDetail(row);
+  const { facts, running, waiting, log, titleId } = useQueueDetail(row);
   return (
     <aside
       aria-label="選んだ依頼"
@@ -31,7 +34,14 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
         {row.status.label}
       </Badge>
       <div className="flex flex-col gap-1">
-        <h2 className="text-heading">{row.title}</h2>
+        {/* 取り消し中にした後のフォーカスの行き先。Tab では止まらない */}
+        <h2
+          id={titleId}
+          tabIndex={-1}
+          className="rounded-sm text-heading outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {row.title}
+        </h2>
         <span className="text-caption text-muted-foreground">{row.detail}</span>
       </div>
       {request.state === "failed" && request.errorSummary !== null ? (
@@ -80,6 +90,7 @@ export function QueueDetail({ requests, row }: QueueDetailProps) {
         </div>
         <QueueAgentSwitch key={`agent-${request.id}`} request={request} />
         {log.open ? <QueueLog id="queue-log" log={log} /> : null}
+        <QueueCancel key={`cancel-${request.id}`} request={request} title={row.title} notice={cancelNotice} />
       </div>
     </aside>
   );

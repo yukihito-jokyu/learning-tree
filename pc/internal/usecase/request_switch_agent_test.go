@@ -116,8 +116,7 @@ func TestRequestUsecase_SwitchAgent(t *testing.T) {
 				RequestRecords{Requests: requests},
 				recordingTxManager{},
 				notifier,
-				&fakeQueueWaker{},
-				&fakeQueueWaker{},
+				RequestClients{Waker: &fakeQueueWaker{}, Progress: &fakeQueueWaker{}},
 			)
 
 			got, err := uc.SwitchAgent(t.Context(), SwitchAgentRequestInput{

@@ -113,6 +113,8 @@ type VideoRepository interface {
 	LatestRootTitle(ctx context.Context, projectID project.ID) (string, error)
 	// CountByProject は、プロジェクトの削除していない元の動画と派生の本数を、この順に返す。
 	CountByProject(ctx context.Context, projectID project.ID) (int64, int64, error)
+	// DeleteMaking は、作成中（making）の動画の行を消す。作成中の行が無ければ video.ErrNotFound を返す。
+	DeleteMaking(ctx context.Context, id video.ID) error
 }
 
 // RequestRepository は作成の依頼の記録。
@@ -138,6 +140,9 @@ type RequestRepository interface {
 	// UpdateAgent は、待ちのままで保存した版が r.Revision() - 1 のときだけ、作成の AI と版を書き換える。
 	// 待ちでないか版が違えば ErrRevisionConflict を返す。
 	UpdateAgent(ctx context.Context, r *request.Request) error
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・版を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	UpdateState(ctx context.Context, r *request.Request) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
@@ -189,6 +194,12 @@ type QueueWaker interface {
 	Wake()
 }
 
+// QueueCanceler は、作成の処理役に、取り消し中にした依頼の実行を止めるよう伝える（設計書の「依頼を取り消す」の「処理役へ停止を伝える」）。
+type QueueCanceler interface {
+	// Cancel は、id の依頼を実行していれば止め始めて、すぐ戻る。実行していなければ何もしない。2回呼んでも1回と同じ。
+	Cancel(id request.ID)
+}
+
 // RequestQueueRepository は、作成の処理役が依頼を取り出し、終えるのに使う依頼の記録。
 type RequestQueueRepository interface {
 	// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
@@ -232,6 +243,9 @@ type AgentPrompt struct {
 	OutputFolder string
 	// Text は指示文の写しと、出力先のフォルダを書いた決まった文をつなげたもの。
 	Text string
+	// Shutdown は PC アプリの終了で閉じる。依頼の取り消しで止めた後の10秒の待ちの間に閉じたら、取り消しを始めた時から
+	// 終了の手順8の5秒で打ち切る。nil なら見ない。
+	Shutdown <-chan struct{}
 	// RequestID と ToolKey は、アプリの道具のサーバーに渡す依頼の ID と一度だけの鍵（設計書の「作成のAIにアプリの道具を提供する」）。
 	RequestID string
 	ToolKey   string
@@ -267,7 +281,10 @@ type AgentSessionClient interface {
 	// Connected は、agent の接続がつながっていて、セッションを開けるかを返す。
 	Connected(agent agentconnection.Agent) bool
 	// Prompt は、新しいセッションを開いてモードを決め、指示文を送り、答えが返るまで待つ。進み具合は onUpdate で渡す。
-	// ctx を止めると session/cancel を送り、待ってから部品を止める。答えを返せなかったときは *agentconnection.SessionError を返す。
+	// ctx を止めると session/cancel を送り、待ってから部品を止める。待つのは、ctx を止めた理由（context.Cause）が
+	// ErrRequestCanceled なら依頼の取り消しの10秒、ほかは PC アプリの終了の手順8の5秒（設計書の「作成のAIに取り消しを送る」）。
+	// 10秒の待ちの間に in.Shutdown が閉じたら、取り消しを始めた時から5秒で打ち切る。
+	// 答えを返せなかったときは *agentconnection.SessionError を返す。
 	Prompt(ctx context.Context, in AgentPrompt, onUpdate func(AgentUpdate)) (*AgentResult, error)
 }
 

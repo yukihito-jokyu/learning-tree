@@ -34,6 +34,20 @@ export interface AppSettingResponse {
 }
 
 /**
+ * CancelRequestRequest は、依頼を取り消すときの入力（設計書の「依頼を取り消す」の request_id）。
+ */
+export interface CancelRequestRequest {
+    "requestId": string;
+}
+
+/**
+ * CancelRequestResponse は、取り消した後の依頼の状態（設計書の canceled_now は canceled、cancel_started は canceling）。
+ */
+export interface CancelRequestResponse {
+    "state": string;
+}
+
+/**
  * CheckRecordingRequest は、録音を確かめるときの入力（設計書の「録音を確かめる（VoiceService.CheckRecording）」）。
  * Recording は録音のバイト列の base64（20MiBまで）、Ext は webm・mp4・m4a・wav・mp3・ogg・aac のどれか（先頭の . を除く）。
  */

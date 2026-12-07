@@ -176,7 +176,8 @@ func TestRequestUsecase_Create(t *testing.T) {
 					err:       tt.templatesErr,
 				},
 				Settings: &fakeAppSettingRepository{settings: settings, err: tt.settingsErr},
-			}, recordingTxManager{commitErr: tt.commitErr}, notifier, notifier, &fakeQueueWaker{})
+			}, recordingTxManager{commitErr: tt.commitErr}, notifier,
+				RequestClients{Waker: notifier, Progress: &fakeQueueWaker{}})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Create(t.Context(), tt.input)
@@ -298,8 +299,7 @@ func TestRequestUsecase_List(t *testing.T) {
 				RequestRecords{Requests: &fakeRequestRepository{queued: tt.queued, err: tt.repoErr}},
 				fakeTxManager{},
 				&fakeNotifier{},
-				&fakeQueueWaker{},
-				&fakeQueueWaker{progress: tt.progress},
+				RequestClients{Waker: &fakeQueueWaker{}, Progress: &fakeQueueWaker{progress: tt.progress}},
 			)
 
 			got, err := uc.List(t.Context())

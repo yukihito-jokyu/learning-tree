@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
@@ -100,6 +101,16 @@ type SwitchAgentRequestOutput struct {
 	QueuePosition int64
 }
 
+// CancelRequestInput は、依頼を取り消すときの入力（設計書の「依頼を取り消す」）。
+type CancelRequestInput struct {
+	RequestID string
+}
+
+// CancelRequestOutput は、取り消した後の依頼の状態。すぐ取り消したら canceled、作成中を止め始めたら canceling。
+type CancelRequestOutput struct {
+	State string
+}
+
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
@@ -111,7 +122,21 @@ type RequestUsecase struct {
 	notifier  Notifier
 	waker     QueueWaker
 	progress  QueueProgressReader
+	canceler  QueueCanceler
+	folders   FolderClient
 	now       func() time.Time
+}
+
+// RequestClients は、RequestUsecase が頼む作成の処理役と OS のフォルダ。
+type RequestClients struct {
+	// Waker は、依頼を足した後に作成の処理役を起こす。
+	Waker QueueWaker
+	// Progress は、一覧に入れる作成の処理役の様子を読む。
+	Progress QueueProgressReader
+	// Canceler は、取り消し中にした依頼の実行を止めるよう処理役に伝える。
+	Canceler QueueCanceler
+	// Folders は、取り消し済みにした依頼の作りかけのフォルダを消す。
+	Folders FolderClient
 }
 
 // RequestRecords は、RequestUsecase が読み書きする記録。
@@ -124,14 +149,12 @@ type RequestRecords struct {
 	Settings  AppSettingRepository
 }
 
-// NewRequestUsecase は RequestUsecase を作る。waker は、依頼を足した後に作成の処理役を起こす。progress は、一覧に入れる
-// 作成の処理役の様子を読む。
+// NewRequestUsecase は RequestUsecase を作る。
 func NewRequestUsecase(
 	records RequestRecords,
 	tx TxManager,
 	notifier Notifier,
-	waker QueueWaker,
-	progress QueueProgressReader,
+	clients RequestClients,
 ) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
@@ -141,8 +164,10 @@ func NewRequestUsecase(
 		settings:  records.Settings,
 		tx:        tx,
 		notifier:  notifier,
-		waker:     waker,
-		progress:  progress,
+		waker:     clients.Waker,
+		progress:  clients.Progress,
+		canceler:  clients.Canceler,
+		folders:   clients.Folders,
 		now:       time.Now,
 	}
 }
@@ -333,6 +358,118 @@ func (uc *RequestUsecase) SwitchAgent(
 	return editWaiting(ctx, uc, id, func(ctx context.Context) (*SwitchAgentRequestOutput, error) {
 		return uc.replaceAgent(ctx, id, in.ExpectedRevision, agent)
 	})
+}
+
+// Cancel は、依頼を取り消す（設計書の「依頼を取り消す」）。ID の形を先に確かめ、1つのトランザクションの中で、依頼の有無、状態の順に
+// 確かめる。待ちと失敗は取り消し済みにし、同じトランザクションで作成中の動画の行を消して、確定の後に作りかけのフォルダを消し、
+// 作成キューとマップが変わったことを知らせる。作成中は取り消し中にし（実行枠は持ったまま）、確定の後に作成キューが変わったことを
+// 知らせて、処理役へ止めるよう伝える。取り消し済みにするのは処理役が止まった後（QueueWorker）。
+// 取り消し中への送り直しは、記録を変えず、知らせも止める指示も送らずに canceling を返す（二重に止めない）。
+// 完了と取り消し済みは、今の状態を付けた *StateConflictError を返す。
+// 状態は版を見た条件付きの更新で書くので、読んだ後に処理役が先に状態を変えていたら ErrRevisionConflict を返し、記録を変えない。
+func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*CancelRequestOutput, error) {
+	id, err := request.ParseID(in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		r       *request.Request
+		changed bool
+		folder  string
+	)
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		var txErr error
+
+		r, txErr = uc.requests.FindByID(ctx, id)
+		if txErr != nil {
+			return fmt.Errorf("find request: %w", txErr)
+		}
+
+		if r.State() == request.StateCanceling {
+			return nil
+		}
+
+		if txErr = r.Cancel(uc.now()); txErr != nil {
+			return &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		if txErr = uc.requests.UpdateState(ctx, r); txErr != nil {
+			return fmt.Errorf("cancel request: %w", txErr)
+		}
+
+		changed = true
+
+		if r.State() != request.StateCanceled {
+			return nil
+		}
+
+		folder, txErr = discardMakingVideo(ctx, uc.projects, uc.videos, r)
+
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if changed {
+		uc.notifier.QueueChanged(ctx, id.String())
+	}
+
+	switch {
+	case changed && r.State() == request.StateCanceling:
+		uc.canceler.Cancel(id)
+	case r.State() == request.StateCanceled:
+		uc.notifier.MapChanged(ctx, r.ProjectID().String())
+		removeLeftFolder(ctx, uc.folders, folder)
+	}
+
+	return &CancelRequestOutput{State: string(r.State())}, nil
+}
+
+// discardMakingVideo は、取り消し済みにした作成の依頼の、作成中の動画の行を消し、作りかけのフォルダの絶対パスを返す
+// （遷移「waiting → canceled」「failed → canceled」「canceling → canceled」の後始末）。フォルダはトランザクションの外で消す。
+// 動画を持たない依頼と、もう動画の行が無い依頼は、何も消さずに空を返す。
+func discardMakingVideo(
+	ctx context.Context,
+	projects ProjectRepository,
+	videos VideoRepository,
+	r *request.Request,
+) (string, error) {
+	if r.VideoID() == "" {
+		return "", nil
+	}
+
+	v, err := videos.FindByID(ctx, r.VideoID())
+	if errors.Is(err, video.ErrNotFound) {
+		return "", nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("find video: %w", err)
+	}
+
+	p, err := projects.FindByID(ctx, r.ProjectID())
+	if err != nil {
+		return "", fmt.Errorf("find project: %w", err)
+	}
+
+	if err = videos.DeleteMaking(ctx, v.ID()); err != nil {
+		return "", fmt.Errorf("delete making video: %w", err)
+	}
+
+	return filepath.Join(p.FolderPath(), filepath.FromSlash(v.FolderName())), nil
+}
+
+// removeLeftFolder は、取り消し済みにした依頼の作りかけのフォルダを消す。folder が空なら何もしない。
+// 記録は確定しているので、消せなくても取り消しは成り立つ。残ったフォルダは動画の行が無いので、ほかの依頼に使われない。
+func removeLeftFolder(ctx context.Context, folders FolderClient, folder string) {
+	if folder == "" {
+		return
+	}
+
+	_ = folders.RemoveAll(ctx, folder) //nolint:errcheck // 確定の後の片付けで、失敗しても記録と答えは変わらない
 }
 
 // editWaiting は、待ちの依頼を変える edit を1つのトランザクションの中で流し、確定の後に、作成キューが変わったことを知らせる。
