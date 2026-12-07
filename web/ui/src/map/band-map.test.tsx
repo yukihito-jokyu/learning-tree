@@ -198,6 +198,14 @@ describe("BandMap の操作", () => {
     expect(screen.getByText("root").classList).toContain("max-w-[calc(100%-14rem)]");
   });
 
+  it("マップの幅は、帯の上の行の幅の下限（480px）に「…」の一覧の分（224px）を足した幅より狭くしない", () => {
+    const { container } = render(
+      <BandMap lanes={[root, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+    );
+    // 派生の帯は 30秒（60px）から始まるので、60 + 480 + 224 = 764px
+    expect(container.querySelector("svg")?.getAttribute("width")).toBe("764");
+  });
+
   it("帯を押した位置の時刻から再生を頼む", () => {
     const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
     render(<BandMap lanes={[root]} onPlay={onPlay} />);

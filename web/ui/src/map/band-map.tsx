@@ -14,6 +14,8 @@ export type BandMapCut = { id: string; atMs: number; time: string; label: string
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
 // making は作成中で、灰色の点線で描く。playing は再生の枠で開いている帯で、枠をブランドの青にする。
 // headMs は再生位置の印を出す、帯の中の時刻（出さなければ null）。header は帯の上の行に出す題などで、使う側が組む。
+// 行の幅は箱より 14rem（「…」の一覧と間）狭く、はみ出した所は切れるので、使う側は切ってよい文（題）に min-w-0 truncate を付け、
+// 札など切ってはいけないものに shrink-0 を付ける。
 // menu は帯の上の行の題の右に出す「…」の Menu で、出さなければ null。帯と切り出し点の Shift+F10 でも開く。
 // Menu の align は start にする（一覧を「…」の左にそろえて右へ開く。行の箱はその向きで切れないように空ける）。
 // playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null
@@ -66,6 +68,8 @@ const childHeaderGap = 8;
 const rootHeaderShift = -4;
 // 帯の上の行の幅の下限と、マップの右の余白
 const headerMinWidth = 480;
+// 帯の上の行の右に空ける「…」の一覧の幅（一覧の min-w-55 と間の gap-1 で 14rem。ブラウザの既定の 1rem の 16px で数える）。行の幅の下限はこれとは別に取る
+const menuListSpace = 224;
 const mapPadding = 24;
 // 切り出し点の時刻の文の箱。輪の右下、帯の下に置く
 const cutTime = { gap: 4, offset: 6, width: 64, height: 20 } as const;
@@ -318,7 +322,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
     Math.max(
       0,
       ...lanes.map((lane) => px(lane.offsetMs + lane.lengthMs) + mapPadding),
-      ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth),
+      ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth + menuListSpace),
     ) || headerMinWidth;
   const height = headerOverhang + lanes.length * laneHeight;
 

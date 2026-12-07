@@ -119,3 +119,45 @@ describe("ProjectBandMap", () => {
     expect(document.activeElement).toBe(band);
   });
 });
+
+describe("ProjectBandMap の帯の上の行", () => {
+  it.each([
+    {
+      name: "作成の失敗",
+      video: {
+        ...root,
+        id: "f",
+        parentVideoId: "r",
+        cutTimeMs: 540_000,
+        term: "埋め込み",
+        state: "making",
+        durationMs: 0,
+        failed: true,
+      },
+      kept: ["「埋め込み」9:00 から", "失敗"],
+    },
+    {
+      name: "切り出し点の確かめと再生中",
+      video: { ...root, id: "n", parentVideoId: "r", cutTimeMs: 540_000, term: "埋め込み", needsCutCheck: true },
+      kept: ["「埋め込み」9:00 から", "切り出し点を確かめてください", "再生中"],
+    },
+  ])("行が狭くても題だけを省略の印で切って全文を title に出し、$name の札は縮ませない", ({ video, kept }) => {
+    render(
+      <ProjectBandMap
+        videos={[root, { ...video, title: "構造体の埋め込みとメソッドの昇格" }]}
+        playingId={video.id}
+        positionMs={0}
+        watchedOf={() => []}
+        onPlay={vi.fn<(item: VideoResponse, startMs: number) => void>()}
+        onRename={vi.fn<(item: VideoResponse) => void>()}
+      />,
+    );
+    const title = screen.getByText("構造体の埋め込みとメソッドの昇格");
+    expect(title.getAttribute("title")).toBe("構造体の埋め込みとメソッドの昇格");
+    expect(title.classList).toContain("truncate");
+    expect(title.classList).toContain("min-w-0");
+    for (const text of kept) {
+      expect(screen.getByText(text).classList).toContain("shrink-0");
+    }
+  });
+});
