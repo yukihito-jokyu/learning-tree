@@ -73,7 +73,9 @@ type fakeFolderClient struct {
 	createErr    error // 設定すると Create がこのエラーを返す
 	removeErr    error // 設定すると Remove がこのエラーを返す
 	removeAllErr error // 設定すると RemoveAll がこのエラーを返す
-	resolveErr   error // 設定すると ResolveInside がこのエラーを返す
+	// removeAllErrs は、パスごとに RemoveAll が返すエラー
+	removeAllErrs map[string]error
+	resolveErr    error // 設定すると ResolveInside がこのエラーを返す
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -109,6 +111,10 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
 	if c.removeAllErr != nil {
 		return c.removeAllErr
+	}
+
+	if err := c.removeAllErrs[path]; err != nil {
+		return err
 	}
 
 	c.removedAll = append(c.removedAll, path)
@@ -609,6 +615,7 @@ type fakeVideoRepository struct {
 	deleteErr        error // 設定すると DeleteMaking がこのエラーを返す
 	renameErr        error // 設定すると Rename がこのエラーを返す
 	softDeleteErr    error // 設定すると Delete がこのエラーを返す
+	deleteGroupErr   error // 設定すると DeleteGroup がこのエラーを返す
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -811,6 +818,102 @@ func (r *fakeVideoRepository) Delete(_ context.Context, v *video.Video) error {
 	r.videos[i] = copyVideo(v)
 
 	return nil
+}
+
+// ListExpiredGroups は、削除した時刻が cutoff 以下のまとまりを、削除した順（同じ時刻なら足した順）に重ねずに返す。
+func (r *fakeVideoRepository) ListExpiredGroups(_ context.Context, cutoff time.Time) ([]video.DeleteGroupID, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	expired := slices.DeleteFunc(slices.Clone(r.videos), func(v *video.Video) bool {
+		return v.State() != video.StateDeleted || v.DeletedAt().After(cutoff)
+	})
+	slices.SortStableFunc(expired, func(a, b *video.Video) int { return a.DeletedAt().Compare(b.DeletedAt()) })
+
+	var groups []video.DeleteGroupID
+
+	for _, v := range expired {
+		if !slices.Contains(groups, v.DeleteGroupID()) {
+			groups = append(groups, v.DeleteGroupID())
+		}
+	}
+
+	return groups, nil
+}
+
+// ListGroupWithDescendants は、まとまりの動画と、切り出し元をたどった子孫（状態を問わない）を足した順に写しで返す。
+func (r *fakeVideoRepository) ListGroupWithDescendants(
+	_ context.Context,
+	group video.DeleteGroupID,
+) ([]*video.Video, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var out []*video.Video
+
+	for _, v := range r.videos {
+		if r.inGroupTree(v, group) {
+			out = append(out, copyVideo(v))
+		}
+	}
+
+	return out, nil
+}
+
+// DeleteGroup は、まとまりの削除した時刻が cutoff 以下の動画と、その子孫を videos から外す（表の ON DELETE CASCADE と同じ）。
+// 外す動画が無ければ video.ErrNotFound を返す。
+func (r *fakeVideoRepository) DeleteGroup(_ context.Context, group video.DeleteGroupID, cutoff time.Time) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.deleteGroupErr != nil {
+		return r.deleteGroupErr
+	}
+
+	if !slices.ContainsFunc(r.videos, func(v *video.Video) bool {
+		return v.State() == video.StateDeleted && v.DeleteGroupID() == group && !v.DeletedAt().After(cutoff)
+	}) {
+		return video.ErrNotFound
+	}
+
+	// 外しながらたどると親を見失うので、先に外す動画を決める
+	gone := map[video.ID]bool{}
+
+	for _, v := range r.videos {
+		if r.inGroupTree(v, group) {
+			gone[v.ID()] = true
+		}
+	}
+
+	r.videos = slices.DeleteFunc(r.videos, func(v *video.Video) bool { return gone[v.ID()] })
+
+	return nil
+}
+
+// inGroupTree は、v がまとまりの動画か、その子孫かを返す。
+func (r *fakeVideoRepository) inGroupTree(v *video.Video, group video.DeleteGroupID) bool {
+	for cur := v; cur != nil; {
+		if cur.DeleteGroupID() == group {
+			return true
+		}
+
+		cut, ok := cur.Cut()
+		if !ok {
+			return false
+		}
+
+		i := slices.IndexFunc(r.videos, func(p *video.Video) bool { return p.ID() == cut.ParentID })
+		if i < 0 {
+			return false
+		}
+
+		cur = r.videos[i]
+	}
+
+	return false
 }
 
 // copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
