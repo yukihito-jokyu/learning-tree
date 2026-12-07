@@ -238,8 +238,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 		},
 		sqlite.NewTxManager(db),
 		notifier,
-		worker,
-		worker,
+		usecase.RequestClients{Waker: worker, Progress: worker, Canceler: worker, Folders: folders},
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
 	// 性能を読む命令は、どの呼び出しが読み始めても、アプリの終了で止める（終了の手順8で取り消す）
@@ -270,7 +269,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
 	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
 	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
-	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
+	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にし、取り消し中の依頼を取り消し済みにする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
 
 	return nil
@@ -327,7 +326,8 @@ type resources struct {
 }
 
 // close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
-// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める）。続けて作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
+// 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める。依頼の取り消しでは10秒待つ。待ち時間は adapter/acp が ctx を止めた
+// 理由で選ぶ）。続けて作成の AI の部品と、起動のときの性能の調べを止め、記録を閉じ、
 // ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error

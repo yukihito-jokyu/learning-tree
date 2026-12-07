@@ -256,6 +256,16 @@ type SwitchAgentRequestResponse struct {
 	QueuePosition int64 `json:"queuePosition"`
 }
 
+// CancelRequestRequest は、依頼を取り消すときの入力（設計書の「依頼を取り消す」の request_id）。
+type CancelRequestRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// CancelRequestResponse は、取り消した後の依頼の状態（設計書の canceled_now は canceled、cancel_started は canceling）。
+type CancelRequestResponse struct {
+	State string `json:"state"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

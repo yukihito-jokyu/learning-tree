@@ -23,6 +23,8 @@ export type {
     AgentConnectionResponse,
     AppSettingListResponse,
     AppSettingResponse,
+    CancelRequestRequest,
+    CancelRequestResponse,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,

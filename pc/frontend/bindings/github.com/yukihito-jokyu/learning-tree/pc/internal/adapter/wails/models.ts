@@ -34,6 +34,20 @@ export interface AppSettingResponse {
 }
 
 /**
+ * CancelRequestRequest は、依頼を取り消すときの入力（設計書の「依頼を取り消す」の request_id）。
+ */
+export interface CancelRequestRequest {
+    "requestId": string;
+}
+
+/**
+ * CancelRequestResponse は、取り消した後の依頼の状態（設計書の canceled_now は canceled、cancel_started は canceling）。
+ */
+export interface CancelRequestResponse {
+    "state": string;
+}
+
+/**
  * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。

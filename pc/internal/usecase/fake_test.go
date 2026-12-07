@@ -533,6 +533,9 @@ type fakeVideoRepository struct {
 	roots, derived   int64
 	err              error // 設定すると全メソッドがこのエラーを返す
 	createErr        error // 設定すると Create がこのエラーを返す
+	deleteErr        error // 設定すると DeleteMaking がこのエラーを返す
+	// deleted は DeleteMaking で消した動画の ID を順に残す
+	deleted []video.ID
 }
 
 func (r *fakeVideoRepository) Create(ctx context.Context, v *video.Video) error {
@@ -603,6 +606,27 @@ func (r *fakeVideoRepository) MarkReady(_ context.Context, v *video.Video) error
 	}
 
 	return ErrRevisionConflict
+}
+
+// DeleteMaking は、作成中の動画を videos から外し、ID を deleted に残す。作成中の動画が無ければ video.ErrNotFound を返す。
+func (r *fakeVideoRepository) DeleteMaking(_ context.Context, id video.ID) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(v *video.Video) bool { return v.ID() == id && v.State() == video.StateMaking })
+	if i < 0 {
+		return video.ErrNotFound
+	}
+
+	r.videos = slices.Delete(r.videos, i, i+1)
+	r.deleted = append(r.deleted, id)
+
+	return nil
 }
 
 // copyVideo は、記録が渡す・受け取る動画を別のものにする（呼び手が変えても記録が変わらないように）。
@@ -861,6 +885,8 @@ type fakeAgentSessionClient struct {
 	block     bool
 	started   chan struct{} // Prompt を呼んだら閉じる（nil なら閉じない）
 	prompts   []AgentPrompt
+	// causes は、block で待っていた Prompt が戻ったときの、ctx を止めた理由（context.Cause）を順に残す
+	causes []error
 }
 
 func (c *fakeAgentSessionClient) Connected(agent agentconnection.Agent) bool {
@@ -892,6 +918,10 @@ func (c *fakeAgentSessionClient) Prompt(
 
 	if block {
 		<-ctx.Done()
+
+		c.mu.Lock()
+		c.causes = append(c.causes, context.Cause(ctx))
+		c.mu.Unlock()
 
 		return nil, fmt.Errorf("prompt: %w", ctx.Err())
 	}
@@ -975,6 +1005,17 @@ type fakeRequestRepository struct {
 	savedInstructions map[request.ID]string
 	// savedAgents は UpdateAgent で書いた作成の AI。依頼の ID ごとに最後に書いたもの
 	savedAgents map[request.ID]request.Agent
+	// stateErr を設定すると UpdateState がこのエラーを返す
+	stateErr error
+	// savedStates は UpdateState で書いた状態と版。依頼の ID ごとに最後に書いたもの
+	savedStates map[request.ID]savedState
+}
+
+// savedState は、UpdateState で書いた状態と版と、トランザクションの中で書いたか。
+type savedState struct {
+	state    request.State
+	revision int64
+	inTx     bool
 }
 
 func (r *fakeRequestRepository) Create(ctx context.Context, req *request.Request) error {
@@ -1130,6 +1171,34 @@ func (r *fakeRequestRepository) UpdateAgent(ctx context.Context, req *request.Re
 	r.savedAgents[req.ID()] = req.Agent()
 
 	return nil
+}
+
+// UpdateState は、書いた状態と版を savedStates に写す。
+func (r *fakeRequestRepository) UpdateState(ctx context.Context, req *request.Request) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.stateErr != nil {
+		return r.stateErr
+	}
+
+	if r.savedStates == nil {
+		r.savedStates = map[request.ID]savedState{}
+	}
+
+	r.savedStates[req.ID()] = savedState{state: req.State(), revision: req.Revision(), inTx: inTx(ctx)}
+
+	return nil
+}
+
+// fakeQueueCanceler は、処理役に止めるよう伝えた依頼の ID を順に残す。
+type fakeQueueCanceler struct {
+	canceled []request.ID
+}
+
+func (c *fakeQueueCanceler) Cancel(id request.ID) {
+	c.canceled = append(c.canceled, id)
 }
 
 // fakeNotifier は、画面への知らせを受けた順に残す。
