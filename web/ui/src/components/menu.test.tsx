@@ -255,18 +255,24 @@ describe("Menu の一覧の向き", () => {
     expect(menu.style.top).toBe("64px");
   });
 
-  it("開いている間に画面を送ると閉じる（一覧が開くボタンから離れないように）", async () => {
+  it.each([
+    { event: "scroll", name: "画面を送る" },
+    { event: "resize", name: "窓の大きさが変わる" },
+  ])("開いている間に$nameと閉じ、フォーカスを開くボタンへ戻す", async ({ event }) => {
     const user = userEvent.setup();
     render(
       <Menu label="Goのメニュー" icon={<EllipsisIcon />}>
         <MenuItem icon={<PencilIcon />}>名前を変える</MenuItem>
       </Menu>,
     );
-    await user.click(screen.getByRole("button", { name: "Goのメニュー" }));
+    const trigger = screen.getByRole("button", { name: "Goのメニュー" });
+    await user.click(trigger);
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
     act(() => {
-      globalThis.dispatchEvent(new Event("scroll"));
+      globalThis.dispatchEvent(new Event(event));
     });
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
@@ -298,6 +304,15 @@ describe("Menu を外から開く", () => {
     renderOpener();
     expect(screen.getByRole("button", { name: "Goのメニュー" }).getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "名前を変える" }));
+  });
+
+  it("画面を送って閉じると、開いた所へフォーカスを戻す", () => {
+    const { from } = renderOpener();
+    act(() => {
+      globalThis.dispatchEvent(new Event("scroll"));
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(from);
   });
 
   it.each([

@@ -77,25 +77,34 @@ function placeList(list: HTMLElement, trigger: HTMLElement, align: "start" | "en
 }
 
 // 開いた一覧を置き、項目へフォーカスを移す。置いた後に画面か置く面が動くと開くボタンから離れるので、
-// 送り（scroll）と窓の大きさの変化で onAway を呼ぶ。返す関数は見張りを外す
+// 送り（scroll）と窓の大きさの変化で、フォーカスを開いた所へ戻してから onAway を呼ぶ。返す関数は見張りを外す
 type ShowListOptions = {
   trigger: HTMLElement | null;
   align: "start" | "end";
   target: FocusTarget;
+  // 閉じたときにフォーカスを戻す所（開いた所）
+  returnTo: () => HTMLElement | null;
   onAway: () => void;
 };
 
-function showList(list: HTMLElement, { trigger, align, target, onAway }: ShowListOptions) {
+function showList(list: HTMLElement, { trigger, align, target, returnTo, onAway }: ShowListOptions) {
   if (trigger !== null) {
     placeList(list, trigger, align);
   }
   const items = menuItems(list);
   (target === "first" ? items.at(0) : items.at(-1))?.focus({ preventScroll: true });
-  window.addEventListener("scroll", onAway, true);
-  window.addEventListener("resize", onAway);
+  // 閉じる前に、フォーカスが一覧の中なら送り直さずに開いた所へ戻す（項目が外れて body へ落ちないように）
+  const away = () => {
+    if (list.contains(document.activeElement)) {
+      returnTo()?.focus({ preventScroll: true });
+    }
+    onAway();
+  };
+  window.addEventListener("scroll", away, true);
+  window.addEventListener("resize", away);
   return () => {
-    window.removeEventListener("scroll", onAway, true);
-    window.removeEventListener("resize", onAway);
+    window.removeEventListener("scroll", away, true);
+    window.removeEventListener("resize", away);
   };
 }
 
@@ -124,6 +133,7 @@ export function Menu({ label, icon, children, className, align = "end" }: MenuPr
         trigger: triggerRef.current,
         align,
         target: focusTarget.current,
+        returnTo: () => returnTo.current ?? triggerRef.current,
         onAway: () => {
           setOpen(false);
         },
