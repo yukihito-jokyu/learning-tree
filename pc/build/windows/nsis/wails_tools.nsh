@@ -5,7 +5,7 @@
 !include "FileFunc.nsh"
 
 !ifndef INFO_PROJECTNAME
-    !define INFO_PROJECTNAME "pc"
+    !define INFO_PROJECTNAME "learning-tree"
 !endif
 !ifndef INFO_COMPANYNAME
     !define INFO_COMPANYNAME "学習ツリー"

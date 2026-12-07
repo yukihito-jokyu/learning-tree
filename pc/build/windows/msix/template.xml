@@ -8,7 +8,7 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="pc"
+        Path="learning-tree"
         Arguments=""
         InstallLocation="C:\Program Files\学習ツリー\学習ツリー">
     </Installer>
@@ -28,7 +28,7 @@
                 Id="tokyo.yukihi.learningtree"
                 Description="学ぶ内容をマップで整理し、解説動画を作って管理するアプリ"
                 DisplayName="学習ツリー"
-                ExecutableName="pc"
+                ExecutableName="learning-tree"
                 EntryPoint="Windows.FullTrustApplication">
                 
             </Application>
@@ -47,7 +47,7 @@
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="pc.msix" />
+    <SaveLocation PackagePath="learning-tree.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

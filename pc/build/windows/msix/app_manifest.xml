@@ -29,7 +29,7 @@
   </Resources>
   
   <Applications>
-    <Application Id="tokyo.yukihi.learningtree" Executable="pc" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="tokyo.yukihi.learningtree" Executable="learning-tree" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="学習ツリー"
         Description="学ぶ内容をマップで整理し、解説動画を作って管理するアプリ"
@@ -41,7 +41,7 @@
       </uap:VisualElements>
       
       <Extensions>
-        <desktop:Extension Category="windows.fullTrustProcess" Executable="pc" />
+        <desktop:Extension Category="windows.fullTrustProcess" Executable="learning-tree" />
         
         
       </Extensions>
