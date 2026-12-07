@@ -1,0 +1,168 @@
+package request_test
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+func TestParseFormats(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   []string
+		want    []request.Format
+		wantErr error
+	}{
+		{name: "MP4 を受ける", input: []string{"mp4"}, want: []request.Format{request.FormatMP4}},
+		{name: "空は ErrInvalidFormats", input: []string{}, wantErr: request.ErrInvalidFormats},
+		{name: "nil は ErrInvalidFormats", input: nil, wantErr: request.ErrInvalidFormats},
+		{name: "知らない形式は ErrInvalidFormats", input: []string{"gif"}, wantErr: request.ErrInvalidFormats},
+		{name: "まだ作っていない pptx は ErrInvalidFormats", input: []string{"pptx"}, wantErr: request.ErrInvalidFormats},
+		{name: "重なりは ErrInvalidFormats", input: []string{"mp4", "mp4"}, wantErr: request.ErrInvalidFormats},
+		{name: "大文字は ErrInvalidFormats", input: []string{"MP4"}, wantErr: request.ErrInvalidFormats},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := request.ParseFormats(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ParseFormats() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				return
+			}
+
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("ParseFormats() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewExport(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	projectID := project.NewID()
+	v := video.Reconstruct(video.Record{
+		ID: video.NewID(), ProjectID: projectID, Title: "第1回", FolderName: "videos/v",
+		State: video.StateReady, DurationMs: 1000, CreatedAt: now, UpdatedAt: now,
+	})
+
+	r := request.NewExport(
+		request.Export{Video: v, Formats: []request.Format{request.FormatMP4}, QueuePosition: 7},
+		now,
+	)
+
+	got := fmt.Sprintf("%s %s %s %s %q %q %v %s %d %v %v %v %s",
+		r.ProjectID(), r.VideoID(), r.Kind(), r.Origin(), r.Agent(), r.Instruction(), r.Formats(), r.State(),
+		r.QueuePosition(), r.Revision(), r.CreatedAt(), r.NeedsAgent(), r.FirstStage())
+	want := fmt.Sprintf("%s %s export pc %q %q [mp4] waiting 7 0 %v false export", projectID, v.ID(), "", "", now)
+
+	if got != want {
+		t.Errorf("NewExport() = %s, want %s", got, want)
+	}
+
+	if r.MakesVideo() {
+		t.Errorf("MakesVideo() = true, want false")
+	}
+}
+
+func TestFormat_OutputPath(t *testing.T) {
+	t.Parallel()
+
+	folder := filepath.Join(string(filepath.Separator)+"p", "videos", "v-1")
+
+	got := request.FormatMP4.OutputPath(folder)
+	if want := filepath.Join(folder, "out", "v-1.mp4"); got != want {
+		t.Errorf("OutputPath() = %s, want %s", got, want)
+	}
+}
+
+func TestRequest_CompleteExport(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name        string
+		kind        request.Kind
+		state       request.State
+		wantState   request.State
+		wantOutputs []string
+		wantErr     error
+	}{
+		{
+			name: "作成中の書き出しを完了にして場所を持つ", kind: request.KindExport, state: request.StateRunning,
+			wantState: request.StateDone, wantOutputs: []string{"/p/out/v.mp4"},
+		},
+		{
+			name: "待ちは ErrInvalidTransition", kind: request.KindExport, state: request.StateWaiting,
+			wantState: request.StateWaiting, wantErr: request.ErrInvalidTransition,
+		},
+		{
+			name: "書き出しでなければ ErrInvalidKind", kind: request.KindRootCreate, state: request.StateRunning,
+			wantState: request.StateRunning, wantErr: request.ErrInvalidKind,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := request.Reconstruct(request.Record{ID: request.NewID(), Kind: tt.kind, State: tt.state, Revision: 1})
+
+			err := r.CompleteExport([]string{"/p/out/v.mp4"}, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("CompleteExport() error = %v, want %v", err, tt.wantErr)
+			}
+
+			if r.State() != tt.wantState || !slices.Equal(r.Outputs(), tt.wantOutputs) {
+				t.Errorf(
+					"CompleteExport() の後 = %s %v, want %s %v",
+					r.State(),
+					r.Outputs(),
+					tt.wantState,
+					tt.wantOutputs,
+				)
+			}
+		})
+	}
+}
+
+func TestRequest_MakesVideo(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kind request.Kind
+		want bool
+	}{
+		{name: "元の動画の作成", kind: request.KindRootCreate, want: true},
+		{name: "派生の作成", kind: request.KindDeriveCreate, want: true},
+		{name: "書き出しは動画を作らない", kind: request.KindExport, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := request.Reconstruct(request.Record{ID: request.NewID(), Kind: tt.kind})
+			if got := r.MakesVideo(); got != tt.want {
+				t.Errorf("MakesVideo() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

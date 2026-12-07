@@ -58,17 +58,22 @@ type Video struct {
 	durationMs    int64
 	needsCutCheck bool
 	titleEdited   bool
-	deletedAt     time.Time
-	deleteGroupID DeleteGroupID
-	revision      int64
-	createdAt     time.Time
-	updatedAt     time.Time
+	// contentRevision は内容の版（手直しで上がる）。mp4Revision は最後に MP4 を書き出したときの内容の版で、まだなら nil。
+	contentRevision int64
+	mp4Revision     *int64
+	deletedAt       time.Time
+	deleteGroupID   DeleteGroupID
+	revision        int64
+	createdAt       time.Time
+	updatedAt       time.Time
 }
 
 // Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
 // Cut は元の動画なら nil。NeedsCutCheck は、長さが変わって切り出し点を確かめてほしい派生か。
 // TitleEdited は、学習者が題を変えたか（設計書の videos.title_edited）。
 // DeletedAt と DeleteGroupID は削除済みのときだけ値を持ち、ほかはゼロの値と空にする。
+// ContentRevision は内容の版、MP4Revision は最後に MP4 を書き出したときの内容の版で、まだ書き出していなければ nil
+// （設計書の videos.content_revision・mp4_revision）。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -79,11 +84,14 @@ type Record struct {
 	DurationMs    int64
 	NeedsCutCheck bool
 	TitleEdited   bool
-	DeletedAt     time.Time
-	DeleteGroupID DeleteGroupID
-	Revision      int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// ContentRevision と MP4Revision は、上の説明のとおり。
+	ContentRevision int64
+	MP4Revision     *int64
+	DeletedAt       time.Time
+	DeleteGroupID   DeleteGroupID
+	Revision        int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // NewRoot は、作成を頼んだばかりの元の動画を作る（設計書の「元の動画の作成を頼む」）。
@@ -110,24 +118,30 @@ func NewRoot(projectID project.ID, title string, now time.Time) (*Video, error) 
 // Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
 func Reconstruct(r Record) *Video {
 	v := &Video{
-		id:            r.ID,
-		projectID:     r.ProjectID,
-		title:         r.Title,
-		folderName:    r.FolderName,
-		state:         r.State,
-		durationMs:    r.DurationMs,
-		needsCutCheck: r.NeedsCutCheck,
-		titleEdited:   r.TitleEdited,
-		deletedAt:     r.DeletedAt,
-		deleteGroupID: r.DeleteGroupID,
-		revision:      r.Revision,
-		createdAt:     r.CreatedAt,
-		updatedAt:     r.UpdatedAt,
+		id:              r.ID,
+		projectID:       r.ProjectID,
+		title:           r.Title,
+		folderName:      r.FolderName,
+		state:           r.State,
+		durationMs:      r.DurationMs,
+		needsCutCheck:   r.NeedsCutCheck,
+		titleEdited:     r.TitleEdited,
+		contentRevision: r.ContentRevision,
+		deletedAt:       r.DeletedAt,
+		deleteGroupID:   r.DeleteGroupID,
+		revision:        r.Revision,
+		createdAt:       r.CreatedAt,
+		updatedAt:       r.UpdatedAt,
 	}
 
 	if r.Cut != nil {
 		c := *r.Cut
 		v.cut = &c
+	}
+
+	if r.MP4Revision != nil {
+		m := *r.MP4Revision
+		v.mp4Revision = &m
 	}
 
 	return v
@@ -217,6 +231,20 @@ func (v *Video) Restore(now time.Time) error {
 	return nil
 }
 
+// MarkMP4Exported は、MP4 を書き出し終えたので、最後に MP4 を書き出したときの内容の版を今の内容の版にする
+// （設計書の「MP4とPowerPointに書き出す」の3）。完了でなければ ErrInvalidTransition を返し、変えない。
+// 書き出しは学習者が直す操作ではないので、版（revision）と最後に変えた時刻は変えない（題を変える画面の版を古くしない）。
+func (v *Video) MarkMP4Exported() error {
+	if v.state != StateReady {
+		return ErrInvalidTransition
+	}
+
+	r := v.contentRevision
+	v.mp4Revision = &r
+
+	return nil
+}
+
 // RestoreDeadline は、元に戻せる期限（削除した時刻の30日後）を返す。今がこれより前なら元に戻せる（設計書の「時刻と等号」）。
 // 削除済みでなければ意味を持たない。
 func (v *Video) RestoreDeadline() time.Time { return v.deletedAt.Add(keepDeleted) }
@@ -268,6 +296,18 @@ func (v *Video) CreatedAt() time.Time { return v.createdAt }
 
 // UpdatedAt は最後に変えた時刻を返す。
 func (v *Video) UpdatedAt() time.Time { return v.updatedAt }
+
+// ContentRevision は内容の版を返す。
+func (v *Video) ContentRevision() int64 { return v.contentRevision }
+
+// MP4Revision は、最後に MP4 を書き出したときの内容の版を返す。まだ書き出していなければ false を返す。
+func (v *Video) MP4Revision() (int64, bool) {
+	if v.mp4Revision == nil {
+		return 0, false
+	}
+
+	return *v.mp4Revision, true
+}
 
 // Playable は、再生できるかを返す。再生できるのは完了（ready）の動画だけ（設計書の「動画の状態」）。
 // 作成中はフォルダが作りかけで、削除済みはマップから隠すため。

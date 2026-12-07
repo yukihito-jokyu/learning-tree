@@ -28,3 +28,13 @@ func StageForTool(name string) Stage {
 
 	return StageScript
 }
+
+// FirstStage は、取り出した依頼の初めの段階を返す。書き出しは命令を直接実行するので書き出し、ほかは台本にする
+// （設計書の「作成キュー」の表示状態の「書き出しの命令なら書き出し」）。
+func (r *Request) FirstStage() Stage {
+	if r.kind == KindExport {
+		return StageExport
+	}
+
+	return StageScript
+}

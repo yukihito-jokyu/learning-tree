@@ -2,6 +2,7 @@ package request_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -239,10 +240,26 @@ func TestReconstruct(t *testing.T) {
 			record: request.Record{
 				ID:            request.NewID(),
 				ProjectID:     project.NewID(),
-				Kind:          request.Kind("export"),
+				Kind:          request.Kind("youtube_update"),
 				Origin:        request.OriginPC,
 				State:         request.StateWaiting,
 				QueuePosition: 1,
+				CreatedAt:     createdAt,
+			},
+		},
+		{
+			name: "完了した書き出しは、形式と書き出したファイルの場所を戻す",
+			record: request.Record{
+				ID:            request.NewID(),
+				ProjectID:     project.NewID(),
+				VideoID:       video.NewID(),
+				Kind:          request.KindExport,
+				Origin:        request.OriginPC,
+				Formats:       []request.Format{request.FormatMP4},
+				Outputs:       []string{"/p/videos/v/out/v.mp4"},
+				State:         request.StateDone,
+				QueuePosition: 4,
+				Revision:      2,
 				CreatedAt:     createdAt,
 			},
 		},
@@ -263,13 +280,15 @@ func TestReconstruct(t *testing.T) {
 				TemplateID:    r.TemplateID(),
 				Agent:         r.Agent(),
 				Instruction:   r.Instruction(),
+				Formats:       r.Formats(),
+				Outputs:       r.Outputs(),
 				State:         r.State(),
 				QueuePosition: r.QueuePosition(),
 				Revision:      r.Revision(),
 				ErrorSummary:  r.ErrorSummary(),
 				CreatedAt:     r.CreatedAt(),
 			}
-			if got != tt.record {
+			if !reflect.DeepEqual(got, tt.record) {
 				t.Errorf("Reconstruct() = %+v, want %+v", got, tt.record)
 			}
 		})
