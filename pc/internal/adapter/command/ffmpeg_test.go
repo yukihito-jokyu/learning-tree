@@ -39,6 +39,7 @@ func TestFFmpegClient_Measure(t *testing.T) {
 		ffmpeg      string // FFmpeg の台本の中身
 		pcmSeconds  int    // 1回目に流す PCM の長さ（秒）
 		want        float64
+		wantWAV     bool     // 30 秒で切った WAV（台本が写した twelve）を返すか
 		wantArgs    []string // FFmpeg が受けた引数（1回ごと）
 		wantErr     error
 		wantErrText string
@@ -48,6 +49,7 @@ func TestFFmpegClient_Measure(t *testing.T) {
 			ffmpeg:     script,
 			pcmSeconds: 12,
 			want:       12,
+			wantWAV:    true,
 			wantArgs:   []string{measureArgs, wavArgs},
 		},
 		{
@@ -98,8 +100,9 @@ func TestFFmpegClient_Measure(t *testing.T) {
 				return
 			}
 
-			if got != tt.want {
-				t.Errorf("Measure() = %v, want %v", got, tt.want)
+			if got.Seconds != tt.want || (got.WAV != nil) != tt.wantWAV ||
+				(tt.wantWAV && !slices.Equal(got.WAV, twelve)) {
+				t.Errorf("Measure() = %v秒 WAV %dバイト, want %v秒 WAV %v", got.Seconds, len(got.WAV), tt.want, tt.wantWAV)
 			}
 
 			f.assertPassed(t, tt.wantArgs, "recorded")

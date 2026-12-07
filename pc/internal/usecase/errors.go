@@ -10,6 +10,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -68,6 +69,14 @@ var (
 	ErrRecordingUnreadable = errors.New("usecase: recording unreadable")
 )
 
+// VoiceAddError は、local-tts の voice add が失敗したか、打ち切ったか、確認の文が無かったことを表す（設計書の「声を登録する
+// （VoiceService.Add）」の failed）。Reason は local-tts の出力の末尾か、打ち切った・確認の文が無いことの文で、画面にそのまま示す。
+type VoiceAddError struct {
+	Reason string
+}
+
+func (e *VoiceAddError) Error() string { return "usecase: voice add failed: " + e.Reason }
+
 // StateConflictError は、今の状態では操作できないことを表す。
 // CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {
@@ -76,7 +85,7 @@ type StateConflictError struct {
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
-// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
+// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED と VOICE_ADD_FAILED、CurrentState は STATE_CONFLICT、
 // Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT、
 // Seconds は VOICE_INVALID_RECORDING のうち長さが範囲の外のとき（測った長さ）だけ入る。
 type ErrorInfo struct {
@@ -128,6 +137,9 @@ var errorCodes = []struct {
 	{err: voice.ErrInvalidSelectionSpeaker, code: "VOICE_INVALID_SELECTION_SPEAKER"},
 	{err: voice.ErrInvalidSelectionVoicevoxURL, code: "VOICE_INVALID_SELECTION_VOICEVOX_URL"},
 	{err: voice.ErrInvalidText, code: "VOICE_INVALID_TEXT"},
+	{err: voiceregistration.ErrInvalidName, code: "VOICE_REGISTRATION_INVALID_NAME"},
+	{err: voiceregistration.ErrInvalidTranscript, code: "VOICE_REGISTRATION_INVALID_TRANSCRIPT"},
+	{err: voiceregistration.ErrInvalidConsent, code: "VOICE_REGISTRATION_INVALID_CONSENT"},
 	{err: ErrLocalTTSMissing, code: codeTTSNotReady},
 	{err: ErrUVMissing, code: codeTTSNotReady},
 	{err: ErrShellNoAnswer, code: codeTTSNotReady},
@@ -150,6 +162,10 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 
 	if folder, ok := errors.AsType[*FolderError](err); ok {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
+	}
+
+	if failed, ok := errors.AsType[*VoiceAddError](err); ok {
+		return ErrorInfo{Code: "VOICE_ADD_FAILED", Reason: failed.Reason}, true
 	}
 
 	var names, projectNames []string

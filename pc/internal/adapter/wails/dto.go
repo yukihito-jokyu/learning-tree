@@ -584,3 +584,23 @@ type CheckRecordingRequest struct {
 type CheckRecordingResponse struct {
 	Seconds float64 `json:"seconds"`
 }
+
+// AddVoiceRequest は、声を登録するときの入力（設計書の「声を登録する（VoiceService.Add）」）。Name は英数字・-・_の1〜40文字、
+// Transcript は録音で話した内容（1〜500文字）、Recording と Ext は CheckRecordingRequest と同じ、Consent は自分の声か
+// 本人の許可を得た声であることを学習者が確かめたか。
+type AddVoiceRequest struct {
+	Name       string `json:"name"`
+	Transcript string `json:"transcript"`
+	Recording  string `json:"recording"`
+	Ext        string `json:"ext"`
+	Consent    bool   `json:"consent"`
+}
+
+// AddVoiceResponse は、登録した声（設計書の「声を登録する」の registered）。Engine は確認の文を作ったエンジン
+// （voxcpm2 か omnivoice）、Sample は確認の文の WAV のバイト列の base64。
+type AddVoiceResponse struct {
+	Name    string  `json:"name"`
+	Seconds float64 `json:"seconds"`
+	Engine  string  `json:"engine"`
+	Sample  string  `json:"sample"`
+}

@@ -305,6 +305,7 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 	voices := usecase.NewVoiceUsecase(
 		voiceLife,
 		settingRepo,
+		sqlite.NewVoiceRegistrationRepository(db),
 		sqlite.NewTxManager(db),
 		usecase.VoiceClients{
 			TTS:        tts,
@@ -313,6 +314,12 @@ func prepare(ctx context.Context, app *application.App, res *resources) error {
 			Recordings: command.NewFFmpegClient(agentEnv.Shell, agentEnv.Environ, cfg.TmpDir),
 		},
 	)
+
+	// 起動時の回復として、画面の受付より前に、前に止まったときの声の登録（registering）を声のフォルダを見て決める。
+	// local-tts を使えなければ行を残し、次の起動で決め直すので、起動は止めない
+	if err := voices.Recover(ctx); err != nil {
+		slog.WarnContext(ctx, "recover voice registrations failed", "error", err)
+	}
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))

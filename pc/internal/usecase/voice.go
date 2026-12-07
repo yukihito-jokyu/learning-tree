@@ -9,9 +9,11 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 )
 
 // SaveVoiceInput は、使うエンジンと既定の声を保存するときの入力（設計書の「使うエンジンと既定の声を保存する」の selection）。
@@ -74,13 +76,17 @@ type VoicevoxSpeakerOutput struct {
 
 // VoiceUsecase は声の画面の操作。
 type VoiceUsecase struct {
-	settings   AppSettingRepository
-	tx         TxManager
-	tts        LocalTTSClient
-	voicevox   VoicevoxClient
-	machine    MachineClient
-	recordings RecordingConverter
-	spec       *voiceSpec
+	// closing はアプリの終了で閉じる。画面を閉じても続ける声の登録（voice add）は、これでだけ止める
+	closing       <-chan struct{}
+	settings      AppSettingRepository
+	registrations VoiceRegistrationRepository
+	tx            TxManager
+	now           func() time.Time
+	tts           LocalTTSClient
+	voicevox      VoicevoxClient
+	machine       MachineClient
+	recordings    RecordingConverter
+	spec          *voiceSpec
 }
 
 // VoiceClients は、VoiceUsecase が聞く外の相手。local-tts・VOICEVOX ENGINE・PC の性能を読む命令・録音を WAV にする FFmpeg を、
@@ -92,20 +98,25 @@ type VoiceClients struct {
 	Recordings RecordingConverter
 }
 
-// NewVoiceUsecase は VoiceUsecase を作る。life はアプリの終了で取り消される ctx で、性能の読み取りはこの下で行う。
+// NewVoiceUsecase は VoiceUsecase を作る。life はアプリの終了で取り消される ctx で、性能の読み取りと声の登録（voice add）は
+// この下で行う。
 func NewVoiceUsecase(
 	life context.Context,
 	settings AppSettingRepository,
+	registrations VoiceRegistrationRepository,
 	tx TxManager,
 	clients VoiceClients,
 ) *VoiceUsecase {
 	uc := &VoiceUsecase{
-		settings:   settings,
-		tx:         tx,
-		tts:        clients.TTS,
-		voicevox:   clients.Voicevox,
-		machine:    clients.Machine,
-		recordings: clients.Recordings,
+		closing:       life.Done(),
+		settings:      settings,
+		registrations: registrations,
+		tx:            tx,
+		now:           time.Now,
+		tts:           clients.TTS,
+		voicevox:      clients.Voicevox,
+		machine:       clients.Machine,
+		recordings:    clients.Recordings,
 	}
 	uc.spec = newVoiceSpec(life.Done(), func() { uc.probeSpec(life) })
 
@@ -209,36 +220,130 @@ type CheckRecordingOutput struct {
 // CheckRecording は、録音を拡張子・大きさ・変換・長さの順に確かめ、WAV にした長さを返す（設計書の「録音を確かめる」）。
 // 状態は変えない。base64 として読めない録音は、空の録音と同じく断る。
 func (uc *VoiceUsecase) CheckRecording(ctx context.Context, in CheckRecordingInput) (*CheckRecordingOutput, error) {
-	data, err := base64.StdEncoding.DecodeString(in.Recording)
-	if err != nil {
-		data = nil
-	}
-
-	rec, err := voice.NewRecording(data, in.Ext)
+	rec, err := newRecording(in.Recording, in.Ext)
 	if err != nil {
 		return nil, err
 	}
 
-	seconds, err := uc.recordings.Measure(ctx, rec.Data(), rec.Ext(), voice.MaxRecordingSeconds)
+	measured, err := uc.measure(ctx, rec)
 	if err != nil {
-		if errors.Is(err, ErrRecordingUnreadable) {
-			return nil, fmt.Errorf("measure recording: %w: %w", voice.ErrInvalidRecording, err)
-		}
-
-		// シェルが答えないときは、FFmpeg を使えないときと同じく FFMPEG_NOT_READY にする。ErrShellNoAnswer は local-tts を
-		// 使えない誤り（TTS_NOT_READY）にも当たるので、鎖に残さずに文だけを残す
-		if errors.Is(err, ErrShellNoAnswer) {
-			return nil, fmt.Errorf("measure recording: %w: %s", ErrFFmpegMissing, err.Error())
-		}
-
-		return nil, fmt.Errorf("measure recording: %w", err)
-	}
-
-	if err = voice.CheckSeconds(seconds); err != nil {
 		return nil, err
 	}
 
-	return &CheckRecordingOutput{Seconds: seconds}, nil
+	return &CheckRecordingOutput{Seconds: measured.Seconds}, nil
+}
+
+// AddVoiceInput は、声を登録するときの入力（設計書の「声を登録する（VoiceService.Add）」の name・transcript・recording・ext・consent）。
+// Recording は録音のバイト列の base64。
+type AddVoiceInput struct {
+	Name       string
+	Transcript string
+	Recording  string
+	Ext        string
+	Consent    bool
+}
+
+// AddVoiceOutput は、登録した声（設計書の「声を登録する」の registered）。Sample は確認の文の WAV のバイト列。
+type AddVoiceOutput struct {
+	Name    string
+	Seconds float64
+	Engine  string
+	Sample  []byte
+}
+
+// Add は、録音から声を登録する（設計書の「声を登録する（VoiceService.Add）」）。同意・名前の形・話した内容・録音の形式と大きさ・
+// 声を作れる PC か・録音の変換と長さ・名前の重複とほかの登録、の順に確かめ、registering の行を書いてから local-tts の voice add を呼ぶ。
+// 終わったら行を registered にして確認の文を返し、失敗したら行を failed にして理由の分かるエラーを返す。
+// voice add は画面を閉じても続け（呼び手の取り消しでは止めない）、アプリの終了でだけ止める。終了で止めた行は登録中のまま残し、
+// 次の起動の回復（Recover）で声のフォルダを見て決める。
+func (uc *VoiceUsecase) Add(ctx context.Context, in AddVoiceInput) (*AddVoiceOutput, error) {
+	sub, err := voiceregistration.NewSubmission(in.Name, in.Transcript, in.Consent)
+	if err != nil {
+		return nil, err
+	}
+
+	rec, err := newRecording(in.Recording, in.Ext)
+	if err != nil {
+		return nil, err
+	}
+
+	spec, err := uc.readSpec(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// 声を作れない PC では、録音から声を作るエンジンを選べないときと同じ誤りにする（Save と同じ）
+	if !spec.rec.Clone() {
+		return nil, voice.ErrInvalidSelectionEngine
+	}
+
+	measured, err := uc.measure(ctx, rec)
+	if err != nil {
+		return nil, err
+	}
+
+	engine, err := uc.cloneEngine(ctx, spec.rec)
+	if err != nil {
+		return nil, err
+	}
+
+	r, err := voiceregistration.New(sub, engine, measured.Seconds, uc.now())
+	if err != nil {
+		return nil, err
+	}
+
+	if err = uc.startRegistration(ctx, r); err != nil {
+		return nil, err
+	}
+
+	sample, err := uc.addVoice(ctx, r, measured.WAV)
+	if err != nil {
+		return nil, err
+	}
+
+	return &AddVoiceOutput{
+		Name:    r.Name(),
+		Seconds: r.RecordingSeconds(),
+		Engine:  string(r.Engine()),
+		Sample:  sample,
+	}, nil
+}
+
+// Recover は、起動の回復として、前に止まったときの登録中の行を決める（設計書の回復「声の登録の途中で、PCアプリかOSが止まった」）。
+// local-tts の声のフォルダにその名前の声があれば registered に、無ければ理由を付けて failed にする。main.go が画面の受付の前に呼ぶ。
+// 登録中の行が無ければ local-tts を呼ばない。local-tts を使えなければ、行を変えずにエラーを返す（次の起動で決め直す）。
+func (uc *VoiceUsecase) Recover(ctx context.Context) error {
+	rows, err := uc.registrations.ListRegistering(ctx)
+	if err != nil {
+		return fmt.Errorf("list registering voices: %w", err)
+	}
+
+	if len(rows) == 0 {
+		return nil
+	}
+
+	status, err := uc.tts.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("local-tts status: %w", err)
+	}
+
+	for _, r := range rows {
+		if hasVoice(status.Voices, r.Name()) {
+			err = r.Complete(uc.now())
+		} else {
+			err = r.Fail(voiceregistration.InterruptedReason, uc.now())
+		}
+
+		if err == nil {
+			err = uc.registrations.Update(ctx, r)
+		}
+
+		if err != nil {
+			return fmt.Errorf("recover voice %s: %w", r.Name(), err)
+		}
+	}
+
+	return nil
 }
 
 // Try は、文と声を検査し、local-tts の speak で読ませた WAV を返す（設計書の「試しに読む（VoiceService.Try）」）。
@@ -352,6 +457,180 @@ func (uc *VoiceUsecase) checkRegistered(ctx context.Context, sel voice.Selection
 	}
 
 	return nil
+}
+
+// newRecording は、base64 の録音を読み、拡張子・大きさの順に確かめる。base64 として読めない録音は、空の録音と同じく断る。
+func newRecording(recording, ext string) (voice.Recording, error) {
+	data, err := base64.StdEncoding.DecodeString(recording)
+	if err != nil {
+		data = nil
+	}
+
+	return voice.NewRecording(data, ext)
+}
+
+// measure は、録音を WAV にして長さを確かめる（設計書の「録音を確かめる」の検査順の変換と長さ）。録音の確かめと声の登録で、
+// 同じ誤り（VOICE_INVALID_RECORDING・FFMPEG_NOT_READY）にそろえる。
+func (uc *VoiceUsecase) measure(ctx context.Context, rec voice.Recording) (*MeasuredRecording, error) {
+	measured, err := uc.recordings.Measure(ctx, rec.Data(), rec.Ext(), voice.MaxRecordingSeconds)
+	if err != nil {
+		if errors.Is(err, ErrRecordingUnreadable) {
+			return nil, fmt.Errorf("measure recording: %w: %w", voice.ErrInvalidRecording, err)
+		}
+
+		// シェルが答えないときは、FFmpeg を使えないときと同じく FFMPEG_NOT_READY にする。ErrShellNoAnswer は local-tts を
+		// 使えない誤り（TTS_NOT_READY）にも当たるので、鎖に残さずに文だけを残す
+		if errors.Is(err, ErrShellNoAnswer) {
+			return nil, fmt.Errorf("measure recording: %w: %s", ErrFFmpegMissing, err.Error())
+		}
+
+		return nil, fmt.Errorf("measure recording: %w", err)
+	}
+
+	if err = voice.CheckSeconds(measured.Seconds); err != nil {
+		return nil, err
+	}
+
+	return measured, nil
+}
+
+// cloneEngine は、確認の文を作るエンジンを決める。保存した使うエンジンが、録音から声を作れてこの PC で選べるものならそれを、
+// ほかは勧めたエンジンを使う。
+func (uc *VoiceUsecase) cloneEngine(ctx context.Context, rec voice.Recommendation) (voice.Engine, error) {
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list app settings: %w", err)
+	}
+
+	ref := findSetting(settings, appsetting.KeyDefaultVoice)
+	if ref == "" {
+		return rec.Engine(), nil
+	}
+
+	engine := voice.FromSettings(ref, findSetting(settings, appsetting.KeyVoicevoxURL)).Engine()
+	if engine == voice.EngineVoicevox || !rec.Allows(engine) {
+		return rec.Engine(), nil
+	}
+
+	return engine, nil
+}
+
+// startRegistration は、名前が local-tts の声に無いことを確かめてから、1つの書込みのトランザクションで、ほかの登録が registering
+// でないことと名前の重複を確かめ、消してよい同じ名前の行（failed か、声が無くなった registered）を消して registering の行を書く
+// （設計書の voice_registrations の「更新の単位」「削除の単位と順序」）。
+func (uc *VoiceUsecase) startRegistration(ctx context.Context, r *voiceregistration.VoiceRegistration) error {
+	status, err := uc.tts.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("local-tts status: %w", err)
+	}
+
+	if hasVoice(status.Voices, r.Name()) {
+		return voiceregistration.ErrInvalidName
+	}
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		registering, listErr := uc.registrations.ListRegistering(ctx)
+		if listErr != nil {
+			return fmt.Errorf("list registering voices: %w", listErr)
+		}
+
+		if len(registering) > 0 {
+			return &StateConflictError{CurrentState: string(voiceregistration.StateRegistering)}
+		}
+
+		old, findErr := uc.registrations.FindByName(ctx, r.Name())
+		switch {
+		case errors.Is(findErr, voiceregistration.ErrNotFound):
+		case findErr != nil:
+			return fmt.Errorf("find voice registration: %w", findErr)
+		case !old.Replaceable(false):
+			return voiceregistration.ErrInvalidName
+		default:
+			if delErr := uc.registrations.Delete(ctx, old.ID()); delErr != nil {
+				return fmt.Errorf("delete voice registration: %w", delErr)
+			}
+		}
+
+		if createErr := uc.registrations.Create(ctx, r); createErr != nil {
+			return fmt.Errorf("create voice registration: %w", createErr)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("start voice registration: %w", err)
+	}
+
+	return nil
+}
+
+// addVoice は、local-tts の voice add を呼び、結果で行を registered か failed にする。voice add と行の書き換えは、呼び手が
+// 取り消しても続ける（設計書の「声を登録する」の切断後の扱い）。アプリの終了で止めたときは行を変えずに返し、起動の回復に任せる。
+func (uc *VoiceUsecase) addVoice(
+	ctx context.Context,
+	r *voiceregistration.VoiceRegistration,
+	wav []byte,
+) ([]byte, error) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+
+	go func() {
+		select {
+		case <-uc.closing:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	sample, err := uc.tts.AddVoice(ctx, TTSVoiceAddition{
+		Name:       r.Name(),
+		Transcript: r.Transcript(),
+		Engine:     string(r.Engine()),
+		WAV:        wav,
+	})
+
+	select {
+	case <-uc.closing:
+		return nil, fmt.Errorf("add voice: %w", errors.Join(context.Canceled, err))
+	default:
+	}
+
+	if err != nil {
+		if failErr := r.Fail(addFailReason(err), uc.now()); failErr != nil {
+			return nil, fmt.Errorf("add voice: %w", errors.Join(err, failErr))
+		}
+	} else if err = r.Complete(uc.now()); err != nil {
+		return nil, fmt.Errorf("complete voice registration: %w", err)
+	}
+
+	if updateErr := uc.registrations.Update(ctx, r); updateErr != nil {
+		return nil, fmt.Errorf("update voice registration: %w", errors.Join(err, updateErr))
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("add voice: %w", err)
+	}
+
+	return sample, nil
+}
+
+// addFailReason は、voice add の失敗を行の error に残す文にする。local-tts の出力の末尾を、local-tts を使えないときは
+// 学習者に見せる理由の文を残す。
+func addFailReason(err error) string {
+	if failed, ok := errors.AsType[*VoiceAddError](err); ok {
+		return failed.Reason
+	}
+
+	if errors.Is(err, ErrLocalTTSMissing) || errors.Is(err, ErrUVMissing) || errors.Is(err, ErrShellNoAnswer) {
+		return ttsReason(err)
+	}
+
+	return err.Error()
+}
+
+// hasVoice は、local-tts の登録した声に name があるかを返す。
+func hasVoice(voices []TTSVoice, name string) bool {
+	return slices.ContainsFunc(voices, func(v TTSVoice) bool { return v.Name == name })
 }
 
 // local-tts を使えない理由の、学習者に見せる文。

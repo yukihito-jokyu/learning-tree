@@ -46,6 +46,8 @@ type LocalTTSClient struct {
 	environ  []string
 	localTTS string
 	workDir  string
+	// addTimeout は voice add を待つ上限（voiceAddTimeout）。テストで短くする
+	addTimeout time.Duration
 }
 
 // doctorResult は、local-tts の doctor の JSON のうち、声の画面で読む部分。
@@ -79,7 +81,13 @@ type voiceMeta struct {
 // localTTS はアプリのデータのフォルダに展開した local-tts の場所、workDir は命令ごとの一時のフォルダを作る場所
 // （アプリのデータのフォルダの tmp/tts。設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。
 func NewLocalTTSClient(shell string, environ []string, localTTS, workDir string) *LocalTTSClient {
-	return &LocalTTSClient{shell: shell, environ: environ, localTTS: localTTS, workDir: workDir}
+	return &LocalTTSClient{
+		shell:      shell,
+		environ:    environ,
+		localTTS:   localTTS,
+		workDir:    workDir,
+		addTimeout: voiceAddTimeout,
+	}
 }
 
 // localTTSArgs は、uv で同梱の local-tts（project のフォルダ）を動かす引数を返す。args は local-tts に渡す。

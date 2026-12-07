@@ -14,6 +14,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -311,6 +312,19 @@ type LocalTTSClient interface {
 	// Speak は、speech の文を1つの SSML にして local-tts の speak で読ませ、できた WAV のバイト列を返す。
 	// 一時のファイルは返す前に消す。local-tts を使えないときは、Status と同じ理由の分かるエラーを返す。
 	Speak(ctx context.Context, speech TTSSpeech) ([]byte, error)
+	// AddVoice は、WAV にした録音と話した内容で local-tts の voice add を呼び、確認の文の WAV のバイト列を返す。
+	// 一時のフォルダは返す前に消す。local-tts を使えないときは Status と同じ理由の分かるエラーを、voice add が失敗したか、
+	// 打ち切ったか、確認の文が無いときは *VoiceAddError を返す。
+	AddVoice(ctx context.Context, addition TTSVoiceAddition) ([]byte, error)
+}
+
+// TTSVoiceAddition は、local-tts に作らせる声。WAV は 24kHz・モノラル・16ビットにした録音、Engine は確認の文を作るエンジン
+// （voxcpm2 か omnivoice）。
+type TTSVoiceAddition struct {
+	Name       string
+	Transcript string
+	Engine     string
+	WAV        []byte
 }
 
 // TTSSpeech は、local-tts に読ませる文と声。Voice は voxcpm2 と omnivoice の録音から作った声の名前で、空ならモデルの声。
@@ -398,9 +412,30 @@ type MotionDeckClient interface {
 
 // RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。
 type RecordingConverter interface {
-	// Measure は、録音を一時のフォルダで 24kHz・モノラル・16ビットの WAV にし、WAV の data の大きさから長さ（秒）を返す。
-	// 先にディスクに書かずに全体の長さを測り、maxSeconds を超えるときは WAV を作らずにその長さを返す。WAV は maxSeconds で切る。
+	// Measure は、録音を一時のフォルダで 24kHz・モノラル・16ビットの WAV にし、WAV の data の大きさから求めた長さ（秒）と
+	// WAV のバイト列を返す。先にディスクに書かずに全体の長さを測り、maxSeconds を超えるときは WAV を作らずにその長さだけを返す。
+	// WAV は maxSeconds で切る。
 	// 一時のフォルダは返す前に消す。FFmpeg が無ければ ErrFFmpegMissing を、シェルが答えなければ ErrShellNoAnswer を、
 	// 変換できなければ ErrRecordingUnreadable を包んで返す。
-	Measure(ctx context.Context, data []byte, ext string, maxSeconds float64) (float64, error)
+	Measure(ctx context.Context, data []byte, ext string, maxSeconds float64) (*MeasuredRecording, error)
+}
+
+// MeasuredRecording は、WAV にした録音の長さ（秒）と WAV のバイト列。長さが上限を超えたときは WAV を nil にする。
+type MeasuredRecording struct {
+	Seconds float64
+	WAV     []byte
+}
+
+// VoiceRegistrationRepository は声の登録の記録。
+type VoiceRegistrationRepository interface {
+	// Create は登録中の行を足す。
+	Create(ctx context.Context, r *voiceregistration.VoiceRegistration) error
+	// FindByName は名前の行を返す。無ければ voiceregistration.ErrNotFound を返す。
+	FindByName(ctx context.Context, name string) (*voiceregistration.VoiceRegistration, error)
+	// ListRegistering は登録中の行を返す。
+	ListRegistering(ctx context.Context) ([]*voiceregistration.VoiceRegistration, error)
+	// Update は、登録中の行の状態・理由・更新の日時を書き換える。登録中の行が無ければ voiceregistration.ErrNotFound を返す。
+	Update(ctx context.Context, r *voiceregistration.VoiceRegistration) error
+	// Delete は行を消す。無ければ voiceregistration.ErrNotFound を返す。
+	Delete(ctx context.Context, id voiceregistration.ID) error
 }

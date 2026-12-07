@@ -18,8 +18,16 @@ func TestDescribeError(t *testing.T) {
 		err              error
 		wantCode         string
 		wantProjectNames []string
+		wantReason       string
 		wantKnown        bool
 	}{
+		{
+			name:       "voice add の失敗は、local-tts の出力の末尾を付けて VOICE_ADD_FAILED",
+			err:        fmt.Errorf("add voice: %w", &VoiceAddError{Reason: "engine voxcpm2 is not installed"}),
+			wantCode:   "VOICE_ADD_FAILED",
+			wantReason: "engine voxcpm2 is not installed",
+			wantKnown:  true,
+		},
 		{
 			name: "既定のテンプレートは、既定にしているプロジェクトの名前を付けて TEMPLATE_IS_DEFAULT",
 			err: fmt.Errorf("delete: %w", &template.DefaultError{
@@ -56,7 +64,7 @@ func TestDescribeError(t *testing.T) {
 			t.Parallel()
 
 			got, known := DescribeError(tt.err, "SAVE_FAILED")
-			if got.Code != tt.wantCode || known != tt.wantKnown ||
+			if got.Code != tt.wantCode || known != tt.wantKnown || got.Reason != tt.wantReason ||
 				!slices.Equal(got.ProjectNames, tt.wantProjectNames) {
 				t.Errorf(
 					"DescribeError() = %+v, %v, want code %s, projectNames %v, known %v",
