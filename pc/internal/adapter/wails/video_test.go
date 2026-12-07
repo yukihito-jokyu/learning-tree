@@ -32,6 +32,16 @@ func (fakeVideoUsecase) List(context.Context, usecase.ListVideoInput) (*usecase.
 	return &usecase.VideoListOutput{}, nil
 }
 
+func (fakeVideoUsecase) PreviewDelete(
+	context.Context, usecase.PreviewDeleteVideoInput,
+) (*usecase.PreviewDeleteVideoOutput, error) {
+	return &usecase.PreviewDeleteVideoOutput{}, nil
+}
+
+func (fakeVideoUsecase) Delete(context.Context, usecase.DeleteVideoInput) (*usecase.DeleteVideoOutput, error) {
+	return &usecase.DeleteVideoOutput{}, nil
+}
+
 func (fakeVideoUsecase) Rename(context.Context, usecase.RenameVideoInput) (*usecase.VideoOutput, error) {
 	return &usecase.VideoOutput{}, nil
 }

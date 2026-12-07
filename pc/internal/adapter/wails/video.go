@@ -47,6 +47,8 @@ type videoUsecase interface {
 	Get(ctx context.Context, in usecase.GetVideoInput) (*usecase.VideoOutput, error)
 	List(ctx context.Context, in usecase.ListVideoInput) (*usecase.VideoListOutput, error)
 	Rename(ctx context.Context, in usecase.RenameVideoInput) (*usecase.VideoOutput, error)
+	PreviewDelete(ctx context.Context, in usecase.PreviewDeleteVideoInput) (*usecase.PreviewDeleteVideoOutput, error)
+	Delete(ctx context.Context, in usecase.DeleteVideoInput) (*usecase.DeleteVideoOutput, error)
 }
 
 // VideoService は、画面から呼ぶ動画の操作。
@@ -92,6 +94,29 @@ func (s *VideoService) Rename(ctx context.Context, req RenameVideoRequest) (*Ren
 	}
 
 	return &RenameVideoResponse{Revision: out.Revision}, nil
+}
+
+// PreviewDelete は、動画を削除すると一緒に消える本数を数える（設計書の「動画を削除する」の confirm=false）。
+func (s *VideoService) PreviewDelete(
+	ctx context.Context,
+	req PreviewDeleteVideoRequest,
+) (*PreviewDeleteVideoResponse, error) {
+	out, err := s.uc.PreviewDelete(ctx, usecase.PreviewDeleteVideoInput{VideoID: req.VideoID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &PreviewDeleteVideoResponse{DescendantCount: out.DescendantCount}, nil
+}
+
+// Delete は、動画とその子孫を削除する（設計書の「動画を削除する」の confirm=true）。
+func (s *VideoService) Delete(ctx context.Context, req DeleteVideoRequest) (*DeleteVideoResponse, error) {
+	out, err := s.uc.Delete(ctx, usecase.DeleteVideoInput{VideoID: req.VideoID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &DeleteVideoResponse{DeleteGroupID: out.DeleteGroupID, DeletedCount: out.DeletedCount}, nil
 }
 
 // GuardRuntime は、画面以外から Wails の受け口への要求を 403 で断る。sandbox の再生の枠の動画の HTML が、

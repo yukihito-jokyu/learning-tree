@@ -677,6 +677,28 @@ type RenameVideoResponse struct {
 	Revision int64 `json:"revision"`
 }
 
+// PreviewDeleteVideoRequest は、動画を削除する前に一緒に消える本数を数えるときの入力（設計書の「動画を削除する」の confirm=false）。
+// confirm の値で答えの形が変わるので、プロジェクトの削除と同じく confirm の値ごとに関数を分ける。
+type PreviewDeleteVideoRequest struct {
+	VideoID string `json:"videoId"`
+}
+
+// PreviewDeleteVideoResponse は画面に返す、削除していない子孫の本数（設計書の「動画を削除する」の preview の項目）。
+type PreviewDeleteVideoResponse struct {
+	DescendantCount int64 `json:"descendantCount"`
+}
+
+// DeleteVideoRequest は、動画を削除するときの入力（設計書の「動画を削除する」の confirm=true）。
+type DeleteVideoRequest struct {
+	VideoID string `json:"videoId"`
+}
+
+// DeleteVideoResponse は画面に返す、削除のまとまりの ID と、対象を含む本数（設計書の「動画を削除する」の success の項目）。
+type DeleteVideoResponse struct {
+	DeleteGroupID string `json:"deleteGroupId"`
+	DeletedCount  int64  `json:"deletedCount"`
+}
+
 // VideoListResponse は画面に返すプロジェクトの動画の一覧。作った順に並ぶ。
 type VideoListResponse struct {
 	Items []VideoResponse `json:"items"`

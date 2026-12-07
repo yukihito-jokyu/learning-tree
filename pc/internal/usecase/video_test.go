@@ -85,12 +85,11 @@ func TestVideoUsecase_List(t *testing.T) {
 			failed := []video.ID{derived.ID(), elsewhere.ID()}
 			videos := &fakeVideoRepository{videos: all, failed: failed, err: tt.videoErr}
 			watched := &fakeWatchedRangeRepository{ranges: ranges, videos: all, err: tt.rangeErr}
-			uc := NewVideoUsecase(
-				videos,
-				&fakeProjectRepository{projects: []*project.Project{p, other}},
-				watched,
-				fakeTxManager{},
-			)
+			uc := newVideoUsecaseFixture(VideoRecords{
+				Videos:   videos,
+				Projects: &fakeProjectRepository{projects: []*project.Project{p, other}},
+				Ranges:   watched,
+			})
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: tt.projectID})
 			if !errors.Is(err, tt.wantErr) {
@@ -147,12 +146,9 @@ func TestVideoUsecase_Get(t *testing.T) {
 			t.Parallel()
 
 			videos := &fakeVideoRepository{videos: []*video.Video{ready, making, deleted, orphan}, err: tt.videoErr}
-			uc := NewVideoUsecase(
-				videos,
-				&fakeProjectRepository{projects: []*project.Project{p}},
-				&fakeWatchedRangeRepository{},
-				fakeTxManager{},
-			)
+			uc := newVideoUsecaseFixture(VideoRecords{
+				Videos: videos, Projects: &fakeProjectRepository{projects: []*project.Project{p}},
+			})
 
 			got, err := uc.Get(t.Context(), GetVideoInput{VideoID: tt.videoID})
 			if tt.wantConflicts != "" {
@@ -251,7 +247,7 @@ func TestVideoUsecase_Rename(t *testing.T) {
 			videos := &fakeVideoRepository{
 				videos: []*video.Video{ready, making, deleted}, err: tt.videoErr, renameErr: tt.renameErr,
 			}
-			uc := NewVideoUsecase(videos, &fakeProjectRepository{}, &fakeWatchedRangeRepository{}, fakeTxManager{})
+			uc := newVideoUsecaseFixture(VideoRecords{Videos: videos})
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Rename(t.Context(), tt.input)
@@ -297,6 +293,27 @@ func checkRenamed(t *testing.T, videos *fakeVideoRepository, want VideoOutput, n
 	if saved.Title() != want.Title || !saved.TitleEdited() || saved.Revision() != 1 || !saved.UpdatedAt().Equal(now) {
 		t.Errorf("保存した動画 = %q 印 %v 版 %d %v", saved.Title(), saved.TitleEdited(), saved.Revision(), saved.UpdatedAt())
 	}
+}
+
+// newVideoUsecaseFixture は、records の空いた記録を空の fake で埋め（削除を確かめるテストは Deletions を渡す）、知らせとフォルダを空の fake にした VideoUsecase を作る。
+func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
+	if records.Projects == nil {
+		records.Projects = &fakeProjectRepository{}
+	}
+
+	if records.Ranges == nil {
+		records.Ranges = &fakeWatchedRangeRepository{}
+	}
+
+	if records.Requests == nil {
+		records.Requests = &fakeRequestRepository{}
+	}
+
+	if records.Deletions == nil {
+		records.Deletions = &fakeVideoRepository{}
+	}
+
+	return NewVideoUsecase(records, fakeTxManager{}, &fakeNotifier{}, &fakeFolderClient{})
 }
 
 // videoFixture は、動画の usecase のテストで使うプロジェクトと動画を作る。

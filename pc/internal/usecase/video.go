@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
@@ -25,6 +27,27 @@ type RenameVideoInput struct {
 	VideoID          string
 	Title            string
 	ExpectedRevision int64
+}
+
+// PreviewDeleteVideoInput は、削除の前に一緒に消える本数を数えるときの入力（設計書の「動画を削除する」の confirm=false）。
+type PreviewDeleteVideoInput struct {
+	VideoID string
+}
+
+// DeleteVideoInput は、動画を削除するときの入力（設計書の「動画を削除する」の confirm=true）。
+type DeleteVideoInput struct {
+	VideoID string
+}
+
+// PreviewDeleteVideoOutput は、削除すると一緒に消える、削除していない子孫の本数。
+type PreviewDeleteVideoOutput struct {
+	DescendantCount int64
+}
+
+// DeleteVideoOutput は、削除のまとまりの ID と、削除の印を付けた本数（対象を含む）。
+type DeleteVideoOutput struct {
+	DeleteGroupID string
+	DeletedCount  int64
 }
 
 // VideoOutput は、プロジェクトの中の1本の動画。DurationMs は作成中は 0。Revision は題を変えるときに送る版。
@@ -52,20 +75,95 @@ type VideoListOutput struct {
 	Items []VideoOutput
 }
 
-// VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える）。
-type VideoUsecase struct {
-	videos   VideoRepository
-	projects ProjectRepository
-	ranges   WatchedRangeRepository
-	tx       TxManager
-	now      func() time.Time
+// deletion は、削除する動画と、一緒に消える削除していない子孫と、それらの取り消していない依頼（待ち・作成中・取り消し中・失敗）。
+type deletion struct {
+	target      *video.Video
+	descendants []*video.Video
+	requests    []*request.Request
 }
 
-// NewVideoUsecase は VideoUsecase を作る。
-func NewVideoUsecase(
-	videos VideoRepository, projects ProjectRepository, ranges WatchedRangeRepository, tx TxManager,
-) *VideoUsecase {
-	return &VideoUsecase{videos: videos, projects: projects, ranges: ranges, tx: tx, now: time.Now}
+// failedDescendants は、作成に失敗した子孫（作成中の子孫）を返す。進行中の依頼を持つ子孫は findDeletion が断るので、残る作成中は失敗だけ。
+func (d *deletion) failedDescendants() []*video.Video {
+	var out []*video.Video
+
+	for _, v := range d.descendants {
+		if v.State() == video.StateMaking {
+			out = append(out, v)
+		}
+	}
+
+	return out
+}
+
+// readyVideos は、削除の印を付ける、対象と完了の子孫を返す。
+func (d *deletion) readyVideos() []*video.Video {
+	out := []*video.Video{d.target}
+
+	for _, v := range d.descendants {
+		if v.State() == video.StateReady {
+			out = append(out, v)
+		}
+	}
+
+	return out
+}
+
+// requestsOf は、videos の動画の依頼を返す。
+func (d *deletion) requestsOf(videos []*video.Video) []*request.Request {
+	var out []*request.Request
+
+	for _, r := range d.requests {
+		if slices.ContainsFunc(videos, func(v *video.Video) bool { return v.ID() == r.VideoID() }) {
+			out = append(out, r)
+		}
+	}
+
+	return out
+}
+
+// deleteResult は、削除で確定したことと、確定の後に知らせ・片付けるもの。
+type deleteResult struct {
+	out       DeleteVideoOutput
+	projectID string
+	canceled  []request.ID
+	folders   []string
+}
+
+// VideoRecords は、VideoUsecase が読み書きする記録。Deletions と Requests は、削除で子孫と依頼を読み書きするのに使う。
+type VideoRecords struct {
+	Videos    VideoRepository
+	Deletions VideoDeletionRepository
+	Projects  ProjectRepository
+	Ranges    WatchedRangeRepository
+	Requests  RequestDeletionRepository
+}
+
+// VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する）。
+type VideoUsecase struct {
+	videos    VideoRepository
+	deletions VideoDeletionRepository
+	projects  ProjectRepository
+	ranges    WatchedRangeRepository
+	requests  RequestDeletionRepository
+	tx        TxManager
+	notifier  Notifier
+	folders   FolderClient
+	now       func() time.Time
+}
+
+// NewVideoUsecase は VideoUsecase を作る。folders は、削除で取り消した作成の依頼の作りかけのフォルダを消すのに使う。
+func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, folders FolderClient) *VideoUsecase {
+	return &VideoUsecase{
+		videos:    records.Videos,
+		deletions: records.Deletions,
+		projects:  records.Projects,
+		ranges:    records.Ranges,
+		requests:  records.Requests,
+		tx:        tx,
+		notifier:  notifier,
+		folders:   folders,
+		now:       time.Now,
+	}
 }
 
 // Get は、再生の枠で開く動画を返す。再生できるのは完了の動画だけで、ほかの状態なら StateConflictError を返す。
@@ -143,6 +241,76 @@ func (uc *VideoUsecase) Rename(ctx context.Context, in RenameVideoInput) (*Video
 	return &out, nil
 }
 
+// PreviewDelete は、削除すると一緒に消える、削除していない子孫の本数を数える（設計書の「動画を削除する」の confirm=false）。
+// 断る条件は Delete と同じにし、削除の確認を開いたときに断ることを示せるようにする。記録は変えない。
+func (uc *VideoUsecase) PreviewDelete(
+	ctx context.Context,
+	in PreviewDeleteVideoInput,
+) (*PreviewDeleteVideoOutput, error) {
+	id, err := video.ParseID(in.VideoID)
+	if err != nil {
+		return nil, err
+	}
+
+	var count int64
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		d, txErr := uc.findDeletion(ctx, id)
+		if txErr != nil {
+			return txErr
+		}
+
+		count = int64(len(d.descendants))
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &PreviewDeleteVideoOutput{DescendantCount: count}, nil
+}
+
+// Delete は、動画とその子孫を削除する（設計書の「動画を削除する」の confirm=true と遷移「ready → deleted（削除する）」）。
+// 検査は、ID の形、動画の有無と状態、動画か子孫の進行中の依頼、の順にする（findDeletion）。
+// 1つのトランザクションで、作成に失敗した子孫の依頼を取り消し済みにして作成中の行を消し（遷移「failed → canceled（失敗をやめる）」）、
+// 対象と完了の子孫に同じ削除のまとまりの ID と削除の印を付ける。確定の後に、マップと、取り消した依頼の作成キューが変わったことを知らせ、
+// 取り消した依頼の作りかけのフォルダを消す。
+func (uc *VideoUsecase) Delete(ctx context.Context, in DeleteVideoInput) (*DeleteVideoOutput, error) {
+	id, err := video.ParseID(in.VideoID)
+	if err != nil {
+		return nil, err
+	}
+
+	var res deleteResult
+
+	err = uc.tx.Do(ctx, func(ctx context.Context) error {
+		d, txErr := uc.findDeletion(ctx, id)
+		if txErr != nil {
+			return txErr
+		}
+
+		res, txErr = uc.deleteGroup(ctx, d)
+
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	uc.notifier.MapChanged(ctx, res.projectID)
+
+	for _, rid := range res.canceled {
+		uc.notifier.QueueChanged(ctx, rid.String())
+	}
+
+	for _, folder := range res.folders {
+		removeLeftFolder(ctx, uc.folders, folder)
+	}
+
+	return &res.out, nil
+}
+
 // List は、プロジェクトの削除していない動画を作った順に、再生した範囲と、作成の依頼が失敗しているかを付けて返す
 // （設計書の「記録を読み取る」の op=map と、ui.md の「ツリー」の失敗した作成の帯）。
 func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoListOutput, error) {
@@ -191,6 +359,119 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 	}
 
 	return out, nil
+}
+
+// findDeletion は、削除する動画と、一緒に消える子孫と、それらの依頼を読み、削除できるかを確かめる。
+// 動画が無いか削除済みなら video.ErrNotFound を、完了でなければ今の状態を付けた *StateConflictError を返す（作成中の動画は依頼の取り消しで消す）。
+// 動画か子孫に待ち・作成中・取り消し中の依頼があれば、動画の今の状態を付けた *StateConflictError を返す
+// （画面は「先に依頼を取り消してください」と示す）。
+func (uc *VideoUsecase) findDeletion(ctx context.Context, id video.ID) (*deletion, error) {
+	target, err := uc.videos.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("find video: %w", err)
+	}
+
+	if target.State() == video.StateDeleted {
+		return nil, video.ErrNotFound
+	}
+
+	if target.State() != video.StateReady {
+		return nil, &StateConflictError{CurrentState: string(target.State())}
+	}
+
+	descendants, err := uc.deletions.ListDescendants(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("list descendant videos: %w", err)
+	}
+
+	ids := []video.ID{id}
+	for _, v := range descendants {
+		ids = append(ids, v.ID())
+	}
+
+	reqs, err := uc.requests.ListOpenByVideos(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list open requests: %w", err)
+	}
+
+	for _, r := range reqs {
+		if r.State().IsActive() {
+			return nil, &StateConflictError{CurrentState: string(target.State())}
+		}
+	}
+
+	return &deletion{target: target, descendants: descendants, requests: reqs}, nil
+}
+
+// deleteGroup は、作成に失敗した子孫を片付けてから、対象と完了の子孫に同じ削除のまとまりの ID と削除の印を付ける。
+func (uc *VideoUsecase) deleteGroup(ctx context.Context, d *deletion) (deleteResult, error) {
+	res := deleteResult{projectID: d.target.ProjectID().String()}
+
+	failed := d.failedDescendants()
+	if len(failed) > 0 {
+		var err error
+
+		res.canceled, res.folders, err = uc.discardFailed(ctx, d, failed)
+		if err != nil {
+			return deleteResult{}, err
+		}
+	}
+
+	group := video.NewDeleteGroupID()
+	res.out.DeleteGroupID = group.String()
+
+	for _, v := range d.readyVideos() {
+		if err := v.Delete(group, uc.now()); err != nil {
+			return deleteResult{}, &StateConflictError{CurrentState: string(v.State())}
+		}
+
+		if err := uc.deletions.Delete(ctx, v); err != nil {
+			return deleteResult{}, fmt.Errorf("delete video: %w", err)
+		}
+
+		res.out.DeletedCount++
+	}
+
+	return res, nil
+}
+
+// discardFailed は、作成に失敗した子孫 failed の依頼を取り消し済みにし、作成中の行を消す（遷移「failed → canceled（失敗をやめる）」）。
+// 取り消した依頼の ID と、確定の後に消す作りかけのフォルダの絶対パスを返す。完了の動画の失敗した依頼（書き出しなど）は変えない。
+func (uc *VideoUsecase) discardFailed(
+	ctx context.Context,
+	d *deletion,
+	failed []*video.Video,
+) ([]request.ID, []string, error) {
+	p, err := uc.projects.FindByID(ctx, d.target.ProjectID())
+	if err != nil {
+		return nil, nil, fmt.Errorf("find project: %w", err)
+	}
+
+	canceled := make([]request.ID, 0, len(failed))
+
+	for _, r := range d.requestsOf(failed) {
+		if err = r.Cancel(uc.now()); err != nil {
+			return nil, nil, &StateConflictError{CurrentState: string(r.State())}
+		}
+
+		if err = uc.requests.UpdateState(ctx, r); err != nil {
+			return nil, nil, fmt.Errorf("cancel failed request: %w", err)
+		}
+
+		canceled = append(canceled, r.ID())
+	}
+
+	folders := make([]string, 0, len(failed))
+
+	for _, v := range failed {
+		if err = uc.videos.DeleteMaking(ctx, v.ID()); err != nil {
+			return nil, nil, fmt.Errorf("delete making video: %w", err)
+		}
+
+		folders = append(folders, videoFolder(v, p))
+	}
+
+	return canceled, folders, nil
 }
 
 // videoFolder は、動画のフォルダの絶対パスを返す。

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,7 +16,10 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-var _ usecase.RequestRepository = (*RequestRepository)(nil)
+var (
+	_ usecase.RequestRepository         = (*RequestRepository)(nil)
+	_ usecase.RequestDeletionRepository = (*RequestRepository)(nil)
+)
 
 // RequestRepository は作成の依頼の記録の SQLite での実装。
 type RequestRepository struct {
@@ -316,6 +320,65 @@ func (r *RequestRepository) UpdateAgent(ctx context.Context, req *request.Reques
 	`
 
 	return r.updateWaiting(ctx, q, req, string(req.Agent()), nullIfEmpty(req.Model()))
+}
+
+// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
+// ID の並びは JSON の配列にして1つの値で渡し、json_each で開く（数の決まらない IN の並びを SQL の文に組まないため）。
+func (r *RequestRepository) ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.model,
+			r.instruction,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.video_id IN (SELECT value FROM json_each(?))
+			AND r.state IN ('waiting', 'running', 'canceling', 'failed')
+		ORDER BY
+			r.queue_position,
+			r.id
+	`
+
+	ids := make([]string, 0, len(videoIDs))
+	for _, id := range videoIDs {
+		ids = append(ids, id.String())
+	}
+
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("encode video ids: %w", err)
+	}
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, string(list))
+	if err != nil {
+		return nil, fmt.Errorf("select open requests: %w", err)
+	}
+
+	queued, err := scanAll(rows, scanQueuedRequest)
+	if err = errors.Join(err, closeRows(rows)); err != nil {
+		return nil, err
+	}
+
+	reqs := make([]*request.Request, 0, len(queued))
+	for _, q := range queued {
+		reqs = append(reqs, q.Request)
+	}
+
+	return reqs, nil
 }
 
 // updateWaiting は、待ちの依頼の列と版を書き換える条件付きの更新 q を、values・新しい版・ID・保存した版の順の値で流す。

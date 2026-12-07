@@ -15,10 +15,24 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Delete は、動画とその子孫を削除する（設計書の「動画を削除する」の confirm=true）。
+ */
+export function Delete(req: $models.DeleteVideoRequest): $CancellablePromise<$models.DeleteVideoResponse | null> {
+    return $Call.ByID(2901962775, req);
+}
+
+/**
  * List は、プロジェクトの削除していない動画を作った順に返す（設計書の「記録を読み取る」の op=map）。
  */
 export function List(req: $models.ListVideoRequest): $CancellablePromise<$models.VideoListResponse | null> {
     return $Call.ByID(2588301956, req);
+}
+
+/**
+ * PreviewDelete は、動画を削除すると一緒に消える本数を数える（設計書の「動画を削除する」の confirm=false）。
+ */
+export function PreviewDelete(req: $models.PreviewDeleteVideoRequest): $CancellablePromise<$models.PreviewDeleteVideoResponse | null> {
+    return $Call.ByID(2684009187, req);
 }
 
 /**
