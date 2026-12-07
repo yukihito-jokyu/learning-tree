@@ -35,9 +35,11 @@ type ProjectBandMapProps = {
   branchError: Parameters<typeof ProjectMapSummary>[0]["branchError"];
 };
 
-// 枝の開き閉じのボタンの読み上げる名前と Tooltip の文。閉じているときは隠れている本数を添える（要件定義の「隠れた本数が分かる」）
-function foldLabel(child: VideoResponse, branchCount: number): string {
-  const branch = `「${child.term ?? ""}」の枝を`;
+// 枝の開き閉じのボタンの読み上げる名前と Tooltip の文。切り出し点の時刻を添える（近い切り出し点では帯の下の時刻の文を出さず、
+// 閉じた枝は派生の帯の上の行も隠れるので、時刻を目で見られる所を残す）。閉じているときは隠れている本数を添える
+// （要件定義の「隠れた本数が分かる」）
+function foldLabel(child: VideoResponse, time: string, branchCount: number): string {
+  const branch = `「${child.term ?? ""}」（${time}）の枝を`;
   return child.collapsed ? `${branch}開く（隠れている派生 ${branchCount}本）` : `${branch}閉じる`;
 }
 
@@ -97,7 +99,7 @@ export function ProjectBandMap({
           fold: {
             collapsed: child.collapsed,
             hiddenCount: branchCount,
-            label: foldLabel(child, branchCount),
+            label: foldLabel(child, time, branchCount),
             onToggle: () => {
               onToggleBranch(child);
             },

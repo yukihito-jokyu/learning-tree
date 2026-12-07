@@ -64,7 +64,7 @@ describe("ProjectBandMap の枝の開き閉じ", () => {
     const handlers = renderBranches(branchVideos(false));
     expect(screen.getByText("派生 2本 · 表示中 2本 · 帯の太さは階層、青は見終わった部分")).toBeDefined();
     expect(screen.getByText("Closeを忘れたら")).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "「EOF」の枝を閉じる" }));
+    await user.click(screen.getByRole("button", { name: "「EOF」（7:00）の枝を閉じる" }));
     expect(handlers.onToggleBranch).toHaveBeenCalledWith(expect.objectContaining({ id: "c" }));
   });
 
@@ -73,7 +73,9 @@ describe("ProjectBandMap の枝の開き閉じ", () => {
     expect(screen.getByText("派生 2本 · 表示中 0本 · 帯の太さは階層、青は見終わった部分")).toBeDefined();
     expect(screen.queryByText("EOFはエラーなのか")).toBeNull();
     expect(screen.queryByText("Closeを忘れたら")).toBeNull();
-    expect(screen.getByRole("button", { name: "「EOF」の枝を開く（隠れている派生 2本）" }).textContent).toBe("+2");
+    expect(screen.getByRole("button", { name: "「EOF」（7:00）の枝を開く（隠れている派生 2本）" }).textContent).toBe(
+      "+2",
+    );
     expect(screen.getByRole("button", { name: "「Go の io を学ぶ」を「EOF」の 7:00 から再生する" })).toBeDefined();
   });
 
