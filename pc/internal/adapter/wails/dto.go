@@ -276,6 +276,12 @@ type RetryRequestResponse struct {
 	QueuePosition int64 `json:"queuePosition"`
 }
 
+// QueueControlResponse は、作成キューの運転の状態（設計書の「作成キューを止める・再開する」の応答の run_state）。
+// active・stopping・stopped のどれか。
+type QueueControlResponse struct {
+	RunState string `json:"runState"`
+}
+
 // CreateTemplateRequest はテンプレートの空の下書きを作るときの入力（設計書の「テンプレートを作る・保存する・複製する」の op=create）。
 type CreateTemplateRequest struct {
 	Kind string `json:"kind"`

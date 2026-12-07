@@ -4,6 +4,7 @@
 import * as AgentConnectionService from "./agentconnectionservice.js";
 import * as AppSettingService from "./appsettingservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as QueueControlService from "./queuecontrolservice.js";
 import * as RequestLogService from "./requestlogservice.js";
 import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
@@ -12,6 +13,7 @@ export {
     AgentConnectionService,
     AppSettingService,
     ProjectService,
+    QueueControlService,
     RequestLogService,
     RequestService,
     TemplateService,
@@ -44,6 +46,7 @@ export type {
     PreviewDeleteProjectResponse,
     ProjectListResponse,
     ProjectResponse,
+    QueueControlResponse,
     ReconnectAgentConnectionRequest,
     ReorderRequestRequest,
     ReorderRequestResponse,
