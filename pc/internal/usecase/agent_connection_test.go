@@ -6,12 +6,15 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 )
 
 // waitTimeout は、非同期に進むつながりが望む形になるまで待つ上限。
+// テストは synctest の泡の中で動く。泡の中の時刻は偽物で、どの goroutine も止まったときにだけ進むので、
+// 待ちと間隔が負荷に左右されない。
 const waitTimeout = 2 * time.Second
 
 func TestAgentConnectionUsecase_Run(t *testing.T) {
@@ -135,42 +138,32 @@ func TestAgentConnectionUsecase_Run(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
-				agentconnection.AgentClaudeCode: tt.results,
-				agentconnection.AgentCodex:      {connectFailed(agentconnection.ReasonLoginRequired)},
+			synctest.Test(t, func(t *testing.T) {
+				run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
+					agentconnection.AgentClaudeCode: tt.results,
+					agentconnection.AgentCodex:      {connectFailed(agentconnection.ReasonLoginRequired)},
+				})
+
+				claude := agentconnection.AgentClaudeCode
+
+				waitFor(t, "望む形", func() bool {
+					return run.client.callCount(claude) == tt.wantCalls &&
+						connectionOf(t, run.uc, claude) == tt.want &&
+						slices.Equal(run.notifier.connectionStates(claude), tt.wantStates) &&
+						connectionOf(t, run.uc, agentconnection.AgentCodex).Reason == "login_required" &&
+						run.waker.count() == tt.wantWoken
+				})
+
+				run.stop()
+
+				// 止めると、最後に理由なしの disconnected に1回だけ変わる
+				wantStates := tt.wantStates
+				if tt.want.State != "disconnected" {
+					wantStates = append(slices.Clone(wantStates), "disconnected")
+				}
+
+				assertStoppedClaude(t, run, wantStates, tt.wantCalls, tt.wantDelays)
 			})
-
-			claude := agentconnection.AgentClaudeCode
-
-			waitFor(t, "望む形", func() bool {
-				return run.client.callCount(claude) == tt.wantCalls &&
-					connectionOf(t, run.uc, claude) == tt.want &&
-					slices.Equal(run.notifier.connectionStates(claude), tt.wantStates) &&
-					connectionOf(t, run.uc, agentconnection.AgentCodex).Reason == "login_required" &&
-					run.waker.count() == tt.wantWoken
-			})
-
-			run.stop()
-
-			// 止めると、最後に理由なしの disconnected に1回だけ変わる
-			wantStates := tt.wantStates
-			if tt.want.State != "disconnected" {
-				wantStates = append(slices.Clone(wantStates), "disconnected")
-			}
-
-			if got := run.notifier.connectionStates(claude); !slices.Equal(got, wantStates) {
-				t.Errorf("止めるまでに変わった状態 = %v, want %v", got, wantStates)
-			}
-
-			if got := run.client.callCount(claude); got != tt.wantCalls {
-				t.Errorf("Connect の回数 = %d, want %d", got, tt.wantCalls)
-			}
-
-			if !slices.Equal(run.after.delays, tt.wantDelays) {
-				t.Errorf("待った間隔 = %v, want %v", run.after.delays, tt.wantDelays)
-			}
-
-			assertStopped(t, run)
 		})
 	}
 }
@@ -230,44 +223,36 @@ func TestAgentConnectionUsecase_Reconnect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			connected := fakeConnectResult{stopDelay: tt.stopDelay}
+			synctest.Test(t, func(t *testing.T) {
+				connected := fakeConnectResult{stopDelay: tt.stopDelay}
 
-			run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
-				agentconnection.AgentClaudeCode: {connected, connected, connected},
-				agentconnection.AgentCodex:      {connected, connected, connected},
+				run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
+					agentconnection.AgentClaudeCode: {connected, connected, connected},
+					agentconnection.AgentCodex:      {connected, connected, connected},
+				})
+				defer run.stop()
+
+				waitFor(t, "どちらも connected", func() bool {
+					return connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == "connected" &&
+						connectionOf(t, run.uc, agentconnection.AgentCodex).State == "connected"
+				})
+
+				if err := reconnectTimes(t, run.uc, tt.input, max(tt.times, 1)); !errors.Is(err, tt.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tt.wantErr)
+				}
+
+				if tt.wantErr != nil {
+					return
+				}
+
+				waitFor(t, "つなぎ直した形", func() bool { return reached(run, tt.wantCalls, tt.wantStates) })
+
+				// 重ねた頼みで、遅れてもう一度つなぎ直さない（部品を止める時間が過ぎ、どの goroutine も止まるまで待つ）
+				time.Sleep(2 * tt.stopDelay)
+				synctest.Wait()
+
+				assertReconnectedOnce(t, run, agentconnection.Agent(tt.input.Agent), tt.wantCalls, tt.wantStates)
 			})
-			defer run.stop()
-
-			waitFor(t, "どちらも connected", func() bool {
-				return connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == "connected" &&
-					connectionOf(t, run.uc, agentconnection.AgentCodex).State == "connected"
-			})
-
-			if err := reconnectTimes(t, run.uc, tt.input, max(tt.times, 1)); !errors.Is(err, tt.wantErr) {
-				t.Fatalf("err = %v, want %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr != nil {
-				return
-			}
-
-			waitFor(t, "つなぎ直した形", func() bool { return reached(run, tt.wantCalls, tt.wantStates) })
-
-			// 重ねた頼みで、遅れてもう一度つなぎ直さない
-			time.Sleep(2 * tt.stopDelay)
-
-			if !reached(run, tt.wantCalls, tt.wantStates) {
-				t.Errorf("あとからもう一度つなぎ直した: Connect の回数 = %d, 知らせた状態 = %v",
-					run.client.callCount(agentconnection.AgentClaudeCode),
-					run.notifier.connectionStates(agentconnection.AgentClaudeCode))
-			}
-
-			// つなぎ直した作成の AI の、前の部品は終わっている
-			select {
-			case <-run.client.exited[agentconnection.Agent(tt.input.Agent)][0]:
-			default:
-				t.Error("つなぎ直した後も前の部品が終わっていない")
-			}
 		})
 	}
 }
@@ -316,50 +301,52 @@ func TestAgentConnectionUsecase_Reconnect_afterReconnect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
-				agentconnection.AgentClaudeCode: tt.results,
-				agentconnection.AgentCodex:      {connected},
+			synctest.Test(t, func(t *testing.T) {
+				run := startConnections(t, map[agentconnection.Agent][]fakeConnectResult{
+					agentconnection.AgentClaudeCode: tt.results,
+					agentconnection.AgentCodex:      {connected},
+				})
+				defer run.stop()
+
+				in := ReconnectAgentConnectionInput{Agent: "claude_code"}
+
+				waitFor(t, "connected", func() bool {
+					return connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == "connected"
+				})
+
+				if err := run.uc.Reconnect(t.Context(), in); err != nil {
+					t.Fatal(err)
+				}
+
+				waitFor(t, "つなぎ直しが "+tt.stateBefore, func() bool {
+					return run.client.callCount(agentconnection.AgentClaudeCode) == 2 &&
+						connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == tt.stateBefore
+				})
+
+				if err := run.uc.Reconnect(t.Context(), in); err != nil {
+					t.Fatal(err)
+				}
+
+				want := map[agentconnection.Agent]int{
+					agentconnection.AgentClaudeCode: tt.wantCalls,
+					agentconnection.AgentCodex:      1,
+				}
+				wantStates := map[agentconnection.Agent][]string{
+					agentconnection.AgentClaudeCode: tt.wantStates,
+					agentconnection.AgentCodex:      {"connecting", "connected"},
+				}
+
+				waitFor(t, "頼んだ後の形", func() bool { return reached(run, want, wantStates) })
+
+				// 捨てた頼みで、遅れてつなぎ直さない（どの goroutine も止まるまで待つ）
+				synctest.Wait()
+
+				if !reached(run, want, wantStates) {
+					t.Errorf("Connect の回数 = %d, want %d; 知らせた状態 = %v, want %v",
+						run.client.callCount(agentconnection.AgentClaudeCode), tt.wantCalls,
+						run.notifier.connectionStates(agentconnection.AgentClaudeCode), tt.wantStates)
+				}
 			})
-			defer run.stop()
-
-			in := ReconnectAgentConnectionInput{Agent: "claude_code"}
-
-			waitFor(t, "connected", func() bool {
-				return connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == "connected"
-			})
-
-			if err := run.uc.Reconnect(t.Context(), in); err != nil {
-				t.Fatal(err)
-			}
-
-			waitFor(t, "つなぎ直しが "+tt.stateBefore, func() bool {
-				return run.client.callCount(agentconnection.AgentClaudeCode) == 2 &&
-					connectionOf(t, run.uc, agentconnection.AgentClaudeCode).State == tt.stateBefore
-			})
-
-			if err := run.uc.Reconnect(t.Context(), in); err != nil {
-				t.Fatal(err)
-			}
-
-			want := map[agentconnection.Agent]int{
-				agentconnection.AgentClaudeCode: tt.wantCalls,
-				agentconnection.AgentCodex:      1,
-			}
-			wantStates := map[agentconnection.Agent][]string{
-				agentconnection.AgentClaudeCode: tt.wantStates,
-				agentconnection.AgentCodex:      {"connecting", "connected"},
-			}
-
-			waitFor(t, "頼んだ後の形", func() bool { return reached(run, want, wantStates) })
-
-			// 捨てた頼みで、遅れてつなぎ直さない
-			time.Sleep(300 * time.Millisecond)
-
-			if !reached(run, want, wantStates) {
-				t.Errorf("Connect の回数 = %d, want %d; 知らせた状態 = %v, want %v",
-					run.client.callCount(agentconnection.AgentClaudeCode), tt.wantCalls,
-					run.notifier.connectionStates(agentconnection.AgentClaudeCode), tt.wantStates)
-			}
 		})
 	}
 }
@@ -435,6 +422,57 @@ func startConnections(t *testing.T, results map[agentconnection.Agent][]fakeConn
 	}
 
 	return connectionsRun{uc: uc, client: client, notifier: notifier, after: after, waker: waker, stop: stop}
+}
+
+// assertStoppedClaude は、止めた後の Claude Code の、知らせた状態・Connect の回数・待った間隔を確かめ、
+// assertStopped で全部が止まったことを確かめる。
+func assertStoppedClaude(
+	t *testing.T,
+	run connectionsRun,
+	wantStates []string,
+	wantCalls int,
+	wantDelays []time.Duration,
+) {
+	t.Helper()
+
+	claude := agentconnection.AgentClaudeCode
+
+	if got := run.notifier.connectionStates(claude); !slices.Equal(got, wantStates) {
+		t.Errorf("止めるまでに変わった状態 = %v, want %v", got, wantStates)
+	}
+
+	if got := run.client.callCount(claude); got != wantCalls {
+		t.Errorf("Connect の回数 = %d, want %d", got, wantCalls)
+	}
+
+	if !slices.Equal(run.after.delays, wantDelays) {
+		t.Errorf("待った間隔 = %v, want %v", run.after.delays, wantDelays)
+	}
+
+	assertStopped(t, run)
+}
+
+// assertReconnectedOnce は、つなぎ直した後に、もう一度つなぎ直していないことと、agent の前の部品が終わったことを確かめる。
+func assertReconnectedOnce(
+	t *testing.T,
+	run connectionsRun,
+	agent agentconnection.Agent,
+	wantCalls map[agentconnection.Agent]int,
+	wantStates map[agentconnection.Agent][]string,
+) {
+	t.Helper()
+
+	if !reached(run, wantCalls, wantStates) {
+		t.Errorf("あとからもう一度つなぎ直した: Connect の回数 = %d, 知らせた状態 = %v",
+			run.client.callCount(agentconnection.AgentClaudeCode),
+			run.notifier.connectionStates(agentconnection.AgentClaudeCode))
+	}
+
+	select {
+	case <-run.client.exited[agent][0]:
+	default:
+		t.Error("つなぎ直した後も前の部品が終わっていない")
+	}
 }
 
 // assertStopped は、止めた後に、どの作成の AI も disconnected で、つながった部品が全部終わっていることを確かめる。
