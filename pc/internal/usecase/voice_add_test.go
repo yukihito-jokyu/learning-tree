@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,8 @@ type addSetup struct {
 	tts       *fakeLocalTTSClient
 	rows      []*voiceregistration.VoiceRegistration
 	saved     map[string]string
+	// adding は、このプロセスがほかの登録をもう動かしていること（rows の registering の行は前に止まった行ではない）
+	adding bool
 }
 
 func TestVoiceUsecase_Add(t *testing.T) {
@@ -56,6 +59,8 @@ func TestVoiceUsecase_Add(t *testing.T) {
 		wantState  voiceregistration.State // 名前 input.Name の行の状態。空なら行が無い
 		wantReason string
 		wantRows   int
+		// wantOther は、名前 other の行の状態（空なら確かめない）
+		wantOther voiceregistration.State
 	}{
 		{
 			name:  "録音を WAV にして登録中の行を書き、voice add の確認の文を返して登録済みにする",
@@ -157,13 +162,41 @@ func TestVoiceUsecase_Add(t *testing.T) {
 			wantErr: ErrUVMissing,
 		},
 		{
-			name: "ほかの登録が registering なら断る",
+			name: "このプロセスが動かしているほかの登録が registering なら断る",
 			setup: addSetup{
-				rows: []*voiceregistration.VoiceRegistration{addRow(t, "other", voiceregistration.StateRegistering)},
+				rows:   []*voiceregistration.VoiceRegistration{addRow(t, "other", voiceregistration.StateRegistering)},
+				adding: true,
 			},
 			input:    input,
 			wantErr:  &StateConflictError{},
 			wantRows: 1,
+		},
+		{
+			name: "同じ名前の registering の行があれば、ほかの登録より先に名前の誤りにする",
+			setup: addSetup{
+				rows: []*voiceregistration.VoiceRegistration{
+					addRow(t, "my-voice-2", voiceregistration.StateRegistering),
+				},
+				adding: true,
+			},
+			input:     input,
+			wantErr:   voiceregistration.ErrInvalidName,
+			wantState: voiceregistration.StateRegistering,
+			wantRows:  1,
+		},
+		{
+			name: "前に止まったときに残った registering の行は、片付けてから登録する",
+			setup: addSetup{
+				rows: []*voiceregistration.VoiceRegistration{addRow(t, "other", voiceregistration.StateRegistering)},
+			},
+			input: input,
+			want: AddVoiceOutput{
+				Name: "my-voice-2", Seconds: 12.5, Engine: "voxcpm2", Sample: []byte("RIFF-sample"),
+			},
+			wantAdded: "voxcpm2",
+			wantState: voiceregistration.StateRegistered,
+			wantRows:  2,
+			wantOther: voiceregistration.StateFailed,
 		},
 		{
 			name: "同じ名前の失敗の行は消して登録し直す",
@@ -211,6 +244,16 @@ func TestVoiceUsecase_Add(t *testing.T) {
 			wantRows:   1,
 		},
 		{
+			name:       "local-tts が声を作り終えてから失敗すれば、声を消さずに残したことを理由に足す",
+			setup:      addSetup{tts: keptVoiceTTS(&VoiceAddError{Reason: "確認の文ができませんでした。"})},
+			input:      input,
+			wantAdded:  "voxcpm2",
+			wantErr:    &VoiceAddError{},
+			wantState:  voiceregistration.StateFailed,
+			wantReason: "確認の文ができませんでした。\n声「my-voice-2」は local-tts にできていたので、消さずに残しています。",
+			wantRows:   1,
+		},
+		{
 			name:       "voice add のときに local-tts を使えなくなっていれば、学習者に見せる理由で失敗にする",
 			setup:      addSetup{tts: &fakeLocalTTSClient{status: ttsStatus, addErr: ErrLocalTTSMissing}},
 			input:      input,
@@ -237,6 +280,12 @@ func TestVoiceUsecase_Add(t *testing.T) {
 				tt.input.Name,
 				rowWant{state: tt.wantState, reason: tt.wantReason, rows: tt.wantRows},
 			)
+
+			if tt.wantOther != "" {
+				checkAddRow(t, f.repo, "other", rowWant{
+					state: tt.wantOther, reason: voiceregistration.InterruptedReason, rows: tt.wantRows,
+				})
+			}
 
 			if tt.wantErr != nil {
 				return
@@ -350,11 +399,11 @@ func TestVoiceUsecase_Recover(t *testing.T) {
 			wantStates: map[string]voiceregistration.State{"c": voiceregistration.StateFailed},
 		},
 		{
-			name:       "local-tts を使えなければ、行を変えずに誤りを返す",
+			name:       "local-tts が答えなければ、行を中断の理由で失敗にして誤りを返す",
 			rows:       []*voiceregistration.VoiceRegistration{addRow(t, "b", voiceregistration.StateRegistering)},
-			tts:        &fakeLocalTTSClient{err: ErrUVMissing},
-			wantErr:    ErrUVMissing,
-			wantStates: map[string]voiceregistration.State{"b": voiceregistration.StateRegistering},
+			tts:        &fakeLocalTTSClient{err: ErrShellNoAnswer},
+			wantErr:    ErrShellNoAnswer,
+			wantStates: map[string]voiceregistration.State{"b": voiceregistration.StateFailed},
 		},
 		{
 			name:    "記録を読めなければ誤りを返す",
@@ -393,6 +442,44 @@ func TestVoiceUsecase_Recover(t *testing.T) {
 	}
 }
 
+// 起動の回復で local-tts が答えなかった後も、local-tts が答えるようになれば新しい名前で登録できる（見直しで、以後の登録が
+// すべて STATE_CONFLICT になった流れ）。
+func TestVoiceUsecase_Add_AfterRecoverFailed(t *testing.T) {
+	t.Parallel()
+
+	tts := &fakeLocalTTSClient{err: ErrShellNoAnswer, status: ttsStatus, sample: []byte("RIFF-sample")}
+	f := newAddUsecase(t.Context(), t, addSetup{
+		tts:  tts,
+		rows: []*voiceregistration.VoiceRegistration{addRow(t, "b", voiceregistration.StateRegistering)},
+	})
+
+	if err := f.uc.Recover(t.Context()); !errors.Is(err, ErrShellNoAnswer) {
+		t.Fatalf("Recover() error = %v, want ErrShellNoAnswer", err)
+	}
+
+	tts.err = nil
+
+	_, err := f.uc.Add(t.Context(), AddVoiceInput{
+		Name:       "my-voice-2",
+		Transcript: "こんにちは。",
+		Recording:  base64.StdEncoding.EncodeToString([]byte("recording")),
+		Ext:        "m4a",
+		Consent:    true,
+	})
+	if err != nil {
+		t.Fatalf("Add() error = %v, want nil", err)
+	}
+
+	if got := f.repo.rows["b"]; got.State() != voiceregistration.StateFailed ||
+		got.Reason() != voiceregistration.InterruptedReason {
+		t.Errorf("b = %s %q, want failed %q", got.State(), got.Reason(), voiceregistration.InterruptedReason)
+	}
+
+	if got := f.repo.rows["my-voice-2"].State(); got != voiceregistration.StateRegistered {
+		t.Errorf("my-voice-2 の状態 = %s, want registered", got)
+	}
+}
+
 // checkRecoveredVoices は、行の状態が want になり、起動の回復で失敗にした b に中断の理由が付いたことを確かめる。
 func checkRecoveredVoices(
 	t *testing.T,
@@ -412,6 +499,18 @@ func checkRecoveredVoices(
 			t.Errorf("b の理由 = %q, want %q", got.Reason(), voiceregistration.InterruptedReason)
 		}
 	}
+}
+
+// keptVoiceTTS は、voice add が声を作り終えてから err で失敗する local-tts（失敗の後の声の一覧に my-voice-2 がある）。
+func keptVoiceTTS(err error) *fakeLocalTTSClient {
+	status := *ttsStatus
+	status.Voices = slices.Clone(ttsStatus.Voices)
+	c := &fakeLocalTTSClient{status: &status, addErr: err}
+	c.adding = func() {
+		status.Voices = append(status.Voices, TTSVoice{Name: "my-voice-2"})
+	}
+
+	return c
 }
 
 // newAddUsecase は、setup の空の値を既定で埋めて声の usecase を作る。性能は起動のときと同じく読み終えておく。
@@ -448,6 +547,7 @@ func newAddUsecase(life context.Context, t *testing.T, s addSetup) addFixture {
 		},
 	)
 	uc.now = func() time.Time { return addNow }
+	uc.adding = s.adding
 
 	if _, err := uc.readSpec(t.Context()); err != nil {
 		t.Fatal(err)

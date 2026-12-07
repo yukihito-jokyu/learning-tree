@@ -87,6 +87,10 @@ type VoiceUsecase struct {
 	machine       MachineClient
 	recordings    RecordingConverter
 	spec          *voiceSpec
+	// addMu は adding を守る。adding は、このプロセスが声の登録（voice add）を動かしている間だけ true にする。
+	// registering の行があるのに adding が false なら、その行は前に止まったときに残った行とみなして片付ける
+	addMu  sync.Mutex
+	adding bool
 }
 
 // VoiceClients は、VoiceUsecase が聞く外の相手。local-tts・VOICEVOX ENGINE・PC の性能を読む命令・録音を WAV にする FFmpeg を、
@@ -311,7 +315,8 @@ func (uc *VoiceUsecase) Add(ctx context.Context, in AddVoiceInput) (*AddVoiceOut
 
 // Recover は、起動の回復として、前に止まったときの登録中の行を決める（設計書の回復「声の登録の途中で、PCアプリかOSが止まった」）。
 // local-tts の声のフォルダにその名前の声があれば registered に、無ければ理由を付けて failed にする。main.go が画面の受付の前に呼ぶ。
-// 登録中の行が無ければ local-tts を呼ばない。local-tts を使えなければ、行を変えずにエラーを返す（次の起動で決め直す）。
+// 登録中の行が無ければ local-tts を呼ばない。local-tts が答えなければ、行を中断の理由で failed にして同じ名前で作り直せるようにし、
+// 答えなかったことをエラーで返す（人が決めた、2026-12-07、PR #182。行を残すと、以後の登録がすべて「ほかの声を登録しています」になる）。
 func (uc *VoiceUsecase) Recover(ctx context.Context) error {
 	rows, err := uc.registrations.ListRegistering(ctx)
 	if err != nil {
@@ -322,25 +327,19 @@ func (uc *VoiceUsecase) Recover(ctx context.Context) error {
 		return nil
 	}
 
-	status, err := uc.tts.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("local-tts status: %w", err)
+	status, statusErr := uc.tts.Status(ctx)
+
+	var voices []TTSVoice
+	if statusErr == nil {
+		voices = status.Voices
 	}
 
-	for _, r := range rows {
-		if hasVoice(status.Voices, r.Name()) {
-			err = r.Complete(uc.now())
-		} else {
-			err = r.Fail(voiceregistration.InterruptedReason, uc.now())
-		}
+	if err = uc.settle(ctx, rows, voices); err != nil {
+		return err
+	}
 
-		if err == nil {
-			err = uc.registrations.Update(ctx, r)
-		}
-
-		if err != nil {
-			return fmt.Errorf("recover voice %s: %w", r.Name(), err)
-		}
+	if statusErr != nil {
+		return fmt.Errorf("local-tts status (registering voices failed as interrupted): %w", statusErr)
 	}
 
 	return nil
@@ -515,9 +514,37 @@ func (uc *VoiceUsecase) cloneEngine(ctx context.Context, rec voice.Recommendatio
 	return engine, nil
 }
 
-// startRegistration は、名前が local-tts の声に無いことを確かめてから、1つの書込みのトランザクションで、ほかの登録が registering
-// でないことと名前の重複を確かめ、消してよい同じ名前の行（failed か、声が無くなった registered）を消して registering の行を書く
-// （設計書の voice_registrations の「更新の単位」「削除の単位と順序」）。
+// settle は、前に止まったときに残った登録中の行を、声が voices にあれば registered に、無ければ中断の理由で failed にする。
+func (uc *VoiceUsecase) settle(
+	ctx context.Context,
+	rows []*voiceregistration.VoiceRegistration,
+	voices []TTSVoice,
+) error {
+	for _, r := range rows {
+		var err error
+		if hasVoice(voices, r.Name()) {
+			err = r.Complete(uc.now())
+		} else {
+			err = r.Fail(voiceregistration.InterruptedReason, uc.now())
+		}
+
+		if err == nil {
+			err = uc.registrations.Update(ctx, r)
+		}
+
+		if err != nil {
+			return fmt.Errorf("recover voice %s: %w", r.Name(), err)
+		}
+	}
+
+	return nil
+}
+
+// startRegistration は、名前が local-tts の声に無いことを確かめてから、1つの書込みのトランザクションで、名前の重複（同じ名前の
+// registering の行を含む）とほかの登録が registering でないことをこの順に確かめ、消してよい同じ名前の行（failed か、声が無くなった
+// registered）を消して registering の行を書く（設計書の voice_registrations の「更新の単位」「削除の単位と順序」と、IF008 の検査順）。
+// このプロセスが登録を動かしていないのに registering の行があれば、トランザクションの前に起動の回復と同じ決め方で片付ける。
+// 書けたら、このプロセスが登録を動かしている印を立てる（addVoice が終わるときに下ろす）。
 func (uc *VoiceUsecase) startRegistration(ctx context.Context, r *voiceregistration.VoiceRegistration) error {
 	status, err := uc.tts.Status(ctx)
 	if err != nil {
@@ -528,37 +555,65 @@ func (uc *VoiceUsecase) startRegistration(ctx context.Context, r *voiceregistrat
 		return voiceregistration.ErrInvalidName
 	}
 
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		registering, listErr := uc.registrations.ListRegistering(ctx)
-		if listErr != nil {
-			return fmt.Errorf("list registering voices: %w", listErr)
-		}
+	uc.addMu.Lock()
+	defer uc.addMu.Unlock()
 
-		if len(registering) > 0 {
-			return &StateConflictError{CurrentState: string(voiceregistration.StateRegistering)}
+	if !uc.adding {
+		if err = uc.settleStale(ctx, status.Voices); err != nil {
+			return err
 		}
+	}
 
-		old, findErr := uc.registrations.FindByName(ctx, r.Name())
-		switch {
-		case errors.Is(findErr, voiceregistration.ErrNotFound):
-		case findErr != nil:
-			return fmt.Errorf("find voice registration: %w", findErr)
-		case !old.Replaceable(false):
-			return voiceregistration.ErrInvalidName
-		default:
-			if delErr := uc.registrations.Delete(ctx, old.ID()); delErr != nil {
-				return fmt.Errorf("delete voice registration: %w", delErr)
-			}
-		}
-
-		if createErr := uc.registrations.Create(ctx, r); createErr != nil {
-			return fmt.Errorf("create voice registration: %w", createErr)
-		}
-
-		return nil
-	})
-	if err != nil {
+	if err = uc.tx.Do(ctx, func(ctx context.Context) error { return uc.createRegistration(ctx, r) }); err != nil {
 		return fmt.Errorf("start voice registration: %w", err)
+	}
+
+	uc.adding = true
+
+	return nil
+}
+
+// settleStale は、前に止まったときに残った registering の行を、今の local-tts の声で決める。
+func (uc *VoiceUsecase) settleStale(ctx context.Context, voices []TTSVoice) error {
+	rows, err := uc.registrations.ListRegistering(ctx)
+	if err != nil {
+		return fmt.Errorf("list registering voices: %w", err)
+	}
+
+	return uc.settle(ctx, rows, voices)
+}
+
+// createRegistration は、トランザクションの中で、名前の重複・ほかの登録の順に確かめて registering の行を書く。
+// Go の排他だけに頼らず、ほかの登録の件数はここで数える。
+func (uc *VoiceUsecase) createRegistration(ctx context.Context, r *voiceregistration.VoiceRegistration) error {
+	old, err := uc.registrations.FindByName(ctx, r.Name())
+	switch {
+	case errors.Is(err, voiceregistration.ErrNotFound):
+		old = nil
+	case err != nil:
+		return fmt.Errorf("find voice registration: %w", err)
+	case !old.Replaceable(false):
+		// 同じ名前の registered の行か、registering の行
+		return voiceregistration.ErrInvalidName
+	}
+
+	registering, err := uc.registrations.ListRegistering(ctx)
+	if err != nil {
+		return fmt.Errorf("list registering voices: %w", err)
+	}
+
+	if len(registering) > 0 {
+		return &StateConflictError{CurrentState: string(voiceregistration.StateRegistering)}
+	}
+
+	if old != nil {
+		if err = uc.registrations.Delete(ctx, old.ID()); err != nil {
+			return fmt.Errorf("delete voice registration: %w", err)
+		}
+	}
+
+	if err = uc.registrations.Create(ctx, r); err != nil {
+		return fmt.Errorf("create voice registration: %w", err)
 	}
 
 	return nil
@@ -571,6 +626,12 @@ func (uc *VoiceUsecase) addVoice(
 	r *voiceregistration.VoiceRegistration,
 	wav []byte,
 ) ([]byte, error) {
+	defer func() {
+		uc.addMu.Lock()
+		uc.adding = false
+		uc.addMu.Unlock()
+	}()
+
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 
@@ -596,7 +657,7 @@ func (uc *VoiceUsecase) addVoice(
 	}
 
 	if err != nil {
-		if failErr := r.Fail(addFailReason(err), uc.now()); failErr != nil {
+		if failErr := r.Fail(uc.failReason(ctx, r.Name(), err), uc.now()); failErr != nil {
 			return nil, fmt.Errorf("add voice: %w", errors.Join(err, failErr))
 		}
 	} else if err = r.Complete(uc.now()); err != nil {
@@ -612,6 +673,22 @@ func (uc *VoiceUsecase) addVoice(
 	}
 
 	return sample, nil
+}
+
+// voiceKeptText は、voice add を失敗にしたときに、local-tts が声を作り終えていたことを行の error に足す文（設計書の IF008 の
+// 「local-ttsが声を作り終えていれば、その声を消さずに残し、errorに書く」）。%s は声の名前
+const voiceKeptText = "声「%s」は local-tts にできていたので、消さずに残しています。"
+
+// failReason は、voice add の失敗を行の error に残す文にする。local-tts の声のフォルダに声ができていれば、そのことを足す。
+func (uc *VoiceUsecase) failReason(ctx context.Context, name string, err error) string {
+	reason := addFailReason(err)
+
+	status, statusErr := uc.tts.Status(ctx)
+	if statusErr == nil && hasVoice(status.Voices, name) {
+		reason += "\n" + fmt.Sprintf(voiceKeptText, name)
+	}
+
+	return reason
 }
 
 // addFailReason は、voice add の失敗を行の error に残す文にする。local-tts の出力の末尾を、local-tts を使えないときは
