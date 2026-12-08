@@ -17,7 +17,7 @@ type ProjectFormProps = ProjectFormOptions & {
 };
 
 // 作る・直すのモーダルの中身。名前と説明の欄、種類ごとの既定のテンプレートと、作るときは声を2列に並べた欄、
-// 右寄せの「やめる」と主ボタン（デザインの ProjectList.dc.html）。
+// 右寄せの「やめる」と主ボタン（デザインの ProjectList.dc.html）。名前と説明の欄の例の文もデザインのもの。
 // 欄の誤りは欄の下に、ほかの誤りは欄の上に Banner で出す。判断は use-project-form.ts
 export function ProjectForm({ pending, submitLabel, withVoice = false, onCancel, ...options }: ProjectFormProps) {
   const {
@@ -54,6 +54,7 @@ export function ProjectForm({ pending, submitLabel, withVoice = false, onCancel,
       <TextField
         ref={nameRef}
         label="名前"
+        placeholder="例：Go標準パッケージ"
         value={values.name}
         error={nameError}
         onChange={(event) => {
@@ -63,6 +64,7 @@ export function ProjectForm({ pending, submitLabel, withVoice = false, onCancel,
       <TextField
         ref={descriptionRef}
         label="説明（任意）"
+        placeholder="例：標準パッケージを1回1つずつ"
         value={values.description}
         error={descriptionError}
         onChange={(event) => {

@@ -30,7 +30,8 @@ export function useProjectCreate() {
         voice: voiceOrNull(voice),
       });
       if (res !== null) {
-        showToast({ message: `「${name.trim()}」を作りました` });
+        // 文はデザインの「「<名前>」を作りました。マップで「動画を作る」から始められます」
+        showToast({ message: `「${name.trim()}」を作りました。マップで「動画を作る」から始められます` });
         void navigate({ to: "/projects/$projectId", params: { projectId: res.projectId } });
       }
       return undefined;

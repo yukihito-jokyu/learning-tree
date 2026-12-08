@@ -67,7 +67,7 @@ describe("useProjectCreate", () => {
         },
       },
     ]);
-    expect(shownToasts).toEqual(["「確率」を作りました"]);
+    expect(shownToasts).toEqual(["「確率」を作りました。マップで「動画を作る」から始められます"]);
     expect(navigations).toEqual([{ to: "/projects/$projectId", params: { projectId: "new" } }]);
     expect(result.current.error).toBeNull();
   });
@@ -104,7 +104,7 @@ describe("useProjectCreate", () => {
     await waitFor(() => {
       expect(result.current.pending).toBe(false);
     });
-    expect(shownToasts).toEqual(["「確率」を作りました"]);
+    expect(shownToasts).toEqual(["「確率」を作りました。マップで「動画を作る」から始められます"]);
   });
 
   it("答えが空なら、知らせも移りもしない", async () => {
