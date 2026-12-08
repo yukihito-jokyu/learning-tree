@@ -61,7 +61,7 @@ description: スマホアプリ（mobile/。Wails v3 の Android。Go の中核�
 5. **DI**：`main.go` に作る順で足し、サービスを登録する
 6. `cd mobile && wails3 generate bindings -ts`
 7. **画面**（rules 8・pc rules 10）：`queries/` → `screens/` → `routes/` → `__root.tsx` → `error-messages.ts`
-8. `build/android/` を触ったときだけ：`cd mobile && wails3 task android:build`
+8. `build/android/` を触ったときだけ：直下で `task build:android`
 
 ## 4. 検証する
 

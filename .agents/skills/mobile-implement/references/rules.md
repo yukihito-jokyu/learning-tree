@@ -40,7 +40,7 @@ mobile/
 | 検証一式（完了前に必須。lint だけで APK は作らない） | `task check` |
 | Go のテスト | `cd mobile && go test ./...` |
 | bindings を作り直す | `cd mobile && wails3 generate bindings -ts` |
-| APK を作る（Android の SDK が要る。`nix develop` の中で） | `cd mobile && wails3 task android:build` |
+| APK を作る（Android の SDK が要る。`nix develop` の中で） | 直下で `task build:android` |
 | エミュレーターで動かす | `cd mobile && wails3 task android:run` |
 
 ---
@@ -260,4 +260,4 @@ pc rules 11 と同じ。mobile で入れてよい外の Go の部品は Wails �
 3. 取り次ぎ役のエラーを足したら、5.3 の表、`error.go` の `errorMappings`、画面の `error-messages.ts` の3か所に足した
 4. PC への操作を足したら、`op` の名前・項目・上限を設計書の「スマホの操作を取り次ぐ」と突き合わせた
 5. 1通の JSON は snake_case、画面への JSON は camelCase になっている
-6. `build/android/` を触ったら、`wails3 task android:build` で APK ができることを確かめた（できない環境なら、未確認と報告する）
+6. `build/android/` を触ったら、直下の `task build:android` で APK ができることを確かめた（できない環境なら、未確認と報告する）
