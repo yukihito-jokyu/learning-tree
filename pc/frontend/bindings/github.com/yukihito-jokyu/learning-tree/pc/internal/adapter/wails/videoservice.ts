@@ -29,6 +29,14 @@ export function Export(req: $models.ExportVideoRequest): $CancellablePromise<$mo
 }
 
 /**
+ * GetImage は、動画の始まりか切り出し点の画面の画像を Base64 で返す（設計書の「記録を読み取る」の op=image）。
+ * 画像がまだ無いときは VIDEO_NOT_FOUND を返し、画面は画像の場所に題を出す。
+ */
+export function GetImage(req: $models.GetVideoImageRequest): $CancellablePromise<$models.VideoImageResponse | null> {
+    return $Call.ByID(2598049877, req);
+}
+
+/**
  * List は、プロジェクトの削除していない動画を作った順に返す（設計書の「記録を読み取る」の op=map）。
  */
 export function List(req: $models.ListVideoRequest): $CancellablePromise<$models.VideoListResponse | null> {

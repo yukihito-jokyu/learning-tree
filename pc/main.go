@@ -310,6 +310,8 @@ func prepare(
 		command.DefaultBrowsers(agentEnv.HomeDir),
 	)
 	queueControlRepo := sqlite.NewQueueControlRepository(db)
+	// 帯に重ねる画面の画像を後ろで撮る処理役。作成を終えたときとマップを読んで足りないときに頼まれる
+	images := usecase.NewImageWorker(videoRepo, projectRepo, commands, notifier)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
 			Requests:     requestRepo,
@@ -323,6 +325,7 @@ func prepare(
 			Agents:   agents,
 			Commands: commands,
 			Folders:  folders,
+			Images:   images,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -415,7 +418,8 @@ func prepare(
 		sqlite.NewTxManager(db),
 		notifier,
 		// 書き出しを頼んだ後に処理役を起こす
-		usecase.VideoClients{Folders: folders, Waker: worker},
+		// 一覧で画面の画像があるかを確かめ、足りなければ画像の処理役に頼む
+		usecase.VideoClients{Folders: folders, Waker: worker, Images: commands, ImageWaker: images},
 	)
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
@@ -486,6 +490,8 @@ func prepare(
 	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
 	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にし、取り消し中の依頼を取り消し済みにする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
+	// 画面の画像の処理役を始める。止めると、撮っている命令を止めて戻る
+	res.stopImages = runUntilStopped(ctx, images.Run)
 
 	return nil
 }
@@ -554,6 +560,8 @@ type resources struct {
 	toolListener io.Closer
 	stopAgents   func()
 	stopWorker   func()
+	// stopImages は、画面の画像の処理役を止めて待つ。記録を閉じる前に呼ぶ
+	stopImages func()
 	// stopAppTools は、voice_speak と deck_voice が中核で続けている合成を止め、子のプロセスと一時のフォルダの片付けまで待つ。stopWorker の後に呼ぶ
 	stopAppTools func()
 	stopTools    func()
@@ -574,6 +582,10 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopWorker != nil {
 		r.stopWorker()
+	}
+
+	if r.stopImages != nil {
+		r.stopImages()
 	}
 
 	if r.stopAppTools != nil {

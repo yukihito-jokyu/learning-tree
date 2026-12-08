@@ -39,6 +39,8 @@ function videoOf(fields: Partial<VideoResponse> & Pick<VideoResponse, "id" | "ti
     failed: false,
     revision: 0,
     collapsed: false,
+    startImage: null,
+    cutImage: null,
     ...fields,
   };
 }

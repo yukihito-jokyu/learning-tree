@@ -17,6 +17,8 @@ function video(id: string, fields: Partial<VideoResponse> = {}): VideoResponse {
     failed: false,
     revision: 0,
     collapsed: false,
+    startImage: null,
+    cutImage: null,
     ...fields,
   };
 }
