@@ -157,7 +157,7 @@ func (w *ImageWorker) missing(ctx context.Context, spots []imageSpot) ([]string,
 			decks = append(decks, s.deck)
 		}
 
-		shots[s.deck] = append(shots[s.deck], ImageShot{AtMs: s.atMs, Out: s.path})
+		shots[s.deck] = append(shots[s.deck], ImageShot{AtMs: s.atMs, Folder: s.folder, Out: s.path})
 	}
 
 	return decks, shots

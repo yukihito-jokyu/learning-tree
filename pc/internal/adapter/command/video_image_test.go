@@ -24,6 +24,8 @@ func TestClient_TakeImages(t *testing.T) {
 			"cp \"$HOME/frame.png\" \"$7/$(printf %06d \"$f\")-intro.png\"\ndone\n"
 		fail    = "echo \"$@\" > \"$HOME/args\"\necho 'ブラウザを起動できません' >&2\nexit 1\n"
 		missing = "echo \"$@\" > \"$HOME/args\"\n"
+		// vanish は、静止画を置いた後に動画のフォルダ（$3 のデッキ）を消す。撮っている間にプロジェクトや動画が削除されたとき
+		vanish = ok + "rm -rf \"$3\"\n"
 	)
 
 	tests := []struct {
@@ -37,6 +39,8 @@ func TestClient_TakeImages(t *testing.T) {
 		// wantFiles は、終わった後の stills/ の下のファイルの名前（並べた順）
 		wantFiles []string
 		wantErr   bool
+		// wantGone は、終わった後に動画のフォルダが無いままであること
+		wantGone bool
 	}{
 		{
 			name:       "始まりと切り出し点の時刻をフレームにして撮り、JPEG にして置く",
@@ -76,6 +80,12 @@ func TestClient_TakeImages(t *testing.T) {
 			shots:      []imageShotCase{{0, "start-1.jpg"}},
 			wantFrames: "0", wantErr: true,
 		},
+		{
+			name:       "撮っている間に動画のフォルダが消えたら、作り直さずに置くのをやめて命令の失敗にする",
+			node:       vanish,
+			shots:      []imageShotCase{{0, "start-1.jpg"}, {2000, "cut-p-1-2000.jpg"}},
+			wantFrames: "0,60", wantErr: true, wantGone: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -86,7 +96,7 @@ func TestClient_TakeImages(t *testing.T) {
 			folder := f.prepareVideo(t, true, true, deckTimeline)
 			writePNG(t, filepath.Join(f.dir, "frame.png"), 1920, 1080)
 
-			shots := prepareShots(t, filepath.Join(folder, "out", "stills"), tt.existing, tt.shots)
+			shots := prepareShots(t, folder, tt.existing, tt.shots)
 
 			err := f.client().TakeImages(t.Context(), folder, shots)
 			if (err != nil) != tt.wantErr {
@@ -94,6 +104,10 @@ func TestClient_TakeImages(t *testing.T) {
 			}
 
 			checkTaken(t, f, folder, tt.wantFrames, tt.wantFiles)
+
+			if _, err := os.Stat(folder); tt.wantGone != os.IsNotExist(err) {
+				t.Errorf("動画のフォルダの有無 = %v, want 無い %v", err, tt.wantGone)
+			}
 
 			if tt.wantErr {
 				return
@@ -210,9 +224,11 @@ func checkTaken(t *testing.T, f fixture, folder, wantFrames string, wantFiles []
 	}
 }
 
-// prepareShots は、stills に前からある画像 existing を置き、cases を stills の下に置く撮る画面にする。
-func prepareShots(t *testing.T, stills string, existing []string, cases []imageShotCase) []usecase.ImageShot {
+// prepareShots は、動画のフォルダ folder の stills に前からある画像 existing を置き、cases を stills の下に置く撮る画面にする。
+func prepareShots(t *testing.T, folder string, existing []string, cases []imageShotCase) []usecase.ImageShot {
 	t.Helper()
+
+	stills := filepath.Join(folder, "out", "stills")
 
 	for _, name := range existing {
 		writeFile(t, filepath.Join(stills, name), "前の画像")
@@ -220,7 +236,7 @@ func prepareShots(t *testing.T, stills string, existing []string, cases []imageS
 
 	shots := make([]usecase.ImageShot, len(cases))
 	for i, c := range cases {
-		shots[i] = usecase.ImageShot{AtMs: c.atMs, Out: filepath.Join(stills, c.name)}
+		shots[i] = usecase.ImageShot{AtMs: c.atMs, Folder: folder, Out: filepath.Join(stills, c.name)}
 	}
 
 	return shots

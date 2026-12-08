@@ -192,11 +192,11 @@ func TestImageWorker_fill(t *testing.T) {
 			times: 1,
 			wantCalls: []imageCall{
 				{deck: rootDeck, shots: []ImageShot{
-					{AtMs: 0, Out: f.path("videos/r", f.startName())},
-					{AtMs: 134000, Out: f.path("videos/d", f.cutName())},
+					f.shot(0, "videos/r", f.startName()),
+					f.shot(134000, "videos/d", f.cutName()),
 				}},
-				{deck: derivedDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/d", "start-1.jpg")}}},
-				{deck: orphanDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/o", "start-1.jpg")}}},
+				{deck: derivedDeck, shots: []ImageShot{f.shot(0, "videos/d", "start-1.jpg")}},
+				{deck: orphanDeck, shots: []ImageShot{f.shot(0, "videos/o", "start-1.jpg")}},
 			},
 			wantMap: 1,
 		},
@@ -214,11 +214,11 @@ func TestImageWorker_fill(t *testing.T) {
 			times:   2,
 			wantCalls: []imageCall{
 				{deck: rootDeck, shots: []ImageShot{
-					{AtMs: 0, Out: f.path("videos/r", f.startName())},
-					{AtMs: 134000, Out: f.path("videos/d", f.cutName())},
+					f.shot(0, "videos/r", f.startName()),
+					f.shot(134000, "videos/d", f.cutName()),
 				}},
-				{deck: derivedDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/d", "start-1.jpg")}}},
-				{deck: orphanDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/o", "start-1.jpg")}}},
+				{deck: derivedDeck, shots: []ImageShot{f.shot(0, "videos/d", "start-1.jpg")}},
+				{deck: orphanDeck, shots: []ImageShot{f.shot(0, "videos/o", "start-1.jpg")}},
 			},
 			wantMap: 1,
 		},
@@ -230,11 +230,11 @@ func TestImageWorker_fill(t *testing.T) {
 			times: 1,
 			wantCalls: []imageCall{
 				{deck: rootDeck, shots: []ImageShot{
-					{AtMs: 0, Out: f.path("videos/r", f.startName())},
-					{AtMs: 134000, Out: f.path("videos/d", f.cutName())},
+					f.shot(0, "videos/r", f.startName()),
+					f.shot(134000, "videos/d", f.cutName()),
 				}},
-				{deck: derivedDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/d", "start-1.jpg")}}},
-				{deck: orphanDeck, shots: []ImageShot{{AtMs: 0, Out: f.path("videos/o", "start-1.jpg")}}},
+				{deck: derivedDeck, shots: []ImageShot{f.shot(0, "videos/d", "start-1.jpg")}},
+				{deck: orphanDeck, shots: []ImageShot{f.shot(0, "videos/o", "start-1.jpg")}},
 			},
 		},
 		{name: "プロジェクトを読めなければ何もしない", projectErr: true, times: 1},
@@ -355,6 +355,11 @@ func (f imageFixture) videos() []*video.Video {
 // path は、動画のフォルダの out/stills/ の下の name の絶対パス。
 func (f imageFixture) path(folder, name string) string {
 	return filepath.Join(f.project.FolderPath(), folder, "out", "stills", name)
+}
+
+// shot は、動画のフォルダ folder の out/stills/ の下の name に、デッキの atMs の画面を置く1枚。
+func (f imageFixture) shot(atMs int64, folder, name string) ImageShot {
+	return ImageShot{AtMs: atMs, Folder: filepath.Join(f.project.FolderPath(), folder), Out: f.path(folder, name)}
 }
 
 func (imageFixture) startName() string { return "start-2.jpg" }

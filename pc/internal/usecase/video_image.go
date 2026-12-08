@@ -29,6 +29,7 @@ type imageSpot struct {
 	kind    video.ImageKind
 	name    string
 	path    string
+	folder  string
 	deck    string
 	atMs    int64
 }
@@ -65,6 +66,7 @@ func imageSpots(p *project.Project, videos []*video.Video) []imageSpot {
 				kind:    kind,
 				name:    name,
 				path:    imagePath(p, v, name),
+				folder:  videoFolder(v, p),
 				deck:    videoFolder(v, p),
 			}
 			if kind == video.ImageCut {

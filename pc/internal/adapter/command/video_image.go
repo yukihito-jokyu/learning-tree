@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ var _ usecase.ImageClient = (*Client)(nil)
 // TakeImages は、deck の各 shot の時刻の画面を、motion-deck の still --frames で一時のフォルダに PNG で撮り、幅480ピクセルの
 // JPEG にして Out に置く。時刻は timeline.js の fps でフレームにし、終わりのフレームを超えるときは終わりのフレームにする。
 // 置くときは Out と同じフォルダの一時のファイルに書いてから名前を変え、置いた後に同じ種類（名前の最初の - の前）の古い画像を消す。
+// 作る・書く・名前を変える・消すは、どれも動画のフォルダ（Folder）を根にした os.Root の中で行う。撮っている間にプロジェクトや動画が
+// 削除されて Folder が無くなっていたら、作り直さずにやめる（記録にも削除の予定にも無いフォルダを作業フォルダに残さない）。
 func (c *Client) TakeImages(ctx context.Context, deck string, shots []usecase.ImageShot) error {
 	tl, err := readTimeline(filepath.Join(deck, "timeline.js"))
 	if err != nil {
@@ -78,7 +81,7 @@ func (c *Client) TakeImages(ctx context.Context, deck string, shots []usecase.Im
 			return &usecase.StepError{Output: fmt.Sprintf("フレーム %d の静止画ができなかった", frames[i])}
 		}
 
-		if err := placeImage(file, s.Out); err != nil {
+		if err := placeImage(file, s); err != nil {
 			return err
 		}
 	}
@@ -86,9 +89,9 @@ func (c *Client) TakeImages(ctx context.Context, deck string, shots []usecase.Im
 	return nil
 }
 
-// HasImage は、path に画像のファイルがあるかを返す。
-func (*Client) HasImage(_ context.Context, path string) (bool, error) {
-	info, err := os.Stat(path)
+// HasImage は、file に画像のファイルがあるかを返す。
+func (*Client) HasImage(_ context.Context, file string) (bool, error) {
+	info, err := os.Stat(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -100,9 +103,9 @@ func (*Client) HasImage(_ context.Context, path string) (bool, error) {
 	return info.Mode().IsRegular(), nil
 }
 
-// ReadImage は、path の画像を返す。無ければ false を返す。
-func (*Client) ReadImage(_ context.Context, path string) ([]byte, bool, error) {
-	data, err := os.ReadFile(path)
+// ReadImage は、file の画像を返す。無ければ false を返す。
+func (*Client) ReadImage(_ context.Context, file string) ([]byte, bool, error) {
+	data, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -149,8 +152,14 @@ func stillsByFrame(dir string) (map[int]string, error) {
 	return byFrame, nil
 }
 
-// placeImage は、PNG の静止画を幅480ピクセルの JPEG にして out に置き、同じフォルダの同じ種類の古い画像を消す。
-func placeImage(png, out string) error {
+// placeImage は、PNG の静止画を幅480ピクセルの JPEG にして shot.Out に置き、同じフォルダの同じ種類の古い画像を消す。
+// 動画のフォルダ shot.Folder が無ければ、何も作らずに命令の失敗にする。
+func placeImage(png string, shot usecase.ImageShot) error {
+	rel, err := filepath.Rel(shot.Folder, shot.Out)
+	if err != nil || !filepath.IsLocal(rel) {
+		return &usecase.StepError{Output: "画像の置き場所が動画のフォルダの外にある: " + shot.Out}
+	}
+
 	src, err := readPNG(png)
 	if err != nil {
 		return err
@@ -161,28 +170,28 @@ func placeImage(png, out string) error {
 		return err
 	}
 
-	dir := filepath.Dir(out)
-	if err = os.MkdirAll(dir, outputDirPerm); err != nil {
+	root, err := os.OpenRoot(shot.Folder)
+	if err != nil {
+		return &usecase.StepError{Output: "動画のフォルダが無い（削除された）: " + err.Error()}
+	}
+
+	defer root.Close()
+
+	return placeImageInRoot(root, filepath.ToSlash(rel), data)
+}
+
+// placeImageInRoot は、root の中の name（/ 区切り）のフォルダを作り、data を一時のファイルから名前を変えて置き、
+// 同じ種類の古い画像を消す。
+func placeImageInRoot(root *os.Root, name string, data []byte) error {
+	if err := root.MkdirAll(path.Dir(name), outputDirPerm); err != nil {
 		return &usecase.StepError{Output: "画像のフォルダを作れない: " + err.Error()}
 	}
 
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(out)+"-*")
-	if err != nil {
-		return &usecase.StepError{Output: "画像の一時のファイルを作れない: " + err.Error()}
+	if err := placeInRoot(root, name, bytes.NewReader(data)); err != nil {
+		return &usecase.StepError{Output: "画像を置けない: " + err.Error()}
 	}
 
-	partial := tmp.Name()
-
-	_, err = tmp.Write(data)
-	if err = errors.Join(err, tmp.Close()); err != nil {
-		return errors.Join(&usecase.StepError{Output: "画像を書けない: " + err.Error()}, os.Remove(partial))
-	}
-
-	if err = os.Rename(partial, out); err != nil {
-		return errors.Join(&usecase.StepError{Output: "画像を置けない: " + err.Error()}, os.Remove(partial))
-	}
-
-	return removeOldImages(out)
+	return removeOldImages(root, name)
 }
 
 // encodeImage は、src を縦横の比を保って幅480ピクセルに縮め、204800 バイトに収まる画質の JPEG にする。
@@ -210,14 +219,14 @@ func encodeImage(src image.Image) ([]byte, error) {
 	return nil, &usecase.StepError{Output: "画像が 204800 バイトを超えた"}
 }
 
-// removeOldImages は、out と同じフォルダの、名前の最初の - の前が同じ（同じ種類の）ほかの画像を消す。
-func removeOldImages(out string) error {
-	kind, _, ok := strings.Cut(filepath.Base(out), "-")
+// removeOldImages は、root の中の name（/ 区切り）と同じフォルダの、名前の最初の - の前が同じ（同じ種類の）ほかの画像を消す。
+func removeOldImages(root *os.Root, name string) error {
+	kind, _, ok := strings.Cut(path.Base(name), "-")
 	if !ok {
 		return nil
 	}
 
-	old, err := filepath.Glob(filepath.Join(filepath.Dir(out), kind+"-*.jpg"))
+	old, err := fs.Glob(root.FS(), path.Join(path.Dir(name), kind+"-*.jpg"))
 	if err != nil {
 		return fmt.Errorf("list old images: %w", err)
 	}
@@ -225,8 +234,8 @@ func removeOldImages(out string) error {
 	var errs []error
 
 	for _, f := range old {
-		if f != out {
-			errs = append(errs, os.Remove(f))
+		if f != name {
+			errs = append(errs, root.Remove(f))
 		}
 	}
 

@@ -584,10 +584,12 @@ type MotionDeckClient interface {
 	TimelineDeck(ctx context.Context, deck string) (string, error)
 }
 
-// ImageShot は、デッキの AtMs ミリ秒の画面を撮って Out（絶対パス）に置く1枚。
+// ImageShot は、デッキの AtMs ミリ秒の画面を撮って Out（絶対パス）に置く1枚。Folder は画像を持つ動画のフォルダ（絶対パス）で、
+// Out はその中にある。撮っている間に動画やプロジェクトが削除されて Folder が無くなったときは、作り直さずに置くのをやめる。
 type ImageShot struct {
-	AtMs int64
-	Out  string
+	AtMs   int64
+	Folder string
+	Out    string
 }
 
 // ImageClient は、帯に重ねる画面の画像を撮り、読む（設計書の「帯のマップを示し、枝を折りたたむ」の5と「記録を読み取る」の op=image）。
