@@ -166,15 +166,15 @@ export function formatTime(ms: number): string {
 | 晴天の部品 | ファイル | 土台（`shadcn add` で入れる） | 直すところ |
 |---|---|---|---|
 | Button | `button.tsx` | button | 3.2 |
-| SegmentedControl | `segmented-control.tsx` | なし（shadcn の toggle-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | 台は `bg-muted`、選択中は `bg-card` と小さな影と `font-bold`、それ以外は `text-muted-foreground`。`type="single"`。選択を `primary` で示さない。2〜4個。デザインが部品を決めている欄は、数に関わらずデザインの部品にし、デザインが選ぶ欄（`st-select`）で描いた欄は2〜4個でも Select にする（pc-implement の rules 10.8 で、部品の正本がデザインのため。作業役の案（人の確認待ち）、#231）。プロジェクトの一覧の並び順（3個）は、デザインのとおり Select にする（人が決めた（2026-12-08、PR #224 の質問で答えた）） |
+| SegmentedControl | `segmented-control.tsx` | なし（shadcn の toggle-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | 台は `bg-muted`、選択中は `bg-card` と小さな影と `font-bold`、それ以外は `text-muted-foreground`。`type="single"`。選択を `primary` で示さない。2〜4個（表の下の「選ぶ欄の部品の選び方」） |
 | SearchField | `search-field.tsx` | なし（TextField と同じく HTML の label と input で足り、画面から使わない shadcn の input を増やさないため） | 地 `bg-card`、枠 `border-border`、`rounded-lg`、`shadow-card`（暗は影なし）。虫眼鏡（`search`）を中に置く。絞り込みボタン（`filt`。`aria-label` 必須、色は `foreground`）は、絞り込みのある画面を作るときに足す。見えないラベル（`sr-only`） |
 | TextField | `text-field.tsx` | なし（shadcn の label は radix-ui などの外の部品が増え、HTML の label と input で足りるため） | ラベルは上（`text-caption font-bold`）。枠 `border-input` の 1px、地 `bg-background`、`rounded-md`、高さ `h-11`。フォーカスで枠が `primary` と輪。誤りは FieldError で下に出す |
 | TextArea | `text-area.tsx` | なし（晴天に複数行の入力欄が無く、shadcn の textarea を入れずに HTML の label と textarea で TextField と同じ形に作れるため。テンプレートの指示文で使う） | TextField と同じ見た目で、高さは `min-h-40`、内の余白は `px-4 py-3`。誤りは FieldError で下に出す |
 | FieldError | `field-error.tsx` | なし | 枠を `border-destructive`、下に `text-destructive` のアイコンと文。`aria-invalid` と `aria-describedby` で結ぶ |
 | Checkbox | `checkbox.tsx` | checkbox | 枠 `border-input`、選ぶと地 `bg-primary`・印 `text-primary-foreground`、`rounded-[6px]`。`<label>` で包み、行の高さ `min-h-11` |
-| Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個。説明を添える選択肢は `variant="card"`：横に並べた枠（`rounded-xl`・`border-border`・`bg-card`・`p-4`）で、選んだ枠は `border-primary` と `ring-1 ring-primary ring-inset` と地 `bg-accent`。名前は `font-bold`、説明は `text-caption text-muted-foreground` で、説明は aria-describedby で読ませる。list で説明か状態（`aside`。Badge など）を添えた選択肢は、デザインの一覧の行の形（`min-h-16`・行の間に `border-t border-border`・状態は右端）にし、状態も aria-describedby で読ませる（声の画面の「使うエンジン」） |
+| Radio | `radio.tsx` | なし（shadcn の radio-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | Checkbox の丸い版。`<fieldset role="radiogroup">` にまとめ、`<legend>` で名前を付ける。`<input type="radio">` を `appearance-none` にして、枠 `border-input`、選ぶと地 `bg-primary` と中の点 `bg-primary-foreground`。`<label>` で包み、行の高さ `min-h-11`。2〜5個（表の下の「選ぶ欄の部品の選び方」）。説明を添える選択肢は `variant="card"`：横に並べた枠（`rounded-xl`・`border-border`・`bg-card`・`p-4`）で、選んだ枠は `border-primary` と `ring-1 ring-primary ring-inset` と地 `bg-accent`。名前は `font-bold`、説明は `text-caption text-muted-foreground` で、説明は aria-describedby で読ませる。list で説明か状態（`aside`。Badge など）を添えた選択肢は、デザインの一覧の行の形（`min-h-16`・行の間に `border-t border-border`・状態は右端）にし、状態も aria-describedby で読ませる（声の画面の「使うエンジン」） |
 | Switch | `switch.tsx` | switch | オフ `bg-input`、オン `bg-primary`、つまみは白、`duration-200`。完全な丸はこの部品だけ |
-| Select | `select.tsx` | なし（shadcn の select は radix-ui などの外の部品が増え、HTML の label と select で TextField と同じ形とキーボードの操作まで足りるため。デザインの `st-select` も HTML の select） | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印（`chev` を `rotate-90`）。選択肢は使う側が `option` で渡す。誤りは FieldError で下に出す。6個以上。5個も、デザインが部品を決めていなければ Select にする（作業役の案（人の確認待ち）、#231）。デザインが選ぶ欄で描いた欄と、選択肢をデータから作る欄（テンプレート・声・モデルなど）は、数に関わらず Select にする（作業役の案（人の確認待ち）、#231）。動画を作るときに選ぶ作成のAI（2個）は、デザインに欄が無いのに前から Select にしていて、この決まりと食い違う。付け替えるかは人の確認待ち（#231） |
+| Select | `select.tsx` | なし（shadcn の select は radix-ui などの外の部品が増え、HTML の label と select で TextField と同じ形とキーボードの操作まで足りるため。デザインの `st-select` も HTML の select） | 見た目は TextField と同じ、右端に `text-muted-foreground` の下向きの矢印（`chev` を `rotate-90`）。選択肢は使う側が `option` で渡す。誤りは FieldError で下に出す。6個以上（表の下の「選ぶ欄の部品の選び方」） |
 | FeatureCard | `feature-card.tsx` | card | 地 `bg-card`、枠 `border-border`、`rounded-xl`、`shadow-card`。地を `primary` で塗らない。主ボタンは1つ |
 | ListRow | `list-row.tsx` | なし | 3.3 |
 | Table | `table.tsx` | table | 3.3 |
@@ -195,6 +195,12 @@ export function formatTime(ms: number): string {
 | EmptyState | `empty-state.tsx` | なし | 3.4 |
 | ErrorState | `error-state.tsx` | なし | 3.4 |
 | Photo | `photo.tsx` | なし | 特集カードの上（幅いっぱい、スマホで `h-37`、上だけ角丸）と、一覧の左端（`size-13`、`rounded-md`）の2つだけ。無いときは `bg-muted` に写真のアイコン。写真の上に文字を重ねない。`alt` 必須 |
+
+選ぶ欄の部品の選び方：選択肢から1つを選ぶ欄は、次を上から順に当て、最初に当たった部品にする。
+
+1. 選択肢をデータから作る欄（保存したテンプレート・声・モデル・話者・動画から選ぶ欄）は、数に関わらず Select にする。デザインが radio で描いていても Select にする（「ここから切り出す」のモーダルのテンプレートの欄など）（人が決めた（2026-12-08、PR #232 の質問で答えた））
+2. デザインが部品を決めている欄は、数に関わらずデザインの部品にする。`st-select` で描いた欄は Select、`st-seg` で描いた欄は SegmentedControl、radio で描いた欄は Radio にする（人が決めた（2026-12-08、PR #232 の質問で答えた））。プロジェクトの一覧の並び順（3個）は Select にする（人が決めた（2026-12-08、PR #224 の質問で答えた））。これを当てるのは、設計書で選択肢から選ぶ項目だけにする。設計書で自由な文字を入れる項目（テンプレートの長さなど）は、デザインが `st-select` で描いていても選ぶ欄にしない（作業役の案（人の確認待ち、#231））
+3. デザインに無い欄は、選択肢の数で決める。2〜4個は SegmentedControl か Radio（それぞれの行の「2〜4個」「2〜5個」）、5個は Radio、6個以上は Select にする（人が決めた（2026-12-08、PR #232 の質問で答えた））。作成のAI の2つの欄（動画を作る欄と、作成キューの「AIを変える」）は、どちらも SegmentedControl にそろえる（付け替えは #233。人が決めた（2026-12-08、PR #232 の質問で答えた））
 
 - 表にない部品が要るときは、作る前にユーザーに聞く（晴天に足すかを決めるため）
 - shadcn の `dialog` と `alert-dialog` は入れない（晴天の Dialog は HTML の dialog で作る）
