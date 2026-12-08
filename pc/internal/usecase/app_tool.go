@@ -674,67 +674,29 @@ func (uc *AppToolUsecase) await(ctx context.Context, key jobKey, job *toolJob, a
 	}
 }
 
-// narrate は、deck の SSML を motion-deck の ssml で作り直し、motion.hash が今の値と違うか WAV の無いシーンだけを sel の声で
-// local-tts の speak にかけて narration/scenes に置き、最後に timeline で時間軸を作る（docs/detailed/voice/common.md の判断
-// 「デッキのナレーションは…」）。SSML の印が speak の記録に足りなければ、そのシーンを置かずに STEP_FAILED にする。
+// narrate は、deck のナレーションと時間軸を作り（narrateDeck）、作ったシーンと命令の出力を文で返す。
 func (uc *AppToolUsecase) narrate(
 	ctx context.Context,
 	id request.ID,
 	sel voice.Selection,
 	deck string,
 ) (*AppToolOutput, error) {
-	scenes, ssml, err := uc.clients.Decks.SSMLDeck(ctx, deck)
-	if ssml != "" {
-		uc.logStep(ctx, id, "ssml", ssml)
+	n := deckNarrator{
+		decks: uc.clients.Decks,
+		tts:   uc.clients.TTS,
+		now:   uc.now,
+		logStep: func(name, output string) {
+			uc.logStep(ctx, id, name, output)
+		},
 	}
 
+	res, err := n.narrate(ctx, sel, deck)
 	if err != nil {
-		return nil, fmt.Errorf("ssml: %w", err)
+		return nil, err
 	}
 
-	var made []string
-
-	for _, s := range scenes {
-		hash := voice.NarrationHash(s.SSML, sel)
-
-		old, hashErr := uc.clients.Decks.NarrationHash(ctx, deck, s.Scene)
-		if hashErr != nil {
-			return nil, fmt.Errorf("read narration %s: %w", s.Scene, hashErr)
-		}
-
-		if old == hash {
-			continue
-		}
-
-		motion := NarrationMotion{
-			Hash: hash, TTS: voice.NarrationTTS, Voice: sel.Ref(), Engine: string(sel.Engine()), Created: uc.now(),
-		}
-
-		err = uc.clients.TTS.SpeakSSML(ctx, speechOf(sel, ""), s.SSML, func(res TTSSpeechResult) error {
-			if missing := voice.MissingMarks(s.SSML, res.Marks); len(missing) > 0 {
-				return &StepError{Output: fmt.Sprintf(
-					"シーン %s の声に、SSML の印 %s の時刻が無い。", s.Scene, strings.Join(missing, "・"))}
-			}
-
-			return uc.clients.Decks.PlaceNarration(ctx, deck, DeckNarration{
-				Scene: s.Scene, WAV: res.WAV, Result: res.Result, Motion: motion,
-			})
-		})
-		if err != nil {
-			return nil, fmt.Errorf("speak scene %s: %w", s.Scene, ttsError(err))
-		}
-
-		made = append(made, s.Scene)
-	}
-
-	timeline, err := uc.clients.Decks.TimelineDeck(ctx, deck)
-	if err != nil {
-		return nil, fmt.Errorf("timeline: %w", err)
-	}
-
-	uc.logStep(ctx, id, "timeline", timeline)
-
-	return textOutput(narrationText(made, len(scenes), "ssml の出力：\n"+ssml+"\ntimeline の出力：\n"+timeline)), nil
+	return textOutput(narrationText(res.made, res.scenes,
+		"ssml の出力：\n"+res.ssml+"\ntimeline の出力：\n"+res.timeline)), nil
 }
 
 // narrationText は、声を作ったシーンと、前の声のままのシーンの数と、命令（ssml と timeline）の出力の末尾を、64KiB に

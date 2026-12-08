@@ -286,6 +286,13 @@ export interface ListDeletedVideoRequest {
 }
 
 /**
+ * ListFixContentVideoRequest は、手直しの中身を読む動画（設計書の「記録を読み取る」の op=fix_content の video_id）。
+ */
+export interface ListFixContentVideoRequest {
+    "videoId": string;
+}
+
+/**
  * ListRequestLogRequest は、ログを読む依頼の ID。
  */
 export interface ListRequestLogRequest {
@@ -681,6 +688,24 @@ export interface UpdateTemplateResponse {
 }
 
 /**
+ * UpdateVideoRequest は、手直しを保存するときの入力（設計書の「手直しを保存する（画面で直す）」）。
+ */
+export interface UpdateVideoRequest {
+    "videoId": string;
+    "expectedContentRevision": number;
+    "edits": VideoEditRequest[] | null;
+}
+
+/**
+ * UpdateVideoResponse は画面に返す、保存後の内容の版と声の作り直しの依頼の ID（文字だけの手直しなら null。設計書の
+ * 「手直しを保存する（画面で直す）」の success の項目）。
+ */
+export interface UpdateVideoResponse {
+    "contentRevision": number;
+    "requestId": string | null;
+}
+
+/**
  * UpdateWatchedRangeRequest は、再生した範囲を保存するときの入力（設計書の「表示の記録を保存する」の op=watched）。
  * StartMs と EndMs は 0 が正しい値なので、欠けたときと null を 0 と見分けられるようにポインタで受け、nil は断る。
  */
@@ -689,6 +714,45 @@ export interface UpdateWatchedRangeRequest {
     "videoId": string;
     "startMs": number | null;
     "endMs": number | null;
+}
+
+/**
+ * VideoEditRequest は、画面で直した1つの要素（設計書の「手直しを保存する（画面で直す）」の edits の要素）。
+ * target は text か narration。
+ */
+export interface VideoEditRequest {
+    "sceneId": string;
+    "target": string;
+    "elementId": string;
+    "value": string;
+}
+
+/**
+ * VideoFixContentResponse は画面に返す、手直しの中身（設計書の「記録を読み取る」の op=fix_content の scenes と
+ * content_revision）。
+ */
+export interface VideoFixContentResponse {
+    "contentRevision": number;
+    "scenes": VideoFixSceneResponse[] | null;
+}
+
+/**
+ * VideoFixElementResponse は画面に返す、手直しの1つの要素（設計書の「記録を読み取る」の op=fix_content の scenes の要素の
+ * texts・narrations の要素）。kind は text・code・narration のどれか。
+ */
+export interface VideoFixElementResponse {
+    "elementId": string;
+    "kind": string;
+    "value": string;
+}
+
+/**
+ * VideoFixSceneResponse は画面に返す、手直しの1つの場面。
+ */
+export interface VideoFixSceneResponse {
+    "sceneId": string;
+    "texts": VideoFixElementResponse[] | null;
+    "narrations": VideoFixElementResponse[] | null;
 }
 
 /**

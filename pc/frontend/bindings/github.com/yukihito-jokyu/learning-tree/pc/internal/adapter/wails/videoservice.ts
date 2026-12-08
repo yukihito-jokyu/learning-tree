@@ -51,6 +51,14 @@ export function ListDeleted(req: $models.ListDeletedVideoRequest): $CancellableP
 }
 
 /**
+ * ListFixContent は、完了の動画の場面ごとの文字とナレーションの文と内容の版を返す（設計書の「記録を読み取る」の
+ * op=fix_content）。
+ */
+export function ListFixContent(req: $models.ListFixContentVideoRequest): $CancellablePromise<$models.VideoFixContentResponse | null> {
+    return $Call.ByID(667049544, req);
+}
+
+/**
  * PreviewDelete は、動画を削除すると一緒に消える本数を数える（設計書の「動画を削除する」の confirm=false）。
  */
 export function PreviewDelete(req: $models.PreviewDeleteVideoRequest): $CancellablePromise<$models.PreviewDeleteVideoResponse | null> {
@@ -76,4 +84,11 @@ export function Reparent(req: $models.ReparentVideoRequest): $CancellablePromise
  */
 export function Restore(req: $models.RestoreVideoRequest): $CancellablePromise<$models.RestoreVideoResponse | null> {
     return $Call.ByID(2241392006, req);
+}
+
+/**
+ * Update は、画面で直した場面の文字とナレーションの文を保存する（設計書の「手直しを保存する（画面で直す）」）。
+ */
+export function Update(req: $models.UpdateVideoRequest): $CancellablePromise<$models.UpdateVideoResponse | null> {
+    return $Call.ByID(1037337757, req);
 }

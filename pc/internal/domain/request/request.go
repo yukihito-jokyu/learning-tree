@@ -24,7 +24,7 @@ var parseKinds = map[string]Kind{
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画・派生・書き出しだけ。ほかの種類は、それを作る issue で足す。
+// 依頼の種類。今作れるのは元の動画・派生・書き出し・画面での手直しの反映だけ。ほかの種類は、それを作る issue で足す。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
@@ -32,6 +32,9 @@ const (
 	KindDeriveCreate Kind = "derive_create"
 	// KindExport は、完了の動画を MP4 と PowerPoint の一方か両方に書き出す（設計書の「MP4とPowerPointに書き出す」）。作成の AI を通さない。
 	KindExport Kind = "export"
+	// KindApplyFix は、画面での手直しでナレーションの文を直した動画の、声と時間の情報を作り直す
+	// （設計書の「動画の中身を手直しする」の4の「画面での手直しの反映の依頼」）。作成の AI を通さない。
+	KindApplyFix Kind = "apply_fix"
 )
 
 // State は依頼の状態。値は設計書の「作成の依頼の状態」の状態名と同じ文字列。

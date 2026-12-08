@@ -34,6 +34,9 @@ type workerRun struct {
 	folders  *fakeFolderClient
 	images   *fakeImageWaker
 	notifier *fakeNotifier
+	files    *fakeVideoFileClient
+	decks    *fakeMotionDeckClient
+	tts      *fakeLocalTTSClient
 }
 
 // waitingRequest は、待ちの依頼と、その依頼で作る作成中の動画。
@@ -584,6 +587,9 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		folders:  &fakeFolderClient{writable: []string{p.FolderPath()}},
 		images:   &fakeImageWaker{},
 		notifier: &fakeNotifier{},
+		files:    newFakeVideoFileClient(map[string][]byte{}),
+		decks:    &fakeMotionDeckClient{},
+		tts:      &fakeLocalTTSClient{},
 	}
 
 	var waiting []waitingRequest
@@ -612,8 +618,12 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			Settings:     &fakeAppSettingRepository{settings: map[string]string{}},
 			QueueControl: run.queue,
 			Logs:         run.logs,
+			Fixes:        run.videos,
 		},
-		QueueWorkerClients{Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images},
+		QueueWorkerClients{
+			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
+			Decks: run.decks, TTS: run.tts, Files: run.files,
+		},
 		fakeTxManager{},
 		run.notifier,
 	)

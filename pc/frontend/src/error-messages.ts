@@ -203,6 +203,16 @@ const messages: Record<string, ErrorText> = {
     title: "VOICEVOX が起動していません。",
     description: "このPCで VOICEVOX を起動してから、確かめ直してください。",
   },
+  // 手直しの文が空か長すぎるか、直す場面や文が今の動画に無い
+  VIDEO_INVALID_EDITS: {
+    title: "直した文を保存できませんでした。",
+    description: "空の文や、文字の区切りを変える直しは保存できません。直した文を確かめてください。",
+  },
+  // 画面は読んだ内容の版を送るので、ふつうは起きない
+  VIDEO_INVALID_EXPECTED_CONTENT_REVISION: {
+    title: "動画の内容を読めていません。",
+    description: "閉じて、もう一度開いてください。",
+  },
   MISSING_PLACEHOLDER: { title: "必ず入れる項目が足りません。", description: "「差し込む」で入れてください。" },
   UNKNOWN_PLACEHOLDER: {
     title: "差し込めない項目があります。",
@@ -248,6 +258,22 @@ export function errorReason(error: unknown): string | undefined {
     const { reason } = error.cause;
     if (typeof reason === "string" && reason !== "") {
       return reason;
+    }
+  }
+  return undefined;
+}
+
+// errorCurrentState は、中核が返した AppError の今の状態（error.cause.currentState。STATE_CONFLICT）を返す。無ければ undefined
+export function errorCurrentState(error: unknown): string | undefined {
+  if (
+    error instanceof Error &&
+    typeof error.cause === "object" &&
+    error.cause !== null &&
+    "currentState" in error.cause
+  ) {
+    const { currentState } = error.cause;
+    if (typeof currentState === "string") {
+      return currentState;
     }
   }
   return undefined;

@@ -46,6 +46,7 @@ const (
 	noticeMissingTools      = "作成に要る道具が足りないため、作成を止めています。"
 	noticeToolCheck         = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
 	noticeWorkerFailed      = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
+	noticeBackupFailed      = "声の作り直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
 )
 
 // QueueWorkerRecords は、QueueWorker が読み書きする記録。
@@ -56,15 +57,20 @@ type QueueWorkerRecords struct {
 	Settings     AppSettingRepository
 	QueueControl QueueControlRepository
 	Logs         RequestLogRepository
+	Fixes        VideoFixRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
+// Decks・TTS・Files は、画面での手直しの反映で声を作り直し、動画のフォルダの写しを作って戻すのに使う。
 type QueueWorkerClients struct {
 	Agents   AgentSessionClient
 	Commands CommandRunner
 	Folders  FolderClient
 	// Images は、作成を終えた後に、画面の画像の処理役に始まりと切り出し点の画面を撮るよう頼むのに使う。
 	Images ImageWaker
+	Decks  MotionDeckClient
+	TTS    LocalTTSClient
+	Files  VideoFileClient
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -156,6 +162,8 @@ func (w *QueueWorker) Run(ctx context.Context) error {
 	if err := w.failLeftRunning(ctx); err != nil {
 		return fmt.Errorf("recover queue: %w", err)
 	}
+
+	w.restoreLeftBackups(ctx)
 
 	for {
 		w.drain(ctx)
@@ -561,6 +569,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = w.runAgent(runCtx, ctx.Done(), r)
 	case request.KindExport:
 		o = w.runExport(runCtx, r)
+	case request.KindApplyFix:
+		o = w.runApplyFix(runCtx, r)
 	default:
 		o = failed(summaryNoKind)
 	}
@@ -740,8 +750,9 @@ func (w *QueueWorker) recordUpdate(ctx context.Context, id request.ID, u AgentUp
 // 作成中の動画の行を消して、確定の後に作りかけのフォルダを消す。
 func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o outcome) error {
 	var (
-		projectID string
-		folder    string
+		projectID     string
+		folder        string
+		restoreFailed bool
 	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
@@ -756,6 +767,9 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		if err != nil {
 			return err
 		}
+
+		// 失敗・取り消しの反映は、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
+		restoreFailed = w.restoreUnsettledBackup(ctx, r, o.kind)
 
 		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
 			return fmt.Errorf("save request state: %w", err)
@@ -783,6 +797,12 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	}
 
 	w.notifier.QueueChanged(ctx, claimed.ID().String())
+	w.removeSettledBackup(ctx, claimed, o.kind)
+
+	if restoreFailed {
+		// 写しが残る間は画面の保存を断るので、抜ける道（開き直すと起動の回復が戻す）を知らせる
+		w.notifier.Notice(ctx, noticeBackupFailed, nil)
+	}
 
 	switch o.kind {
 	case outcomeDone, outcomeFailed:
@@ -815,8 +835,12 @@ func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID 
 func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
 	switch o.kind {
 	case outcomeDone:
-		if r.Kind() == request.KindExport {
+		switch r.Kind() {
+		case request.KindExport:
 			return w.settleExport(ctx, r, o, now)
+		case request.KindApplyFix:
+			return w.settleApplyFix(ctx, r, o, now)
+		case request.KindRootCreate, request.KindDeriveCreate:
 		}
 
 		v, err := w.records.Videos.FindByID(ctx, r.VideoID())
@@ -895,10 +919,10 @@ func (w *QueueWorker) finishCancel(ctx context.Context, r *request.Request, now 
 	return folder, nil
 }
 
-// stopIdleVoiceServer は、作成の AI の作成が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める
+// stopIdleVoiceServer は、作成の AI の作成か画面での手直しの反映が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める
 // （設計書の「作成の処理役が依頼を1本ずつ処理する」の10）。止められなければ、その依頼のログに残す。
 func (w *QueueWorker) stopIdleVoiceServer(ctx context.Context, r *request.Request) {
-	if !r.NeedsAgent() {
+	if !r.RemakesVoice() {
 		return
 	}
 

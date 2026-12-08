@@ -48,6 +48,7 @@ export function ProjectVideos({ project }: Pick<ProjectPlayerProps, "project">) 
         onPlay={(video, startMs) => {
           player.play(video, startMs);
         }}
+        onFixed={player.reload}
       />
     </>
   );

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -620,9 +621,12 @@ type fakeVideoRepository struct {
 	restoreErr       error // 設定すると Restore がこのエラーを返す
 	reparentErr      error // 設定すると Reparent がこのエラーを返す
 	mp4Err           error // 設定すると UpdateMP4Revision がこのエラーを返す
+	contentErr       error // 設定すると UpdateContent がこのエラーを返す
 	// mp4Hook を設定すると、UpdateMP4Revision の初めに呼ぶ（MP4 の命令の後、版を書く前に止めるテストに使う）。
 	// UpdateMP4Revision は、SQLite と同じく止まった ctx では書かずに ctx の誤りを返す
 	mp4Hook func()
+	// cutChecked は MarkCutCheckNeeded で印を付けた親の ID を順に残す
+	cutChecked []video.ID
 	// deleted は DeleteMaking で消した動画の ID を順に残す
 	deleted []video.ID
 	// failed は ListFailedIDs が返す、作成の依頼が失敗している動画
@@ -781,6 +785,37 @@ func (r *fakeVideoRepository) UpdateMP4Revision(ctx context.Context, v *video.Vi
 	}
 
 	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
+// UpdateContent は、版が v.Revision() - 1 の動画を v の写しに置き換える。版が違えば ErrRevisionConflict を返す。
+func (r *fakeVideoRepository) UpdateContent(_ context.Context, v *video.Video) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.contentErr != nil {
+		return r.contentErr
+	}
+
+	i := slices.IndexFunc(r.videos, func(cur *video.Video) bool { return cur.ID() == v.ID() })
+	if i < 0 || r.videos[i].Revision() != v.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.videos[i] = copyVideo(v)
+
+	return nil
+}
+
+// MarkCutCheckNeeded は、親の ID を cutChecked に残す。
+func (r *fakeVideoRepository) MarkCutCheckNeeded(_ context.Context, parentID video.ID, _ time.Time) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	r.cutChecked = append(r.cutChecked, parentID)
 
 	return nil
 }
@@ -2651,4 +2686,142 @@ func (n *fakeNotifier) count() int {
 	defer n.mu.Unlock()
 
 	return len(n.calls)
+}
+
+// fakeVideoFileClient は、動画のフォルダのファイルをメモリに持つ。files は「フォルダ/名前」から中身、journals は記録のファイルの
+// 内容の版、backups は写しのフォルダから、写したときの中身。
+type fakeVideoFileClient struct {
+	files    map[string][]byte
+	journals map[string]FixJournal
+	backups  map[string]map[string][]byte
+	writeErr error // 設定すると WriteFix がこのエラーを返す
+	// writeHook を設定すると、WriteFix の初めに呼ぶ（ファイルを置き換えている間に、ほかの操作が割り込んだことにする）
+	writeHook func()
+	// finishErr を設定すると、FinishFix がこのエラーを返す
+	finishErr error
+	// restoreHook を設定すると、RestoreBackup の初めに呼ぶ（写しで戻す直前に、画面の保存が割り込んだことにする）
+	restoreHook func()
+	// restoreErr を設定すると、RestoreBackup がこのエラーを返す
+	restoreErr error
+	// writes は WriteFix で書いた内容の版を順に残す。restored は RestoreBackup で戻したフォルダを順に残す
+	writes   []int64
+	restored []string
+}
+
+func newFakeVideoFileClient(files map[string][]byte) *fakeVideoFileClient {
+	return &fakeVideoFileClient{
+		files:    files,
+		journals: map[string]FixJournal{},
+		backups:  map[string]map[string][]byte{},
+	}
+}
+
+func (c *fakeVideoFileClient) ReadFile(_ context.Context, folder, name string) ([]byte, error) {
+	b, ok := c.files[filepath.Join(folder, name)]
+	if !ok {
+		return nil, errFake
+	}
+
+	return b, nil
+}
+
+// WriteFix は、files を置き換え、記録のファイルの内容の版を残す。
+func (c *fakeVideoFileClient) WriteFix(
+	_ context.Context,
+	folder string,
+	files map[string][]byte,
+	j FixJournal,
+) error {
+	if c.writeHook != nil {
+		c.writeHook()
+	}
+
+	if c.writeErr != nil {
+		return c.writeErr
+	}
+
+	for name, b := range files {
+		c.files[filepath.Join(folder, name)] = b
+	}
+
+	c.journals[folder] = j
+	c.writes = append(c.writes, j.ContentRevision)
+
+	return nil
+}
+
+func (c *fakeVideoFileClient) FinishFix(_ context.Context, folder string) error {
+	if c.finishErr != nil {
+		return c.finishErr
+	}
+
+	delete(c.journals, folder)
+
+	return nil
+}
+
+func (c *fakeVideoFileClient) RecoverFix(_ context.Context, folder string) (FixJournal, bool, error) {
+	j, ok := c.journals[folder]
+
+	return j, ok, nil
+}
+
+// Backup は、folder の中のファイルを写して backup に持つ。
+func (c *fakeVideoFileClient) Backup(_ context.Context, folder, backup string) error {
+	copied := map[string][]byte{}
+
+	for path, b := range c.files {
+		if strings.HasPrefix(path, folder+string(filepath.Separator)) {
+			copied[path] = b
+		}
+	}
+
+	c.backups[backup] = copied
+
+	return nil
+}
+
+// RestoreBackup は、写しがあれば folder のファイルを写しの中身に戻して写しを消す。
+func (c *fakeVideoFileClient) RestoreBackup(_ context.Context, backup, folder string) (bool, error) {
+	if c.restoreHook != nil {
+		c.restoreHook()
+	}
+
+	if c.restoreErr != nil {
+		return false, c.restoreErr
+	}
+
+	copied, ok := c.backups[backup]
+	if !ok {
+		return false, nil
+	}
+
+	for path := range c.files {
+		if strings.HasPrefix(path, folder+string(filepath.Separator)) {
+			delete(c.files, path)
+		}
+	}
+
+	maps.Copy(c.files, copied)
+
+	delete(c.backups, backup)
+
+	c.restored = append(c.restored, folder)
+
+	return true, nil
+}
+
+// ListBackups は、root の直下の写しの名前を返す。
+func (c *fakeVideoFileClient) ListBackups(_ context.Context, root string) ([]string, error) {
+	var names []string
+
+	for path := range c.backups {
+		if filepath.Dir(path) == root {
+			names = append(names, filepath.Base(path))
+		}
+	}
+
+	slices.Sort(names)
+
+	return names, nil
 }

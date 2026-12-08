@@ -27,6 +27,8 @@ type ProjectBandMapProps = {
   onReparent: (video: VideoResponse) => void;
   // 「…」の「MP4・PowerPointを書き出す」が選ばれた
   onExport: (video: VideoResponse) => void;
+  // 「…」の「手直しする」が選ばれた
+  onFix: (video: VideoResponse) => void;
   // 「…」の「削除する」が選ばれた
   onDelete: (video: VideoResponse) => void;
   // 切り出し点の下の印で、その派生へ出る枝の開き閉じが押された（video は枝の先の派生）
@@ -58,6 +60,7 @@ export function ProjectBandMap({
   onRename,
   onReparent,
   onExport,
+  onFix,
   onDelete,
   onToggleBranch,
   onCollapseAll,
@@ -113,7 +116,14 @@ export function ProjectBandMap({
       }),
       header: <LaneHeader row={row} playing={playing} watched={watched} />,
       menu: (
-        <VideoMenu video={video} onRename={onRename} onReparent={onReparent} onExport={onExport} onDelete={onDelete} />
+        <VideoMenu
+          video={video}
+          onRename={onRename}
+          onReparent={onReparent}
+          onExport={onExport}
+          onFix={onFix}
+          onDelete={onDelete}
+        />
       ),
       playLabel: video.state === "ready" ? `「${video.title}」を再生する（${watchedText(video, watched)}）` : null,
       // 始まりの画面の画像。まだ無ければ（作成中・撮る前・撮れなかった）動画の題を出す（F011）

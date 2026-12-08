@@ -167,6 +167,45 @@ type VideoReparentRepository interface {
 	Reparent(ctx context.Context, v *video.Video) error
 }
 
+// VideoFixRepository は、動画の中身を手直ししたときに使う動画の記録（設計書の「動画の中身を手直しする」）。
+type VideoFixRepository interface {
+	// UpdateContent は、保存した版が v.Revision() - 1 のときだけ、内容の版・長さ・版・最後に変えた時刻を書き換える。
+	// 版が違えば ErrRevisionConflict を返す。
+	UpdateContent(ctx context.Context, v *video.Video) error
+	// MarkCutCheckNeeded は、parentID の動画の子の派生（削除した動画を含む）に、切り出し点を確かめてほしい印を付け、
+	// 印を付けた行の版を上げて最後に変えた時刻を now にする。もう印のある行と、子の無いときは何もしない。
+	MarkCutCheckNeeded(ctx context.Context, parentID video.ID, now time.Time) error
+}
+
+// FixJournal は、画面での手直しの保存の記録のファイルに書く、置き換えた後の内容の版と、ナレーションを直したか
+// （直したなら、起動の回復で版を上げるときに声の作り直しの依頼も作る）。
+type FixJournal struct {
+	ContentRevision int64
+	RemakesVoice    bool
+}
+
+// VideoFileClient は、動画のフォルダの中のファイルを読み書きする（設計書の「動画の中身を手直しする」と、
+// 回復「画面での手直しの保存で、ファイルを書いている途中に止まった」）。名前は動画のフォルダからの相対パス。
+type VideoFileClient interface {
+	// ReadFile は、folder の中のファイル name を読む。
+	ReadFile(ctx context.Context, folder, name string) ([]byte, error)
+	// WriteFix は、files の全てを一時ファイルに書き終えてから、置き換える組と j を記録のファイル（folder/.fix-journal）に
+	// 書き、一時ファイルで元のファイルを置き換える。記録のファイルは残す（FinishFix で消す）。
+	WriteFix(ctx context.Context, folder string, files map[string][]byte, j FixJournal) error
+	// FinishFix は、folder の記録のファイルを消す。無ければ何もしない。
+	FinishFix(ctx context.Context, folder string) error
+	// RecoverFix は、起動の回復で、folder に記録のファイルがあれば残っている一時ファイルの置き換えを終え、記録の中身と
+	// true を返す（記録のファイルは消さない）。無ければ残っている一時ファイルを消し、false を返す。
+	RecoverFix(ctx context.Context, folder string) (FixJournal, bool, error)
+	// Backup は、folder を中身ごと backup に写す。backup がもうあれば先に消す。
+	Backup(ctx context.Context, folder, backup string) error
+	// RestoreBackup は、backup があれば folder を消して backup を folder に置き換え（写しは無くなる）、true を返す。
+	// backup が無ければ何もせず false を返す。
+	RestoreBackup(ctx context.Context, backup, folder string) (bool, error)
+	// ListBackups は、root の中のフォルダの名前を返す。root が無ければ空を返す。
+	ListBackups(ctx context.Context, root string) ([]string, error)
+}
+
 // WatchedRangeRepository は、PC アプリで再生した範囲の記録。
 type WatchedRangeRepository interface {
 	// ListByVideo は、動画の再生した範囲を始まりの順に返す。
@@ -216,7 +255,10 @@ type RequestRepository interface {
 }
 
 // RequestDeletionRepository は、動画を削除するときに使う依頼の記録。動画と子孫の依頼を読み、作成に失敗した子孫の依頼を取り消し済みにする。
+// 画面での手直しでも、進行中の依頼と、残った写しの依頼を読むのに使う。
 type RequestDeletionRepository interface {
+	// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
+	FindByID(ctx context.Context, id request.ID) (*request.Request, error)
 	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
 	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。

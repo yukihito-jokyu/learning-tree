@@ -711,6 +711,56 @@ type ExportVideoResponse struct {
 	RequestID string `json:"requestId"`
 }
 
+// ListFixContentVideoRequest は、手直しの中身を読む動画（設計書の「記録を読み取る」の op=fix_content の video_id）。
+type ListFixContentVideoRequest struct {
+	VideoID string `json:"videoId"`
+}
+
+// VideoFixElementResponse は画面に返す、手直しの1つの要素（設計書の「記録を読み取る」の op=fix_content の scenes の要素の
+// texts・narrations の要素）。kind は text・code・narration のどれか。
+type VideoFixElementResponse struct {
+	ElementID string `json:"elementId"`
+	Kind      string `json:"kind"`
+	Value     string `json:"value"`
+}
+
+// VideoFixSceneResponse は画面に返す、手直しの1つの場面。
+type VideoFixSceneResponse struct {
+	SceneID    string                    `json:"sceneId"`
+	Texts      []VideoFixElementResponse `json:"texts"`
+	Narrations []VideoFixElementResponse `json:"narrations"`
+}
+
+// VideoFixContentResponse は画面に返す、手直しの中身（設計書の「記録を読み取る」の op=fix_content の scenes と
+// content_revision）。
+type VideoFixContentResponse struct {
+	ContentRevision int64                   `json:"contentRevision"`
+	Scenes          []VideoFixSceneResponse `json:"scenes"`
+}
+
+// VideoEditRequest は、画面で直した1つの要素（設計書の「手直しを保存する（画面で直す）」の edits の要素）。
+// target は text か narration。
+type VideoEditRequest struct {
+	SceneID   string `json:"sceneId"`
+	Target    string `json:"target"`
+	ElementID string `json:"elementId"`
+	Value     string `json:"value"`
+}
+
+// UpdateVideoRequest は、手直しを保存するときの入力（設計書の「手直しを保存する（画面で直す）」）。
+type UpdateVideoRequest struct {
+	VideoID                 string             `json:"videoId"`
+	ExpectedContentRevision int64              `json:"expectedContentRevision"`
+	Edits                   []VideoEditRequest `json:"edits"`
+}
+
+// UpdateVideoResponse は画面に返す、保存後の内容の版と声の作り直しの依頼の ID（文字だけの手直しなら null。設計書の
+// 「手直しを保存する（画面で直す）」の success の項目）。
+type UpdateVideoResponse struct {
+	ContentRevision int64   `json:"contentRevision"`
+	RequestID       *string `json:"requestId"`
+}
+
 // PreviewDeleteVideoRequest は、動画を削除する前に一緒に消える本数を数えるときの入力（設計書の「動画を削除する」の confirm=false）。
 // confirm の値で答えの形が変わるので、プロジェクトの削除と同じく confirm の値ごとに関数を分ける。
 type PreviewDeleteVideoRequest struct {

@@ -39,6 +39,7 @@ const kindLabels: Record<string, string> = {
   root_create: "元の動画",
   derive_create: "派生",
   export: "書き出し",
+  apply_fix: "声の作り直し",
 };
 
 const originLabels: Record<string, string> = {

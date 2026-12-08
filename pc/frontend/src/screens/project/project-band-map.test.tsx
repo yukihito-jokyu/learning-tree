@@ -43,7 +43,13 @@ const menuHandler = () => vi.fn<(video: VideoResponse) => void>();
 
 // 「…」の項目の手当て。呼ばれたかを見ないテストで使う
 function menuHandlers() {
-  return { onRename: menuHandler(), onReparent: menuHandler(), onExport: menuHandler(), onDelete: menuHandler() };
+  return {
+    onRename: menuHandler(),
+    onReparent: menuHandler(),
+    onExport: menuHandler(),
+    onFix: menuHandler(),
+    onDelete: menuHandler(),
+  };
 }
 
 describe("ProjectBandMap", () => {
@@ -104,14 +110,10 @@ describe("ProjectBandMap", () => {
   it.each([
     { item: "名前を変える", want: "onRename" },
     { item: "MP4・PowerPointを書き出す", want: "onExport" },
+    { item: "手直しする", want: "onFix" },
     { item: "削除する", want: "onDelete" },
   ] as const)("帯の上の行の「…」から「$item」を選ぶと、その動画で $want を呼ぶ", async ({ item, want }) => {
-    const handlers = {
-      onRename: vi.fn<(video: VideoResponse) => void>(),
-      onReparent: vi.fn<(video: VideoResponse) => void>(),
-      onExport: vi.fn<(video: VideoResponse) => void>(),
-      onDelete: vi.fn<(video: VideoResponse) => void>(),
-    };
+    const handlers = menuHandlers();
     const user = userEvent.setup();
     render(
       <ProjectBandMap
@@ -145,10 +147,8 @@ describe("ProjectBandMap", () => {
         watchedOf={() => []}
         {...branchHandlers()}
         onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        {...menuHandlers()}
         onRename={onRename}
-        onReparent={vi.fn<(video: VideoResponse) => void>()}
-        onExport={vi.fn<(video: VideoResponse) => void>()}
-        onDelete={vi.fn<(video: VideoResponse) => void>()}
       />,
     );
     const band = screen.getAllByRole("button").at(0);

@@ -59,6 +59,7 @@ function renderBranches(videos: VideoResponse[], handlers = branchHandlers()) {
       onRename={vi.fn<(video: VideoResponse) => void>()}
       onReparent={vi.fn<(video: VideoResponse) => void>()}
       onExport={vi.fn<(video: VideoResponse) => void>()}
+      onFix={vi.fn<(video: VideoResponse) => void>()}
       onDelete={vi.fn<(video: VideoResponse) => void>()}
       {...handlers}
     />,

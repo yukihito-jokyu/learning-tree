@@ -5,6 +5,7 @@ import type {
   RenameVideoRequest,
   ReparentVideoRequest,
   RestoreVideoRequest,
+  UpdateVideoRequest,
   VideoResponse,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
@@ -18,6 +19,7 @@ export const videoKeys = {
   deletePreview: (videoId: string) => [...videoKeys.all, "delete-preview", videoId] as const,
   deletedLists: () => [...videoKeys.all, "deleted-list"] as const,
   deletedList: (projectId: string) => [...videoKeys.deletedLists(), projectId] as const,
+  fixContent: (videoId: string) => [...videoKeys.all, "fix-content", videoId] as const,
 };
 
 // プロジェクトの削除していない動画を作った順に読む（設計書の「記録を読み取る」の op=map）
@@ -188,6 +190,37 @@ export function useExportVideoMutation() {
     mutationFn: (request: ExportVideoRequest) => VideoService.Export(request),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });
+    },
+  });
+}
+
+// 完了の動画の場面ごとの文字とナレーションの文と内容の版（設計書の「記録を読み取る」の op=fix_content）。手直しを開くたびに読み直す
+export function videoFixContentQueryOptions(videoId: string) {
+  return queryOptions({
+    queryKey: videoKeys.fixContent(videoId),
+    queryFn: async () => {
+      const res = await VideoService.ListFixContent({ videoId });
+      if (res === null) {
+        throw new Error("手直しの中身の答えが空だった");
+      }
+      return res;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+// 画面で直した文を保存する（設計書の「手直しを保存する（画面で直す）」）。結果がどうであれ、マップと手直しの中身と作成キューを読み直す
+// （内容の版が違ったときも新しい中身にする。ナレーションを直すと声の作り直しの依頼が作成キューに入る）
+export function useUpdateVideoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: UpdateVideoRequest) => VideoService.Update(request),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: videoKeys.all }),
+        queryClient.invalidateQueries({ queryKey: requestKeys.all }),
+      ]);
     },
   });
 }
