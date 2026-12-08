@@ -3,7 +3,7 @@ import { createElement } from "react";
 import type { ReactNode } from "react";
 import type { VoicePageResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// 設定の画面と設定 › 声の画面のフックのテストで使う、手書きの差し替え。bindings の AppSettingService・VoiceService・
+// 設定の画面と設定 › 声の画面のフックのテストで使う、手書きの差し替え。bindings の AppSettingService・VoiceService・YouTubeAccountService・
 // @wailsio/runtime の Dialogs・showToast・Audio の代わりに置き、呼ばれた順と出した知らせを残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核と OS の窓へ送った順の記録（設定の一覧の読み直しは残さない）
@@ -19,6 +19,11 @@ let updateAnswer: unknown = null;
 let voicePageAnswer: unknown = null;
 // 試しに読んだ答え（VoiceService.Try）。Error なら失敗として返す
 let tryAnswer: unknown = null;
+// YouTube のアカウントをつなぐ答え（YouTubeAccountService.Connect）と外す答え（Disconnect）。Error なら失敗として返す
+let connectAnswer: unknown = null;
+let disconnectAnswer: unknown = null;
+// holdConnect で止めた答えを返す関数。テストの後で止めたままにしないよう resetFakes で返す
+let connectRelease: ((value: unknown) => void) | null = null;
 // 窓で選ぶフォルダの列。"" は閉じた（macOS の形）、Error は窓の失敗
 const picks: unknown[] = [];
 
@@ -45,6 +50,47 @@ export const fakeVoiceService = {
     return settle(tryAnswer);
   },
 };
+
+// YouTubeAccountService の代わり。SaveClient は保存の答え（answerUpdate）を返す。
+// Connect は Wails の呼び出しと同じく cancel を持ち、取り消すと送った順に CancelConnect を残して失敗で返す
+export const fakeYouTubeAccountService = {
+  SaveClient: (request: unknown) => {
+    calls.push({ op: "SaveClient", request });
+    return settle(updateAnswer);
+  },
+  Connect: () => {
+    calls.push({ op: "Connect" });
+    const handlers: { reject?: (error: unknown) => void } = {};
+    const canceled = new Promise((_resolve, reject) => {
+      handlers.reject = reject;
+    });
+    return Object.assign(Promise.race([settle(connectAnswer), canceled]), {
+      cancel: () => {
+        calls.push({ op: "CancelConnect" });
+        handlers.reject?.(new Error("call cancelled"));
+      },
+    });
+  },
+  Disconnect: () => {
+    calls.push({ op: "Disconnect" });
+    return settle(disconnectAnswer);
+  },
+};
+
+export function answerConnect(value: unknown) {
+  connectAnswer = value;
+}
+
+// つなぐ答えを返さずに止めておく（中核がブラウザーの許可を待ち続けている形）
+export function holdConnect() {
+  connectAnswer = new Promise((resolve) => {
+    connectRelease = resolve;
+  });
+}
+
+export function answerDisconnect(value: unknown) {
+  disconnectAnswer = value;
+}
 
 // 鳴らした WAV。Audio の代わりに置き、作った順に残す
 export const audios: FakeAudio[] = [];
@@ -147,6 +193,10 @@ export function resetFakes() {
   updateAnswer = null;
   voicePageAnswer = null;
   tryAnswer = null;
+  connectRelease?.(null);
+  connectRelease = null;
+  connectAnswer = null;
+  disconnectAnswer = null;
 }
 
 // 中核が返す AppError の形（error.cause.code）

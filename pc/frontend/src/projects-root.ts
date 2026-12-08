@@ -7,7 +7,7 @@ export const projectsRootKey = "projects_root";
 // "Invalid dialog call: Dialog.OpenFile failed, error getting selection: cancelled by user" の文だけで返し、型や符号は付けない
 const dialogCancelledSuffix = "cancelled by user";
 
-function isDialogCancelled(error: unknown): boolean {
+export function isDialogCancelled(error: unknown): boolean {
   return error instanceof Error && error.message.endsWith(dialogCancelledSuffix);
 }
 
