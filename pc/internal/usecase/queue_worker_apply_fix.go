@@ -138,16 +138,21 @@ func (w *QueueWorker) settleApplyFix(ctx context.Context, r *request.Request, o 
 
 // restoreUnsettledBackup は、画面での手直しの反映が失敗か取り消しで終わるときに、状態を確定する前に写しで動画のフォルダを
 // 置き換える（写しも消える。設計書の「異常・競合・中断」）。確定するまでは依頼が作成中か取り消し中なので、画面の保存は断られ、
-// 戻した後の中身に上書きされない。置き換えられなければ依頼のログに残す（写しは残り、画面の保存は写しがある間は断られ、
-// 次の起動の回復で戻し直す）。画面での手直しの反映でなければ何もしない。
-func (w *QueueWorker) restoreUnsettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) {
+// 戻した後の中身に上書きされない。写しが無ければ（写しを作る前か途中で失敗した。途中の写しは一時の名前のまま消える）
+// 何もしない。置き換えられなければ依頼のログに残して true を返す（写しは残り、画面の保存は写しがある間は断られ、
+// 次の起動の回復で戻し直す。呼び出し元は確定の後に、開き直す道を知らせる）。画面での手直しの反映でなければ何もしない。
+func (w *QueueWorker) restoreUnsettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) bool {
 	if r.Kind() != request.KindApplyFix || kind == outcomeDone || kind == outcomePostponed {
-		return
+		return false
 	}
 
 	if err := w.applyBackup(ctx, r, false); err != nil {
 		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "動画のフォルダを写しで戻せない: "+err.Error())
+
+		return true
 	}
+
+	return false
 }
 
 // removeSettledBackup は、画面での手直しの反映を完了で確定した後に写しを消す。消せなければ依頼のログに残す（次の起動の回復で

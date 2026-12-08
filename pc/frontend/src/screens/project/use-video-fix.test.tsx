@@ -235,7 +235,13 @@ describe("useVideoFix の保存", () => {
 });
 
 describe("useVideoFix の誤り", () => {
-  const failures: Array<{ name: string; code: string; wantBanner: string; wantReads: number }> = [
+  const failures: Array<{
+    name: string;
+    code: string;
+    currentState?: string;
+    wantBanner: string;
+    wantReads: number;
+  }> = [
     {
       name: "内容の版が違えば「動画が変わりました」と示して読み直す",
       code: "REVISION_CONFLICT",
@@ -249,6 +255,14 @@ describe("useVideoFix の誤り", () => {
       wantReads: 2,
     },
     {
+      // 前の声の作り直しの写しが残って断られたときは、待っても抜けられないので、開き直す道を示す（PR #220 の2回目の見直しの2）
+      name: "前の声の作り直しを戻せていなければ、開き直す道を示す",
+      code: "STATE_CONFLICT",
+      currentState: "failed",
+      wantBanner: "前の声の作り直しを戻せていません。",
+      wantReads: 2,
+    },
+    {
       name: "保存できなければ保存の誤りを示す",
       code: "SAVE_FAILED",
       wantBanner: "保存できませんでした。",
@@ -256,9 +270,9 @@ describe("useVideoFix の誤り", () => {
     },
   ];
 
-  it.each(failures)("$name", async ({ code, wantBanner, wantReads }) => {
+  it.each(failures)("$name", async ({ code, currentState, wantBanner, wantReads }) => {
     answerFixContent(content);
-    answerUpdate(appError(code));
+    answerUpdate(currentState === undefined ? appError(code) : new Error(code, { cause: { code, currentState } }));
     const { get, change, submit, closed, saved } = await renderFix();
 
     change(1, 0, "おわりに");

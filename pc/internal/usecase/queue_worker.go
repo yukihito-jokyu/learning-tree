@@ -750,8 +750,9 @@ func (w *QueueWorker) recordUpdate(ctx context.Context, id request.ID, u AgentUp
 // 作成中の動画の行を消して、確定の後に作りかけのフォルダを消す。
 func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o outcome) error {
 	var (
-		projectID string
-		folder    string
+		projectID     string
+		folder        string
+		restoreFailed bool
 	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
@@ -768,7 +769,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		}
 
 		// 失敗・取り消しの反映は、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
-		w.restoreUnsettledBackup(ctx, r, o.kind)
+		restoreFailed = w.restoreUnsettledBackup(ctx, r, o.kind)
 
 		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
 			return fmt.Errorf("save request state: %w", err)
@@ -797,6 +798,11 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 
 	w.notifier.QueueChanged(ctx, claimed.ID().String())
 	w.removeSettledBackup(ctx, claimed, o.kind)
+
+	if restoreFailed {
+		// 写しが残る間は画面の保存を断るので、抜ける道（開き直すと起動の回復が戻す）を知らせる
+		w.notifier.Notice(ctx, noticeBackupFailed, nil)
+	}
 
 	switch o.kind {
 	case outcomeDone, outcomeFailed:

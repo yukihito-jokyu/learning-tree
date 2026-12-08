@@ -3,6 +3,7 @@ package usecase
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
@@ -202,6 +203,57 @@ func TestQueueWorker_drain_applyFixRestoresBeforeCommit(t *testing.T) {
 
 			if stateAtRestore != request.StateRunning || got.State() != request.StateFailed {
 				t.Errorf("戻したときの状態 = %q・後の状態 = %s, want running の間に戻し、その後 failed", stateAtRestore, got.State())
+			}
+		})
+	}
+}
+
+// 処理役が写しで戻せなかったときは、状態を確定した後に知らせる。写しが残る間は画面の保存を断るので、抜ける道
+// （PCアプリを開き直す）を示すため（PR #220 の2回目の見直しの2）。
+func TestQueueWorker_drain_applyFixRestoreFailed(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		restoreErr error
+		wantNotice bool
+	}{
+		{name: "戻せなければ知らせる", restoreErr: errFake, wantNotice: true},
+		{name: "戻せたら知らせない"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			run, _ := newWorkerRun(t)
+			record := video.Record{
+				ID: video.NewID(), ProjectID: run.project.ID(), Title: "行列", FolderName: "videos/v1",
+				State: video.StateReady, DurationMs: 183000, ContentRevision: 3, Revision: 5,
+				CreatedAt: workerNow, UpdatedAt: workerNow,
+			}
+
+			r, err := request.NewApplyFix(
+				request.ApplyFix{Video: video.Reconstruct(record), QueuePosition: 1},
+				workerNow,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			run.videos.videos = []*video.Video{video.Reconstruct(record)}
+			run.requests.requests = []*request.Request{r}
+			run.decks.ssml = []DeckSSML{{Scene: "intro", SSML: "<speak>直した文です。</speak>"}}
+			run.tts.ssmlErr = &StepError{Output: "local-tts が止まった"}
+			run.files.restoreErr = tt.restoreErr
+
+			run.w.drain(t.Context())
+
+			noticed := slices.ContainsFunc(run.notifier.calls, func(c string) bool {
+				return strings.Contains(c, noticeBackupFailed)
+			})
+			if noticed != tt.wantNotice {
+				t.Errorf("知らせ = %v, want 戻せなかった知らせ %v", run.notifier.calls, tt.wantNotice)
 			}
 		})
 	}

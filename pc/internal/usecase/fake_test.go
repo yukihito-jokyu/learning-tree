@@ -2701,6 +2701,8 @@ type fakeVideoFileClient struct {
 	finishErr error
 	// restoreHook を設定すると、RestoreBackup の初めに呼ぶ（写しで戻す直前に、画面の保存が割り込んだことにする）
 	restoreHook func()
+	// restoreErr を設定すると、RestoreBackup がこのエラーを返す
+	restoreErr error
 	// writes は WriteFix で書いた内容の版を順に残す。restored は RestoreBackup で戻したフォルダを順に残す
 	writes   []int64
 	restored []string
@@ -2783,6 +2785,10 @@ func (c *fakeVideoFileClient) Backup(_ context.Context, folder, backup string) e
 func (c *fakeVideoFileClient) RestoreBackup(_ context.Context, backup, folder string) (bool, error) {
 	if c.restoreHook != nil {
 		c.restoreHook()
+	}
+
+	if c.restoreErr != nil {
+		return false, c.restoreErr
 	}
 
 	copied, ok := c.backups[backup]

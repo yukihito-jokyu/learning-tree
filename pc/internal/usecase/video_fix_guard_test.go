@@ -14,13 +14,15 @@ func TestVideoUsecase_Update_leftBackup(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		state     request.State
-		backup    bool
-		wantState string // STATE_CONFLICT の今の状態。空なら保存できる
+		name   string
+		state  request.State
+		backup bool
+		// wantState は STATE_CONFLICT の今の状態。空なら保存できる。写しが残るときは、進行中の依頼で断るときと画面の文を
+		// 分けるため、写しの依頼の状態を返す（PR #220 の2回目の見直しの2）
+		wantState string
 	}{
-		{name: "失敗した反映の写しが残っていれば STATE_CONFLICT", state: request.StateFailed, backup: true, wantState: "ready"},
-		{name: "取り消した反映の写しが残っていれば STATE_CONFLICT", state: request.StateCanceled, backup: true, wantState: "ready"},
+		{name: "失敗した反映の写しが残っていれば STATE_CONFLICT", state: request.StateFailed, backup: true, wantState: "failed"},
+		{name: "取り消した反映の写しが残っていれば STATE_CONFLICT", state: request.StateCanceled, backup: true, wantState: "canceled"},
 		{name: "完了した反映の写しは、戻さずに消すだけなので止めない", state: request.StateDone, backup: true},
 		{name: "写しが無い失敗の反映は止めない", state: request.StateFailed},
 	}

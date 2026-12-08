@@ -263,6 +263,22 @@ export function errorReason(error: unknown): string | undefined {
   return undefined;
 }
 
+// errorCurrentState は、中核が返した AppError の今の状態（error.cause.currentState。STATE_CONFLICT）を返す。無ければ undefined
+export function errorCurrentState(error: unknown): string | undefined {
+  if (
+    error instanceof Error &&
+    typeof error.cause === "object" &&
+    error.cause !== null &&
+    "currentState" in error.cause
+  ) {
+    const { currentState } = error.cause;
+    if (typeof currentState === "string") {
+      return currentState;
+    }
+  }
+  return undefined;
+}
+
 // errorNames は、中核が返した AppError の項目の名前の一覧（error.cause.names。MISSING_PLACEHOLDER・UNKNOWN_PLACEHOLDER）を返す。
 // 無ければ空
 export function errorNames(error: unknown): string[] {

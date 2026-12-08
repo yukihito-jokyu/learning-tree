@@ -10,7 +10,7 @@ import type {
   VideoResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import type { ErrorText } from "../../error-messages";
-import { errorCode, errorMessage } from "../../error-messages";
+import { errorCode, errorCurrentState, errorMessage } from "../../error-messages";
 import { useUpdateVideoMutation, videoFixContentQueryOptions } from "../../queries/video";
 
 // 直した文を空にしたときに、その欄の下に出す文（ui.md の「手直し（PCアプリ）」の「直した文は空にできない」）
@@ -29,6 +29,33 @@ const fixErrorTexts: Record<string, ErrorText> = {
     description: "依頼が終わってから、もう一度保存してください。",
   },
 };
+
+// 前の声の作り直しの写しが残って断られたときの文（STATE_CONFLICT の currentState が写しの依頼の状態）。待っても抜けられないので、
+// 抜ける道を示す。失敗した依頼は「もう一度試す」でも抜けられる（作業役の案（人の確認待ち、#59））
+const leftBackupTexts: Record<string, ErrorText> = {
+  failed: {
+    title: "前の声の作り直しを戻せていません。",
+    description:
+      "PCアプリを開き直すと、作り直す前の動画に戻します。キューの失敗した依頼の「もう一度試す」で作り直すこともできます。",
+  },
+  canceled: {
+    title: "前の声の作り直しを戻せていません。",
+    description: "PCアプリを開き直すと、作り直す前の動画に戻します。戻してから、もう一度保存してください。",
+  },
+};
+
+// fixBannerText は、保存の誤りに出す文を返す
+function fixBannerText(error: unknown): ErrorText {
+  const code = errorCode(error);
+  if (code === "STATE_CONFLICT") {
+    const state = errorCurrentState(error);
+    const left = state === undefined ? undefined : leftBackupTexts[state];
+    if (left !== undefined) {
+      return left;
+    }
+  }
+  return (code === undefined ? undefined : fixErrorTexts[code]) ?? errorMessage(error);
+}
 
 const kindLabels: Record<string, string> = { text: "文字", code: "コード", narration: "ナレーション" };
 
@@ -178,9 +205,7 @@ export function useVideoFix({ video, onClose, onSaved }: VideoFixOptions) {
     }
   };
 
-  const code = errorCode(error);
-  const bannerText =
-    error === null ? null : ((code === undefined ? undefined : fixErrorTexts[code]) ?? errorMessage(error));
+  const bannerText = error === null ? null : fixBannerText(error);
 
   return {
     status: content.status,

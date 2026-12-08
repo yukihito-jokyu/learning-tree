@@ -338,7 +338,8 @@ func (uc *VideoUsecase) checkNoLeftBackup(ctx context.Context, t *fixTarget) err
 		}
 
 		if r.VideoID() == t.video.ID() && r.State() != request.StateDone {
-			return &StateConflictError{CurrentState: string(t.video.State())}
+			// 進行中の依頼で断るとき（動画の状態を返す）と画面の文を分けるため、写しの依頼の状態を返す
+			return &StateConflictError{CurrentState: string(r.State())}
 		}
 	}
 
