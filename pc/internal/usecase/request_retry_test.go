@@ -16,6 +16,7 @@ func TestRequestUsecase_Retry(t *testing.T) {
 		state     request.State
 		kind      request.Kind // 空なら元の動画の作成
 		video     video.State  // 対象の動画の状態。空なら作成中。noVideo なら行を置かない
+		noVideoID bool         // 依頼の video_id を NULL（空）にする。掃除で動画の行を消した後の形（ON DELETE SET NULL）
 		repoErr   error        // 設定すると記録の読み書きがすべてこのエラーを返す
 		stateErr  error
 		requestID string // 空なら用意した依頼の ID を使う
@@ -62,8 +63,17 @@ func TestRequestUsecase_Retry(t *testing.T) {
 			state: request.StateFailed, video: video.StateDeleted, wantErr: ErrParentDeleted,
 		},
 		{
-			name:  "元の動画の作成の対象の動画の行が無ければ（30日後の掃除の後）ErrParentDeleted",
+			name:  "元の動画の作成の対象の動画の行が無ければ ErrParentDeleted",
 			state: request.StateFailed, video: noVideo, wantErr: ErrParentDeleted,
+		},
+		{
+			name:  "書き出しの依頼の video_id が NULL なら（30日後の掃除で動画の行を消した後）ErrParentDeleted",
+			state: request.StateFailed, kind: request.KindExport, video: noVideo, noVideoID: true,
+			wantErr: ErrParentDeleted,
+		},
+		{
+			name:  "YouTube の設定を変える依頼は対象の動画を確かめず、video_id が NULL でも待ちに戻す",
+			state: request.StateFailed, kind: "youtube_update", video: noVideo, noVideoID: true,
 		},
 		{
 			name:  "書き出しの対象の動画が残っていれば待ちに戻す",
@@ -84,29 +94,19 @@ func TestRequestUsecase_Retry(t *testing.T) {
 			t.Parallel()
 
 			p := project.Reconstruct(project.Record{ID: project.NewID(), Name: "線形代数", FolderPath: "/work/p1"})
-			v := video.Reconstruct(video.Record{
-				ID: video.NewID(), ProjectID: p.ID(), Title: "固有値", FolderName: "videos/v", State: video.StateMaking,
-			})
-
-			var videos []*video.Video
-
-			switch tt.video {
-			case noVideo:
-			case "":
-				videos = append(videos, v)
-			default:
-				videos = append(videos, video.Reconstruct(video.Record{
-					ID: v.ID(), ProjectID: p.ID(), Title: "固有値", FolderName: "videos/v", State: tt.video,
-				}))
-			}
+			videoID, videos := retryVideos(p.ID(), tt.video)
 
 			kind := tt.kind
 			if kind == "" {
 				kind = request.KindRootCreate
 			}
 
+			if tt.noVideoID {
+				videoID = ""
+			}
+
 			r := request.Reconstruct(request.Record{
-				ID: request.NewID(), ProjectID: p.ID(), VideoID: v.ID(), Kind: kind, Origin: request.OriginPC,
+				ID: request.NewID(), ProjectID: p.ID(), VideoID: videoID, Kind: kind, Origin: request.OriginPC,
 				Agent: request.AgentClaudeCode, State: tt.state, ErrorSummary: "声を作れなかった",
 				QueuePosition: 1, Revision: 2,
 			})
@@ -143,6 +143,22 @@ func TestRequestUsecase_Retry(t *testing.T) {
 
 // noVideo は、対象の動画の行を置かないことを表す、テストだけの状態。
 const noVideo video.State = "none"
+
+// retryVideos は、依頼の対象の動画の ID と、記録に置く動画の行を返す。state が空なら作成中の行を、noVideo なら行を置かない。
+func retryVideos(projectID project.ID, state video.State) (video.ID, []*video.Video) {
+	id := video.NewID()
+	if state == noVideo {
+		return id, nil
+	}
+
+	if state == "" {
+		state = video.StateMaking
+	}
+
+	return id, []*video.Video{video.Reconstruct(video.Record{
+		ID: id, ProjectID: projectID, Title: "固有値", FolderName: "videos/v", State: state,
+	})}
+}
 
 // retryResult は、Retry の答えと、断ったか、記録に書いた状態。
 type retryResult struct {

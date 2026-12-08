@@ -429,8 +429,8 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // 状態は版を見た条件付きの更新で書くので、読んだ後にほかの操作（スマホからの取り消しなど）が先に状態を変えていたら
 // ErrRevisionConflict を返し、記録を変えない。作成中の動画の行は失敗の間も残しているので、動画の行は変えない。
 // 確定の後に、作成キューと、マップ（帯の「失敗」が外れる）が変わったことを知らせ、取り出せるように処理役を起こす。
-// 失敗かを確かめた後に、対象の動画（種類によらない）か派生の作成の切り出し元が無いか削除済みなら ErrParentDeleted を返し、
-// 記録を変えない（待ちの依頼を残さない。人が決めた（2026-12-08、#215））。
+// 失敗かを確かめた後に、対象の動画が要る種類（request.NeedsTargetVideo）の対象の動画か、派生の作成の切り出し元が
+// 無いか削除済みなら ErrParentDeleted を返し、記録を変えない（断って待ちの依頼を残さないことは、人が決めた（2026-12-08、#215））。
 // 指示での手直しの対象の動画の検査は、その種類を作る issue で足す。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
@@ -486,9 +486,13 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 	return &RetryRequestOutput{QueuePosition: position}, nil
 }
 
-// checkParentKept は、依頼の対象の動画と、派生の作成ならその切り出し元が、残っているかを確かめる。
-// どちらかが無いか削除済みなら ErrParentDeleted を返す。
+// checkParentKept は、対象の動画が要る種類の依頼の対象の動画と、派生の作成ならその切り出し元が、残っているかを確かめる。
+// どちらかが無いか削除済みなら ErrParentDeleted を返す。対象の動画が要らない種類なら何も確かめない。
 func (uc *RequestUsecase) checkParentKept(ctx context.Context, r *request.Request) error {
+	if !r.NeedsTargetVideo() {
+		return nil
+	}
+
 	v, err := uc.findKept(ctx, r.VideoID())
 	if err != nil {
 		return err
