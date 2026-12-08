@@ -27,9 +27,11 @@
 
 ## コマンド
 
-`task check` は lint だけを行い、APK は作らない（Android の SDK が要るため）。APK は Nix の既定の環境（`nix develop`）で作る。
+`task check` は lint だけを行い、APK は作らない（Android の SDK が要るため）。APK は Nix の既定の環境（`nix develop`）で、直下から作る。
 
-| 目的                   | コマンド（`mobile/` で）    |
-| ---------------------- | --------------------------- |
-| APK を作る             | `wails3 task android:build` |
-| エミュレーターで動かす | `wails3 task android:run`   |
+| 目的                                         | コマンド（直下で）     |
+| -------------------------------------------- | ---------------------- |
+| APK を作る（`mobile/bin/learning-tree.apk`） | `task build:android`   |
+| つないだ端末に上書きで入れて起動する         | `task install:android` |
+
+- 端末に入れるのは `task install:android` だけにする。Wails の `android:run`・`android:run:device`・`android:deploy-device` は消してから入れるので、端末の鍵も消える
