@@ -604,7 +604,7 @@ OAuthが失敗するか鍵が無いと、知らせは状態値0のfailedにな�
 MacにAndroidのSDKとNDK（26.3）とJDKがある。
 スマホのUSBデバッグを有効にし、このMacを許可してある。
 google-services.jsonがある（「Firebaseを用意してFCMの鍵を入れる」）。
-[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動した。 () / failed: 作成か入れるのが失敗した。 () / 最大サイズ: APKは約22MB。
+[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動した。 () / failed: 作成か入れるのが失敗した。 () / 最大サイズ: APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。
 
 ### 処理の流れ
 
