@@ -23,23 +23,38 @@ export function FolderSetupScreen() {
         {bannerText === null ? null : (
           <Banner kind="destructive" title={bannerText.title} description={bannerText.description} />
         )}
+        {/* デザインに無い画面なので、設定の作業フォルダの欄（Settings.dc.html）と同じく、名前の下に入力欄と「選ぶ」を横に並べる */}
         <div className="flex flex-col gap-2">
-          <label htmlFor={folderFieldId} className="text-caption font-bold">
-            選んだフォルダ
+          <label htmlFor={folderFieldId} className="text-caption font-bold text-foreground">
+            作業フォルダ
           </label>
-          <input
-            id={folderFieldId}
-            type="text"
-            readOnly
-            value={folder}
-            placeholder="まだ選んでいません"
-            aria-invalid={invalidFolder ? true : undefined}
-            aria-describedby={invalidFolder ? folderErrorId : undefined}
-            className={cn(
-              "h-12 w-full rounded-md border border-input bg-background px-4 text-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring",
-              invalidFolder && "border-destructive",
-            )}
-          />
+          <div className="flex gap-2">
+            <input
+              id={folderFieldId}
+              type="text"
+              readOnly
+              value={folder}
+              placeholder="まだ選んでいません"
+              aria-invalid={invalidFolder ? true : undefined}
+              aria-describedby={invalidFolder ? folderErrorId : undefined}
+              className={cn(
+                "h-12 min-w-0 flex-1 rounded-md border border-input bg-background px-4 text-body text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                invalidFolder && "border-destructive",
+              )}
+            />
+            <Button
+              ref={pickButtonRef}
+              variant="outline"
+              disabled={saving}
+              // 見える文は設定の欄と同じく「選ぶ」だけにし、読み上げでは何を選ぶかを添える
+              aria-label="作業フォルダを選ぶ"
+              onClick={() => {
+                void pick();
+              }}
+            >
+              選ぶ
+            </Button>
+          </div>
           {fieldText === null ? null : (
             // FieldError は知らせの領域を持たない。フォーカスはボタンにあるので、Banner と同じく alert で読み上げさせる
             <div role="alert">
@@ -47,27 +62,16 @@ export function FolderSetupScreen() {
             </div>
           )}
         </div>
-        <div className="flex gap-3">
-          <Button
-            ref={pickButtonRef}
-            variant="outline"
-            disabled={saving}
-            onClick={() => {
-              void pick();
-            }}
-          >
-            フォルダを選ぶ
-          </Button>
-          <Button
-            pending={saving}
-            disabled={folder === ""}
-            onClick={() => {
-              void save();
-            }}
-          >
-            保存して始める
-          </Button>
-        </div>
+        <Button
+          className="self-start"
+          pending={saving}
+          disabled={folder === ""}
+          onClick={() => {
+            void save();
+          }}
+        >
+          保存して始める
+        </Button>
       </div>
     </main>
   );

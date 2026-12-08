@@ -9,7 +9,7 @@ const invalidFolderCode = "APP_SETTING_INVALID_VALUE";
 
 // 作業フォルダを選ぶ画面の判断。OS のフォルダを選ぶ窓で選んだフォルダを覚え、「保存して始める」で保存する。
 // 保存の失敗と窓の失敗を、入力欄の下に出す誤り（書き込めないフォルダ）と Banner に出す誤りに分ける。
-// 保存の間はボタンが押せなくなり、フォーカスが外れる。失敗して画面に残ったら、選び直せるように「フォルダを選ぶ」へ戻す
+// 保存の間はボタンが押せなくなり、フォーカスが外れる。失敗して画面に残ったら、選び直せるように「選ぶ」へ戻す
 export function useFolderSetup() {
   const [folder, setFolder] = useState("");
   const [pickError, setPickError] = useState<unknown>(null);

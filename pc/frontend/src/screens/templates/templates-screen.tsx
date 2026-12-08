@@ -51,9 +51,10 @@ export function TemplatesScreen() {
           initialKind={pickTemplate(templates, search).kind}
           templates={templates}
           editedNames={edits.editedNames}
-          onCreated={(templateId) => {
+          onCreated={(templateId, kind) => {
             closeCreate();
-            void navigate({ search: { templateId } });
+            // 種類も住所に持ち、選んだテンプレートが無くなっても、その種類の一覧から選び直す
+            void navigate({ search: { templateId, kind } });
           }}
           onClose={closeCreate}
         />

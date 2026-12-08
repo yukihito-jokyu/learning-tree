@@ -1026,11 +1026,13 @@ createRoot(root).render(
 
 | アプリの画面 | デザインのファイル（`project/` の下） |
 |---|---|
+| 全体の枠と左のメニュー | どの画面のファイルにもある左の `nav`（`Settings.dc.html` など）。下の作成の AI の接続の箱も含む |
 | プロジェクトの一覧・作る・直す・削除の確かめ | `ProjectList.dc.html`（作るは `ProjectCreate.dc.html`） |
 | マップ（ツリー）と、その上のモーダル・メニュー | `BandMapD.dc.html`（`TreeCreate`・`TreeCut`・`TreeDelete`・`TreeMenu`・`TreeMove`・`TreeProgress`・`TreeToast` の `.dc.html`）。`Main`・`TimelineB`・`OutlineC` はマップの比べた案（`canvas.json` で、3案は「晴天で3案」、`BandMapD` は「採用案」の区画にある） |
 | テンプレートの一覧と編集・作る | `Templates.dc.html`（作るは `TemplateCreate.dc.html`） |
 | 作成キュー | `Queue.dc.html` |
 | 設定・声 | `Settings.dc.html`・`Voice.dc.html` |
+| 作業フォルダを決める（起動して作業フォルダが無いとき） | 無い。`Settings.dc.html` の作業フォルダの欄（名前の下に入力欄と「選ぶ」を横に並べる）の形に合わせる（人が決めた（2026-12-08、PR #225 の質問で答えた）） |
 | Web 公開の管理 | `Publish.dc.html` |
 | スマホアプリ（mobile） | `PhoneRequest2.dc.html`（`project/canvas.json` の「そのほかの画面」の区画にある「スマホアプリ」。暗は `DarkPhoneApp`）。`PhoneRequest.dc.html`（暗は `DarkPhoneOld`）は「晴天で3案」の区画にある、初めに比べた古い案なので作らない |
 | 公開ページ（web/public） | `WebHome.dc.html`・`WebPhone.dc.html`・`WebViewer.dc.html` |

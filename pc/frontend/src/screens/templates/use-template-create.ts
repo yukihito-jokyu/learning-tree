@@ -24,8 +24,8 @@ type TemplateCreateOptions = {
   templates: readonly TemplateResponse[];
   // 編集の欄に保存していない変更があるテンプレートの ID と欄の名前。その下書きには名前を入れない
   editedNames: ReadonlyMap<string, string>;
-  // 名前まで入れて作り終えたときに、その ID で呼ぶ
-  onCreated: (templateId: string) => void;
+  // 名前まで入れて作り終えたときに、その ID と作った種類で呼ぶ。テンプレートの画面は両方を住所に入れる
+  onCreated: (templateId: string, kind: TemplateKind) => void;
 };
 
 // テンプレートを作るモーダルの、種類と名前の欄と「作って編集する」。空の下書きを作り（op=create）、続けて名前を入れる
@@ -106,7 +106,7 @@ export function useTemplateCreate({ initialKind, templates, editedNames, onCreat
     setChecked(false);
     const templateId = await run();
     if (templateId !== null) {
-      onCreated(templateId);
+      onCreated(templateId, kind);
     }
   };
 
