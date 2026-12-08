@@ -34,6 +34,8 @@ export function useVideoCut(parent: CutParent, { onClose, onParentChanged }: Vid
         parentVideoId: parent.videoId,
         cutTimeMs: values.cutTimeMs,
         term: values.term,
+        videoId: "",
+        instruction: "",
         agent: values.agent,
         model: values.model,
       });

@@ -320,6 +320,12 @@ func TestQueueWorker_drain_done(t *testing.T) {
 	done := during.Done
 	during.Done = nil
 
+	if during.Work == nil {
+		t.Error("作成中の道具のセッションに、続けている作業を数える Work が無い")
+	}
+
+	during.Work = nil
+
 	if want := (AppToolSession{RequestID: r.ID(), Key: "key-1", Folder: folder}); during != want {
 		t.Errorf("作成中の道具のセッション = %+v, want %+v", during, want)
 	}

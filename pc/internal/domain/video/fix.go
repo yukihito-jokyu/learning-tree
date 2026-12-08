@@ -45,6 +45,12 @@ func (v *Video) MarkVoiceRemade(durationMs int64, now time.Time) (bool, error) {
 	return changed, nil
 }
 
+// MarkInstructFixed は、指示での手直しで作成の AI が動画のフォルダを直したので、内容の版を1増やし、長さを durationMs にする
+// （設計書の「動画の中身を手直しする」の5と6）。長さが変わったかを返す。規則とエラーは MarkVoiceRemade と同じ。
+func (v *Video) MarkInstructFixed(durationMs int64, now time.Time) (bool, error) {
+	return v.MarkVoiceRemade(durationMs, now)
+}
+
 // ValidateExpectedContentRevision は、画面が持っている内容の版が1以上かを確かめる（設計書の「手直しを保存する
 // （画面で直す）」の expected_content_revision）。外れれば ErrInvalidExpectedContentRevision を返す。
 func ValidateExpectedContentRevision(revision int64) error {

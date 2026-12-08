@@ -518,6 +518,23 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `QueueWorker.restoreUnsettledBackup`・`removeSettledBackup` | usecase の、失敗・取り消しの反映を確定する前に写しで戻す手順と、完了を確定した後に写しを消す手順（`settleBackup` を2つに分けた） | 人が決めた（2026-12-08、PR #220 の質問で答えた） |
 | `backupTempSuffix`・`copyTree`・`errorCurrentState`・`leftBackupTexts`・`fixBannerText` | folder の、写しを作っている間の一時の名前の後ろ（`.tmp`）とフォルダを中身ごと写す関数、画面の、AppError の今の状態を読む関数と、写しが残って断られたときの文と、保存の誤りの文を選ぶ関数 | 人が決めた（2026-12-08、PR #220 の質問で答えた） |
 
+### 2.14 指示での手直し
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `request.KindInstructFix`（`instruct_fix`）・`request.InstructFix`・`NewInstructFix`・`instructFixPrompt`・`Request.BacksUpVideo` | domain/request の、直したいことを書いて完了の動画を作成の AI に直してもらう依頼（設計書の kind `instruct_fix`）と、その作り方と、指示文の前に付ける決まった文と、始める前に動画のフォルダの写しを作る依頼（画面での手直しの反映と指示での手直し）か | 種類の値は設計書のまま。ほかは人が決めた（2026-12-08、PR #227 の質問で答えた）（`ApplyFix`・`NewApplyFix` にならった） |
+| `Video.MarkInstructFixed` | domain/video の、作成の AI が直した後に内容の版を1増やして長さを書く操作（規則は `MarkVoiceRemade` と同じ） | 人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `CreateRequestInput.VideoID`・`Instruction`・`CreateRequestRequest.videoId`・`instruction` | usecase と adapter/wails の、指示での手直しで直す動画と直したいこと（設計書の `video_id`・`instruction` の camelCase） | 1.1 から導いた |
+| `OpenRequestReader`（`ListOpenByVideos`）・`RequestRecords.Open`・`RequestClients.Files` | usecase の port の、頼むときに対象の動画の進行中の依頼を読む記録（`RequestRepository` は interfacebloat の上限なので分けた）と、残った写しを読む動画のファイル | 人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `createInstructFix`・`newInstructFix`・`findFixable`・`checkNoLeftBackup`（関数） | usecase の、指示での手直しの依頼を作る手順と、手直しを頼める動画かの検査と、完了していない依頼の写しが残っていないかの検査（画面での手直しの保存と共に使う） | 人が決めた（2026-12-08、PR #227 の質問で答えた）（`createDerive`・`findCuttable` にならった） |
+| `QueueWorker.runInstructFix`・`promptAgent`・`agentWork`・`settleFixed`・`backupFailedNotice`・`noticeInstructBackupFailed` | usecase の、処理役が写しを作ってから作成の AI に直させる手順と、作成の AI に送って作り終えたかまでを見る共通の手順とその作業の場所、反映と手直しの完了の記録、戻せなかったときの知らせの文を選ぶ関数とその文 | 人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `useVideoInstructFix`・`instructionEmptyText`・`InstructFixPlace`・`FixBody`（`video-fix-scenes.tsx`）・`fixBannerText` の `FixAction`・`requestMutationKeys` | pc の画面。直したいことを書いて頼む判断のフックと、空のときの文と、頼む欄の部品と、場面の欄の部品（モーダルのファイルの依存の数の上限で分けた）と、誤りの文の「もう一度〜」の操作と、依頼を作る mutation のキー | 人が決めた（2026-12-08、PR #227 の質問で答えた）（`useVideoCut` にならった） |
+| 「直したいことを書いて頼む」・「直したいこと」・「頼む」・「直したいことを入れてください。」・「「<題>」の手直しを作成キューに入れました」・「手直し」・「手直しの前の動画に戻せませんでした。PCアプリを開き直してください。」 | 画面の文。頼む欄の見出し・欄の名前・ボタン・空のときの文・知らせ・作成キューの依頼の種類・写しで戻せなかったときの知らせ | 「直したいこと」「頼む」は ui.md のまま。見出しの「直したいことを書いて頼む」は人が決めた（2026-12-08、PR #227 の質問で答えた）。ほかは人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| 「<AIの名前>が動画を直します。作成キューに入り、終わると動画が変わります。」・「例：2つ目の場面の図を大きくし、説明を短くしてください。」 | 画面の文。頼む欄の見出しの下の説明と、直したいことの欄の例 | 人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `AppToolWork`（`Start`・`End`・`Close`）・`AppToolSession.Work`・`QueueWorker.endToolSession`・`errRunEnded` | usecase の、1つの依頼のセッションでアプリの道具が中核で続けている作業を数えて締め切る型と、それをセッションで渡す項目と、実行の終わりに道具のセッションを閉じて作業が止まりきるまで待つ手順と、そのときに実行の ctx を止める理由（写しで戻すか作りかけのフォルダを消す前に、声の作業と同期の道具の呼出しが動画のフォルダへ書き続けないように） | `AppToolWork`・`endToolSession` の名前と、止まりきるまで待つ作りは人が決めた（2026-12-08、PR #227 の質問で答えた）。`AppToolSession.Work`・`errRunEnded` の名前は人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `useVideoFix` の `unsaved`・`useVideoInstructFix` の `unsaved`・`blockedText`・`unsavedFixText`・「直した文を保存してから頼んでください。」 | pc の画面。場面の欄で直した文を保存していないか、頼めない理由、その文（保存していない間は「頼む」を押せない） | 押せなくすることと文は人が決めた（2026-12-08、PR #227 の質問で答えた）。名前は人が決めた（2026-12-08、PR #227 の質問で答えた） |
+| `sessionCall` | usecase の、道具の呼出しそのものをセッションの作業に数え、セッションが終わったら止まる ctx を作る関数（deck_init・deck_still などの同期の呼出しも、処理役が待てるように） | 人が決めた（2026-12-08、PR #227 の質問で答えた） |
+
 ### 2.15 テンプレートの一覧の既定と使った回数
 
 | 名前 | 何か | 根拠 |

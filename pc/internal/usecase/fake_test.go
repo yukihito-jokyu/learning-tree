@@ -78,6 +78,8 @@ type fakeFolderClient struct {
 	// removeAllErrs は、パスごとに RemoveAll が返すエラー
 	removeAllErrs map[string]error
 	resolveErr    error // 設定すると ResolveInside がこのエラーを返す
+	// removeAllHook を設定すると、RemoveAll の初めに呼ぶ（消した時点の様子を見るとき）
+	removeAllHook func()
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -111,6 +113,10 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 }
 
 func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
+	if c.removeAllHook != nil {
+		c.removeAllHook()
+	}
+
 	if c.removeAllErr != nil {
 		return c.removeAllErr
 	}
@@ -2275,6 +2281,8 @@ type fakeMotionDeckClient struct {
 	mu          sync.Mutex
 	calls       []string
 	placed      []DeckNarration
+	// initStarted があれば、InitDeck は呼ばれたらそれを閉じ、ctx が止まるまで答えない（呼出しが途中の様子）
+	initStarted chan struct{}
 }
 
 func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.GuideSection) (string, error) {
@@ -2283,8 +2291,21 @@ func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.
 	return c.text, c.err
 }
 
-func (c *fakeMotionDeckClient) InitDeck(_ context.Context, deck, title string) (string, error) {
+func (c *fakeMotionDeckClient) InitDeck(ctx context.Context, deck, title string) (string, error) {
 	c.call("init " + deck + " " + title)
+
+	// 途中で止まるのは最初の呼出しだけ
+	c.mu.Lock()
+	started := c.initStarted
+	c.initStarted = nil
+	c.mu.Unlock()
+
+	if started != nil {
+		close(started)
+		<-ctx.Done()
+
+		return "", fmt.Errorf("init deck: %w", context.Cause(ctx))
+	}
 
 	return c.text, c.err
 }

@@ -40,6 +40,7 @@ const kindLabels: Record<string, string> = {
   derive_create: "派生",
   export: "書き出し",
   apply_fix: "声の作り直し",
+  instruct_fix: "手直し",
 };
 
 const originLabels: Record<string, string> = {

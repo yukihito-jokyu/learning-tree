@@ -234,6 +234,20 @@ describe("useVideoFix の保存", () => {
   });
 });
 
+describe("useVideoFix の保存していない直し", () => {
+  it("直した文があれば保存していない直しがあるとし、元の文に戻せば無いとする", async () => {
+    answerFixContent(content);
+    const { get, change } = await renderFix();
+    expect(get().unsaved).toBe(false);
+
+    change(0, 0, "fmt の書式");
+    expect(get().unsaved).toBe(true);
+
+    change(0, 0, "はじめに");
+    expect(get().unsaved).toBe(false);
+  });
+});
+
 describe("useVideoFix の誤り", () => {
   const failures: Array<{
     name: string;

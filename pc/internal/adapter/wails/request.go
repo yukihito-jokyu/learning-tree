@@ -38,6 +38,8 @@ func (s *RequestService) Create(ctx context.Context, req CreateRequestRequest) (
 		ParentVideoID: req.ParentVideoID,
 		CutTimeMs:     req.CutTimeMs,
 		Term:          req.Term,
+		VideoID:       req.VideoID,
+		Instruction:   req.Instruction,
 		Agent:         req.Agent,
 		Model:         req.Model,
 	})

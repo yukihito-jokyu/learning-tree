@@ -16,8 +16,9 @@ import (
 )
 
 // CreateRequestInput は、作成キューに入れる依頼を作るときの入力（設計書の「作成キューに入れる依頼を作る」）。
-// 今受ける kind は root（元の動画）と derive（派生）。Title・Description は root だけ、ParentVideoID・CutTimeMs・Term は
-// derive だけで使い、ほかの kind では見ない。CutTimeMs は nil なら切り出し点が無いとして断る。
+// 今受ける kind は root（元の動画）・derive（派生）・instruct_fix（指示での手直し）。Title・Description は root だけ、
+// ParentVideoID・CutTimeMs・Term は derive だけ、VideoID・Instruction は instruct_fix だけで使い、ほかの kind では見ない。
+// CutTimeMs は nil なら切り出し点が無いとして断る。
 // Agent は nil なら設定の既定にする。Model は nil なら「指定しない」にする。
 type CreateRequestInput struct {
 	Kind          string
@@ -28,6 +29,8 @@ type CreateRequestInput struct {
 	ParentVideoID string
 	CutTimeMs     *int64
 	Term          string
+	VideoID       string
+	Instruction   string
 	Agent         *string
 	Model         *string
 }
@@ -131,6 +134,7 @@ type RetryRequestOutput struct {
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
+	open      OpenRequestReader
 	videos    VideoRepository
 	projects  ProjectRepository
 	templates TemplateRepository
@@ -143,6 +147,7 @@ type RequestUsecase struct {
 	folders   FolderClient
 	models    AgentModelReader
 	cues      DeckCueReader
+	files     VideoFileClient
 	now       func() time.Time
 }
 
@@ -160,12 +165,16 @@ type RequestClients struct {
 	Models AgentModelReader
 	// Cues は、派生を頼むときに、切り出し元の字幕を読む。
 	Cues DeckCueReader
+	// Files は、指示での手直しを頼むときに、対象の動画の完了していない依頼の写しが残っていないかを読む。
+	Files VideoFileClient
 }
 
 // RequestRecords は、RequestUsecase が読み書きする記録。
 // 依頼を作るときは、動画・プロジェクト・テンプレート・設定の記録も使うので、引数を1つにまとめる。
 type RequestRecords struct {
-	Requests  RequestRepository
+	Requests RequestRepository
+	// Open は、指示での手直しを頼むときに、対象の動画の進行中の依頼を読む。
+	Open      OpenRequestReader
 	Videos    VideoRepository
 	Projects  ProjectRepository
 	Templates TemplateRepository
@@ -181,6 +190,7 @@ func NewRequestUsecase(
 ) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
+		open:      records.Open,
 		videos:    records.Videos,
 		projects:  records.Projects,
 		templates: records.Templates,
@@ -193,6 +203,7 @@ func NewRequestUsecase(
 		folders:   clients.Folders,
 		models:    clients.Models,
 		cues:      clients.Cues,
+		files:     clients.Files,
 		now:       time.Now,
 	}
 }
@@ -216,6 +227,8 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 	switch kind {
 	case request.KindDeriveCreate:
 		out, err = uc.createDerive(ctx, projectID, in)
+	case request.KindInstructFix:
+		out, err = uc.createInstructFix(ctx, projectID, in)
 	default:
 		out, err = uc.createRoot(ctx, projectID, in)
 	}
@@ -431,7 +444,6 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // 確定の後に、作成キューと、マップ（帯の「失敗」が外れる）が変わったことを知らせ、取り出せるように処理役を起こす。
 // 失敗かを確かめた後に、対象の動画が要る種類（request.NeedsTargetVideo）の対象の動画か、派生の作成の切り出し元が
 // 無いか削除済みなら ErrParentDeleted を返し、記録を変えない（断って待ちの依頼を残さないことは、人が決めた（2026-12-08、#215））。
-// 指示での手直しの対象の動画の検査は、その種類を作る issue で足す。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
 	if err != nil {
@@ -877,6 +889,7 @@ func (uc *RequestUsecase) createRoot(
 }
 
 // saveCreated は、1つのトランザクションの中で、build で作成中の動画と待ちの依頼を作って足す。
+// 指示での手直しは動画を作らないので、build は動画に nil を返し、答えの動画の ID は依頼の対象の動画にする。
 func (uc *RequestUsecase) saveCreated(
 	ctx context.Context,
 	build func(ctx context.Context) (*request.Request, *video.Video, error),
@@ -889,15 +902,18 @@ func (uc *RequestUsecase) saveCreated(
 			return txErr
 		}
 
-		if txErr = uc.videos.Create(ctx, v); txErr != nil {
-			return fmt.Errorf("create video: %w", txErr)
+		// 指示での手直しは動画を作らない（v は nil。完了の動画を直す）
+		if v != nil {
+			if txErr = uc.videos.Create(ctx, v); txErr != nil {
+				return fmt.Errorf("create video: %w", txErr)
+			}
 		}
 
 		if txErr = uc.requests.Create(ctx, r); txErr != nil {
 			return fmt.Errorf("create request: %w", txErr)
 		}
 
-		out = CreateRequestOutput{RequestID: r.ID().String(), VideoID: v.ID().String()}
+		out = CreateRequestOutput{RequestID: r.ID().String(), VideoID: r.VideoID().String()}
 
 		return nil
 	})

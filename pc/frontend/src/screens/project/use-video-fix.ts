@@ -18,43 +18,50 @@ export const emptyRuleText = "空にはできません。1文字以上入れて�
 // ナレーションを直した場面に出す文（ui.md の「手直し（PCアプリ）」の表示状態）
 export const remakeVoiceText = "保存すると声を作り直します";
 
+// 動画を直す操作（保存する・頼む）。誤りの文の「もう一度〜」に入れる
+export type FixAction = "保存して" | "頼んで";
+
 // ui.md の「手直し（PCアプリ）」の保存結果で、この画面だけの文にする誤り
-const fixErrorTexts: Record<string, ErrorText> = {
-  REVISION_CONFLICT: {
-    title: "動画が変わりました。",
-    description: "新しい内容を読み直しました。確かめてから、もう一度保存してください。",
-  },
-  STATE_CONFLICT: {
-    title: "この動画の依頼が進んでいます。",
-    description: "依頼が終わってから、もう一度保存してください。",
-  },
-};
+function fixErrorTexts(action: FixAction): Record<string, ErrorText> {
+  return {
+    REVISION_CONFLICT: {
+      title: "動画が変わりました。",
+      description: "新しい内容を読み直しました。確かめてから、もう一度保存してください。",
+    },
+    STATE_CONFLICT: {
+      title: "この動画の依頼が進んでいます。",
+      description: `依頼が終わってから、もう一度${action}ください。`,
+    },
+  };
+}
 
 // 前の声の作り直しの写しが残って断られたときの文（STATE_CONFLICT の currentState が写しの依頼の状態）。待っても抜けられないので、
 // 抜ける道を示す。失敗した依頼は「もう一度試す」でも抜けられる（人が決めた（2026-12-08、PR #220 の質問で答えた））
-const leftBackupTexts: Record<string, ErrorText> = {
-  failed: {
-    title: "前の声の作り直しを戻せていません。",
-    description:
-      "PCアプリを開き直すと、作り直す前の動画に戻します。キューの失敗した依頼の「もう一度試す」で作り直すこともできます。",
-  },
-  canceled: {
-    title: "前の声の作り直しを戻せていません。",
-    description: "PCアプリを開き直すと、作り直す前の動画に戻します。戻してから、もう一度保存してください。",
-  },
-};
+function leftBackupTexts(action: FixAction): Record<string, ErrorText> {
+  return {
+    failed: {
+      title: "前の声の作り直しを戻せていません。",
+      description:
+        "PCアプリを開き直すと、作り直す前の動画に戻します。キューの失敗した依頼の「もう一度試す」で作り直すこともできます。",
+    },
+    canceled: {
+      title: "前の声の作り直しを戻せていません。",
+      description: `PCアプリを開き直すと、作り直す前の動画に戻します。戻してから、もう一度${action}ください。`,
+    },
+  };
+}
 
-// fixBannerText は、保存の誤りに出す文を返す
-function fixBannerText(error: unknown): ErrorText {
+// fixBannerText は、手直しの保存か指示での手直しを頼んだときの誤りに出す文を返す。action は文の「もう一度〜」に入れる操作
+export function fixBannerText(error: unknown, action: FixAction = "保存して"): ErrorText {
   const code = errorCode(error);
   if (code === "STATE_CONFLICT") {
     const state = errorCurrentState(error);
-    const left = state === undefined ? undefined : leftBackupTexts[state];
+    const left = state === undefined ? undefined : leftBackupTexts(action)[state];
     if (left !== undefined) {
       return left;
     }
   }
-  return (code === undefined ? undefined : fixErrorTexts[code]) ?? errorMessage(error);
+  return (code === undefined ? undefined : fixErrorTexts(action)[code]) ?? errorMessage(error);
 }
 
 const kindLabels: Record<string, string> = { text: "文字", code: "コード", narration: "ナレーション" };
@@ -217,6 +224,8 @@ export function useVideoFix({ video, onClose, onSaved }: VideoFixOptions) {
     change,
     fieldRef,
     bannerText,
+    // 保存していない直しがあるか（あれば指示での手直しを頼めない）
+    unsaved: edits.length > 0,
     pending: mutation.isPending,
     submit,
   };

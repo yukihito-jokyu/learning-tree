@@ -210,6 +210,12 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 		return nil, ErrAppToolUnauthorized
 	}
 
+	ctx, release, err := sessionCall(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	out, err := uc.check(ctx, sess, in)
 
 	uc.log(ctx, sess.RequestID, in.Tool, commandOutput(in.Tool, out), err)
@@ -257,6 +263,36 @@ func AppToolErrorCode(err error) string {
 	}
 
 	return AppToolCodeStepFailed
+}
+
+// sessionCall は、道具の呼出しそのものをセッションの作業（sess.Work）に数え、セッションが終わったら（sess.Done）止まる
+// ctx を返す。deck_init・deck_still のような同期の呼出しも、処理役が写しで戻すか作りかけのフォルダを消す前に、戻りきるのを
+// 待てるようにする。締め切った後なら ErrAppToolNotRunning を返す。release は呼出しの終わりに呼ぶ。
+func sessionCall(ctx context.Context, sess AppToolSession) (context.Context, func(), error) {
+	if sess.Work != nil && !sess.Work.Start() {
+		return nil, nil, ErrAppToolNotRunning
+	}
+
+	ctx, cancel := context.WithCancelCause(ctx)
+
+	if sess.Done != nil {
+		// sess.Done が先に閉じたら呼出しを止める。呼出しが終わって ctx が止まれば待つのをやめる
+		go func() {
+			select {
+			case <-sess.Done:
+				cancel(errAppToolSessionEnded)
+			case <-ctx.Done():
+			}
+		}()
+	}
+
+	return ctx, func() {
+		cancel(nil)
+
+		if sess.Work != nil {
+			sess.Work.End()
+		}
+	}, nil
 }
 
 // check は、鍵の後の検査（依頼が作成中か・道具の名前・引数の形）をして、道具を動かす。
@@ -623,7 +659,7 @@ func (uc *AppToolUsecase) voiceSpeak(
 	}
 
 	key := jobKey{RequestID: sess.RequestID, Tool: agentconnection.AppToolVoiceSpeak, Path: path}
-	job := uc.startJob(ctx, sess.Done, key, call.Text(), func(ctx context.Context) (*AppToolOutput, error) {
+	job := uc.startJob(ctx, sess, key, call.Text(), func(ctx context.Context) (*AppToolOutput, error) {
 		return uc.speak(ctx, sel, call, path)
 	})
 
@@ -646,7 +682,7 @@ func (uc *AppToolUsecase) deckVoice(
 	}
 
 	key := jobKey{RequestID: sess.RequestID, Tool: agentconnection.AppToolDeckVoice, Path: deck}
-	job := uc.startJob(ctx, sess.Done, key, "", func(ctx context.Context) (*AppToolOutput, error) {
+	job := uc.startJob(ctx, sess, key, "", func(ctx context.Context) (*AppToolOutput, error) {
 		return uc.narrate(ctx, sess.RequestID, sel, deck)
 	})
 
@@ -739,10 +775,11 @@ func (uc *AppToolUsecase) projectVoice(ctx context.Context, r *request.Request) 
 // 作業を返す。違う引数の作業があれば、それを止めて忘れる。run は、その作業と、同じ依頼で場所が重なる（同じか、一方が他方の
 // 中にある）ほかの作業の、子のプロセスと一時のフォルダの片付けが終わってから始める（同じ場所へ2つの作業を並べて書かない）。
 // 作業は呼出しの ctx が止まっても（40秒・道具のサーバーとの接続が切れた）続け、依頼の実行が終わるか取り消されて done が
-// 閉じたら止めて、結果を捨てる（設計書の切断後の扱い）。Shutdown の後は始めずに ErrAppToolNotRunning の作業を返す。
+// 閉じたら止めて、結果を捨てる（設計書の切断後の扱い）。Shutdown の後か、セッションの作業（sess.Work）が締め切られた後は
+// 始めずに ErrAppToolNotRunning の作業を返す。始めた作業は sess.Work に数え、止まりきったら外す（処理役が待つ）。
 func (uc *AppToolUsecase) startJob(
 	ctx context.Context,
-	done <-chan struct{},
+	sess AppToolSession,
 	key jobKey,
 	args string,
 	run func(context.Context) (*AppToolOutput, error),
@@ -756,7 +793,7 @@ func (uc *AppToolUsecase) startJob(
 	}
 
 	job := &toolJob{args: args, started: uc.now(), done: make(chan struct{})}
-	if uc.closed {
+	if uc.closed || (sess.Work != nil && !sess.Work.Start()) {
 		job.err = ErrAppToolNotRunning
 		close(job.done)
 
@@ -776,6 +813,10 @@ func (uc *AppToolUsecase) startJob(
 	uc.working.Go(func() {
 		defer close(job.done)
 
+		if sess.Work != nil {
+			defer sess.Work.End()
+		}
+
 		for _, w := range waits {
 			<-w.done
 		}
@@ -791,7 +832,7 @@ func (uc *AppToolUsecase) startJob(
 
 	go func() {
 		select {
-		case <-done:
+		case <-sess.Done:
 			cancel(errAppToolSessionEnded)
 		case <-jobCtx.Done():
 		}

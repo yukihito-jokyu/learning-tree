@@ -364,6 +364,7 @@ func prepare(
 	requests := usecase.NewRequestUsecase(
 		usecase.RequestRecords{
 			Requests:  requestRepo,
+			Open:      requestRepo,
 			Videos:    videoRepo,
 			Projects:  projectRepo,
 			Templates: templateRepo,
@@ -378,6 +379,7 @@ func prepare(
 			Folders:  folders,
 			Models:   connections,
 			Cues:     commands,
+			Files:    folders,
 		},
 	)
 	templates := usecase.NewTemplateUsecase(templateRepo, projectRepo, sqlite.NewTxManager(db))
