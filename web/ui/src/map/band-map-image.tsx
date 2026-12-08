@@ -31,8 +31,10 @@ const edgeClass = {
 
 // 画面の画像を1枚、帯の上に重ねて描く。読み上げは帯と切り出し点のボタンの名前で足りるので、画像は読み上げない（aria-hidden）。
 // onPress があれば、押すとその手当てを呼ぶ（始まりの画像は、デザインの BandMapD の starts と同じく「<題>を再生する」）。
-// キーボードでは帯のボタンで同じことができるので、Tab では止めない（tabIndex -1）。onPress が無ければ押せない絵にし、
-// 押すと下の切り出し点が受ける（pointer-events-none）。画像が無ければ、同じ場所に text を出す（F011 の「画像がまだ無い帯は、画像の場所に動画の題を文字で出す」）
+// キーボードでは帯のボタンで同じことができるので、Tab では止めず（tabIndex -1）、マウスで押してもフォーカスを受けない
+// （mousedown の既定を止める。読み上げない要素にフォーカスを残さない。Windows の WebView2 は押したボタンにフォーカスを移す）。
+// onPress が無ければ押しても何も起きない絵にし、押下を下（始まりの画像など）へ通さない。帯の高さの所は帯のボタンが、切り出し点の輪は
+// 切り出し点のボタンが、画像より後に描いてあるので受ける。画像が無ければ、同じ場所に text を出す（F011 の「画像がまだ無い帯は、画像の場所に動画の題を文字で出す」）
 function BandMapImageBox({ image, x, y, size, edge, onPress }: BandMapImageBoxProps) {
   const className = cn(
     "flex size-full items-start overflow-hidden rounded-sm bg-card p-0 text-left shadow-card",
@@ -45,13 +47,7 @@ function BandMapImageBox({ image, x, y, size, edge, onPress }: BandMapImageBoxPr
       <img src={image.src} alt="" draggable={false} className="block size-full object-cover" />
     );
   return (
-    <foreignObject
-      x={x}
-      y={y}
-      width={size.width}
-      height={size.height}
-      className={onPress === null ? "pointer-events-none" : undefined}
-    >
+    <foreignObject x={x} y={y} width={size.width} height={size.height}>
       {onPress === null ? (
         <div aria-hidden="true" data-slot="band-map-image" className={className}>
           {content}
@@ -63,6 +59,9 @@ function BandMapImageBox({ image, x, y, size, edge, onPress }: BandMapImageBoxPr
           aria-hidden="true"
           data-slot="band-map-image"
           className={cn("cursor-pointer", className)}
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
           onClick={onPress}
         >
           {content}

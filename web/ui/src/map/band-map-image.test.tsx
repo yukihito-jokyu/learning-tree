@@ -121,17 +121,37 @@ describe("BandMap の画面の画像", () => {
     expect(start?.slot.compareDocumentPosition(band) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("作成中の帯の始まりの画像と、切り出し点の画像は押せない絵にし、押すと下の切り出し点が受ける", () => {
-    const { container } = renderMap([
-      lane({ id: "root", cuts: [cut({ atMs: cutAtMs, src: jpeg })] }),
-      lane({ id: "making", making: true, playLabel: null }),
-    ]);
+  it("作成中の帯の始まりの画像と切り出し点の画像は、押しても何も起きない絵にし、押下を下の始まりの画像へ通さない", () => {
+    const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
+    const { container } = renderMap(
+      [
+        lane({ id: "root", cuts: [cut({ atMs: cutAtMs, src: jpeg })] }),
+        lane({ id: "making", making: true, playLabel: null }),
+      ],
+      onPlay,
+    );
     const [, cutImage, making] = imageBoxes(container);
 
     for (const image of [cutImage, making]) {
       expect(image?.slot.tagName).toBe("DIV");
-      expect(image?.box?.classList).toContain("pointer-events-none");
+      expect(image?.box?.classList).not.toContain("pointer-events-none");
+      if (image !== undefined) {
+        fireEvent.click(image.slot);
+      }
     }
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
+  it("始まりの画像は、マウスで押してもフォーカスを受けない（読み上げない要素にフォーカスを残さない）", () => {
+    const { container } = renderMap([lane({ id: "root", image: { src: jpeg, text: "root の題" } })]);
+    const [start] = imageBoxes(container);
+    if (start === undefined) {
+      throw new Error("始まりの画像が無い");
+    }
+
+    // mousedown の既定（押したボタンへフォーカスを移す）を止める。fireEvent は既定を止めたら false を返す
+    expect(fireEvent.mouseDown(start.slot)).toBe(false);
+    expect(document.activeElement).not.toBe(start.slot);
   });
 
   it("切り出し点の画像の右端までマップの幅に入れる（帯の終わり近くの切り出し点の枝を閉じていても切れない）", () => {
