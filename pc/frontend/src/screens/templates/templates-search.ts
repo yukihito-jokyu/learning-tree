@@ -12,11 +12,12 @@ export function parseTemplatesSearch(search: Record<string, unknown>): Templates
   };
 }
 
-// 住所の検索の部分から、出す種類と選ぶテンプレートを決める。テンプレートを選んでいればその種類、無ければ種類の最初の1つ
+// 住所の検索の部分から、出す種類と選ぶテンプレートを決める。テンプレートを選んでいればその種類、無ければ種類の最初の1つ。
+// 種類も選んでいなければ、種類の切り替えの最初（template-fields の templateKinds の派生用）にする
 export function pickTemplate(templates: readonly TemplateResponse[], search: TemplatesSearch) {
   const picked = templates.find((t) => t.id === search.templateId);
   const kind: TemplateKind =
-    picked !== undefined && isTemplateKind(picked.kind) ? picked.kind : (search.kind ?? "root");
+    picked !== undefined && isTemplateKind(picked.kind) ? picked.kind : (search.kind ?? "derive");
   const list = templates.filter((t) => t.kind === kind);
   return { kind, list, selected: picked?.kind === kind ? picked : list[0] };
 }

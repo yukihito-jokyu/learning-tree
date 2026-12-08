@@ -4,9 +4,10 @@ import { codeMessage } from "../../error-messages";
 
 export type TemplateKind = "root" | "derive";
 
+// 並びはデザインの Templates.dc.html どおり派生用を先にする。最初のものを、種類を選んでいないときに出す
 export const templateKinds: ReadonlyArray<{ value: TemplateKind; label: string }> = [
-  { value: "root", label: "元の動画用" },
   { value: "derive", label: "派生用" },
+  { value: "root", label: "元の動画用" },
 ];
 
 export function isTemplateKind(value: unknown): value is TemplateKind {
@@ -58,6 +59,18 @@ export const placeholders: Record<TemplateKind, readonly Placeholder[]> = {
     { name: "声", description: "プロジェクトで選んだ声", example: "voicevox:3", required: false },
     { name: "プロジェクト名", description: "動画が入っているプロジェクトの名前", example: "線形代数", required: false },
   ],
+};
+
+// 説明と指示文の欄に出す入力例（デザインの Templates.dc.html の書き方）。指示文の例は、その種類の必ず入れる項目を使う
+export const fieldExamples: Record<TemplateKind, { description: string; body: string }> = {
+  derive: {
+    description: "例：切り出した用語だけを短く解説する",
+    body: "例：「{元の動画の題}」の {時刻} に出てくる「{用語}」を解説してください。",
+  },
+  root: {
+    description: "例：1つのことだけを短く解説する",
+    body: "例：「{動画の題}」を解説してください。内容は {解説する内容} です。",
+  },
 };
 
 const maxNameLength = 100;

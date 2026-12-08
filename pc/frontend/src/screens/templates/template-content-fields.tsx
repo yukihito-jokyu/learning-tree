@@ -1,6 +1,7 @@
 import { TextArea } from "@learning-tree/ui/components/text-area";
 import { TextField } from "@learning-tree/ui/components/text-field";
 import { RequiredPlaceholders } from "./required-placeholders";
+import { fieldExamples } from "./template-fields";
 import { TemplatePreview } from "./template-preview";
 import type { TemplateForm } from "./use-template-form";
 
@@ -59,6 +60,7 @@ export function TemplateContentFields({ form }: TemplateContentFieldsProps) {
       <TextField
         ref={descriptionRef}
         label="説明（なくてもかまいません）"
+        placeholder={fieldExamples[kind].description}
         value={content.description}
         error={shown.description}
         onChange={(event) => {
@@ -70,6 +72,7 @@ export function TemplateContentFields({ form }: TemplateContentFieldsProps) {
           ref={bodyRef}
           label="指示文"
           labelAside={`差し込む位置：${caretText(content.body, caret)}`}
+          placeholder={fieldExamples[kind].body}
           value={content.body}
           error={shown.body}
           onChange={(event) => {

@@ -79,6 +79,7 @@ export function TemplateCreateDialog({
         <TextField
           ref={nameRef}
           label="名前"
+          placeholder="例：図で説明する"
           value={name}
           error={nameError}
           onChange={(event) => {

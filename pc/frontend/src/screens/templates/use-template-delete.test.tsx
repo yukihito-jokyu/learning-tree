@@ -203,7 +203,7 @@ describe("useTemplateDelete の消せなかったとき", () => {
     const derive2 = template({ id: "d", kind: "derive", name: "派生の問い", state: "saved" });
     const { deleting, deleted, openAndConfirm, showKind } = renderDelete([first, second, derive, derive2], "derive");
     await openAndConfirm(derive, "派生");
-    // 消えたテンプレートの ID が住所に残り、pickTemplate が元の動画用に戻す
+    // 一覧の読み直しで、画面に出している種類が元の動画用に替わる
     showKind("root");
 
     act(() => {
