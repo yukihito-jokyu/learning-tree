@@ -35,10 +35,10 @@ const internalText = { title: "読み込めませんでした。", description: 
 // コードの無い誤り（窓の失敗）の文
 const fallbackText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
 
-// フックの今の答えを外へ出し、「フォルダを選ぶ」（保存の間は押せない。フォーカスの行き先）と「保存して始める」を置く
+// フックの今の答えを外へ出し、「選ぶ」（保存の間は押せない。フォーカスの行き先）と「保存して始める」を置く
 function renderSetup() {
   const latest: { current: Setup | null } = { current: null };
-  // フォーカスが移った時点で「フォルダを選ぶ」が押せたか
+  // フォーカスが移った時点で「選ぶ」が押せたか
   const focusedWhileDisabled: boolean[] = [];
   function Harness() {
     latest.current = useFolderSetup();
@@ -52,8 +52,9 @@ function renderSetup() {
           onFocus={(event) => {
             focusedWhileDisabled.push(event.currentTarget.disabled);
           }}
+          aria-label="作業フォルダを選ぶ"
         >
-          フォルダを選ぶ
+          選ぶ
         </button>
         <button type="button">保存して始める</button>
       </>
@@ -158,13 +159,13 @@ describe("useFolderSetup の保存", () => {
     wantBanner: { title: string; description: string } | null;
   }> = [
     {
-      name: "書き込めないフォルダなら、入力欄の下に出し、押せるようにしてから「フォルダを選ぶ」へ戻す",
+      name: "書き込めないフォルダなら、入力欄の下に出し、押せるようにしてから「選ぶ」へ戻す",
       code: "APP_SETTING_INVALID_VALUE",
       wantField: invalidFolderText,
       wantBanner: null,
     },
     {
-      name: "ほかの誤りは Banner に出し、押せるようにしてから「フォルダを選ぶ」へ戻す",
+      name: "ほかの誤りは Banner に出し、押せるようにしてから「選ぶ」へ戻す",
       code: "INTERNAL",
       wantField: null,
       wantBanner: internalText,
@@ -184,7 +185,7 @@ describe("useFolderSetup の保存", () => {
       expect(hook().invalidFolder).toBe(tt.wantField !== null);
       expect(hook().bannerText).toEqual(tt.wantBanner);
       expect(shownToasts).toEqual([]);
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "フォルダを選ぶ" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "作業フォルダを選ぶ" }));
       expect(focusedWhileDisabled).toEqual([false]);
     });
   }
