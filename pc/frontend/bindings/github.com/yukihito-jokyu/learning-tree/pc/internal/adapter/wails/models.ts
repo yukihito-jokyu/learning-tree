@@ -237,6 +237,14 @@ export interface DeletedVideoResponse {
 }
 
 /**
+ * DisconnectYouTubeAccountResponse は画面に返す、アカウントを外した結果。revoked が false なら、Google に取り消しを
+ * 送れなかったので、Google のアカウントの「サードパーティのアクセス」からも外すよう示す。
+ */
+export interface DisconnectYouTubeAccountResponse {
+    "revoked": boolean;
+}
+
+/**
  * DuplicateTemplateRequest はテンプレートを写した下書きを作るときの入力（設計書の op=duplicate）。TemplateID は写す元。
  */
 export interface DuplicateTemplateRequest {
@@ -533,6 +541,13 @@ export interface RetryRequestRequest {
  */
 export interface RetryRequestResponse {
     "queuePosition": number;
+}
+
+/**
+ * SaveClientYouTubeAccountRequest は、学習者が OS のファイルを選ぶ窓で選んだ OAuth クライアントの JSON の絶対パス。
+ */
+export interface SaveClientYouTubeAccountRequest {
+    "path": string;
 }
 
 /**
@@ -902,4 +917,15 @@ export interface VoicevoxSpeakerResponse {
 export interface WatchedRangeResponse {
     "startMs": number;
     "endMs": number;
+}
+
+/**
+ * YouTubeAccountResponse は画面に返す、YouTube のアカウントの今の状態。clientSaved は OAuth クライアントを置いたか、
+ * connected は更新用の鍵があるか、channelTitle はつないだチャンネルの名前（設計書の connected の channel_title）で、
+ * つないでいなければ空。
+ */
+export interface YouTubeAccountResponse {
+    "clientSaved": boolean;
+    "connected": boolean;
+    "channelTitle": string;
 }

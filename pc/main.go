@@ -23,9 +23,11 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/acp"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/command"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/folder"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/keyring"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/voicevox"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/youtube"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/bundle"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/config"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/database"
@@ -50,6 +52,11 @@ const (
 
 	// voicevoxTimeout は、VOICEVOX ENGINE の答えを待つ上限。同じ PC の中なので、答えないときは声の画面をすぐ出す。
 	voicevoxTimeout = 3 * time.Second
+
+	// credentialService は、OS の資格情報の保管のサービスの名前（設計書の表 os_credentials）。
+	credentialService = "learning-tree"
+	// youtubeTimeout は、Google の OAuth と YouTube Data API の1回の答えを待つ上限。ブラウザーで許可を待つ長さとは別。
+	youtubeTimeout = 30 * time.Second
 
 	// toolServerArg は、アプリをアプリの道具のサーバー（MCP の stdio）として起動する引数。作成の AI の接続の部品が起動する。
 	toolServerArg = "mcp"
@@ -455,6 +462,10 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewCollapsedBranchService(
 		usecase.NewCollapsedBranchUsecase(collapsedBranchRepo, videoRepo, projectRepo, sqlite.NewTxManager(db)),
 	)))
+	app.RegisterService(application.NewService(wails.NewYouTubeAccountService(usecase.NewYouTubeAccountUsecase(
+		keyring.NewCredentialStore(credentialService),
+		youtube.NewClient(&http.Client{Timeout: youtubeTimeout}, youtube.GoogleEndpoints(), app.Browser.OpenURL),
+	))))
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
 	// 30日後の掃除を、起動時と起動している間の24時間ごとに行う。画面の受付を待たせないよう別の流れで行い、終了の手順8で止める
