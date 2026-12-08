@@ -10,7 +10,7 @@ type StatusBadgeProps = {
   notDoneLabel: string;
 };
 
-// 済んだかどうかの札。色だけに頼らず、印と文字でも示す
+// 済んだかどうかの札。色だけに頼らず、印と文字でも示す。文は作成の AI の接続の札（「つながっている」）にそろえる
 function StatusBadge({ done, doneLabel, notDoneLabel }: StatusBadgeProps) {
   return done ? (
     <Badge kind="success">
@@ -38,7 +38,7 @@ export function YouTubeClientRow({ clientSaved, saving, onPick }: YouTubeClientR
       <h3 className="text-body font-bold">OAuth クライアント</h3>
       <div className="flex flex-wrap items-center gap-3">
         <output className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <StatusBadge done={clientSaved} doneLabel="選んであります" notDoneLabel="まだ選んでいません" />
+          <StatusBadge done={clientSaved} doneLabel="選んである" notDoneLabel="選んでいない" />
           <span className="min-w-0 flex-1 text-label text-muted-foreground">
             Google Cloud で作った、デスクトップアプリの種類の OAuth クライアントの JSON です。
           </span>
@@ -73,7 +73,7 @@ export function YouTubeAccountRow({
       <h3 className="text-body font-bold">アカウント</h3>
       <div className="flex flex-wrap items-center gap-3">
         <output className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <StatusBadge done={connected} doneLabel="つながっています" notDoneLabel="つないでいません" />
+          <StatusBadge done={connected} doneLabel="つながっている" notDoneLabel="つながっていない" />
           <span className="min-w-0 flex-1 text-label text-muted-foreground">
             {connected
               ? `「${channelTitle}」のチャンネルに上げます。`
