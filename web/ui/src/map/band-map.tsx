@@ -270,6 +270,7 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
           label={lane.playLabel}
           box={pressBox(box)}
           lengthMs={lane.lengthMs}
+          depth={lane.depth}
           onPlay={(atMs) => {
             onPlay(lane.id, atMs);
           }}

@@ -9,9 +9,8 @@ import { BandMap } from "@learning-tree/ui/map/band-map";
 
 afterEach(cleanup);
 
-// 切り出し点の時刻と、帯を押す位置（帯の幅の4分の1）の時刻
+// 切り出し点の時刻
 const cutAtMs = 30_000;
-const quarterMs = 15_000;
 
 function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   return {
@@ -219,13 +218,19 @@ describe("BandMap の操作", () => {
     expect(container.querySelector("svg")?.getAttribute("width")).toBe("764");
   });
 
-  it("帯を押した位置の時刻から再生を頼む", () => {
+  // 600秒の帯（1200px）を、画面の x=100 から幅 1200px に出したとき。始まりの画像は帯の左端から 192px まで重なる
+  const bandLeft = 100;
+  it.each([
+    { name: "帯の真ん中を押すと、その位置の時刻から", offset: 600, want: 300_000 },
+    { name: "始まりの画像の右端から先は、その位置の時刻から", offset: 192, want: 96_000 },
+    { name: "始まりの画像に重なる所を押すと、画像を押したのと同じく始まりから", offset: 150, want: 0 },
+  ])("$name 再生を頼む", ({ offset, want }) => {
     const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
-    render(<BandMap lanes={[root]} onPlay={onPlay} />);
-    const band = screen.getByRole("button", { name: "rootを再生する" });
-    band.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 0, width: 120, height: 28 });
-    fireEvent.click(band, { detail: 1, clientX: 130 });
-    expect(onPlay).toHaveBeenCalledWith("root", quarterMs);
+    render(<BandMap lanes={[lane({ id: "long", lengthMs: 600_000 })]} onPlay={onPlay} />);
+    const band = screen.getByRole("button", { name: "longを再生する" });
+    band.getBoundingClientRect = () => DOMRect.fromRect({ x: bandLeft, y: 0, width: 1200, height: 28 });
+    fireEvent.click(band, { detail: 1, clientX: bandLeft + offset });
+    expect(onPlay).toHaveBeenCalledWith("long", want);
   });
 });
 
