@@ -439,6 +439,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `ImageWorker`（`NewImageWorker`・`Run`）・`ImageWaker`（`WantImages`）・`ImageClient`（`TakeImages`・`HasImage`・`ReadImage`）・`ImageShot`（`AtMs`・`Out`）・`QueueWorkerClients.Images`・`VideoClients.Images`・`VideoClients.ImageWaker` | usecase の、画面の画像を後ろで撮る処理役と、それに頼む port と、画像を撮って読む port（`adapter/command` の `video_image.go`） | 人が決めた（2026-12-08、PR #221 の質問で答えた）。`QueueWorker`・`QueueWaker`（`Wake`）にならった |
 | `BandMapImage`（`src`・`text`）・`BandMapLane.image`・`BandMapCut.image`・`BandMapImageBox`（`web/ui/src/map/band-map-image.tsx`）・`VideoImageKind`・`ProjectBandMap` の `imageOf` | web/ui の帯のマップに重ねる画面の画像の値と部品、画面の画像の種類の型、画像の住所を引く関数 | 人が決めた（2026-12-08、PR #221 の質問で答えた） |
 | `BandMapBandButton`（`web/ui/src/map/band-map-band-button.tsx`）・`BandMapLaneImages` の `onPlayStart`・`ImageShot.Folder` | web/ui の帯を押して再生するボタン（始まりの画像より後に描くため band-map.tsx から分けた）、始まりの画像を押したときの手当て、画像を持つ動画のフォルダ（無ければ作り直さずに置くのをやめる） | 人が決めた（2026-12-08、PR #221 の質問で答えた） |
+| `VideoOutput.ContentRevision`・`VideoResponse.contentRevision`・`PlayTarget.contentRevision`・`VideoPlayerOptions` の `videos`・`openedOf`・`reloadOf`・`frameOf`・`stateOf`・`FrameState.load` | op=map に足した内容の版（設計書の `content_revision` を 1.1 から導いた）と、再生の枠で開いた動画の版、`useVideoPlayer` に渡すマップの今の動画、開いている動画の今の値・版が上がったときに読み込み直す選択・iframe の key と住所・今の読み込みの枠の状態を選ぶ関数と、枠の状態がどの読み込みのものかの番号。開いている動画の版が上がったら今の位置から読み込み直すので、保存の後に呼んでいた `useVideoPlayer` の `reload` と `useVideoFix` の `onSaved`・`ProjectMap` の `onFixed` は無くした（#229） | 作業役の案（人の確認待ち） |
 
 ### 2.9 作成のAIのモデル
 
