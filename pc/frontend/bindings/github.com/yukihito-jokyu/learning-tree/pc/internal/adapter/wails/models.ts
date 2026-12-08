@@ -593,7 +593,7 @@ export interface TemplateResponse {
     "isDefault": boolean;
 
     /**
-     * UseCount は、このテンプレートを使った作成の依頼のうち、取り消し済みでないものの数（ui.md の一覧の「使った回数」）
+     * UseCount は、このテンプレートを使った作成の依頼のうち、取り消し中でも取り消し済みでもないものの数（ui.md の一覧の「使った回数」）
      */
     "useCount": number;
 }
