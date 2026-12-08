@@ -43,11 +43,17 @@ const menuHandler = () => vi.fn<(video: VideoResponse) => void>();
 
 // 「…」の項目の手当て。呼ばれたかを見ないテストで使う
 function menuHandlers() {
-  return { onRename: menuHandler(), onReparent: menuHandler(), onExport: menuHandler(), onDelete: menuHandler() };
+  return {
+    onRename: menuHandler(),
+    onReparent: menuHandler(),
+    onExport: menuHandler(),
+    onFix: menuHandler(),
+    onDelete: menuHandler(),
+  };
 }
 
 describe("ProjectBandMap の「…」", () => {
-  it("作成中の動画の「…」には「MP4・PowerPointを書き出す」を出さない（書き出せるのは完了の動画だけ）", async () => {
+  it("作成中の動画の「…」には「MP4・PowerPointを書き出す」と「手直しする」を出さない（できるのは完了の動画だけ）", async () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
@@ -91,6 +97,7 @@ describe("ProjectBandMap の付け替え", () => {
         onRename={vi.fn<(video: VideoResponse) => void>()}
         onReparent={onReparent}
         onExport={vi.fn<(video: VideoResponse) => void>()}
+        onFix={vi.fn<(video: VideoResponse) => void>()}
         onDelete={vi.fn<(video: VideoResponse) => void>()}
         {...branchHandlers()}
       />,

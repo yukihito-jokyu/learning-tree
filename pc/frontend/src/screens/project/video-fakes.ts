@@ -6,7 +6,7 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル・枝の開き閉じ）のフックのテストで使う、手書きの差し替え。
+// プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル・手直し・枝の開き閉じ）のフックのテストで使う、手書きの差し替え。
 // bindings の RequestService・VideoService・WatchedRangeService・CollapsedBranchService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
@@ -75,6 +75,12 @@ export const exportedVideos: unknown[] = [];
 // 書き出しの答え。Error なら失敗として返す
 let exportAnswer: unknown = null;
 
+// 中核へ送った手直しの読み取りと保存（VideoService.ListFixContent・Update の名前と要求）
+export const fixCalls: Array<{ op: string; request: unknown }> = [];
+// 手直しの中身の答え（読むたびに先頭から1つずつ使い、最後の1つは使い続ける）と保存の答え。Error なら失敗として返す
+let fixContentAnswers: unknown[] = [];
+let updateAnswer: unknown = null;
+
 function settle(value: unknown) {
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
 }
@@ -102,7 +108,24 @@ export const fakeVideoService = {
     exportedVideos.push(request);
     return settle(exportAnswer);
   },
+  ListFixContent: (request: unknown) => {
+    fixCalls.push({ op: "ListFixContent", request });
+    const answer = fixContentAnswers.length > 1 ? fixContentAnswers.shift() : fixContentAnswers[0];
+    return settle(answer ?? null);
+  },
+  Update: (request: unknown) => {
+    fixCalls.push({ op: "Update", request });
+    return settle(updateAnswer);
+  },
 };
+
+export function answerFixContent(...values: unknown[]) {
+  fixContentAnswers = values;
+}
+
+export function answerUpdate(value: unknown) {
+  updateAnswer = value;
+}
 
 export function answerRestore(value: unknown) {
   restoreAnswer = value;
@@ -198,6 +221,9 @@ export function resetFakes() {
   deletedListAnswer = null;
   exportedVideos.length = 0;
   exportAnswer = null;
+  fixCalls.length = 0;
+  fixContentAnswers = [];
+  updateAnswer = null;
   branchCalls.length = 0;
   branchAnswer = null;
   branchRelease = null;

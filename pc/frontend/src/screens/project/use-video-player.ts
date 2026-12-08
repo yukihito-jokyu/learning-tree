@@ -171,6 +171,19 @@ export function useVideoPlayer({ onPosition, onLeave }: VideoPlayerOptions) {
     );
   };
 
+  // 開いている動画が videoId なら、今の位置から読み込み直す（手直しを保存した後。ui.md の「手直し（PCアプリ）」の更新通知）。
+  // ほかの動画を開いているか、何も開いていなければ何もしない
+  const reload = (videoId: string) => {
+    if (selection?.videoId !== videoId) {
+      return;
+    }
+    onLeave?.();
+    loads.current += 1;
+    const startMs = state.current.ms;
+    state.current = freshState(startMs);
+    setSelection({ videoId, startMs, load: loads.current });
+  };
+
   const togglePlay = () => {
     postTo(frame.current, { type: "motion:toggle" });
   };
@@ -219,6 +232,7 @@ export function useVideoPlayer({ onPosition, onLeave }: VideoPlayerOptions) {
     frameRef,
     onLoad,
     play,
+    reload,
     togglePlay,
   };
 }
