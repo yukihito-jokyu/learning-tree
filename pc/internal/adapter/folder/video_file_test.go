@@ -152,6 +152,114 @@ func TestClient_ListBackups_missingRoot(t *testing.T) {
 	}
 }
 
+// backupCase は、TestClient_Backup_atomic の1件。
+type backupCase struct {
+	name        string
+	unreadable  bool              // 動画のフォルダの b.txt を読めなくし、Backup を途中で失敗させる
+	existing    map[string]string // 同じ依頼の写しがもうあれば、その中身
+	wantRestore bool              // 続けて RestoreBackup を呼んだときに戻すか
+	wantFolder  []string          // RestoreBackup の後の動画のフォルダ
+}
+
+// 写しは一時の名前に写し終えてから写しの名前にする。途中で失敗しても途中までの写しを残さないので、失敗の後始末が
+// 途中の写しで動画のフォルダを置き換えない（PR #220 の2回目の見直しの1）。
+func TestClient_Backup_atomic(t *testing.T) {
+	t.Parallel()
+
+	tests := []backupCase{
+		{
+			name:       "読めないファイルで途中で失敗したら、写しも一時の写しも残さず、動画のフォルダは戻さない",
+			unreadable: true,
+			wantFolder: []string{"a.txt=a", "b.txt=b", "c.txt=c"},
+		},
+		{
+			name:        "同じ依頼の写しがもうあれば、それが始める前の中身なので作り直さない（もう一度試すとき）",
+			existing:    map[string]string{"a.txt": "前"},
+			wantRestore: true,
+			wantFolder:  []string{"a.txt=前"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			checkBackupThenRestore(t, tt)
+		})
+	}
+}
+
+// 写しを作る途中で止まった一時の写しは、写しの一覧に出さずに消す（起動の回復が途中の写しで戻さない）。
+func TestClient_ListBackups_removesPartial(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), ".lt-backup")
+	writeFiles(t, filepath.Join(root, "r1"), map[string]string{"a.txt": "前"})
+	writeFiles(t, filepath.Join(root, "r2"+backupTempSuffix), map[string]string{"a.txt": "途中"})
+
+	names, err := (&Client{}).ListBackups(t.Context(), root)
+	if err != nil || !slices.Equal(names, []string{"r1"}) {
+		t.Fatalf("ListBackups() = %v %v, want [r1]", names, err)
+	}
+
+	if _, err = os.Stat(filepath.Join(root, "r2"+backupTempSuffix)); !os.IsNotExist(err) {
+		t.Errorf("一時の写しが残っている: %v", err)
+	}
+}
+
+// checkBackupThenRestore は、tt の動画のフォルダで Backup と RestoreBackup を続けて呼び、残る中身を確かめる。
+func checkBackupThenRestore(t *testing.T, tt backupCase) {
+	t.Helper()
+
+	root := t.TempDir()
+	folder := filepath.Join(root, "videos", "v1")
+	backup := filepath.Join(root, ".lt-backup", "r1")
+	unreadable := filepath.Join(folder, "b.txt")
+
+	writeFiles(t, folder, map[string]string{"a.txt": "a", "b.txt": "b", "c.txt": "c"})
+
+	if tt.existing != nil {
+		writeFiles(t, backup, tt.existing)
+	}
+
+	if tt.unreadable {
+		chmod(t, unreadable, 0o000)
+	}
+
+	c := &Client{}
+	if err := c.Backup(t.Context(), folder, backup); (err != nil) != tt.unreadable {
+		t.Fatalf("Backup() error = %v, want error %v", err, tt.unreadable)
+	}
+
+	if tt.unreadable {
+		names, err := os.ReadDir(filepath.Dir(backup))
+		if err != nil || len(names) > 0 {
+			t.Errorf("写しの置き場 = %v %v, want 空", names, err)
+		}
+	}
+
+	restored, err := c.RestoreBackup(t.Context(), backup, folder)
+	if err != nil || restored != tt.wantRestore {
+		t.Fatalf("RestoreBackup() = %v %v, want %v nil", restored, err, tt.wantRestore)
+	}
+
+	if tt.unreadable {
+		chmod(t, unreadable, 0o600)
+	}
+
+	if got := readFiles(t, folder); !slices.Equal(got, tt.wantFolder) {
+		t.Errorf("folder = %v, want %v", got, tt.wantFolder)
+	}
+}
+
+// chmod は、path の権限を mode にする。
+func chmod(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // makeBackup は、folder の写しを backup に作り、写しの一覧に出ることを確かめる。
 func makeBackup(t *testing.T, c *Client, folder, backup string) {
 	t.Helper()

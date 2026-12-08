@@ -20,6 +20,8 @@ const (
 	journalName = ".fix-journal"
 	// tempSuffix は、手直しの保存で書く一時ファイルの名前の後ろ。
 	tempSuffix = ".fix-tmp"
+	// backupTempSuffix は、写しを作っている間の一時の名前の後ろ（写し終えてから、後ろを外した名前に変える）。
+	backupTempSuffix = ".tmp"
 	// filePerm は、書くファイルの権限。
 	filePerm = 0o644
 )
@@ -115,30 +117,31 @@ func (*Client) RecoverFix(_ context.Context, folder string) (usecase.FixJournal,
 	return usecase.FixJournal{ContentRevision: j.ContentRevision, RemakesVoice: j.RemakesVoice}, true, nil
 }
 
-// Backup は、folder を中身ごと backup に写す（シンボリックリンクはリンクのまま写す）。backup がもうあれば先に消す。
+// Backup は、folder を中身ごと一時の名前（backup に .tmp を付けた名前）に写し終えてから、名前を backup に変える
+// （シンボリックリンクはリンクのまま写す）。途中で失敗したら一時の写しを消すので、backup は完全な写しのときだけある。
+// backup がもうあれば、それが始める前の中身（同じ依頼をもう一度試すとき）なので、作り直さずに何もしない。
 func (*Client) Backup(_ context.Context, folder, backup string) error {
-	if err := os.RemoveAll(backup); err != nil {
-		return fmt.Errorf("remove old backup: %w", err)
+	if _, err := os.Lstat(backup); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("stat backup: %w", err)
+	}
+
+	temp := backup + backupTempSuffix
+	if err := os.RemoveAll(temp); err != nil {
+		return fmt.Errorf("remove old partial backup: %w", err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(backup), dirPerm); err != nil {
 		return fmt.Errorf("create backup root: %w", err)
 	}
 
-	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
+	if err := copyTree(folder, temp); err != nil {
+		return errors.Join(fmt.Errorf("copy backup: %w", err), os.RemoveAll(temp))
+	}
 
-		rel, err := filepath.Rel(folder, path)
-		if err != nil {
-			return fmt.Errorf("relative path: %w", err)
-		}
-
-		return copyEntry(path, filepath.Join(backup, rel), d)
-	})
-	if err != nil {
-		return fmt.Errorf("copy backup: %w", err)
+	if err := os.Rename(temp, backup); err != nil {
+		return errors.Join(fmt.Errorf("finish backup: %w", err), os.RemoveAll(temp))
 	}
 
 	return nil
@@ -164,7 +167,8 @@ func (*Client) RestoreBackup(_ context.Context, backup, folder string) (bool, er
 	return true, nil
 }
 
-// ListBackups は、root の中のフォルダの名前を返す。root が無ければ空を返す。
+// ListBackups は、root の中の写しのフォルダの名前を返す。写しを作る途中で止まった一時の写し（名前が .tmp で終わる）は、
+// 戻すと動画のファイルが欠けるので、返さずに消す。root が無ければ空を返す。
 func (*Client) ListBackups(_ context.Context, root string) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -178,9 +182,19 @@ func (*Client) ListBackups(_ context.Context, root string) ([]string, error) {
 	var names []string
 
 	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
+		if !e.IsDir() {
+			continue
 		}
+
+		if strings.HasSuffix(e.Name(), backupTempSuffix) {
+			if err = os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
+				return nil, fmt.Errorf("remove partial backup: %w", err)
+			}
+
+			continue
+		}
+
+		names = append(names, e.Name())
 	}
 
 	return names, nil
@@ -238,6 +252,27 @@ func writeSynced(path string, b []byte) error {
 
 	if err = errors.Join(err, f.Close()); err != nil {
 		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	}
+
+	return nil
+}
+
+// copyTree は、folder を中身ごと dst に写す。
+func copyTree(folder, dst string) error {
+	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+
+		rel, err := filepath.Rel(folder, path)
+		if err != nil {
+			return fmt.Errorf("relative path: %w", err)
+		}
+
+		return copyEntry(path, filepath.Join(dst, rel), d)
+	})
+	if err != nil {
+		return fmt.Errorf("walk: %w", err)
 	}
 
 	return nil
