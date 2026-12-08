@@ -88,7 +88,10 @@ export function SegmentedControl<T extends string>({
               {hasDescription ? (
                 <>
                   <span id={labelId}>{option.label}</span>
-                  <span id={descriptionId} className="text-caption font-normal text-muted-foreground">
+                  <span
+                    id={descriptionId}
+                    className="text-center text-caption font-normal whitespace-normal text-muted-foreground"
+                  >
                     {option.description}
                   </span>
                 </>
