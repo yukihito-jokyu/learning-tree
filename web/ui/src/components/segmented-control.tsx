@@ -32,6 +32,7 @@ type SegmentedControlProps<T extends string> = {
 // 選択中は地を bg-card にして小さな影と太字で示し、primary で示さない
 // 選択肢1つの高さは押せるものの最小（touch-min の 44px。rules 2.2）にする
 // 誤りの文は台の後ろに並べて出す。誤りの有無で台を包み直さないので、誤りを描いた直後でも選択肢へフォーカスを移せる
+// 誤りのときは台に誤りの枠を付ける。Select の border-destructive と同じ太さの線を ring で外側に描き、台の高さを変えない
 export function SegmentedControl<T extends string>({
   legend,
   name,
@@ -53,7 +54,11 @@ export function SegmentedControl<T extends string>({
         data-slot="segmented-control"
         disabled={disabled}
         aria-invalid={invalid ? true : undefined}
-        className={cn("inline-flex min-w-0 gap-1 rounded-md bg-muted p-1", className)}
+        className={cn(
+          "inline-flex min-w-0 gap-1 rounded-md bg-muted p-1",
+          invalid && "ring-1 ring-destructive",
+          className,
+        )}
       >
         <legend className="sr-only">{legend}</legend>
         {options.map((option) => {

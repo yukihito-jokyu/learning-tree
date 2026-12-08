@@ -88,7 +88,7 @@ type AgentValue = (typeof agentOptions)[number]["value"];
 describe("SegmentedControl の説明と誤り", () => {
   it.each([
     {
-      name: "誤りも説明も無ければ、誤りの文を出さず、radiogroup も選択肢も何も結ばない",
+      name: "誤りも説明も無ければ、誤りの文と枠を出さず、radiogroup も選択肢も何も結ばない",
       options,
       error: undefined,
       wantInvalid: null,
@@ -102,7 +102,7 @@ describe("SegmentedControl の説明と誤り", () => {
       wantDescriptions: [[], [], []],
     },
     {
-      name: "誤りがあれば、台の下に出し、radiogroup を誤りにして、どの選択肢にも誤りの文を結ぶ",
+      name: "誤りがあれば、台に誤りの枠を付けて下に文を出し、radiogroup を誤りにして、どの選択肢にも誤りの文を結ぶ",
       options,
       error: "作成のAIが正しくありません。",
       wantInvalid: "true",
@@ -133,7 +133,13 @@ describe("SegmentedControl の説明と誤り", () => {
         onValueChange={vi.fn<(value: string) => void>()}
       />,
     );
-    expect(screen.getByRole("radiogroup", { name: "作成のAI" }).getAttribute("aria-invalid")).toBe(wantInvalid);
+    const group = screen.getByRole("radiogroup", { name: "作成のAI" });
+    expect(group.getAttribute("aria-invalid")).toBe(wantInvalid);
+    // 誤りのときだけ、台に誤りの枠を付ける（ring で描くので台の高さは変わらない）
+    expect(["ring-1", "ring-destructive"].map((name) => group.classList.contains(name))).toEqual([
+      wantInvalid === "true",
+      wantInvalid === "true",
+    ]);
     const radios = screen.getAllByRole("radio");
     expect(radios.map((radio) => descriptionOf(radio))).toEqual(wantDescriptions);
     // 読み上げの名前は選択肢の名前だけ（説明を含めない）
