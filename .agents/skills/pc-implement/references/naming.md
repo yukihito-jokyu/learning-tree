@@ -82,6 +82,9 @@
 | （声を）登録する。設計書の境界の名前が `VoiceService.Add` と決めている | `Add` | `VoiceService.Add` |
 | （起動時に）片付ける。人が決めた（2026-12-07、PR #182） | `Recover` | `VoiceUsecase.Recover` |
 | （プロジェクトを）開く（開いたことを記録する）。人が決めた（2026-12-07、PR #197） | `Open` | `ProjectUsecase.Open` |
+| （YouTube のアカウントを）つなぐ。スマホの `Pair` と分けた。作業役の案（人の確認待ち、#63） | `Connect` | `YouTubeAccountUsecase.Connect` |
+| （YouTube のアカウントを）外す。スマホの `Unpair` と分けた。作業役の案（人の確認待ち、#63） | `Disconnect` | `YouTubeAccountUsecase.Disconnect` |
+| （OAuth クライアントの JSON を）選んで置く。設計書の「クライアントのJSONを設定の画面で選ぶ」。作業役の案（人の確認待ち、#63） | `SaveClient` | `YouTubeAccountUsecase.SaveClient` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
 - 一覧の動詞と型は、`List` と `<集約>ListOutput`（`ProjectListOutput`）
@@ -142,6 +145,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 声の画面の声の選び方（使うエンジンと既定の声。保存は `app_settings` の `default_voice` と `voicevox_url`） | なし（`app_settings` の2行に分けて持つ） | `voice` | pc |
 | 声の登録（voice/data.md の `voice_registrations`） | `voice_registrations` | `voice_registration` | pc |
 | PCアプリで再生した範囲 | `watched_ranges` | `watched_range` | pc |
+| YouTube のアカウント（設計書の os_credentials の `youtube_client` と `youtube`。作業役の案（人の確認待ち、#63）） | なし（OS の資格情報の保管に置く） | `youtube_account` | pc |
 
 ### 2.2 機能
 
@@ -170,6 +174,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 設計書に境界が無い。ui.md の「PCアプリの全体の枠と左のメニュー」と「設定」の接続の表示を読む | `agent_connection` | `List` | — |
 | 設計書に境界が無い。ui.md の「設定」の「接続し直す」 | `agent_connection` | `Reconnect` | `useReconnectAgentConnectionMutation` |
 | 起動の手順のつなぎ（features.md の「作成のAI（Claude CodeとCodex）とのつながりを保ち示す」） | `agent_connection` | `Run` | —（`main.go` が起動のときに起こす） |
+| YouTubeのアカウントをつなぐ（作業役の案（人の確認待ち、#63）） | `youtube_account` | `Connect` | `useConnectYouTubeAccountMutation`（引数は取り消しの `AbortSignal`） |
+| 設計書に境界が無い。ui.md の「設定」の YouTube のアカウントの表示を読む（作業役の案（人の確認待ち、#63）） | `youtube_account` | `Get` | —（`youTubeAccountQueryOptions` で読む） |
+| YouTubeのアカウントをつなぐ（入力と制約の「クライアントのJSONを設定の画面で選ぶ」。作業役の案（人の確認待ち、#63）） | `youtube_account` | `SaveClient` | `useSaveClientYouTubeAccountMutation` |
+| YouTubeのアカウントをつなぐ（切断後の扱いの「アカウントを外すとき」。作業役の案（人の確認待ち、#63）） | `youtube_account` | `Disconnect` | `useDisconnectYouTubeAccountMutation` |
 | 作成キューの処理役を回す（rules.md 3.7。起動時の回復も初めに行う） | `queue_worker` | `Run` | —（`main.go` が起動のときに起こす） |
 | 作成キューの処理役を起こす（rules.md 3.7。依頼を作ったときと作成のAIがつながったとき） | `queue_worker` | `Wake` | —（依頼を作る usecase と `agent_connection` の usecase が `QueueWaker` で呼ぶ） |
 | 30日後の掃除（features.md の「題を変える・削除する・元に戻す・30日後に消す」の5。`Run` は1回だけ掃除する。rules.md 3.7） | `cleanup` | `Run` | —（`main.go` が起動のときと、起動している間の24時間ごとに呼ぶ） |
@@ -329,6 +337,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `BUSY` | 設計書の「作成のAIにアプリの道具を提供する」の「その動画の声を作成中にほかのdeck_の道具を呼ぶとBUSY」と、voice_speak の「その動画の声をdeck_voiceで作成中ならBUSY」（`usecase.ErrAppToolBusy`。人が決めた（2026-12-07、PR #198）） | —（作成のAIに返す） |
 | `VIDEO_INVALID_EDITS` | `video.ErrInvalidEdits`（設計書の「手直しを保存する（画面で直す）」の INVALID_INPUT（field=edits）から 1.4 の規則で導いた。人が決めた（2026-12-08、PR #220 の質問で答えた）） | 直した文を保存できませんでした。 |
 | `VIDEO_INVALID_EXPECTED_CONTENT_REVISION` | `video.ErrInvalidExpectedContentRevision`（設計書の「手直しを保存する（画面で直す）」の INVALID_INPUT（field=expected_content_revision）から 1.4 の規則で導いた。人が決めた（2026-12-08、PR #220 の質問で答えた）） | 動画の内容を読めていません。 |
+| `CLIENT_MISSING` | 設計書の「YouTubeのアカウントをつなぐ」のまま（`youtubeaccount.ErrClientMissing`。JSON が無い・読めない・デスクトップアプリの種類でない・ID か秘密の値が無い） | この OAuth クライアントは使えません。 |
+| `YOUTUBE_CANCELED` | 設計書の同じ境界の canceled（`usecase.ErrYouTubeCanceled`。画面の「やめる」か、10分待っても答えが無い。「やめる」のときは画面に出さない。作業役の案（人の確認待ち、#63）） | 許可を待つ時間が過ぎました。 |
+| `YOUTUBE_DENIED` | 設計書の同じ境界の「拒否」（`usecase.ErrYouTubeDenied`。Google の error=access_denied。作業役の案（人の確認待ち、#63）） | YouTube の操作を許可されませんでした。 |
+| `YOUTUBE_SCOPE_MISSING` | 設計書の同じ境界の検査順の「許可の範囲」（`youtubeaccount.ErrScopeMissing`。作業役の案（人の確認待ち、#63）） | YouTube の操作の許可が足りません。 |
+| `YOUTUBE_NO_CHANNEL` | 設計書の同じ境界の failed のうち、許可したアカウントに YouTube のチャンネルが無いとき（`usecase.ErrYouTubeNoChannel`。作業役の案（人の確認待ち、#63）） | このアカウントには YouTube のチャンネルがありません。 |
+| `YOUTUBE_FAILED` | 設計書の同じ境界の failed（`*usecase.YouTubeError`。`reason` に理由を付け、鍵と答えの本文は入れない。作業役の案（人の確認待ち、#63）） | YouTube につなげませんでした。 |
 
 ### 2.7 アプリの道具のつなぎ
 
@@ -551,3 +565,17 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | `SegmentedControl` の `description`・`error`・`ref`・`disabled` | web/ui の SegmentedControl に足した、選択肢の名前の下の説明（つながりの状態など）、台の下の誤りの文、選んでいる選択肢の radio に付く ref、まとめて押せなくする指定（Select・Radio の同じ名前にそろえた） | 人が決めた（2026-12-09、PR #234 の質問で答えた） |
 | `video-agent` | 動画を作る・ここから切り出すの作成のAIの欄の radio の name | 人が決めた（2026-12-09、PR #234 の質問で答えた） |
+
+### 2.17 YouTube のアカウント
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `youtubeaccount.Client`・`NewClient`・`ReconstructClient`・`youtubeaccount.Account`・`New`・`Reconstruct`・`ScopeUpload`・`ScopeManage` | domain の、OAuth クライアント（ID と秘密の値）と、つないだアカウント（更新用の鍵とチャンネルの名前）と、求める2つの範囲 | 作業役の案（人の確認待ち、#63） |
+| `youtubeaccount.ErrInvalidRefreshToken`・`ErrInvalidChannelTitle`・`ErrNotFound` | domain の、更新用の鍵とチャンネルの名前の検査と、保管に鍵が無いことのエラー（画面に出る前に中核が扱う） | rules 2.3 の形。作業役の案（人の確認待ち、#63） |
+| `CredentialStore`（`FindYouTubeClient`・`SaveYouTubeClient`・`FindYouTubeAccount`・`SaveYouTubeAccount`・`DeleteYouTubeAccount`） | usecase の port の、OS の資格情報の保管。実装は adapter/keyring の `CredentialStore` | rules 6 の表の名前。メソッドは 作業役の案（人の確認待ち、#63） |
+| `YouTubeClient`（`ReadClientFile`・`Authorize`・`FindChannelTitle`・`Revoke`）・`YouTubeGrant` | usecase の port の、Google の OAuth と YouTube Data API。実装は adapter/youtube の `Client` | rules 6 の表の名前。メソッドは 作業役の案（人の確認待ち、#63） |
+| `SaveClientYouTubeAccountInput`・`YouTubeAccountOutput`・`DisconnectYouTubeAccountOutput`・`SaveClientYouTubeAccountRequest`・`YouTubeAccountResponse`・`DisconnectYouTubeAccountResponse` | usecase の入力と出力、adapter/wails の画面に渡す型（`clientSaved`・`connected`・`channelTitle`・`revoked`。`channelTitle` は設計書の `channel_title` の camelCase） | 1.3 と 4.2 の形から導いた。作業役の案（人の確認待ち、#63） |
+| `youtube.Endpoints`（`Auth`・`Exchange`・`Revoke`・`API`）・`GoogleEndpoints` | adapter/youtube の、Google の窓口の住所と本物の値（テストで手元の受け口に差し替える） | 作業役の案（人の確認待ち、#63） |
+| `client_id`・`client_secret`・`refresh_token`・`channel_title` | 資格情報の保管の JSON の項目（os_credentials は設計書のまま snake_case。`channel_title` は足した項目） | `client_id`・`client_secret` は設計書のまま。ほかは 作業役の案（人の確認待ち、#63） |
+| `YouTubeAccountField`・`YouTubeClientRow`・`YouTubeAccountRow`・`useYouTubeAccount`・`revokeFailedBanner`・`pickYouTubeClientFile`・`youTubeMessages`・`youTubeAccountKeys`（`["youtube-account"]`） | pc の画面。設定の YouTube の区画と行、その判断のフック、取り消しを送れなかったときの文、JSON を選ぶ窓、エラーの文の表、問い合わせのキー | 作業役の案（人の確認待ち、#63） |
+| 「YouTube」・「OAuth クライアント」・「JSON を選ぶ」・「選んである」・「選んでいない」・「アカウント」・「つなぐ」・「つなぎ直す」・「外す」・「つながっている」・「つながっていない」・「ブラウザーで許可してください」・「ブラウザーからの答えを待っています。」・「OAuth クライアントを保存しました」・「「<チャンネル>」につなぎました」・「YouTube のアカウントを外しますか」・「YouTube のアカウントを外しました」・「外しました。Google には取り消しを送れませんでした。」 | 画面の文。区画の見出し・行の見出し・ボタン・札・許可を待つ窓・知らせ・外す確かめ・取り消しを送れなかったとき | 「Google のアカウントの「サードパーティのアクセス」からも外してください」は設計書のまま。札は作成の AI の札にそろえた。ほかは 作業役の案（人の確認待ち、#63） |
