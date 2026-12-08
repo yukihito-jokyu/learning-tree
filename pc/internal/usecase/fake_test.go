@@ -24,6 +24,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
 )
 
 // errFake は、fake が返す失敗。
@@ -2855,4 +2856,114 @@ func (c *fakeVideoFileClient) ListBackups(_ context.Context, root string) ([]str
 	slices.Sort(names)
 
 	return names, nil
+}
+
+// fakeCredentialStore は、OS の資格情報の保管の fake。client と account が nil なら、それぞれ無いものとして返す。
+type fakeCredentialStore struct {
+	client  *youtubeaccount.Client
+	account *youtubeaccount.Account
+	findErr error // 設定すると Find… がこのエラーを返す
+	saveErr error // 設定すると Save… がこのエラーを返す
+	delErr  error // 設定すると DeleteYouTubeAccount がこのエラーを返す
+	deleted int   // DeleteYouTubeAccount を呼んだ回数
+}
+
+func (s *fakeCredentialStore) FindYouTubeClient(_ context.Context) (*youtubeaccount.Client, error) {
+	if s.findErr != nil {
+		return nil, s.findErr
+	}
+
+	if s.client == nil {
+		return nil, youtubeaccount.ErrClientMissing
+	}
+
+	return s.client, nil
+}
+
+func (s *fakeCredentialStore) SaveYouTubeClient(_ context.Context, client *youtubeaccount.Client) error {
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.client = client
+
+	return nil
+}
+
+func (s *fakeCredentialStore) FindYouTubeAccount(_ context.Context) (*youtubeaccount.Account, error) {
+	if s.findErr != nil {
+		return nil, s.findErr
+	}
+
+	if s.account == nil {
+		return nil, youtubeaccount.ErrNotFound
+	}
+
+	return s.account, nil
+}
+
+func (s *fakeCredentialStore) SaveYouTubeAccount(_ context.Context, account *youtubeaccount.Account) error {
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.account = account
+
+	return nil
+}
+
+func (s *fakeCredentialStore) DeleteYouTubeAccount(_ context.Context) error {
+	s.deleted++
+	if s.delErr != nil {
+		return s.delErr
+	}
+
+	s.account = nil
+
+	return nil
+}
+
+// fakeYouTubeClient は、Google の OAuth と YouTube Data API の fake。
+type fakeYouTubeClient struct {
+	fileClient *youtubeaccount.Client // ReadClientFile が返すクライアント
+	readErr    error
+	grant      *YouTubeGrant
+	authErr    error
+	title      string
+	channelErr error
+	revokeErr  error
+
+	authorized []*youtubeaccount.Client // Authorize に渡されたクライアント
+	revoked    []string                 // Revoke に渡された更新用の鍵
+}
+
+func (c *fakeYouTubeClient) ReadClientFile(_ context.Context, _ string) (*youtubeaccount.Client, error) {
+	if c.readErr != nil {
+		return nil, c.readErr
+	}
+
+	return c.fileClient, nil
+}
+
+func (c *fakeYouTubeClient) Authorize(_ context.Context, client *youtubeaccount.Client) (*YouTubeGrant, error) {
+	c.authorized = append(c.authorized, client)
+	if c.authErr != nil {
+		return nil, c.authErr
+	}
+
+	return c.grant, nil
+}
+
+func (c *fakeYouTubeClient) FindChannelTitle(_ context.Context, _ string) (string, error) {
+	if c.channelErr != nil {
+		return "", c.channelErr
+	}
+
+	return c.title, nil
+}
+
+func (c *fakeYouTubeClient) Revoke(_ context.Context, refreshToken string) error {
+	c.revoked = append(c.revoked, refreshToken)
+
+	return c.revokeErr
 }
