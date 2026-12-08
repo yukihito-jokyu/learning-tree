@@ -27,6 +27,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
     header: fields.id,
     menu: null,
     playLabel: `${fields.id}を再生する`,
+    image: { src: null, text: `${fields.id}の題` },
     ...fields,
   };
 }
@@ -34,7 +35,16 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
 const root = lane({
   id: "root",
   watched: [{ startMs: 0, endMs: 15_000 }],
-  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する", fold: null }],
+  cuts: [
+    {
+      id: "child",
+      atMs: cutAtMs,
+      time: "0:30",
+      label: "「EOF」0:30 から再生する",
+      fold: null,
+      image: { src: null, text: "EOF" },
+    },
+  ],
 });
 const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
 const making = lane({ id: "making", parentId: "root", depth: 1, offsetMs: 10_000, making: true, playLabel: null });
@@ -84,8 +94,8 @@ describe("BandMap の帯", () => {
       <BandMap lanes={[lane({ id: "deep", depth: 4 })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
     const target = screen.getByRole("button", { name: "deepを再生する" }).parentElement;
-    // 帯の中心は、マップの上の余白（「…」がはみ出す 9px）と段の中の 44px で 53px。24px の高さで 41px から
-    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["41", "24"]);
+    // 帯の中心は、マップの上の余白（「…」がはみ出す 9px）と段の中の 86px で 95px。24px の高さで 83px から
+    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["83", "24"]);
   });
 
   it("再生した部分をブランドの青で塗り、派生へ親から枝の線を引く", () => {
@@ -98,8 +108,8 @@ describe("BandMap の帯", () => {
     expect(watched.item(0).getAttribute("width")).toBe("30");
     const lines = container.querySelectorAll("path.stroke-muted-foreground");
     expect(lines).toHaveLength(1);
-    // 30秒の 60px で、親の帯の下端（9 + 44 + 14 = 67px）から派生の帯の上端（9 + 100 + 44 - 10 = 143px）へ下ろす
-    expect(lines.item(0).getAttribute("d")).toBe("M60 67V143");
+    // 30秒の 60px で、親の切り出し点の画像の下端（9 + 86 + 36 = 131px）から派生の始まりの画像の上端（9 + 156 + 32 = 197px）へ下ろす
+    expect(lines.item(0).getAttribute("d")).toBe("M60 131V197");
   });
 
   it("再生中の帯は枠をブランドの青にし、再生位置の印を濃い青で出す", () => {
@@ -151,7 +161,7 @@ describe("BandMap の操作", () => {
     const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
     const cut = button.parentElement;
     // 切り出し点は 30秒で 60px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
-    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "37", "32", "32"]);
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "79", "32", "32"]);
     expect(cut?.classList).toContain("pointer-events-none");
     expect(button.classList).toContain("size-6");
     expect(button.classList).toContain("pointer-events-auto");

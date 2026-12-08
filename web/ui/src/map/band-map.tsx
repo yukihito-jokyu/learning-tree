@@ -7,16 +7,27 @@ import { cn } from "@learning-tree/ui/lib/utils";
 import type { FoldPlace } from "@learning-tree/ui/lib/band-map-fold-place";
 import { branchPath, foldPlaces } from "@learning-tree/ui/lib/band-map-fold-place";
 import { BandMapCutButton } from "@learning-tree/ui/map/band-map-cut";
+import type { BandMapImage } from "@learning-tree/ui/map/band-map-image";
+import { BandMapLaneImages } from "@learning-tree/ui/map/band-map-image";
+import { cutsBottom, imageTop, startImageSize } from "@learning-tree/ui/lib/band-map-image-place";
 
 // 動画の中の範囲（ミリ秒）。終わりは始まりより後
 export type BandMapSpan = { startMs: number; endMs: number };
 
 // 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前。
 // fold は枝の開き閉じで、出さなければ null
-export type { BandMapFold };
+export type { BandMapFold, BandMapImage };
 
+// image は切り出し点に重ねる、切り出し点の画面の画像（無ければ用語を文字で出す）
 // 1つの帯の cuts は時刻の順に渡す（開き閉じのボタンが重なるときに、後のボタンを右へ寄せる順）
-export type BandMapCut = { id: string; atMs: number; time: string; label: string; fold: BandMapFold | null };
+export type BandMapCut = {
+  id: string;
+  atMs: number;
+  time: string;
+  label: string;
+  fold: BandMapFold | null;
+  image: BandMapImage;
+};
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
@@ -26,7 +37,8 @@ export type BandMapCut = { id: string; atMs: number; time: string; label: string
 // 札など切ってはいけないものに shrink-0 を付ける。
 // menu は帯の上の行の題の右に出す「…」の Menu で、出さなければ null。帯と切り出し点の Shift+F10 でも開く。
 // Menu の align は start にする（一覧を「…」の左にそろえて右へ開く。行の箱はその向きで切れないように空ける）。
-// playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null
+// playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null。
+// image は帯の始まりに重ねる、始まりの画面の画像（無ければ動画の題を文字で出す）
 export type BandMapLane = {
   id: string;
   parentId: string | null;
@@ -41,6 +53,7 @@ export type BandMapLane = {
   header: React.ReactNode;
   menu: React.ReactElement | null;
   playLabel: string | null;
+  image: BandMapImage;
 };
 
 type BandMapProps = {
@@ -52,9 +65,9 @@ type BandMapProps = {
 
 // 1秒を 2px で描く（デザインの BandMapD の尺）。マップは横に長くなるので、枠の中で横に送る
 const pxPerMs = 0.002;
-// 1段の高さ、帯の中心の高さ、帯の上の行の高さ（デザインの「線だけ」の段）
-const laneHeight = 100;
-const bandMid = 44;
+// 1段の高さ、帯の中心の高さ、帯の上の行の高さ、始まりの画像の上端（デザインの「画面も表示」の段。作業役の案（人の確認待ち、#199））
+const laneHeight = 156;
+const bandMid = 86;
 const headerHeight = 26;
 // 帯の上の行の「…」（Menu の開くボタン。晴天の size-11）の高さ。行より高いので、行の中心に合わせて上下にはみ出す分を
 // 箱に足し、いちばん上の段がマップの上で切れないよう、マップの上にも同じだけ空ける
@@ -263,13 +276,23 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
           }}
         />
       )}
+      <BandMapLaneImages
+        image={lane.image}
+        depth={lane.depth}
+        making={lane.making}
+        playing={lane.playing}
+        top={laneTop(index)}
+        bandX={box.x}
+        mid={box.mid}
+        cuts={lane.cuts.map((cut) => ({ id: cut.id, x: box.x + px(cut.atMs), image: cut.image }))}
+      />
       {lane.cuts.map((cut) => (
         <BandMapCutButton
           key={cut.id}
           cut={cut}
           x={box.x + px(cut.atMs)}
           mid={box.mid}
-          bottom={box.y + box.height}
+          bottom={cutsBottom(box.mid)}
           place={folds.get(cut.id) ?? null}
           onPlay={() => {
             onPlay(lane.id, cut.atMs);
@@ -296,6 +319,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
       0,
       ...lanes.map((lane) => px(lane.offsetMs + lane.lengthMs) + mapPadding),
       ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth + menuListSpace),
+      ...lanes.map((lane) => px(lane.offsetMs) + startImageSize.width + mapPadding),
     ) || headerMinWidth;
   const height = headerOverhang + lanes.length * laneHeight;
   // 段ごとの開き閉じのボタンの置き場所。寄せたボタンが SVG の右端で切れないよう、SVG の幅の中に詰める
@@ -338,7 +362,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
           return (
             <path
               key={`line-${lane.id}`}
-              d={branchPath(parent.y + parent.height, bandBox(index, lane), place)}
+              d={branchPath(cutsBottom(parent.mid), { ...bandBox(index, lane), y: laneTop(index) + imageTop }, place)}
               fill="none"
               strokeWidth={lineWidth}
               className="pointer-events-none stroke-muted-foreground"

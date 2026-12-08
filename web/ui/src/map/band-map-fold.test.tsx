@@ -26,6 +26,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
     header: fields.id,
     menu: null,
     playLabel: `${fields.id}を再生する`,
+    image: { src: null, text: `${fields.id}の題` },
     ...fields,
   };
 }
@@ -55,6 +56,7 @@ function foldedRoot(collapsed: boolean, onToggle: () => void = vi.fn<() => void>
         time: "0:30",
         label: "「EOF」0:30 から再生する",
         fold: { collapsed, hiddenCount: 3, label, onToggle },
+        image: { src: null, text: "EOF" },
       },
     ],
     menu: menu("root"),
@@ -78,6 +80,7 @@ function closedCut(term: string, atMs: number, time: string): BandMapLane["cuts"
       label: `「${term}」の枝を開く（隠れている派生 1本）`,
       onToggle: vi.fn<() => void>(),
     },
+    image: { src: null, text: term },
   };
 }
 
@@ -152,10 +155,11 @@ describe("BandMap の枝の開き閉じ", () => {
       .getByRole("button", { name: "「EOF」の枝を開く（隠れている派生 3本）" })
       .closest("foreignObject");
     const time = screen.getByText("0:30").closest("foreignObject");
-    // 切り出し点は 30秒を 2px/秒で 60px。帯の下端は 9 + 44 + 14 = 67px で、4px 空けた 71px からボタンを置く（輪の分の 4px を広げる）
-    expect([box?.getAttribute("x"), box?.getAttribute("y"), box?.getAttribute("width")]).toEqual(["42", "67", "36"]);
-    // 時刻の文はボタンの右端（74px）から 4px 空け、ボタンの上下の真ん中（71 + 14 = 85px）にそろえる
-    expect([time?.getAttribute("x"), time?.getAttribute("y")]).toEqual(["78", "75"]);
+    // 切り出し点は 30秒を 2px/秒で 60px。切り出し点の画像の下端は 9 + 86 + 36 = 131px で、4px 空けた 135px からボタンを置く
+    // （輪の分の 4px を広げる）
+    expect([box?.getAttribute("x"), box?.getAttribute("y"), box?.getAttribute("width")]).toEqual(["42", "131", "36"]);
+    // 時刻の文はボタンの右端（74px）から 4px 空け、ボタンの上下の真ん中（135 + 14 = 149px）にそろえる
+    expect([time?.getAttribute("x"), time?.getAttribute("y")]).toEqual(["78", "139"]);
   });
 
   it("切り出し点が近くて開き閉じのボタンが重なるときは、後のボタンを右に寄せ、前の時刻の文は入らないので出さない", () => {
@@ -215,13 +219,13 @@ describe("BandMap の枝の開き閉じ", () => {
       />,
     );
 
-    // 切り出し点は 60・62・64px、ボタンの中心は 60・92・124px。寄せた2つに、輪の中心（帯の中心 53px）からボタンの上端（71px）へ線を引く
+    // 切り出し点は 60・62・64px、ボタンの中心は 60・92・124px。寄せた2つに、輪の中心（帯の中心 95px）からボタンの上端（切り出し点の画像の下端 131px の 4px 下の 135px）へ線を引く
     const leaders = [...container.querySelectorAll("line")].map((line) => lineEnds(line));
-    expect(leaders).toEqual(["62,53,92,71", "64,53,124,71"]);
-    // 枝の線はボタンの下端（99px）から出す。b はボタンの真下に帯（62〜102px）があるので下ろし、c は帯（64〜104px）の右の外なので
-    // 帯の中心（253px）まで下ろしてから右端へつなぐ
+    expect(leaders).toEqual(["62,95,92,135", "64,95,124,135"]);
+    // 枝の線はボタンの下端（163px）から出す。b はボタンの真下に帯（62〜102px）があるので始まりの画像の上端（197px）へ下ろし、
+    // c は帯（64〜104px）の右の外なので帯の中心（9 + 312 + 86 = 407px）まで下ろしてから右端へつなぐ
     const paths = [...container.querySelectorAll("path.stroke-muted-foreground")].map((path) => path.getAttribute("d"));
-    expect(paths).toEqual(["M92 99V143", "M124 99V253H104"]);
+    expect(paths).toEqual(["M92 163V197", "M124 163V407H104"]);
   });
 
   it("開き閉じのボタンで Shift+F10 を押すと、その段の「…」の Menu を開く", async () => {
