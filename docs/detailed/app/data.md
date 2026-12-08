@@ -921,7 +921,7 @@ erDiagram
 | relay | JSON | true | NULL | {relay_url, pc_id, pc_key}。中核が取り次ぎ役への接続で使う。配備していなければ無い。前の版のapp_urlは読まずに捨てる。 | 参照先なし。 | 非該当 | — |
 | relay_next | JSON | true | NULL | relayと同じ形。配備の命令が配備の前に書き、PCアプリが新しい鍵でhello_okを受けたときにrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」）。 | 参照先なし。 | 非該当 | — |
 | youtube_client | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で学習者が選んだGoogle CloudのOAuthクライアント（デスクトップアプリ）の{client_id, client_secret}。アプリには同梱しない。 | 参照先なし。 | 非該当 | — |
-| youtube | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で得たYouTubeの更新用の鍵。 | 参照先なし。 | 非該当 | — |
+| youtube | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で得たYouTubeの更新用の鍵。 中身は{refresh_token, channel_title}とし、チャンネルの名前は設定の画面に示すために置く（作業役の案（人の確認待ち、#63））。 | 参照先なし。 | 非該当 | — |
 
 #### os_credentials
 
