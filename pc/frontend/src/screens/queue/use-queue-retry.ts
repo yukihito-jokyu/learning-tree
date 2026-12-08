@@ -34,10 +34,12 @@ const stateConflictText: ErrorText = {
 const staleCodes = new Set(["STATE_CONFLICT", "REVISION_CONFLICT", "REQUEST_NOT_FOUND"]);
 
 // 派生の作成でない依頼（元の動画の作成・書き出し）の対象の動画が削除されていて試せなかったとき（PARENT_DELETED）の文。
-// 共通の PARENT_DELETED の文は切り出し元を名指すので、切り出し元の無い依頼にはこの文を出す
+// 共通の PARENT_DELETED の文は切り出し元を名指すので、切り出し元の無い依頼にはこの文を出す。30日後の掃除で動画が消えていると
+// 元に戻せないが、画面は依頼の動画を持たず見分けられないので、元に戻す出口と取り消す出口の両方を書く
 const videoDeletedText: ErrorText = {
   title: "動画が削除されています。",
-  description: "削除した動画を元に戻してから、もう一度お試しください。",
+  description:
+    "30日以内なら、削除した動画を元に戻してからもう一度お試しください。戻せないときは、この依頼を取り消してください。",
 };
 
 // 試せなかったときに出す文。一覧が古ければ「状態が変わりました」、派生の作成でない依頼の PARENT_DELETED なら videoDeletedText、

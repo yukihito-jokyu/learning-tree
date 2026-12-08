@@ -160,7 +160,7 @@ const retryCases: Array<{
     after: [failedRequest],
     wantToasts: [],
     wantFocus: "誤り",
-    wantText: "動画が削除されています。",
+    wantText: "戻せないときは、この依頼を取り消してください。",
     notWantText: "切り出し元",
   },
   {
