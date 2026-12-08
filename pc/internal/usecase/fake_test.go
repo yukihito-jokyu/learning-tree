@@ -2281,6 +2281,8 @@ type fakeMotionDeckClient struct {
 	mu          sync.Mutex
 	calls       []string
 	placed      []DeckNarration
+	// initStarted があれば、InitDeck は呼ばれたらそれを閉じ、ctx が止まるまで答えない（呼出しが途中の様子）
+	initStarted chan struct{}
 }
 
 func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.GuideSection) (string, error) {
@@ -2289,8 +2291,21 @@ func (c *fakeMotionDeckClient) Guide(_ context.Context, section agentconnection.
 	return c.text, c.err
 }
 
-func (c *fakeMotionDeckClient) InitDeck(_ context.Context, deck, title string) (string, error) {
+func (c *fakeMotionDeckClient) InitDeck(ctx context.Context, deck, title string) (string, error) {
 	c.call("init " + deck + " " + title)
+
+	// 途中で止まるのは最初の呼出しだけ
+	c.mu.Lock()
+	started := c.initStarted
+	c.initStarted = nil
+	c.mu.Unlock()
+
+	if started != nil {
+		close(started)
+		<-ctx.Done()
+
+		return "", fmt.Errorf("init deck: %w", context.Cause(ctx))
+	}
 
 	return c.text, c.err
 }

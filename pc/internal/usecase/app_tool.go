@@ -210,6 +210,12 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 		return nil, ErrAppToolUnauthorized
 	}
 
+	ctx, release, err := sessionCall(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	out, err := uc.check(ctx, sess, in)
 
 	uc.log(ctx, sess.RequestID, in.Tool, commandOutput(in.Tool, out), err)
@@ -257,6 +263,36 @@ func AppToolErrorCode(err error) string {
 	}
 
 	return AppToolCodeStepFailed
+}
+
+// sessionCall は、道具の呼出しそのものをセッションの作業（sess.Work）に数え、セッションが終わったら（sess.Done）止まる
+// ctx を返す。deck_init・deck_still のような同期の呼出しも、処理役が写しで戻すか作りかけのフォルダを消す前に、戻りきるのを
+// 待てるようにする。締め切った後なら ErrAppToolNotRunning を返す。release は呼出しの終わりに呼ぶ。
+func sessionCall(ctx context.Context, sess AppToolSession) (context.Context, func(), error) {
+	if sess.Work != nil && !sess.Work.Start() {
+		return nil, nil, ErrAppToolNotRunning
+	}
+
+	ctx, cancel := context.WithCancelCause(ctx)
+
+	if sess.Done != nil {
+		// sess.Done が先に閉じたら呼出しを止める。呼出しが終わって ctx が止まれば待つのをやめる
+		go func() {
+			select {
+			case <-sess.Done:
+				cancel(errAppToolSessionEnded)
+			case <-ctx.Done():
+			}
+		}()
+	}
+
+	return ctx, func() {
+		cancel(nil)
+
+		if sess.Work != nil {
+			sess.Work.End()
+		}
+	}, nil
 }
 
 // check は、鍵の後の検査（依頼が作成中か・道具の名前・引数の形）をして、道具を動かす。
