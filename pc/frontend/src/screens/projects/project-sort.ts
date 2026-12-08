@@ -9,6 +9,11 @@ export const projectSorts = [
 
 export type ProjectSort = (typeof projectSorts)[number]["value"];
 
+// 選ぶ欄の値が並び順の1つかを確かめる。option の value は文字列で返るので、型に戻すときに使う
+export function isProjectSort(value: string): value is ProjectSort {
+  return projectSorts.some((sort) => sort.value === value);
+}
+
 const nameCollator = new Intl.Collator("ja");
 
 // 並び順ごとの比べ方。同じなら id で決め、並びが揺れないようにする
