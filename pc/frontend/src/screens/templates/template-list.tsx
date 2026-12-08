@@ -22,16 +22,17 @@ const kindHints: Record<TemplateKind, string> = {
   derive: "ツリーの「ここから切り出す」で選べます。",
 };
 
-// 一覧の行の補足。保存済みは長さと保存した日（ui.md の「保存した日時」）
+// 一覧の行の補足。保存済みは長さと使った回数と保存した日（ui.md の「使った回数・保存した日時」）
 function rowMeta(template: TemplateResponse): string {
   if (template.state === "draft") {
     return "まだ保存していません";
   }
-  const saved = `${formatDate(template.updatedAt)}に保存`;
-  return template.lengthLabel === "" ? saved : `${template.lengthLabel} · ${saved}`;
+  const parts = [`${template.useCount}回使用`, `${formatDate(template.updatedAt)}に保存`];
+  return (template.lengthLabel === "" ? parts : [template.lengthLabel, ...parts]).join(" · ");
 }
 
-// 左の区画。種類の切り替えと、その種類の一覧（ui.md）。下書きには「下書き」と、保存していない変更には点と文で示す
+// 左の区画。種類の切り替えと、その種類の一覧（ui.md）。どれかのプロジェクトの既定には「既定」と、下書きには「下書き」と、
+// 保存していない変更には点と文で示す
 export function TemplateList({ kind, templates, selectedId, editedNames, onKindChange, onSelect }: TemplateListProps) {
   return (
     <section
@@ -73,6 +74,7 @@ export function TemplateList({ kind, templates, selectedId, editedNames, onKindC
                     <span className="truncate text-body font-bold">{name}</span>
                     <span className="text-caption text-muted-foreground">{rowMeta(t)}</span>
                   </span>
+                  {t.isDefault ? <Badge>既定</Badge> : null}
                   {t.state === "draft" ? <Badge kind="warning">下書き</Badge> : null}
                   {edited === undefined ? null : (
                     <>
