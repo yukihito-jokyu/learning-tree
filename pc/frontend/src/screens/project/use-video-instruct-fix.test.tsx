@@ -45,6 +45,7 @@ const video: VideoResponse = {
   collapsed: false,
   startImage: null,
   cutImage: null,
+  contentRevision: 1,
 };
 
 // 既定の AI は Codex。Codex は一覧を読めていて、Claude Code は一覧が空
