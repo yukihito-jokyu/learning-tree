@@ -4,9 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -165,46 +163,14 @@ func TestQueueWorker_drain_instructFixWaitsToolWork(t *testing.T) {
 	run.requests.requests = []*request.Request{r}
 	run.agents.result = &AgentResult{StopReason: "max_tokens"}
 
-	var (
-		mu           sync.Mutex
-		jobEnded     bool
-		endedAtStore []bool
-	)
-
-	// 作成の AI が道具を呼び、中核が声の作業を始めた様子。セッションが終わると止まり、少し後に止まりきる
-	run.agents.onPrompt = func() {
-		sess := run.w.AppToolSession()
-		if sess.Work == nil || !sess.Work.Start() {
-			t.Error("作成中のセッションで作業を始められない")
-
-			return
-		}
-
-		go func() {
-			defer sess.Work.End()
-
-			<-sess.Done
-			time.Sleep(20 * time.Millisecond)
-
-			mu.Lock()
-			jobEnded = true
-			mu.Unlock()
-		}()
-	}
-	run.files.restoreHook = func() {
-		mu.Lock()
-
-		endedAtStore = append(endedAtStore, jobEnded)
-		mu.Unlock()
-	}
+	probe := &toolWorkProbe{}
+	run.agents.onPrompt = func() { probe.start(t, run) }
+	run.files.restoreHook = probe.record
 
 	run.w.drain(t.Context())
 
-	mu.Lock()
-	defer mu.Unlock()
-
-	if !slices.Equal(endedAtStore, []bool{true}) {
-		t.Errorf("写しで戻したときに作業が止まりきっていたか = %v, want [true]", endedAtStore)
+	if got := probe.seen(); !slices.Equal(got, []bool{true}) {
+		t.Errorf("写しで戻したときに作業が止まりきっていたか = %v, want [true]", got)
 	}
 }
 

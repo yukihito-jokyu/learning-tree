@@ -78,6 +78,8 @@ type fakeFolderClient struct {
 	// removeAllErrs は、パスごとに RemoveAll が返すエラー
 	removeAllErrs map[string]error
 	resolveErr    error // 設定すると ResolveInside がこのエラーを返す
+	// removeAllHook を設定すると、RemoveAll の初めに呼ぶ（消した時点の様子を見るとき）
+	removeAllHook func()
 }
 
 func (c *fakeFolderClient) CheckWritable(_ context.Context, path string) error {
@@ -111,6 +113,10 @@ func (c *fakeFolderClient) Remove(_ context.Context, path string) error {
 }
 
 func (c *fakeFolderClient) RemoveAll(_ context.Context, path string) error {
+	if c.removeAllHook != nil {
+		c.removeAllHook()
+	}
+
 	if c.removeAllErr != nil {
 		return c.removeAllErr
 	}

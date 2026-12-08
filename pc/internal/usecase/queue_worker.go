@@ -651,7 +651,10 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 
 	switch o.kind {
 	case outcomePostponed:
-		// 上限で待ちに戻すときは、作りかけのフォルダを消して、次は初めから作る
+		// 上限で待ちに戻すときは、作りかけのフォルダを消して、次は初めから作る。消す前に、作成の AI が始めた道具の作業を
+		// 止めて止まりきるまで待つ（消した後に書き戻さないように。execute がもう一度呼んでもすぐ戻る）
+		w.endToolSession(r.ID())
+
 		if rmErr := w.clients.Folders.RemoveAll(ctx, folder); rmErr != nil {
 			return failed("作りかけのフォルダを消せない: " + osReason(rmErr))
 		}
