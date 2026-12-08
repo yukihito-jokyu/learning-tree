@@ -69,3 +69,151 @@ describe("SegmentedControl の操作", () => {
     expect(onValueChange).toHaveBeenCalledWith(want);
   });
 });
+
+// aria-describedby の id が指す文を、並んだ順につなぐ
+function descriptionOf(element: HTMLElement) {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((id) => document.querySelector(`[id="${id}"]`)?.textContent ?? "");
+}
+
+const agentOptions = [
+  { value: "claude_code", label: "Claude Code", description: "つながっています" },
+  { value: "codex", label: "Codex", description: "つながっていません" },
+] as const;
+
+type AgentValue = (typeof agentOptions)[number]["value"];
+
+describe("SegmentedControl の説明と誤り", () => {
+  it.each([
+    {
+      name: "誤りも説明も無ければ、誤りの文を出さず、radiogroup も選択肢も何も結ばない",
+      options,
+      error: undefined,
+      wantInvalid: null,
+      wantDescriptions: [[], [], []],
+    },
+    {
+      name: "空白だけの誤りは、無いものとして扱う",
+      options,
+      error: "  ",
+      wantInvalid: null,
+      wantDescriptions: [[], [], []],
+    },
+    {
+      name: "誤りがあれば、台の下に出し、radiogroup を誤りにして、どの選択肢にも誤りの文を結ぶ",
+      options,
+      error: "作成のAIが正しくありません。",
+      wantInvalid: "true",
+      wantDescriptions: [
+        ["作成のAIが正しくありません。"],
+        ["作成のAIが正しくありません。"],
+        ["作成のAIが正しくありません。"],
+      ],
+    },
+    {
+      name: "説明は名前に入れずに説明として読ませ、誤りがあれば説明の後に誤りを読ませる",
+      options: agentOptions,
+      error: "作成のAIが正しくありません。",
+      wantInvalid: "true",
+      wantDescriptions: [
+        ["つながっています", "作成のAIが正しくありません。"],
+        ["つながっていません", "作成のAIが正しくありません。"],
+      ],
+    },
+  ])("$name", ({ options: given, error, wantInvalid, wantDescriptions }) => {
+    render(
+      <SegmentedControl<string>
+        legend="作成のAI"
+        name="agent"
+        options={given}
+        value={given[0].value}
+        error={error}
+        onValueChange={vi.fn<(value: string) => void>()}
+      />,
+    );
+    expect(screen.getByRole("radiogroup", { name: "作成のAI" }).getAttribute("aria-invalid")).toBe(wantInvalid);
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((radio) => descriptionOf(radio))).toEqual(wantDescriptions);
+    // 読み上げの名前は選択肢の名前だけ（説明を含めない）
+    expect(given.map((option) => screen.getByRole("radio", { name: option.label }))).toEqual(radios);
+    expect(screen.queryByText("作成のAIが正しくありません。") !== null).toBe(wantInvalid === "true");
+  });
+});
+
+describe("SegmentedControl の ref と押せなくする指定", () => {
+  it("ref は選ばれている選択肢の radio に付き、選び直すとその radio に付き直す", () => {
+    const ref = { current: null as HTMLInputElement | null };
+    const view = render(
+      <SegmentedControl<AgentValue>
+        ref={ref}
+        legend="作成のAI"
+        name="agent"
+        options={agentOptions}
+        value="claude_code"
+        onValueChange={vi.fn<(value: AgentValue) => void>()}
+      />,
+    );
+    expect(ref.current).toBe(screen.getByRole("radio", { name: "Claude Code" }));
+    view.rerender(
+      <SegmentedControl<AgentValue>
+        ref={ref}
+        legend="作成のAI"
+        name="agent"
+        options={agentOptions}
+        value="codex"
+        onValueChange={vi.fn<(value: AgentValue) => void>()}
+      />,
+    );
+    expect(ref.current).toBe(screen.getByRole("radio", { name: "Codex" }));
+  });
+
+  it("誤りが出ても、選択肢の radio は作り直さない（誤りを描いた直後に移したフォーカスが残る）", () => {
+    const view = render(
+      <SegmentedControl
+        legend="並び順"
+        name="sort"
+        options={options}
+        value="opened"
+        onValueChange={vi.fn<(value: Sort) => void>()}
+      />,
+    );
+    const before = screen.getByRole("radio", { name: "最近開いた順" });
+    before.focus();
+    view.rerender(
+      <SegmentedControl
+        legend="並び順"
+        name="sort"
+        options={options}
+        value="opened"
+        error="選べません"
+        onValueChange={vi.fn<(value: Sort) => void>()}
+      />,
+    );
+    expect(screen.getByRole("radio", { name: "最近開いた順" })).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("押せなくすると、どの選択肢も押せず、押しても onValueChange を呼ばない", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn<(value: Sort) => void>();
+    render(
+      <SegmentedControl
+        legend="並び順"
+        name="sort"
+        options={options}
+        value="opened"
+        disabled
+        onValueChange={onValueChange}
+      />,
+    );
+    expect(screen.getAllByRole<HTMLInputElement>("radio").map((radio) => radio.matches(":disabled"))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    await user.click(screen.getByText("名前順"));
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
