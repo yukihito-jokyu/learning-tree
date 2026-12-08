@@ -6,6 +6,7 @@ var kindsWithAgent = map[Kind]bool{
 	KindRootCreate:   true,
 	KindDeriveCreate: true,
 	KindExport:       false,
+	KindApplyFix:     false,
 }
 
 // ParseAgent は、境界の agent を作成の AI に変える。claude_code か codex でなければ ErrInvalidAgent を返す。
