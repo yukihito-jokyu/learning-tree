@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { answerConnections, queryWrapper, queuedRequest, resetFakes } from "./queue-fakes";
+import { answerConnections, answerSwitchAgent, appError, queryWrapper, queuedRequest, resetFakes } from "./queue-fakes";
 import { QueueAgentSwitch } from "./queue-agent-switch";
 import { disconnectedNoteText } from "./use-queue-agent-switch";
 
@@ -67,5 +67,18 @@ describe("QueueAgentSwitch の作成のAIの欄", () => {
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "Codex" }).checked).toBe(true);
     expect(screen.getByText(disconnectedNoteText)).toBeTruthy();
+  });
+
+  it("開くと選んでいる AI に autofocus が付き、中核が REQUEST_INVALID_AGENT を返すと誤りを出して選んでいる AI へ戻る", async () => {
+    const user = await openSwitch();
+    await screen.findByText("つながっていない");
+    expect(screen.getByRole("radio", { name: "Claude Code" }).hasAttribute("autofocus")).toBe(true);
+    answerSwitchAgent(appError("REQUEST_INVALID_AGENT"));
+    await user.click(screen.getByRole("radio", { name: "Codex" }));
+    await user.click(screen.getByRole("button", { name: "保存する" }));
+    expect(await screen.findByText("作成のAIが正しくありません。")).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Codex" }));
+    });
   });
 });
