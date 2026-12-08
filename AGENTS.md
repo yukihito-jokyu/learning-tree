@@ -93,7 +93,7 @@ AI コーディングエージェント（Claude Code・Codex）向けの作業�
 ## やってはいけないこと
 
 - 依頼なしに `go.mod` の `go` ディレクティブ、`flake.lock`、`package.json` の版を変える
-- Nix の環境の外の道具（Homebrew の golangci-lint など）を使う。例外は wails3 だけで、`go install` で入れる
+- Nix の環境の外の道具（Homebrew の golangci-lint など）を使う。例外は wails3 だけで、`go install` で入れる。`task check` の bindings の検査も、`pc/go.mod` の版の wails3 を `go run github.com/wailsapp/wails/v3/cmd/wails3@<版>` で動かす
 - 理由を書かずに `nolint` で指摘を消す。oxlint の `oxlint-disable` も同じで、ルールの名前と理由を書いたときだけ使う
 - 依頼されていない範囲の作り直し（必要なら提案する）
 - `task check` が通らない状態での完了報告
