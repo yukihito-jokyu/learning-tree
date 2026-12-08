@@ -85,6 +85,14 @@ describe("useQueue の並べ方と順番", () => {
 
     expect(result.current.rows[0]).toMatchObject({ title: "第1回 fmt", detail: "書き出し", agent: "" });
   });
+
+  it("指示での手直しは、補足に「手直し」と作成の AI を出す", () => {
+    const { result } = renderHook(() =>
+      useQueue([request({ id: "f", state: "waiting", kind: "instruct_fix", title: "第1回 fmt", agent: "codex" })]),
+    );
+
+    expect(result.current.rows[0]).toMatchObject({ title: "第1回 fmt", detail: "手直し · Codex", agent: "Codex" });
+  });
 });
 
 describe("useQueue の絞り込み", () => {

@@ -1,86 +1,28 @@
+import { useIsMutating } from "@tanstack/react-query";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
-import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
-import { Skeleton } from "@learning-tree/ui/components/skeleton";
-import { TextArea } from "@learning-tree/ui/components/text-area";
-import { TextField } from "@learning-tree/ui/components/text-field";
-import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
-import type { FixScene, VideoFixOptions } from "./use-video-fix";
-import { remakeVoiceText, useVideoFix } from "./use-video-fix";
+import { requestMutationKeys } from "../../queries/request";
+import type { VideoFixOptions } from "./use-video-fix";
+import { useVideoFix } from "./use-video-fix";
+import { FixBody } from "./video-fix-scenes";
+import { InstructFixPlace } from "./video-instruct-fix-section";
 
-function FixSceneFields({ scene, fix }: { scene: FixScene; fix: ReturnType<typeof useVideoFix> }) {
-  return (
-    <section aria-label={scene.label} className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-body font-bold">{scene.label}</h3>
-        {scene.remakesVoice ? <p className="text-caption text-muted-foreground">{remakeVoiceText}</p> : null}
-      </div>
-      {scene.fields.map((field) =>
-        field.multiline ? (
-          <TextArea
-            key={field.key}
-            ref={fix.fieldRef(field.key)}
-            label={field.label}
-            value={field.value}
-            error={field.error}
-            className="font-mono"
-            onChange={(event) => {
-              fix.change(field.key, event.target.value);
-            }}
-          />
-        ) : (
-          <TextField
-            key={field.key}
-            ref={fix.fieldRef(field.key)}
-            label={field.label}
-            value={field.value}
-            error={field.error}
-            onChange={(event) => {
-              fix.change(field.key, event.target.value);
-            }}
-          />
-        ),
-      )}
-    </section>
-  );
-}
-
-function FixBody({ fix }: { fix: ReturnType<typeof useVideoFix> }) {
-  if (fix.status === "pending") {
-    return <Skeleton className="h-40 w-full" />;
-  }
-  if (fix.loadErrorText !== null) {
-    return (
-      <ErrorState
-        icon={<CircleAlertIcon className="size-8" />}
-        title={fix.loadErrorText.title}
-        description={fix.loadErrorText.description}
-        onRetry={fix.retry}
-      />
-    );
-  }
-  return (
-    <div className="flex max-h-[60vh] flex-col gap-6 overflow-y-auto pr-1">
-      {fix.scenes.map((scene) => (
-        <FixSceneFields key={scene.sceneId} scene={scene} fix={fix} />
-      ))}
-    </div>
-  );
-}
-
-// 動画の中身を画面で直すモーダル（ui.md の「手直し（PCアプリ）」）。場面ごとに文字とナレーションの文を欄に並べる。
-// デザインに手直しの画面が無いので、ほかの「…」の操作と同じ FormDialog にした。Esc・「やめる」で閉じ、開く前の「…」へ
-// フォーカスが戻る。指示での手直し（直したいことの入力・頼む）は #60 で足す。判断は use-video-fix.ts
-export function VideoFixDialog(options: VideoFixOptions) {
+// 動画の中身を直すモーダル（ui.md の「手直し（PCアプリ）」）。場面ごとに文字とナレーションの文を欄に並べて保存し、その下で
+// 直したいことを書いて作成の AI に頼む。デザインに手直しの画面が無いので、ほかの「…」の操作と同じ FormDialog にした。
+// Esc・「やめる」で閉じ、開く前の「…」へフォーカスが戻る。判断は use-video-fix.ts と use-video-instruct-fix.ts。
+// 保存している間と頼んでいる間は、閉じる・保存する・頼むを押せない
+export function VideoFixDialog({ projectId, ...options }: VideoFixOptions & { projectId: string }) {
   const fix = useVideoFix(options);
+  const requesting = useIsMutating({ mutationKey: requestMutationKeys.create }) > 0;
   const { video, onClose } = options;
+  const busy = fix.pending || requesting;
 
   return (
     <FormDialog
       open
       title={`「${video.title}」を手直しする`}
-      closeDisabled={fix.pending}
+      closeDisabled={busy}
       onClose={onClose}
       className="max-w-160"
     >
@@ -99,11 +41,12 @@ export function VideoFixDialog(options: VideoFixOptions) {
           <Banner kind="destructive" title={fix.bannerText.title} description={fix.bannerText.description} />
         )}
         <FixBody fix={fix} />
+        <InstructFixPlace projectId={projectId} video={video} saving={fix.pending} onRequested={onClose} />
         <div className="flex justify-end gap-3">
-          <Button variant="outline" disabled={fix.pending} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             やめる
           </Button>
-          <Button type="submit" pending={fix.pending} disabled={fix.status !== "success"}>
+          <Button type="submit" pending={fix.pending} disabled={fix.status !== "success" || requesting}>
             保存する
           </Button>
         </div>

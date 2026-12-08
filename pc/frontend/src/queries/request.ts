@@ -18,6 +18,11 @@ export const requestKeys = {
   list: () => [...requestKeys.all, "list"] as const,
 };
 
+// 依頼を作る mutation のキー。送っている間を、送った部品の外（手直しのモーダルの閉じる・保存する）からも見るのに使う
+export const requestMutationKeys = {
+  create: ["request", "create"] as const,
+};
+
 // 依頼のログは、記録の依頼とは別の集約（request_log）のキーに置く。queue_changed で読み直す（notifications.ts）
 export const requestLogKeys = {
   all: ["request-log"] as const,
@@ -57,6 +62,7 @@ export function requestListQueryOptions() {
 export function useCreateRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: requestMutationKeys.create,
     mutationFn: (request: CreateRequestRequest) => RequestService.Create(request),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: requestKeys.all });

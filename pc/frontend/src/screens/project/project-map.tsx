@@ -83,6 +83,7 @@ export function ProjectMap({ projectId, onFixed, ...props }: ProjectMapProps) {
       )}
       {fixing === null ? null : (
         <VideoFixDialog
+          projectId={projectId}
           video={fixing}
           onSaved={onFixed}
           onClose={() => {
