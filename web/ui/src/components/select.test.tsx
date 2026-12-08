@@ -56,3 +56,22 @@ describe("Select の選択", () => {
     expect(onChange).toHaveBeenCalledWith("a");
   });
 });
+
+describe("Select の名前", () => {
+  it.each([
+    { name: "labelClassName が無ければ、名前を見せる", labelClassName: undefined, wantHidden: false },
+    {
+      name: "labelClassName に sr-only を渡すと、名前を見せずに読み上げにだけ残す",
+      labelClassName: "sr-only",
+      wantHidden: true,
+    },
+  ])("$name", ({ labelClassName, wantHidden }) => {
+    render(
+      <Select label="並び順" labelClassName={labelClassName}>
+        <option value="opened">最近開いた順</option>
+      </Select>,
+    );
+    expect(screen.getByRole("combobox", { name: "並び順" })).toBeTruthy();
+    expect(screen.getByText("並び順").classList.contains("sr-only")).toBe(wantHidden);
+  });
+});
