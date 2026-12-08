@@ -30,6 +30,8 @@ var (
 	errClaimLost = errors.New("usecase: claim lost")
 	// errToolCheck は、道具がそろっているかを確かめられなかったこと（学習者のシェルの初期化の失敗など）。
 	errToolCheck = errors.New("usecase: check tools")
+	// errRunEnded は、依頼の実行を終えて、その実行の ctx を止めたこと（続いている道具の作業を止めるため）。
+	errRunEnded = errors.New("usecase: request run ended")
 )
 
 // 失敗の要約と中断の理由（一覧に出す1行と、ログの最後の行）。
@@ -106,6 +108,8 @@ type runProgress struct {
 	// toolKey と folder は、このセッションのアプリの道具の鍵と出力先。セッションを開く前は空。
 	toolKey string
 	folder  string
+	// work は、このセッションでアプリの道具が中核で続けている作業。実行の終わりに締め切って、止まりきるまで待つ。
+	work *AppToolWork
 }
 
 // outcome は、1本の実行の結果。deckTitle は、作り終えたデッキの script.json の title（無ければ空）。
@@ -239,6 +243,7 @@ func (w *QueueWorker) AppToolSession() AppToolSession {
 
 	return AppToolSession{
 		RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder, Done: w.running.done,
+		Work: w.running.work,
 	}
 }
 
@@ -384,7 +389,9 @@ func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
 	defer cancel(nil)
 
 	w.mu.Lock()
-	w.running = &runProgress{requestID: picked.ID(), stage: picked.FirstStage(), cancel: cancel, done: runCtx.Done()}
+	w.running = &runProgress{
+		requestID: picked.ID(), stage: picked.FirstStage(), cancel: cancel, done: runCtx.Done(), work: &AppToolWork{},
+	}
 	w.mu.Unlock()
 
 	r, err := w.claim(
@@ -579,6 +586,9 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = failed(summaryNoKind)
 	}
 
+	// 写しで戻すか作りかけのフォルダを消す前に、作成の AI が始めた道具の作業を止めて、止まりきるまで待つ
+	w.endToolSession(r.ID())
+
 	saveCtx := context.WithoutCancel(ctx)
 	if err := w.finish(saveCtx, r, o); err != nil {
 		w.notifier.Notice(saveCtx, noticeWorkerFailed, err)
@@ -591,6 +601,26 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 	if ctx.Err() == nil {
 		w.stopIdleVoiceServer(saveCtx, r)
 	}
+}
+
+// endToolSession は、依頼 id のアプリの道具のセッションを閉じる。鍵を捨てて新しい呼出しを断り、実行の ctx を止めて
+// 道具が中核で続けている作業（voice_speak・deck_voice）を止め、それらが止まりきるまで待つ。
+func (w *QueueWorker) endToolSession(id request.ID) {
+	w.mu.Lock()
+
+	p := w.running
+	if p == nil || p.requestID != id {
+		w.mu.Unlock()
+
+		return
+	}
+
+	p.toolKey = ""
+	cancel, work := p.cancel, p.work
+	w.mu.Unlock()
+
+	cancel(errRunEnded)
+	work.Close()
 }
 
 // runAgent は、作成の AI のセッションで指示文を送り、作り終えたら出力先のフォルダを確かめる

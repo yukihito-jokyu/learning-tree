@@ -4,7 +4,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -137,6 +139,72 @@ func TestQueueWorker_drain_instructFixRestoreFailed(t *testing.T) {
 	notices := strings.Join(run.notifier.calls, "\n")
 	if !strings.Contains(notices, noticeInstructBackupFailed) || strings.Contains(notices, noticeBackupFailed) {
 		t.Errorf("知らせ = %v, want %q だけ", run.notifier.calls, noticeInstructBackupFailed)
+	}
+}
+
+// 作成の AI が始めた声の作業（voice_speak・deck_voice）が続いている間に作り終えずに止まったら、その作業を止めて
+// 止まりきるのを待ってから写しで戻す（戻した動画のフォルダへ、止める前の作業が書き続けないように）。
+func TestQueueWorker_drain_instructFixWaitsToolWork(t *testing.T) {
+	t.Parallel()
+
+	run, _ := newWorkerRun(t)
+	v := video.Reconstruct(video.Record{
+		ID: video.NewID(), ProjectID: run.project.ID(), Title: "行列", FolderName: "videos/v1",
+		State: video.StateReady, DurationMs: 183000, ContentRevision: 3, Revision: 5,
+		CreatedAt: workerNow, UpdatedAt: workerNow,
+	})
+
+	r, err := request.NewInstructFix(request.InstructFix{
+		Video: v, Instruction: "直す", Agent: request.AgentClaudeCode, QueuePosition: 1,
+	}, workerNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	run.videos.videos = []*video.Video{v}
+	run.requests.requests = []*request.Request{r}
+	run.agents.result = &AgentResult{StopReason: "max_tokens"}
+
+	var (
+		mu           sync.Mutex
+		jobEnded     bool
+		endedAtStore []bool
+	)
+
+	// 作成の AI が道具を呼び、中核が声の作業を始めた様子。セッションが終わると止まり、少し後に止まりきる
+	run.agents.onPrompt = func() {
+		sess := run.w.AppToolSession()
+		if sess.Work == nil || !sess.Work.Start() {
+			t.Error("作成中のセッションで作業を始められない")
+
+			return
+		}
+
+		go func() {
+			defer sess.Work.End()
+
+			<-sess.Done
+			time.Sleep(20 * time.Millisecond)
+
+			mu.Lock()
+			jobEnded = true
+			mu.Unlock()
+		}()
+	}
+	run.files.restoreHook = func() {
+		mu.Lock()
+
+		endedAtStore = append(endedAtStore, jobEnded)
+		mu.Unlock()
+	}
+
+	run.w.drain(t.Context())
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if !slices.Equal(endedAtStore, []bool{true}) {
+		t.Errorf("写しで戻したときに作業が止まりきっていたか = %v, want [true]", endedAtStore)
 	}
 }
 

@@ -580,6 +580,8 @@ type AppToolSession struct {
 	Folder string
 	// Done は、この依頼の実行が終わるか取り消されると閉じる。voice_speak と deck_voice が中核で続ける合成を止め、結果を捨てるのに使う。
 	Done <-chan struct{}
+	// Work は、このセッションで中核が続けている作業を数える。nil なら数えない。
+	Work *AppToolWork
 }
 
 // AppToolSessionReader は、作成の処理役が今のセッションに渡した鍵と出力先を読む。
