@@ -210,6 +210,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
 | 再生した範囲を、保存してある同じ動画の範囲のうち含まれる行を消してから、重なりと隣り合いをまとめた1行を足す。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRangeRepository.Replace` | — |
 | 再生した範囲と、保存してある同じ動画の重なる範囲と隣り合う範囲を1つにまとめる（domain の関数）。人が決めた（2026-12-07、PR #193） | `watched_range` | `WatchedRange.Merge` | — |
+| 記録を読み取る（`op=fix_content`。完了の動画の場面ごとの文字とナレーションの文と内容の版。`op=map` の `List` と分けるため `ListFixContent` にした。作業役の案（人の確認待ち、#59）） | `video` | `ListFixContent` | —（`videoFixContentQueryOptions` で読む） |
+| 手直しを保存する（画面で直す）（動詞は 1.3 の「直す・保存する（中身を書き換える）」。作業役の案（人の確認待ち、#59）） | `video` | `Update` | `useUpdateVideoMutation` |
+| 起動時に、画面での手直しの保存の途中で止まった動画の置き換えを終える（設計書の回復の「画面での手直しの保存で…」。動詞は 1.3 の「（起動時に）片付ける」。作業役の案（人の確認待ち、#59）） | `video` | `VideoUsecase.Recover` | — |
 
 ### 2.3 画面
 
@@ -233,6 +236,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画を削除する（ui.md の「動画のメニュー」の削除の確認） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoDeleteDialog`） | `screens/project/` | なし（帯の上の行の「…」の「削除する」） |
 | 動画を書き出す（ui.md の「動画のメニュー」の書き出す。メニューの文「MP4を書き出す」・住所・`VideoExportDialog` は人が決めた（2026-12-08、PR #214）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4を書き出す」。完了の動画だけに出す） |
 | 動画を書き出す（PowerPoint を足した後。#62 で一覧の文をデザインの BandMapD.dc.html に合わせた。人が決めた（2026-12-08、PR #214 の質問で、#217 で変わると示して答えた）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4・PowerPointを書き出す」。完了の動画だけに出す） |
+| 手直し（PCアプリ）（ui.md の「手直し（PCアプリ）」。デザインに手直しの画面と項目が無いので、ほかの「…」の操作と同じモーダルにし、メニューの文は「手直しする」にした。作業役の案（人の確認待ち、#59）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoFixDialog`） | `screens/project/` | なし（帯の上の行の「…」の「手直しする」。完了の動画だけに出す） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
 
 ### 2.4 取り次ぎ役との1通
@@ -323,6 +327,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `INVALID_ARGUMENT`（voice_plan） | 設計書の voice_plan の「ssmlが無いか空なら・64KiBを超えるとINVALID_ARGUMENT」（`agentconnection.ErrInvalidSSML`。名前は引数 `arguments.ssml` から 1.4 の規則で導いた） | —（作成のAIに返す） |
 | `INVALID_ARGUMENT`（voice_speak） | 設計書の voice_speak の「textが無いか空か300文字を超えると・outが.wavで終わらないとINVALID_ARGUMENT」（`agentconnection.ErrInvalidText`・`ErrInvalidOut`。名前は引数 `arguments.text`・`arguments.out` から 1.4 の規則で導いた） | —（作成のAIに返す） |
 | `BUSY` | 設計書の「作成のAIにアプリの道具を提供する」の「その動画の声を作成中にほかのdeck_の道具を呼ぶとBUSY」と、voice_speak の「その動画の声をdeck_voiceで作成中ならBUSY」（`usecase.ErrAppToolBusy`。人が決めた（2026-12-07、PR #198）） | —（作成のAIに返す） |
+| `VIDEO_INVALID_EDITS` | `video.ErrInvalidEdits`（設計書の「手直しを保存する（画面で直す）」の INVALID_INPUT（field=edits）から 1.4 の規則で導いた。作業役の案（人の確認待ち、#59）） | 直した文を保存できませんでした。 |
+| `VIDEO_INVALID_EXPECTED_CONTENT_REVISION` | `video.ErrInvalidExpectedContentRevision`（設計書の「手直しを保存する（画面で直す）」の INVALID_INPUT（field=expected_content_revision）から 1.4 の規則で導いた。作業役の案（人の確認待ち、#59）） | 動画の内容を読めていません。 |
 
 ### 2.7 アプリの道具のつなぎ
 
@@ -491,3 +497,19 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VideoReparentDialog`・`useVideoReparent`・`reparentChoices` | pc の画面。切り出し元を付け替えるモーダル（`/projects/$projectId` の上。帯の上の行の「…」の「別の動画に付け替える」から開く）と、その判断のフックと、付け替え先の選択肢を作る関数 | 人が決めた（2026-12-08、PR #218）（`VideoRenameDialog`・`useVideoRename` にならった） |
 | 「別の動画に付け替える」・「「<題>」を付け替える」・「付け替え先の動画」・「付け替える」・「「<題>」を付け替えました」 | 画面の文。メニューの項目・モーダルの題・欄・主ボタン・知らせ | デザインの BandMapD.dc.html の「付け替え」の文（#54） |
 | 「時刻（分:秒）」 | 画面の文。切り出し元を付け替えるモーダルの時刻の欄の名前（デザインは「時刻」。#53 のここから切り出すの欄に合わせた） | 人が決めた（2026-12-08、PR #218） |
+
+### 2.13 画面での手直し
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `video.Content`・`ParseContent`・`Content.Scenes`・`Content.Stale`・`Content.Apply`・`video.Scene`・`video.Element`・`video.Edit`・`NewEdit`・`video.Target`（`TargetText`・`TargetNarration`）・`video.ElementKind` | domain/video の、動画の HTML（`index.html`）と台本（`script.json`）から場面の文字とナレーションの文を取り出し、直した文を書き戻す値と関数（設計書の「動画の中身を手直しする」の要素の ID と書き戻しの決まり） | 作業役の案（人の確認待ち、#59） |
+| `Video.MarkContentFixed`・`Video.MarkVoiceRemade`・`video.ValidateExpectedContentRevision` | domain/video の、手直しを保存して内容の版を上げる操作と、声を作り直して内容の版と長さを書く操作と、送られた内容の版の検査 | 作業役の案（人の確認待ち、#59） |
+| `request.KindApplyFix`（`apply_fix`）・`request.ApplyFix`・`NewApplyFix`・`Request.BackupPath`・`request.BackupRoot`・`Request.RemakesVoice` | domain/request の、画面での手直しでナレーションを直したときの声の作り直しの依頼（設計書の kind `apply_fix`）と、始める前の動画のフォルダの写しの場所（`.lt-backup/<依頼のID>/`）と、声を作る依頼か | 種類の値は設計書のまま。ほかは作業役の案（人の確認待ち、#59） |
+| `ListFixContentVideoInput`・`VideoFixContentOutput`・`VideoFixSceneOutput`・`VideoFixElementOutput`・`UpdateVideoInput`・`VideoEditInput`・`UpdateVideoOutput` | usecase の、手直しの中身を読む入力と出力、手直しを保存する入力（`edits` の1つが `VideoEditInput`）と出力 | 1.3 と 4.2 の形から導いた。作業役の案（人の確認待ち、#59） |
+| `ListFixContentVideoRequest`・`VideoFixContentResponse`・`VideoFixSceneResponse`・`VideoFixElementResponse`・`UpdateVideoRequest`・`VideoEditRequest`・`UpdateVideoResponse` | adapter/wails の、画面に渡す型。項目は設計書の `video_id`・`content_revision`・`scenes`・`scene_id`・`texts`・`narrations`・`element_id`・`kind`・`value`・`expected_content_revision`・`edits`・`target`・`request_id` の camelCase | 1.1 から導いた。型の名前は作業役の案（人の確認待ち、#59） |
+| `VideoFixRepository`（`UpdateContent`・`MarkCutCheckNeeded`）・`VideoRecords.Fixes`・`QueueWorkerRecords.Fixes` | usecase の port の、内容の版と長さを版付きの UPDATE で書く記録と、子の派生に切り出し点を確かめてほしい印を付ける記録（`VideoRepository` は interfacebloat の上限なので分けた） | 作業役の案（人の確認待ち、#59）（`VideoReparentRepository` にならった） |
+| `VideoFileClient`（`ReadFile`・`WriteFix`・`FinishFix`・`RecoverFix`・`Backup`・`RestoreBackup`・`ListBackups`）・`VideoClients.Files`・`QueueWorkerClients.Files` | usecase の port の、動画のフォルダのファイルを読み、保存の記録のファイル（`.fix-journal`）と一時ファイル（`<名前>.fix-tmp`）で置き換え、写しを作って戻す。実装は adapter/folder の `Client` | 作業役の案（人の確認待ち、#59） |
+| `deckNarrator`・`narration` | usecase の、motion-deck と local-tts で原稿が変わったシーンの声を作る手順（アプリの道具の `deck_voice` と処理役の声の作り直しが共に使う） | 作業役の案（人の確認待ち、#59） |
+| `QueueWorker.runApplyFix`・`settleApplyFix`・`settleBackup`・`restoreLeftBackups`・`noticeBackupFailed` | usecase の、処理役が声を作り直す手順、完了の記録、写しの片付け、起動の回復で残った写しを戻す手順、戻せなかったときの知らせの文 | 作業役の案（人の確認待ち、#59） |
+| `VideoFixDialog`・`useVideoFix`・`emptyRuleText`・`remakeVoiceText`・`useVideoPlayer` の `reload` | pc の画面。手直しのモーダルと、その判断のフックと、空にしたときの文と、ナレーションを直した場面に出す文（ui.md の「保存すると声を作り直します」）と、保存の後に再生の枠を今の位置から読み直す関数 | 作業役の案（人の確認待ち、#59）（`VideoExportDialog`・`useVideoExport` にならった） |
+| 「手直しする」・「「<題>」を手直しする」・「場面 <n>」・「文字 <n>」・「コード <n>」・「ナレーション <n>」・「保存する」・「「<題>」の手直しを保存しました」・「「<題>」の手直しを保存し、声の作り直しを作成キューに入れました」・「動画が変わりました。」・「この動画の依頼が進んでいます。」・「声の作り直し」 | 画面の文。メニューの項目・モーダルの題・場面の見出し・欄の名前・主ボタン・知らせ・保存の誤り（ui.md の文に句点を付けた）・作成キューの依頼の種類 | 「動画が変わりました」「この動画の依頼が進んでいます」「保存すると声を作り直します」は ui.md のまま。ほかは作業役の案（人の確認待ち、#59） |
