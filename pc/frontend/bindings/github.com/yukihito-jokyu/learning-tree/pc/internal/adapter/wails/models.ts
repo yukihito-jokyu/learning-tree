@@ -579,6 +579,16 @@ export interface TemplateResponse {
      * UpdatedAt は最後に保存した日時（UTC のミリ秒）
      */
     "updatedAt": number;
+
+    /**
+     * IsDefault は、どれかのプロジェクトの既定になっているか（ui.md の一覧の「既定」）
+     */
+    "isDefault": boolean;
+
+    /**
+     * UseCount は、このテンプレートを使った作成の依頼のうち、取り消し済みでないものの数（ui.md の一覧の「使った回数」）
+     */
+    "useCount": number;
 }
 
 /**

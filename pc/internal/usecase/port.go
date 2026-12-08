@@ -105,6 +105,18 @@ type TemplateRepository interface {
 	List(ctx context.Context) ([]*template.Template, error)
 	// Delete は、ID のテンプレートの行を消す。行が無ければ template.ErrNotFound を返す。
 	Delete(ctx context.Context, id template.ID) error
+	// ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。
+	// 使った回数は、テンプレートを使った作成の依頼のうち、取り消し中（canceling）でも取り消し済み（canceled）でもないものの数。
+	ListUsages(ctx context.Context) ([]TemplateUsage, error)
+}
+
+// TemplateUsage は、1つのテンプレートが既定にされているか・使われたか（ui.md のテンプレートの一覧の「既定・使った回数」）。
+type TemplateUsage struct {
+	TemplateID template.ID
+	// IsDefault は、どれかのプロジェクトの既定（元の動画用か派生用）になっているか
+	IsDefault bool
+	// UseCount は、このテンプレートを使った作成の依頼のうち、取り消し中でも取り消し済みでもないものの数
+	UseCount int64
 }
 
 // VideoRepository は動画の記録。

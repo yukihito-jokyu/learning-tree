@@ -176,6 +176,54 @@ func (r *TemplateRepository) Delete(ctx context.Context, id template.ID) error {
 	return deleteByID(ctx, r.db, q, id.String(), template.ErrNotFound)
 }
 
+// ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。
+// 使った回数は、テンプレートを使った作成の依頼のうち、取り消し中（canceling）でも取り消し済み（canceled）でもないものの数。
+func (r *TemplateRepository) ListUsages(ctx context.Context) ([]usecase.TemplateUsage, error) {
+	const q = `
+		SELECT
+			t.id,
+			EXISTS (
+				SELECT 1
+				FROM projects AS p
+				WHERE p.default_root_template_id = t.id
+					OR p.default_derive_template_id = t.id
+			),
+			(
+				SELECT COUNT(*)
+				FROM requests AS r
+				WHERE r.template_id = t.id
+					AND r.state NOT IN ('canceling', 'canceled')
+			)
+		FROM templates AS t
+		ORDER BY
+			t.id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("select template usages: %w", err)
+	}
+
+	usages, err := scanAll(rows, scanTemplateUsage)
+
+	return usages, errors.Join(err, closeRows(rows))
+}
+
+// scanTemplateUsage は、ListUsages の1行を読む。
+func scanTemplateUsage(row scanner) (usecase.TemplateUsage, error) {
+	var (
+		id        string
+		isDefault bool
+		useCount  int64
+	)
+
+	if err := row.Scan(&id, &isDefault, &useCount); err != nil {
+		return usecase.TemplateUsage{}, fmt.Errorf("scan template usage: %w", err)
+	}
+
+	return usecase.TemplateUsage{TemplateID: template.ID(id), IsDefault: isDefault, UseCount: useCount}, nil
+}
+
 // scanTemplate は1行を読む。行が無いときの sql.ErrNoRows は包んで返すので、errors.Is で見分ける。
 func scanTemplate(row scanner) (*template.Template, error) {
 	var (

@@ -402,6 +402,10 @@ type TemplateResponse struct {
 	Revision    int64  `json:"revision"`
 	// UpdatedAt は最後に保存した日時（UTC のミリ秒）
 	UpdatedAt int64 `json:"updatedAt"`
+	// IsDefault は、どれかのプロジェクトの既定になっているか（ui.md の一覧の「既定」）
+	IsDefault bool `json:"isDefault"`
+	// UseCount は、このテンプレートを使った作成の依頼のうち、取り消し中でも取り消し済みでもないものの数（ui.md の一覧の「使った回数」）
+	UseCount int64 `json:"useCount"`
 }
 
 // TemplateListResponse は画面に返すテンプレートの一覧。最後に保存した順に並ぶ。
@@ -424,6 +428,8 @@ func newTemplateListResponse(out *usecase.TemplateListOutput) TemplateListRespon
 				State:       item.State,
 				Revision:    item.Revision,
 				UpdatedAt:   item.UpdatedAt.UnixMilli(),
+				IsDefault:   item.IsDefault,
+				UseCount:    item.UseCount,
 			},
 		)
 	}

@@ -60,9 +60,19 @@ type TemplateOutput struct {
 	UpdatedAt time.Time
 }
 
+// TemplateListItemOutput は、テンプレートの一覧の1件。値と版に、既定か・使った回数（ui.md の一覧の「既定・使った回数」）を足す。
+type TemplateListItemOutput struct {
+	TemplateOutput
+
+	// IsDefault は、どれかのプロジェクトの既定（元の動画用か派生用）になっているか
+	IsDefault bool
+	// UseCount は、このテンプレートを使った作成の依頼のうち、取り消し中でも取り消し済みでもないものの数
+	UseCount int64
+}
+
 // TemplateListOutput は、テンプレートの一覧。
 type TemplateListOutput struct {
-	Items []TemplateOutput
+	Items []TemplateListItemOutput
 }
 
 // TemplateUsecase はテンプレートの操作。
@@ -143,7 +153,7 @@ func (uc *TemplateUsecase) Duplicate(ctx context.Context, in DuplicateTemplateIn
 	return &out, nil
 }
 
-// List は、すべてのテンプレートを最後に保存した順に返す（設計書の「記録を読み取る」の op=templates）。
+// List は、すべてのテンプレートを最後に保存した順に、既定か・使った回数とともに返す（設計書の「記録を読み取る」の op=templates）。
 // 種類ごとに分けるのは画面が行う。
 func (uc *TemplateUsecase) List(ctx context.Context) (*TemplateListOutput, error) {
 	templates, err := uc.templates.List(ctx)
@@ -151,9 +161,25 @@ func (uc *TemplateUsecase) List(ctx context.Context) (*TemplateListOutput, error
 		return nil, fmt.Errorf("list templates: %w", err)
 	}
 
-	items := make([]TemplateOutput, len(templates))
+	usages, err := uc.templates.ListUsages(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list template usages: %w", err)
+	}
+
+	byID := make(map[template.ID]TemplateUsage, len(usages))
+	for _, u := range usages {
+		byID[u.TemplateID] = u
+	}
+
+	// 2つの読み取りの間に足されたテンプレートは、既定でも使われてもいないので、無ければ false と 0 のままにする
+	items := make([]TemplateListItemOutput, len(templates))
 	for i, t := range templates {
-		items[i] = newTemplateOutput(t)
+		u := byID[t.ID()]
+		items[i] = TemplateListItemOutput{
+			TemplateOutput: newTemplateOutput(t),
+			IsDefault:      u.IsDefault,
+			UseCount:       u.UseCount,
+		}
 	}
 
 	return &TemplateListOutput{Items: items}, nil
