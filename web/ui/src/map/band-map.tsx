@@ -6,17 +6,29 @@ import { MenuHandleContext } from "@learning-tree/ui/components/menu";
 import { cn } from "@learning-tree/ui/lib/utils";
 import type { FoldPlace } from "@learning-tree/ui/lib/band-map-fold-place";
 import { branchPath, foldPlaces } from "@learning-tree/ui/lib/band-map-fold-place";
+import { BandMapBandButton } from "@learning-tree/ui/map/band-map-band-button";
 import { BandMapCutButton } from "@learning-tree/ui/map/band-map-cut";
+import type { BandMapImage } from "@learning-tree/ui/map/band-map-image";
+import { BandMapLaneImages } from "@learning-tree/ui/map/band-map-image";
+import { cutImageSize, cutsBottom, imageTop, startImageSize } from "@learning-tree/ui/lib/band-map-image-place";
 
 // 動画の中の範囲（ミリ秒）。終わりは始まりより後
 export type BandMapSpan = { startMs: number; endMs: number };
 
 // 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前。
 // fold は枝の開き閉じで、出さなければ null
-export type { BandMapFold };
+export type { BandMapFold, BandMapImage };
 
+// image は切り出し点に重ねる、切り出し点の画面の画像（無ければ用語を文字で出す）
 // 1つの帯の cuts は時刻の順に渡す（開き閉じのボタンが重なるときに、後のボタンを右へ寄せる順）
-export type BandMapCut = { id: string; atMs: number; time: string; label: string; fold: BandMapFold | null };
+export type BandMapCut = {
+  id: string;
+  atMs: number;
+  time: string;
+  label: string;
+  fold: BandMapFold | null;
+  image: BandMapImage;
+};
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
 // parentId は枝を引く親の段（元の動画は null）、depth は階層（0 が元の動画。深いほど帯を細くする）。
@@ -26,7 +38,8 @@ export type BandMapCut = { id: string; atMs: number; time: string; label: string
 // 札など切ってはいけないものに shrink-0 を付ける。
 // menu は帯の上の行の題の右に出す「…」の Menu で、出さなければ null。帯と切り出し点の Shift+F10 でも開く。
 // Menu の align は start にする（一覧を「…」の左にそろえて右へ開く。行の箱はその向きで切れないように空ける）。
-// playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null
+// playLabel は帯を押して再生するボタンの読み上げる名前で、再生できない帯は null。
+// image は帯の始まりに重ねる、始まりの画面の画像（無ければ動画の題を文字で出す）
 export type BandMapLane = {
   id: string;
   parentId: string | null;
@@ -41,6 +54,7 @@ export type BandMapLane = {
   header: React.ReactNode;
   menu: React.ReactElement | null;
   playLabel: string | null;
+  image: BandMapImage;
 };
 
 type BandMapProps = {
@@ -52,9 +66,9 @@ type BandMapProps = {
 
 // 1秒を 2px で描く（デザインの BandMapD の尺）。マップは横に長くなるので、枠の中で横に送る
 const pxPerMs = 0.002;
-// 1段の高さ、帯の中心の高さ、帯の上の行の高さ（デザインの「線だけ」の段）
-const laneHeight = 100;
-const bandMid = 44;
+// 1段の高さ、帯の中心の高さ、帯の上の行の高さ、始まりの画像の上端（デザインの「画面も表示」の段。人が決めた（2026-12-08、PR #221 の質問で答えた））
+const laneHeight = 156;
+const bandMid = 86;
 const headerHeight = 26;
 // 帯の上の行の「…」（Menu の開くボタン。晴天の size-11）の高さ。行より高いので、行の中心に合わせて上下にはみ出す分を
 // 箱に足し、いちばん上の段がマップの上で切れないよう、マップの上にも同じだけ空ける
@@ -131,14 +145,10 @@ function isMenuKey(event: React.KeyboardEvent): boolean {
   return (event.key === "F10" && event.shiftKey) || event.key === "ContextMenu";
 }
 
-// 押した位置を帯の中の時刻にする。キーボードで押したとき（detail が 0）は始まりから
-function playAt(event: React.MouseEvent<HTMLButtonElement>, lengthMs: number): number {
-  if (event.detail === 0) {
-    return 0;
-  }
-  const rect = event.currentTarget.getBoundingClientRect();
-  const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
-  return Math.round(Math.min(Math.max(ratio, 0), 1) * lengthMs);
+// 帯を押せる箱。描く帯が細くても、押せる高さは 24px 以上にする（帯の中心に合わせる）
+function pressBox(box: Box): Box {
+  const height = Math.max(box.height, minTarget);
+  return { ...box, y: box.mid - half(height), height };
 }
 
 // 帯の地と枠と、再生した部分（押せない絵の部分）
@@ -192,23 +202,6 @@ function PlayHead({ box, headMs }: { box: Box; headMs: number }) {
   );
 }
 
-// 帯を押して再生するボタン。描く帯が細くても、押せる高さは 24px 以上にする（帯の中心に合わせる）
-function BandButton({ lane, box, onPlay }: { lane: BandMapLane; box: Box; onPlay: (atMs: number) => void }) {
-  const height = Math.max(box.height, minTarget);
-  return (
-    <foreignObject x={box.x} y={box.mid - half(height)} width={box.width} height={height}>
-      <button
-        type="button"
-        aria-label={lane.playLabel ?? undefined}
-        className="block size-full cursor-pointer rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        onClick={(event) => {
-          onPlay(playAt(event, lane.lengthMs));
-        }}
-      />
-    </foreignObject>
-  );
-}
-
 // 帯の上の行（題などと「…」の Menu）。Menu の一覧が下の帯に重なって見えるよう、段の中で最後に描き、箱を段の下まで広げる。
 // 広げた箱は押せなくし（下の帯と切り出し点が受ける）、押せるのは行の中身と Menu だけにする。箱は行の左からマップの右端まで。
 // 一覧は「…」の左にそろえて右へ開くので、題の幅を一覧の幅（min-w-55）と間（gap-1）の分（14rem）だけ箱より狭くし、一覧が箱の左右で
@@ -254,10 +247,30 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
   return (
     <g onKeyDown={openMenu}>
       <BandShape lane={lane} box={box} clipId={clipId} />
+      <BandMapLaneImages
+        image={lane.image}
+        depth={lane.depth}
+        making={lane.making}
+        playing={lane.playing}
+        top={laneTop(index)}
+        bandX={box.x}
+        mid={box.mid}
+        cuts={lane.cuts.map((cut) => ({ id: cut.id, x: box.x + px(cut.atMs), image: cut.image }))}
+        onPlayStart={
+          lane.playLabel === null
+            ? null
+            : () => {
+                onPlay(lane.id, 0);
+              }
+        }
+      />
+      {/* 帯のボタンは画像の上に描き、画像に重なる所でもフォーカスの輪が見え、押せるようにする */}
       {lane.playLabel === null ? null : (
-        <BandButton
-          lane={lane}
-          box={box}
+        <BandMapBandButton
+          label={lane.playLabel}
+          box={pressBox(box)}
+          lengthMs={lane.lengthMs}
+          depth={lane.depth}
           onPlay={(atMs) => {
             onPlay(lane.id, atMs);
           }}
@@ -269,7 +282,7 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
           cut={cut}
           x={box.x + px(cut.atMs)}
           mid={box.mid}
-          bottom={box.y + box.height}
+          bottom={cutsBottom(box.mid)}
           place={folds.get(cut.id) ?? null}
           onPlay={() => {
             onPlay(lane.id, cut.atMs);
@@ -296,6 +309,10 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
       0,
       ...lanes.map((lane) => px(lane.offsetMs + lane.lengthMs) + mapPadding),
       ...lanes.map((lane) => px(lane.offsetMs) + headerMinWidth + menuListSpace),
+      ...lanes.map((lane) => px(lane.offsetMs) + startImageSize.width + mapPadding),
+      ...lanes.flatMap((lane) =>
+        lane.cuts.map((cut) => px(lane.offsetMs + cut.atMs) + half(cutImageSize.width) + mapPadding),
+      ),
     ) || headerMinWidth;
   const height = headerOverhang + lanes.length * laneHeight;
   // 段ごとの開き閉じのボタンの置き場所。寄せたボタンが SVG の右端で切れないよう、SVG の幅の中に詰める
@@ -338,7 +355,7 @@ export function BandMap({ lanes, onPlay, className }: BandMapProps) {
           return (
             <path
               key={`line-${lane.id}`}
-              d={branchPath(parent.y + parent.height, bandBox(index, lane), place)}
+              d={branchPath(cutsBottom(parent.mid), { ...bandBox(index, lane), y: laneTop(index) + imageTop }, place)}
               fill="none"
               strokeWidth={lineWidth}
               className="pointer-events-none stroke-muted-foreground"

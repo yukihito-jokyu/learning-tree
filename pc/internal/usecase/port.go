@@ -584,6 +584,33 @@ type MotionDeckClient interface {
 	TimelineDeck(ctx context.Context, deck string) (string, error)
 }
 
+// ImageShot は、デッキの AtMs ミリ秒の画面を撮って Out（絶対パス）に置く1枚。Folder は画像を持つ動画のフォルダ（絶対パス）で、
+// Out はその中にある。撮っている間に動画やプロジェクトが削除されて Folder が無くなったときは、作り直さずに置くのをやめる。
+type ImageShot struct {
+	AtMs   int64
+	Folder string
+	Out    string
+}
+
+// ImageClient は、帯に重ねる画面の画像を撮り、読む（設計書の「帯のマップを示し、枝を折りたたむ」の5と「記録を読み取る」の op=image）。
+// 画像は幅480ピクセルの JPEG（204800バイト以下）。
+type ImageClient interface {
+	// TakeImages は、deck（デッキのフォルダの絶対パス）の各 shot の時刻の画面を motion-deck の still --frames で撮り、JPEG にして
+	// Out に置く。Out の名前は「<種類>-<印>.jpg」とし、置いた後に同じフォルダの同じ種類の古い画像を消す。時刻が動画の長さを
+	// 超えるときは終わりの画面を撮る。撮れなかったときは *StepError を返し、置けなかった画像の書きかけは残さない。
+	TakeImages(ctx context.Context, deck string, shots []ImageShot) error
+	// HasImage は、path に画像があるかを返す。
+	HasImage(ctx context.Context, path string) (bool, error)
+	// ReadImage は、path の画像を返す。無ければ false を返す。
+	ReadImage(ctx context.Context, path string) ([]byte, bool, error)
+}
+
+// ImageWaker は、画面の画像の処理役に、プロジェクトの足りない画像を撮るよう頼む。処理役を直接持たずにこれで呼ぶ。
+type ImageWaker interface {
+	// WantImages は、projectID のプロジェクトの足りない画像を後で撮るよう頼んで、すぐ戻る。
+	WantImages(projectID string)
+}
+
 // RecordingConverter は、声を作るために受けた録音を、学習者が入れた FFmpeg で WAV にする。
 type RecordingConverter interface {
 	// Measure は、録音を一時のフォルダで 24kHz・モノラル・16ビットの WAV にし、WAV の data の大きさから求めた長さ（秒）と

@@ -39,6 +39,8 @@ const video: VideoResponse = {
   failed: false,
   revision: 3,
   collapsed: false,
+  startImage: null,
+  cutImage: null,
 };
 
 type Export = ReturnType<typeof useVideoExport>;

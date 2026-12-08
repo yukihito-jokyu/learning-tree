@@ -9,9 +9,8 @@ import { BandMap } from "@learning-tree/ui/map/band-map";
 
 afterEach(cleanup);
 
-// 切り出し点の時刻と、帯を押す位置（帯の幅の4分の1）の時刻
+// 切り出し点の時刻
 const cutAtMs = 30_000;
-const quarterMs = 15_000;
 
 function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   return {
@@ -27,6 +26,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
     header: fields.id,
     menu: null,
     playLabel: `${fields.id}を再生する`,
+    image: { src: null, text: `${fields.id}の題` },
     ...fields,
   };
 }
@@ -34,7 +34,16 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
 const root = lane({
   id: "root",
   watched: [{ startMs: 0, endMs: 15_000 }],
-  cuts: [{ id: "child", atMs: cutAtMs, time: "0:30", label: "「EOF」0:30 から再生する", fold: null }],
+  cuts: [
+    {
+      id: "child",
+      atMs: cutAtMs,
+      time: "0:30",
+      label: "「EOF」0:30 から再生する",
+      fold: null,
+      image: { src: null, text: "EOF" },
+    },
+  ],
 });
 const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
 const making = lane({ id: "making", parentId: "root", depth: 1, offsetMs: 10_000, making: true, playLabel: null });
@@ -84,8 +93,8 @@ describe("BandMap の帯", () => {
       <BandMap lanes={[lane({ id: "deep", depth: 4 })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
     const target = screen.getByRole("button", { name: "deepを再生する" }).parentElement;
-    // 帯の中心は、マップの上の余白（「…」がはみ出す 9px）と段の中の 44px で 53px。24px の高さで 41px から
-    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["41", "24"]);
+    // 帯の中心は、マップの上の余白（「…」がはみ出す 9px）と段の中の 86px で 95px。24px の高さで 83px から
+    expect([target?.getAttribute("y"), target?.getAttribute("height")]).toEqual(["83", "24"]);
   });
 
   it("再生した部分をブランドの青で塗り、派生へ親から枝の線を引く", () => {
@@ -98,8 +107,8 @@ describe("BandMap の帯", () => {
     expect(watched.item(0).getAttribute("width")).toBe("30");
     const lines = container.querySelectorAll("path.stroke-muted-foreground");
     expect(lines).toHaveLength(1);
-    // 30秒の 60px で、親の帯の下端（9 + 44 + 14 = 67px）から派生の帯の上端（9 + 100 + 44 - 10 = 143px）へ下ろす
-    expect(lines.item(0).getAttribute("d")).toBe("M60 67V143");
+    // 30秒の 60px で、親の切り出し点の画像の下端（9 + 86 + 36 = 131px）から派生の始まりの画像の上端（9 + 156 + 32 = 197px）へ下ろす
+    expect(lines.item(0).getAttribute("d")).toBe("M60 131V197");
   });
 
   it("再生中の帯は枠をブランドの青にし、再生位置の印を濃い青で出す", () => {
@@ -151,7 +160,7 @@ describe("BandMap の操作", () => {
     const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
     const cut = button.parentElement;
     // 切り出し点は 30秒で 60px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
-    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "37", "32", "32"]);
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "79", "32", "32"]);
     expect(cut?.classList).toContain("pointer-events-none");
     expect(button.classList).toContain("size-6");
     expect(button.classList).toContain("pointer-events-auto");
@@ -209,13 +218,19 @@ describe("BandMap の操作", () => {
     expect(container.querySelector("svg")?.getAttribute("width")).toBe("764");
   });
 
-  it("帯を押した位置の時刻から再生を頼む", () => {
+  // 600秒の帯（1200px）を、画面の x=100 から幅 1200px に出したとき。始まりの画像は帯の左端から 192px まで重なる
+  const bandLeft = 100;
+  it.each([
+    { name: "帯の真ん中を押すと、その位置の時刻から", offset: 600, want: 300_000 },
+    { name: "始まりの画像の右端から先は、その位置の時刻から", offset: 192, want: 96_000 },
+    { name: "始まりの画像に重なる所を押すと、画像を押したのと同じく始まりから", offset: 150, want: 0 },
+  ])("$name 再生を頼む", ({ offset, want }) => {
     const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
-    render(<BandMap lanes={[root]} onPlay={onPlay} />);
-    const band = screen.getByRole("button", { name: "rootを再生する" });
-    band.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 0, width: 120, height: 28 });
-    fireEvent.click(band, { detail: 1, clientX: 130 });
-    expect(onPlay).toHaveBeenCalledWith("root", quarterMs);
+    render(<BandMap lanes={[lane({ id: "long", lengthMs: 600_000 })]} onPlay={onPlay} />);
+    const band = screen.getByRole("button", { name: "longを再生する" });
+    band.getBoundingClientRect = () => DOMRect.fromRect({ x: bandLeft, y: 0, width: 1200, height: 28 });
+    fireEvent.click(band, { detail: 1, clientX: bandLeft + offset });
+    expect(onPlay).toHaveBeenCalledWith("long", want);
   });
 });
 

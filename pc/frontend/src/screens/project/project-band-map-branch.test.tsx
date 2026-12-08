@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectBandMap } from "./project-band-map";
 
+// 画面の画像がまだ無いマップ（帯の始まりと切り出し点に題と用語を出す）
+const noImages = () => null;
+// 題を帯の上の行で探すときに、画像の場所に出した題（読み上げない）を外す
+const outsideImages = "script, style, [data-slot='band-map-image'] p";
+
 afterEach(cleanup);
 
 const root: VideoResponse = {
@@ -19,6 +24,8 @@ const root: VideoResponse = {
   failed: false,
   revision: 0,
   collapsed: false,
+  startImage: null,
+  cutImage: null,
 };
 
 type BranchHandlers = Pick<Parameters<typeof ProjectBandMap>[0], "onToggleBranch" | "onCollapseAll" | "branchError">;
@@ -43,6 +50,7 @@ function branchVideos(collapsed: boolean): VideoResponse[] {
 function renderBranches(videos: VideoResponse[], handlers = branchHandlers()) {
   render(
     <ProjectBandMap
+      imageOf={noImages}
       videos={videos}
       playingId={undefined}
       positionMs={0}
@@ -63,7 +71,7 @@ describe("ProjectBandMap の枝の開き閉じ", () => {
     const user = userEvent.setup();
     const handlers = renderBranches(branchVideos(false));
     expect(screen.getByText("派生 2本 · 表示中 2本 · 帯の太さは階層、青は見終わった部分")).toBeDefined();
-    expect(screen.getByText("Closeを忘れたら")).toBeDefined();
+    expect(screen.getByText("Closeを忘れたら", { ignore: outsideImages })).toBeDefined();
     await user.click(screen.getByRole("button", { name: "「EOF」（7:00）の枝を閉じる" }));
     expect(handlers.onToggleBranch).toHaveBeenCalledWith(expect.objectContaining({ id: "c" }));
   });
@@ -72,7 +80,7 @@ describe("ProjectBandMap の枝の開き閉じ", () => {
     renderBranches(branchVideos(true));
     expect(screen.getByText("派生 2本 · 表示中 0本 · 帯の太さは階層、青は見終わった部分")).toBeDefined();
     expect(screen.queryByText("EOFはエラーなのか")).toBeNull();
-    expect(screen.queryByText("Closeを忘れたら")).toBeNull();
+    expect(screen.queryByText("Closeを忘れたら", { ignore: outsideImages })).toBeNull();
     expect(screen.getByRole("button", { name: "「EOF」（7:00）の枝を開く（隠れている派生 2本）" }).textContent).toBe(
       "+2",
     );

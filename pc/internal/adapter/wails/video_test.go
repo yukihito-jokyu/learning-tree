@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,6 +27,19 @@ func (f fakeVideoUsecase) Get(_ context.Context, in usecase.GetVideoInput) (*use
 	}
 
 	return &usecase.VideoOutput{ID: testVideoID, Folder: f.folder}, nil
+}
+
+// GetImage は、testVideoID の始まりの画像だけを返す。
+func (fakeVideoUsecase) GetImage(_ context.Context, in usecase.GetVideoImageInput) (*usecase.VideoImageOutput, error) {
+	if in.Kind != "start" && in.Kind != "cut" {
+		return nil, video.ErrInvalidImageKind
+	}
+
+	if in.VideoID != testVideoID || in.Kind != "start" {
+		return nil, video.ErrNotFound
+	}
+
+	return &usecase.VideoImageOutput{JPEG: []byte("jpeg")}, nil
 }
 
 func (fakeVideoUsecase) List(context.Context, usecase.ListVideoInput) (*usecase.VideoListOutput, error) {
@@ -277,6 +291,48 @@ func TestVideoFileHandler_Middleware(t *testing.T) {
 
 			if got := strings.Contains(rec.Body.String(), string(motionBridge)); got != tt.wantBridge {
 				t.Fatalf("bridge injected = %v, want %v", got, tt.wantBridge)
+			}
+		})
+	}
+}
+
+func TestVideoService_GetImage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		req      GetVideoImageRequest
+		want     string
+		wantCode string
+	}{
+		{name: "画像を Base64 で返す", req: GetVideoImageRequest{VideoID: testVideoID, Kind: "start"}, want: "anBlZw=="},
+		{
+			name:     "まだ無い画像は VIDEO_NOT_FOUND",
+			req:      GetVideoImageRequest{VideoID: testVideoID, Kind: "cut"},
+			wantCode: "VIDEO_NOT_FOUND",
+		},
+		{
+			name: "種類の誤りは VIDEO_INVALID_IMAGE_KIND", req: GetVideoImageRequest{VideoID: testVideoID, Kind: "end"},
+			wantCode: "VIDEO_INVALID_IMAGE_KIND",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := NewVideoService(fakeVideoUsecase{}).GetImage(t.Context(), tt.req)
+			if tt.wantCode != "" {
+				var appErr *AppError
+				if !errors.As(err, &appErr) || appErr.Code != tt.wantCode {
+					t.Fatalf("GetImage() error = %v, want %s", err, tt.wantCode)
+				}
+
+				return
+			}
+
+			if err != nil || got.JPEG != tt.want {
+				t.Fatalf("GetImage() = %+v, %v, want %s", got, err, tt.want)
 			}
 		})
 	}

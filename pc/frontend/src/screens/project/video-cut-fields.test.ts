@@ -20,6 +20,8 @@ function video(fields: Partial<VideoResponse> = {}): VideoResponse {
     failed: false,
     revision: 1,
     collapsed: false,
+    startImage: null,
+    cutImage: null,
     ...fields,
   };
 }

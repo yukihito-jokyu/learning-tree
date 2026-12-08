@@ -204,6 +204,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画を削除する（`confirm=true`） | `video` | `Delete` | `useDeleteVideoMutation` |
 | 削除した動画を元に戻す | `video` | `Restore` | `useRestoreVideoMutation` |
 | 記録を読み取る（`op=deleted_videos`。プロジェクトの元に戻せる削除のまとまりを、削除した時刻の新しい順に返す。人が決めた（2026-12-08、PR #216）。`op=map` の `List` と分けるため `ListDeleted` にした） | `video` | `ListDeleted` | —（`deletedVideoListQueryOptions` で読む） |
+| 記録を読み取る（`op=image`。動画の始まりか切り出し点の画面の画像を返す。人が決めた（2026-12-08、PR #221 の質問で答えた）。1件を取るので 1.3 の「取る（1件）」の `Get` に目的語 `Image` を付け、`op=map` の `List` と `Get`（再生の枠で開く動画）と分けた。入力は `GetVideoImageInput`・`GetVideoImageRequest`、答えは `VideoImageOutput`・`VideoImageResponse`） | `video` | `GetImage` | —（`videoImageQueryOptions`・`useVideoImages` で読む） |
 | 書き出しを頼む（features.md の「MP4とPowerPointに書き出す」の1〜2。集約は動画、動詞は 1.3 の「書き出す」。依頼の記録は `RequestExportRepository` で足す。人が決めた（2026-12-08、PR #214）） | `video` | `Export` | `useExportVideoMutation` |
 | 表示の記録を保存する（`op=watched`。再生した範囲。動詞は「保存する（中身を書き換える）」の `Update`。人が決めた（2026-12-07、PR #193）） | `watched_range` | `Update` | `useUpdateWatchedRangeMutation` |
 | 表示の記録を保存する（`op=open`。プロジェクトを開いたこと。projects.opened_at だけを書く `ProjectRepository.UpdateOpenedAt` を呼ぶ。人が決めた（2026-12-07、PR #197）） | `project` | `Open` | —（経路の loader から `recordProjectOpened` で呼ぶ。pc rules 10.2・10.3 の例外） |
@@ -427,6 +428,11 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 「「<用語>」（<時刻>）の枝を閉じる」・「「<用語>」（<時刻>）の枝を開く（隠れている派生 <N>本）」・「すべて閉じる」・「派生 <N>本 · 表示中 <M>本」 | 画面の文。開き閉じのボタンの名前と Tooltip、上の行のボタンと本数 | 「すべて閉じる」は ui.md。ほかはデザインの BandMapD の文に本数を添えたもので、人が決めた（2026-12-08、PR #213） |
 | `request.FormatPPTX` | domain/request の、書き出しの形式の PowerPoint（設計書の「書き出しを頼む」の formats の `pptx`。出力は `out/<フォルダ名>.pptx`） | 値は設計書から導いた。名前は人が決めた（2026-12-08、PR #217）（`FormatMP4` にならった） |
 | `CommandRunner.RenderPPTX` | usecase の port の、motion-deck の pptx で動画のフォルダを PowerPoint に書き出すメソッド（`adapter/command`。`RenderMP4` と同じく一時のファイルに書いてから名前を変える） | 人が決めた（2026-12-08、PR #217）（`RenderMP4` にならった） |
+| `start_image`・`cut_image`（`VideoOutput.StartImage`・`CutImage`、`VideoResponse.startImage`・`cutImage`） | 記録を読み取る（op=map）の項目。持っている始まりと切り出し点の画面の画像の名前（無ければ null）。設計書の元の項目 `still_paths` を置き換えた | 人が決めた（2026-12-08、PR #221 の質問で答えた）。op=image の `image_kind`（start・cut）に `_image` を付けた |
+| `video.ImageKind`（`ImageStart`・`ImageCut`・`ParseImageKind`）・`Video.ImageName`・`video.ErrInvalidImageKind`・`VIDEO_INVALID_IMAGE_KIND` | domain の、画面の画像の種類と、画像に写る中身から決まるファイルの名前（`start-<内容の版>.jpg`・`cut-<切り出し元のID>-<内容の版>-<ミリ秒>.jpg`）と、種類の誤りとそのコード | 人が決めた（2026-12-08、PR #221 の質問で答えた）。コードは 1.4 の規則で `image_kind` から導いた |
+| `ImageWorker`（`NewImageWorker`・`Run`）・`ImageWaker`（`WantImages`）・`ImageClient`（`TakeImages`・`HasImage`・`ReadImage`）・`ImageShot`（`AtMs`・`Out`）・`QueueWorkerClients.Images`・`VideoClients.Images`・`VideoClients.ImageWaker` | usecase の、画面の画像を後ろで撮る処理役と、それに頼む port と、画像を撮って読む port（`adapter/command` の `video_image.go`） | 人が決めた（2026-12-08、PR #221 の質問で答えた）。`QueueWorker`・`QueueWaker`（`Wake`）にならった |
+| `BandMapImage`（`src`・`text`）・`BandMapLane.image`・`BandMapCut.image`・`BandMapImageBox`（`web/ui/src/map/band-map-image.tsx`）・`VideoImageKind`・`ProjectBandMap` の `imageOf` | web/ui の帯のマップに重ねる画面の画像の値と部品、画面の画像の種類の型、画像の住所を引く関数 | 人が決めた（2026-12-08、PR #221 の質問で答えた） |
+| `BandMapBandButton`（`web/ui/src/map/band-map-band-button.tsx`）・`BandMapLaneImages` の `onPlayStart`・`ImageShot.Folder` | web/ui の帯を押して再生するボタン（始まりの画像より後に描くため band-map.tsx から分けた）、始まりの画像を押したときの手当て、画像を持つ動画のフォルダ（無ければ作り直さずに置くのをやめる） | 人が決めた（2026-12-08、PR #221 の質問で答えた） |
 
 ### 2.9 作成のAIのモデル
 

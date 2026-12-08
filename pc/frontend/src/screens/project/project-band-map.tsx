@@ -19,6 +19,8 @@ type ProjectBandMapProps = {
   // 動画の再生した範囲（保存した範囲とこの画面で見た範囲をまとめたもの）
   watchedOf: (video: VideoResponse) => WatchedSpan[];
   onPlay: (video: VideoResponse, startMs: number) => void;
+  // 動画の始まり（start）と切り出し点（cut）の画面の画像の住所。まだ無ければ null（useVideoImages）
+  imageOf: (videoId: string, kind: "start" | "cut") => string | null;
   // 「…」の「名前を変える」が選ばれた
   onRename: (video: VideoResponse) => void;
   // 「…」の「別の動画に付け替える」が選ばれた
@@ -45,12 +47,13 @@ function foldLabel(child: VideoResponse, time: string, branchCount: number): str
 
 // プロジェクトの帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。並べ方は useBandMap が決め、ここは帯の上の文と
 // 読み上げる名前と「…」と枝の開き閉じを組んで共通の部品の BandMap に渡す。帯を押すとその時刻から、切り出し点を押すと親の動画を
-// その時刻から再生する。上の行に派生の本数と表示中の本数、「すべて閉じる」を出す
+// その時刻から再生する。上の行に派生の本数と表示中の本数、「すべて閉じる」を出す。帯の始まりと切り出し点には画面の画像を重ねる
 export function ProjectBandMap({
   videos,
   playingId,
   positionMs,
   watchedOf,
+  imageOf,
   onPlay,
   onRename,
   onReparent,
@@ -104,6 +107,8 @@ export function ProjectBandMap({
               onToggleBranch(child);
             },
           },
+          // 切り出し点の画面の画像は派生が持つ。まだ無ければ用語を出す
+          image: { src: imageOf(child.id, "cut"), text: child.term ?? "" },
         };
       }),
       header: <LaneHeader row={row} playing={playing} watched={watched} />,
@@ -111,6 +116,8 @@ export function ProjectBandMap({
         <VideoMenu video={video} onRename={onRename} onReparent={onReparent} onExport={onExport} onDelete={onDelete} />
       ),
       playLabel: video.state === "ready" ? `「${video.title}」を再生する（${watchedText(video, watched)}）` : null,
+      // 始まりの画面の画像。まだ無ければ（作成中・撮る前・撮れなかった）動画の題を出す（F011）
+      image: { src: imageOf(video.id, "start"), text: video.title },
     };
   });
   return (

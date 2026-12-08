@@ -152,6 +152,7 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidCutTimeMs, code: "VIDEO_INVALID_CUT_TIME_MS"},
 	{err: video.ErrInvalidTerm, code: "VIDEO_INVALID_TERM"},
 	{err: video.ErrInvalidDeleteGroupID, code: "VIDEO_INVALID_DELETE_GROUP_ID"},
+	{err: video.ErrInvalidImageKind, code: "VIDEO_INVALID_IMAGE_KIND"},
 	{err: video.ErrExpired, code: "EXPIRED"},
 	{err: collapsedbranch.ErrInvalidVideoID, code: "COLLAPSED_BRANCH_INVALID_VIDEO_ID"},
 	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},

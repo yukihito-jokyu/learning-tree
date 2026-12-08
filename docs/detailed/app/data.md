@@ -109,7 +109,7 @@ erDiagram
 | cut_time_ms | INTEGER | true | NULL | 派生では0以上で切り出し元のduration_ms未満。 | 参照先なし。 | 非該当 | — |
 | term | TEXT | true | NULL | 派生では前後の空白を除いて1文字以上100文字以下（人が決めた（2026-12-07、PR #210））。 | 参照先なし。 | 非該当 | — |
 | title | TEXT | false | なし | 1文字以上、100文字以下。派生では作る間は用語を入れ、完成したときに作成のAIが付けた題にする（「用語と時刻から派生の作成を頼む」）。 | 参照先なし。 | 非該当 | — |
-| folder_name | TEXT | false | なし | videos/<id>。プロジェクトのフォルダからの相対パス。 | 参照先なし。 | 非該当 | — |
+| folder_name | TEXT | false | なし | videos/<id>。プロジェクトのフォルダからの相対パス。フォルダのout/stills/に帯に重ねる画面の画像（幅480ピクセルのJPEG）を置く。名前は始まりがstart-<content_revision>.jpg、切り出し点がcut-<parent_video_id>-<切り出し元のcontent_revision>-<cut_time_ms>.jpgで、画像に写る中身が変わると名前が変わる。表には列を足さず、ファイルがあるかで画像の有無を決める（人が決めた（2026-12-08、PR #221 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'making' | CHECK(state IN ('making','ready','deleted'))。 | 参照先なし。 | [動画の状態](common.md#ST003) — making: 作成中。元の動画か派生の作成の依頼が待ちか作成中か失敗で、帯を灰色の点線で示す / ready: 完了。再生・切り出し・書き出し・公開ができる / deleted: 削除済み。30日の間はマップから隠して残す | — |
 | duration_ms | INTEGER | true | NULL | readyでは1以上。makingではNULL。 | 参照先なし。 | 非該当 | — |
 | content_revision | INTEGER | false | 0 | 完了時に1、手直しごとに1増える。完了時に1にする前に完了した行は、移行0014のUPDATE videos SET content_revision = 1 WHERE state <> 'making' AND content_revision = 0で1にする。making以外の行（削除済みを含む）で0のままの行だけを変える（人が決めた（2026-12-08、PR #214））。 | 参照先なし。 | 非該当 | — |

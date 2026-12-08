@@ -315,6 +315,11 @@ func (tt exportCase) check(t *testing.T, run *workerRun, v *video.Video, r *requ
 	if run.agents.promptsSent() != nil {
 		t.Errorf("作成の AI に送った = %v, want 送らない", run.agents.promptsSent())
 	}
+
+	// 書き出しは動画の中身を変えないので、終えても画面の画像を撮るよう頼まない（F011 の5は元の動画か派生を完了にした直後だけ）
+	if wanted := run.images.list(); len(wanted) != 0 {
+		t.Errorf("画面の画像を頼んだ = %v, want 頼まない", wanted)
+	}
 }
 
 // checkExportedVideo は、書き出しの後も動画が残り（状態を変えない）、最後に MP4 を書き出したときの内容の版が want かを確かめる。

@@ -26,6 +26,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
     header: fields.id,
     menu: null,
     playLabel: `${fields.id}を再生する`,
+    image: { src: null, text: `${fields.id}の題` },
     ...fields,
   };
 }
@@ -55,6 +56,7 @@ function foldedRoot(collapsed: boolean, onToggle: () => void = vi.fn<() => void>
         time: "0:30",
         label: "「EOF」0:30 から再生する",
         fold: { collapsed, hiddenCount: 3, label, onToggle },
+        image: { src: null, text: "EOF" },
       },
     ],
     menu: menu("root"),
@@ -78,6 +80,7 @@ function closedCut(term: string, atMs: number, time: string): BandMapLane["cuts"
       label: `「${term}」の枝を開く（隠れている派生 1本）`,
       onToggle: vi.fn<() => void>(),
     },
+    image: { src: null, text: term },
   };
 }
 
@@ -93,10 +96,12 @@ function timeWidth(time: string) {
   return screen.getByText(time).closest("foreignObject")?.getAttribute("width");
 }
 
-// 8:24 の動画と、その 8:16・8:20・8:23 の切り出し点
+// 8:24 の動画と、その 8:16・8:20・8:21・8:22・8:23 の切り出し点
 const endLengthMs = 504_000;
 const endFirstMs = 496_000;
 const endSecondMs = 500_000;
+const endFourthMs = 501_000;
+const endFifthMs = 502_000;
 const endThirdMs = 503_000;
 // 切り出し点の 1秒後と 2秒後
 const secondAtMs = 31_000;
@@ -152,10 +157,11 @@ describe("BandMap の枝の開き閉じ", () => {
       .getByRole("button", { name: "「EOF」の枝を開く（隠れている派生 3本）" })
       .closest("foreignObject");
     const time = screen.getByText("0:30").closest("foreignObject");
-    // 切り出し点は 30秒を 2px/秒で 60px。帯の下端は 9 + 44 + 14 = 67px で、4px 空けた 71px からボタンを置く（輪の分の 4px を広げる）
-    expect([box?.getAttribute("x"), box?.getAttribute("y"), box?.getAttribute("width")]).toEqual(["42", "67", "36"]);
-    // 時刻の文はボタンの右端（74px）から 4px 空け、ボタンの上下の真ん中（71 + 14 = 85px）にそろえる
-    expect([time?.getAttribute("x"), time?.getAttribute("y")]).toEqual(["78", "75"]);
+    // 切り出し点は 30秒を 2px/秒で 60px。切り出し点の画像の下端は 9 + 86 + 36 = 131px で、4px 空けた 135px からボタンを置く
+    // （輪の分の 4px を広げる）
+    expect([box?.getAttribute("x"), box?.getAttribute("y"), box?.getAttribute("width")]).toEqual(["42", "131", "36"]);
+    // 時刻の文はボタンの右端（74px）から 4px 空け、ボタンの上下の真ん中（135 + 14 = 149px）にそろえる
+    expect([time?.getAttribute("x"), time?.getAttribute("y")]).toEqual(["78", "139"]);
   });
 
   it("切り出し点が近くて開き閉じのボタンが重なるときは、後のボタンを右に寄せ、前の時刻の文は入らないので出さない", () => {
@@ -179,24 +185,28 @@ describe("BandMap の枝の開き閉じ", () => {
   });
 
   it("帯の終わり近くで寄せた開き閉じのボタンは、SVG の右端を超えないよう左へ詰める", () => {
-    // 8:24 の動画の 8:16・8:20・8:23 の枝を閉じた場面
+    // 8:24 の動画の終わり近くの5つの枝を閉じた場面
     const root = lane({
       id: "root",
       lengthMs: endLengthMs,
       cuts: [
         closedCut("EOF", endFirstMs, "8:16"),
         closedCut("ErrUnexpectedEOF", endSecondMs, "8:20"),
+        closedCut("ErrClosedPipe", endFourthMs, "8:21"),
+        closedCut("ErrNoProgress", endFifthMs, "8:22"),
         closedCut("ErrShortWrite", endThirdMs, "8:23"),
       ],
     });
     const { container } = render(<BandMap lanes={[root]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />);
 
-    // SVG の幅は帯の 1008px と右の余白 24px で 1032px。終わりのボタンの箱（輪の分を含む 36px）が 1032px に収まるよう中心を
-    // 1014px にし、前の2つを 32px ずつ左へ詰める（中心 982px・950px）。どのボタンも 28px のまま SVG の中に見える
-    expect(container.querySelector("svg")?.getAttribute("width")).toBe("1032");
-    expect([foldBoxX("EOF"), foldBoxX("ErrUnexpectedEOF"), foldBoxX("ErrShortWrite")]).toEqual(["932", "964", "996"]);
+    // SVG の幅は、終わりの切り出し点（1006px）の画像の右端 1070px と右の余白 24px で 1094px。終わりのボタンの箱（輪の分を含む 36px）が
+    // 1094px に収まるよう中心を 1076px にし、前の4つを 32px ずつ左へ詰める。どのボタンも 28px のまま SVG の中に見える
+    expect(container.querySelector("svg")?.getAttribute("width")).toBe("1094");
+    expect(
+      ["EOF", "ErrUnexpectedEOF", "ErrClosedPipe", "ErrNoProgress", "ErrShortWrite"].map((term) => foldBoxX(term)),
+    ).toEqual(["930", "962", "994", "1026", "1058"]);
     // 時刻の文は、次のボタンか右端までに入らないので出さない
-    expect([timeWidth("8:16"), timeWidth("8:20"), timeWidth("8:23")]).toEqual(["0", "0", "0"]);
+    expect(["8:16", "8:20", "8:21", "8:22", "8:23"].map((time) => timeWidth(time))).toEqual(["0", "0", "0", "0", "0"]);
   });
 
   it("寄せた開き閉じのボタンは、切り出し点から引き出し線を引き、開いた枝の線をボタンの下から出す", () => {
@@ -215,13 +225,13 @@ describe("BandMap の枝の開き閉じ", () => {
       />,
     );
 
-    // 切り出し点は 60・62・64px、ボタンの中心は 60・92・124px。寄せた2つに、輪の中心（帯の中心 53px）からボタンの上端（71px）へ線を引く
+    // 切り出し点は 60・62・64px、ボタンの中心は 60・92・124px。寄せた2つに、輪の中心（帯の中心 95px）からボタンの上端（切り出し点の画像の下端 131px の 4px 下の 135px）へ線を引く
     const leaders = [...container.querySelectorAll("line")].map((line) => lineEnds(line));
-    expect(leaders).toEqual(["62,53,92,71", "64,53,124,71"]);
-    // 枝の線はボタンの下端（99px）から出す。b はボタンの真下に帯（62〜102px）があるので下ろし、c は帯（64〜104px）の右の外なので
-    // 帯の中心（253px）まで下ろしてから右端へつなぐ
+    expect(leaders).toEqual(["62,95,92,135", "64,95,124,135"]);
+    // 枝の線はボタンの下端（163px）から出す。b はボタンの真下に帯（62〜102px）があるので始まりの画像の上端（197px）へ下ろし、
+    // c は帯（64〜104px）の右の外なので帯の中心（9 + 312 + 86 = 407px）まで下ろしてから右端へつなぐ
     const paths = [...container.querySelectorAll("path.stroke-muted-foreground")].map((path) => path.getAttribute("d"));
-    expect(paths).toEqual(["M92 99V143", "M124 99V253H104"]);
+    expect(paths).toEqual(["M92 163V197", "M124 163V407H104"]);
   });
 
   it("開き閉じのボタンで Shift+F10 を押すと、その段の「…」の Menu を開く", async () => {

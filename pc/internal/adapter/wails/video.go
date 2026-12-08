@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"net/http"
@@ -53,6 +54,7 @@ type videoUsecase interface {
 	ListDeleted(ctx context.Context, in usecase.ListDeletedVideoInput) (*usecase.DeletedVideoListOutput, error)
 	Reparent(ctx context.Context, in usecase.ReparentVideoInput) (*usecase.VideoOutput, error)
 	Export(ctx context.Context, in usecase.ExportVideoInput) (*usecase.ExportVideoOutput, error)
+	GetImage(ctx context.Context, in usecase.GetVideoImageInput) (*usecase.VideoImageOutput, error)
 }
 
 // VideoService は、画面から呼ぶ動画の操作。
@@ -86,6 +88,17 @@ func (s *VideoService) List(ctx context.Context, req ListVideoRequest) (*VideoLi
 	res := newVideoListResponse(out)
 
 	return &res, nil
+}
+
+// GetImage は、動画の始まりか切り出し点の画面の画像を Base64 で返す（設計書の「記録を読み取る」の op=image）。
+// 画像がまだ無いときは VIDEO_NOT_FOUND を返し、画面は画像の場所に題を出す。
+func (s *VideoService) GetImage(ctx context.Context, req GetVideoImageRequest) (*VideoImageResponse, error) {
+	out, err := s.uc.GetImage(ctx, usecase.GetVideoImageInput{VideoID: req.VideoID, Kind: req.Kind})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackInternal)
+	}
+
+	return &VideoImageResponse{JPEG: base64.StdEncoding.EncodeToString(out.JPEG)}, nil
 }
 
 // Rename は動画の題を変える（設計書の「動画の題を変える」）。

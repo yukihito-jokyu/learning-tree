@@ -20,7 +20,18 @@ func TestNewVideoListResponse(t *testing.T) {
 			name: "元の動画は切り出し元を null にする",
 			item: usecase.VideoOutput{ID: "r", Title: "第1回", State: "ready", DurationMs: 1000, Revision: 2},
 			want: `{"id":"r","parentVideoId":null,"cutTimeMs":null,"term":null,"title":"第1回","state":"ready",` +
-				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2,"collapsed":false}`,
+				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2,"collapsed":false,` +
+				`"startImage":null,"cutImage":null}`,
+		},
+		{
+			name: "持っている画面の画像の名前を返し、無い画像は null にする",
+			item: usecase.VideoOutput{
+				ID: "d", ParentVideoID: "r", CutTimeMs: 134000, Term: "io", Title: "io とは", State: "ready",
+				StartImage: "start-1.jpg",
+			},
+			want: `{"id":"d","parentVideoId":"r","cutTimeMs":134000,"term":"io","title":"io とは","state":"ready",` +
+				`"durationMs":0,"needsCutCheck":false,"watched":[],"failed":false,"revision":0,"collapsed":false,` +
+				`"startImage":"start-1.jpg","cutImage":null}`,
 		},
 		{
 			name: "派生は切り出し元と枝を閉じているかを返す。切り出し点の 0 ミリ秒も null にしない",
@@ -29,7 +40,8 @@ func TestNewVideoListResponse(t *testing.T) {
 				NeedsCutCheck: true, Failed: true, Collapsed: true,
 			},
 			want: `{"id":"c","parentVideoId":"r","cutTimeMs":0,"term":"EOF","title":"EOF とは","state":"making",` +
-				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0,"collapsed":true}`,
+				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0,"collapsed":true,` +
+				`"startImage":null,"cutImage":null}`,
 		},
 	}
 

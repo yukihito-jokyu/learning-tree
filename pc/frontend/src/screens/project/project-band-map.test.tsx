@@ -5,6 +5,9 @@ import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/
 import { ProjectBandMap } from "./project-band-map";
 import type { WatchedSpan } from "./use-watched-range";
 
+// 画面の画像がまだ無いマップ（帯の始まりと切り出し点に題と用語を出す）
+const noImages = () => null;
+
 afterEach(cleanup);
 
 // 枝の開き閉じを確かめないテストで渡す、何もしない手当て
@@ -32,6 +35,8 @@ const root: VideoResponse = {
   failed: false,
   revision: 0,
   collapsed: false,
+  startImage: null,
+  cutImage: null,
 };
 
 const menuHandler = () => vi.fn<(video: VideoResponse) => void>();
@@ -52,6 +57,7 @@ describe("ProjectBandMap", () => {
   ])("$name を帯の上の行と帯のボタンの名前に出す", ({ watched, want }: { watched: WatchedSpan[]; want: string }) => {
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root]}
         playingId={undefined}
         positionMs={0}
@@ -78,6 +84,7 @@ describe("ProjectBandMap", () => {
     };
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root, beyond]}
         playingId={undefined}
         positionMs={0}
@@ -108,6 +115,7 @@ describe("ProjectBandMap", () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root]}
         playingId={undefined}
         positionMs={0}
@@ -130,6 +138,7 @@ describe("ProjectBandMap", () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root]}
         playingId={undefined}
         positionMs={0}
@@ -177,6 +186,7 @@ describe("ProjectBandMap の帯の上の行", () => {
   ])("行が狭くても題だけを省略の印で切って全文を title に出し、$name の札は縮ませない", ({ video, kept }) => {
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root, { ...video, title: "構造体の埋め込みとメソッドの昇格" }]}
         playingId={video.id}
         positionMs={0}
@@ -186,7 +196,10 @@ describe("ProjectBandMap の帯の上の行", () => {
         {...menuHandlers()}
       />,
     );
-    const title = screen.getByText("構造体の埋め込みとメソッドの昇格");
+    const title = screen.getByText("構造体の埋め込みとメソッドの昇格", {
+      // 画像の場所に出した題（読み上げない）を外し、帯の上の行の題を探す
+      ignore: "script, style, [data-slot='band-map-image'] p",
+    });
     expect(title.getAttribute("title")).toBe("構造体の埋め込みとメソッドの昇格");
     expect(title.classList).toContain("truncate");
     expect(title.classList).toContain("min-w-0");
@@ -203,6 +216,7 @@ const showDelayMs = 500;
 function renderMap() {
   render(
     <ProjectBandMap
+      imageOf={noImages}
       videos={[root]}
       playingId={undefined}
       positionMs={0}
@@ -281,5 +295,40 @@ describe("ProjectBandMap の「…」の Tooltip", () => {
     expect(bubble()?.classList).toContain("fixed");
     expect(bubble()?.style.getPropertyValue("left")).toBe("300px");
     expect(bubble()?.style.getPropertyValue("top")).toBe("144px");
+  });
+});
+
+describe("ProjectBandMap の画面の画像", () => {
+  it("帯の始まりに始まりの画像を、切り出し点に派生の切り出し点の画像を重ね、無い画像の場所には題と用語を出す", () => {
+    const derived: VideoResponse = {
+      ...root,
+      id: "c",
+      parentVideoId: "r",
+      cutTimeMs: 134_000,
+      term: "io.Reader",
+      title: "io.Readerとは",
+      durationMs: twoMinutesMs,
+    };
+    const images: Record<string, string> = {
+      "r:start": "data:image/jpeg;base64,Ug==",
+      "c:cut": "data:image/jpeg;base64,Qw==",
+    };
+    const { container } = render(
+      <ProjectBandMap
+        imageOf={(videoId, kind) => images[`${videoId}:${kind}`] ?? null}
+        videos={[root, derived]}
+        playingId={undefined}
+        positionMs={0}
+        watchedOf={() => []}
+        {...branchHandlers()}
+        onPlay={vi.fn<(video: VideoResponse, startMs: number) => void>()}
+        {...menuHandlers()}
+      />,
+    );
+    // 出す順は、元の動画の始まり・その切り出し点・派生の始まり
+    const slots = [...container.querySelectorAll('[data-slot="band-map-image"]')].map(
+      (slot) => slot.querySelector("img")?.getAttribute("src") ?? slot.textContent,
+    );
+    expect(slots).toEqual(["data:image/jpeg;base64,Ug==", "data:image/jpeg;base64,Qw==", "io.Readerとは"]);
   });
 });

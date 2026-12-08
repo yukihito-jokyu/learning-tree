@@ -46,6 +46,8 @@ const video: VideoResponse = {
   failed: false,
   revision: 1,
   collapsed: false,
+  startImage: null,
+  cutImage: null,
 };
 
 // 数えた派生の本数
