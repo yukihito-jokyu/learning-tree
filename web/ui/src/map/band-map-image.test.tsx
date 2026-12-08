@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BandMapLane } from "@learning-tree/ui/map/band-map";
 import { BandMap } from "@learning-tree/ui/map/band-map";
@@ -41,9 +41,18 @@ function imageBoxes(container: HTMLElement) {
   });
 }
 
-function renderMap(lanes: BandMapLane[]) {
-  return render(<BandMap lanes={lanes} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />);
+function renderMap(lanes: BandMapLane[], onPlay = vi.fn<(laneId: string, atMs: number) => void>()) {
+  return render(<BandMap lanes={lanes} onPlay={onPlay} />);
 }
+
+const cut = (fields: { atMs: number; src: string | null }) => ({
+  id: "child",
+  atMs: fields.atMs,
+  time: "0:30",
+  label: "「EOF」0:30 から再生する",
+  fold: null,
+  image: { src: fields.src, text: "EOF" },
+});
 
 describe("BandMap の画面の画像", () => {
   it("帯の始まりに始まりの画像を、切り出し点に切り出し点の画像を重ね、始まりを大きく出す", () => {
@@ -92,13 +101,46 @@ describe("BandMap の画面の画像", () => {
     ]);
   });
 
-  it("画像は押せない絵にして読み上げず、押すと下の帯が受ける", () => {
-    const { container } = renderMap([lane({ id: "root", image: { src: jpeg, text: "root の題" } })]);
+  it("始まりの画像は押すと始まりから再生し、読み上げず Tab でも止まらない。帯のボタンは画像の上に描いてフォーカスの輪を隠さない", () => {
+    const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
+    const { container, getByRole } = renderMap([lane({ id: "root", image: { src: jpeg, text: "root の題" } })], onPlay);
     const [start] = imageBoxes(container);
 
-    expect(start?.box?.classList).toContain("pointer-events-none");
+    expect(start?.slot.tagName).toBe("BUTTON");
     expect(start?.slot.getAttribute("aria-hidden")).toBe("true");
-    expect(start?.slot.querySelector("img")?.getAttribute("alt")).toBe("");
+    expect(start?.slot.getAttribute("tabindex")).toBe("-1");
+    expect(start?.box?.classList).not.toContain("pointer-events-none");
+    if (start === undefined) {
+      throw new Error("始まりの画像が無い");
+    }
+    fireEvent.click(start.slot);
+    expect(onPlay).toHaveBeenCalledWith("root", 0);
+
+    // 帯のボタンは画像より後に描く（SVG は後に描いたものが上になる）
+    const band = getByRole("button", { name: "rootを再生する" });
+    expect(start?.slot.compareDocumentPosition(band) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("作成中の帯の始まりの画像と、切り出し点の画像は押せない絵にし、押すと下の切り出し点が受ける", () => {
+    const { container } = renderMap([
+      lane({ id: "root", cuts: [cut({ atMs: cutAtMs, src: jpeg })] }),
+      lane({ id: "making", making: true, playLabel: null }),
+    ]);
+    const [, cutImage, making] = imageBoxes(container);
+
+    for (const image of [cutImage, making]) {
+      expect(image?.slot.tagName).toBe("DIV");
+      expect(image?.box?.classList).toContain("pointer-events-none");
+    }
+  });
+
+  it("切り出し点の画像の右端までマップの幅に入れる（帯の終わり近くの切り出し点の枝を閉じていても切れない）", () => {
+    // 600秒の帯（1200px）の 595秒（1190px）の切り出し点。画像の右端は 1190 + 64 = 1254px、余白を足して 1278px
+    const { container } = renderMap([
+      lane({ id: "root", lengthMs: 600_000, cuts: [cut({ atMs: 595_000, src: null })] }),
+    ]);
+
+    expect(container.querySelector("svg")?.getAttribute("width")).toBe("1278");
   });
 
   it.each([

@@ -18,6 +18,8 @@ type BandMapImageBoxProps = {
   size: { width: number; height: number };
   // 画像の縁の形。帯の役割と同じ色にする：ふつうは hairline、再生中は brand、作成中は muted の点線、切り出し点は link
   edge: "plain" | "playing" | "making" | "cut";
+  // 押したときの手当て。null なら押せない絵にする
+  onPress: (() => void) | null;
 };
 
 const edgeClass = {
@@ -27,23 +29,45 @@ const edgeClass = {
   cut: "border-2 border-link",
 } as const;
 
-// 画面の画像を1枚、帯の上に重ねて描く。押せない絵にし（pointer-events-none）、押すと下の帯と切り出し点が受ける。
-// 読み上げは帯と切り出し点のボタンの名前で足りるので、画像は読み上げない（aria-hidden）。
-// 画像が無ければ、同じ場所に text を出す（F011 の「画像がまだ無い帯は、画像の場所に動画の題を文字で出す」）
-function BandMapImageBox({ image, x, y, size, edge }: BandMapImageBoxProps) {
+// 画面の画像を1枚、帯の上に重ねて描く。読み上げは帯と切り出し点のボタンの名前で足りるので、画像は読み上げない（aria-hidden）。
+// onPress があれば、押すとその手当てを呼ぶ（始まりの画像は、デザインの BandMapD の starts と同じく「<題>を再生する」）。
+// キーボードでは帯のボタンで同じことができるので、Tab では止めない（tabIndex -1）。onPress が無ければ押せない絵にし、
+// 押すと下の切り出し点が受ける（pointer-events-none）。画像が無ければ、同じ場所に text を出す（F011 の「画像がまだ無い帯は、画像の場所に動画の題を文字で出す」）
+function BandMapImageBox({ image, x, y, size, edge, onPress }: BandMapImageBoxProps) {
+  const className = cn(
+    "flex size-full items-start overflow-hidden rounded-sm bg-card p-0 text-left shadow-card",
+    edgeClass[edge],
+  );
+  const content =
+    image.src === null ? (
+      <p className="line-clamp-3 p-2 text-caption font-bold break-all text-foreground">{image.text}</p>
+    ) : (
+      <img src={image.src} alt="" draggable={false} className="block size-full object-cover" />
+    );
   return (
-    <foreignObject x={x} y={y} width={size.width} height={size.height} className="pointer-events-none">
-      <div
-        aria-hidden="true"
-        data-slot="band-map-image"
-        className={cn("size-full overflow-hidden rounded-sm bg-card shadow-card", edgeClass[edge])}
-      >
-        {image.src === null ? (
-          <p className="line-clamp-3 p-2 text-caption font-bold break-all text-foreground">{image.text}</p>
-        ) : (
-          <img src={image.src} alt="" draggable={false} className="block size-full object-cover" />
-        )}
-      </div>
+    <foreignObject
+      x={x}
+      y={y}
+      width={size.width}
+      height={size.height}
+      className={onPress === null ? "pointer-events-none" : undefined}
+    >
+      {onPress === null ? (
+        <div aria-hidden="true" data-slot="band-map-image" className={className}>
+          {content}
+        </div>
+      ) : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-slot="band-map-image"
+          className={cn("cursor-pointer", className)}
+          onClick={onPress}
+        >
+          {content}
+        </button>
+      )}
     </foreignObject>
   );
 }
@@ -58,10 +82,22 @@ type BandMapLaneImagesProps = {
   bandX: number;
   mid: number;
   cuts: Array<{ id: string; x: number; image: BandMapImage }>;
+  // 始まりの画像を押したときの手当て（始まりから再生する）。作成中など再生できない帯は null
+  onPlayStart: (() => void) | null;
 };
 
 // 1段の画面の画像。帯の始まりに始まりの画像を、各切り出し点に切り出し点の画像を重ねる。縁は帯の役割に合わせる
-export function BandMapLaneImages({ image, depth, making, playing, top, bandX, mid, cuts }: BandMapLaneImagesProps) {
+export function BandMapLaneImages({
+  image,
+  depth,
+  making,
+  playing,
+  top,
+  bandX,
+  mid,
+  cuts,
+  onPlayStart,
+}: BandMapLaneImagesProps) {
   let edge: "plain" | "playing" | "making" = "plain";
   if (making) {
     edge = "making";
@@ -76,10 +112,21 @@ export function BandMapLaneImages({ image, depth, making, playing, top, bandX, m
         y={top + imageTop}
         size={startImageSize}
         edge={edge}
+        onPress={onPlayStart}
       />
       {cuts.map((cut) => {
         const at = cutImageAt(cut.x, mid);
-        return <BandMapImageBox key={cut.id} image={cut.image} x={at.x} y={at.y} size={cutImageSize} edge="cut" />;
+        return (
+          <BandMapImageBox
+            key={cut.id}
+            image={cut.image}
+            x={at.x}
+            y={at.y}
+            size={cutImageSize}
+            edge="cut"
+            onPress={null}
+          />
+        );
       })}
     </>
   );

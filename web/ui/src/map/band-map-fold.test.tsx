@@ -96,10 +96,12 @@ function timeWidth(time: string) {
   return screen.getByText(time).closest("foreignObject")?.getAttribute("width");
 }
 
-// 8:24 の動画と、その 8:16・8:20・8:23 の切り出し点
+// 8:24 の動画と、その 8:16・8:20・8:21・8:22・8:23 の切り出し点
 const endLengthMs = 504_000;
 const endFirstMs = 496_000;
 const endSecondMs = 500_000;
+const endFourthMs = 501_000;
+const endFifthMs = 502_000;
 const endThirdMs = 503_000;
 // 切り出し点の 1秒後と 2秒後
 const secondAtMs = 31_000;
@@ -183,24 +185,28 @@ describe("BandMap の枝の開き閉じ", () => {
   });
 
   it("帯の終わり近くで寄せた開き閉じのボタンは、SVG の右端を超えないよう左へ詰める", () => {
-    // 8:24 の動画の 8:16・8:20・8:23 の枝を閉じた場面
+    // 8:24 の動画の終わり近くの5つの枝を閉じた場面
     const root = lane({
       id: "root",
       lengthMs: endLengthMs,
       cuts: [
         closedCut("EOF", endFirstMs, "8:16"),
         closedCut("ErrUnexpectedEOF", endSecondMs, "8:20"),
+        closedCut("ErrClosedPipe", endFourthMs, "8:21"),
+        closedCut("ErrNoProgress", endFifthMs, "8:22"),
         closedCut("ErrShortWrite", endThirdMs, "8:23"),
       ],
     });
     const { container } = render(<BandMap lanes={[root]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />);
 
-    // SVG の幅は帯の 1008px と右の余白 24px で 1032px。終わりのボタンの箱（輪の分を含む 36px）が 1032px に収まるよう中心を
-    // 1014px にし、前の2つを 32px ずつ左へ詰める（中心 982px・950px）。どのボタンも 28px のまま SVG の中に見える
-    expect(container.querySelector("svg")?.getAttribute("width")).toBe("1032");
-    expect([foldBoxX("EOF"), foldBoxX("ErrUnexpectedEOF"), foldBoxX("ErrShortWrite")]).toEqual(["932", "964", "996"]);
+    // SVG の幅は、終わりの切り出し点（1006px）の画像の右端 1070px と右の余白 24px で 1094px。終わりのボタンの箱（輪の分を含む 36px）が
+    // 1094px に収まるよう中心を 1076px にし、前の4つを 32px ずつ左へ詰める。どのボタンも 28px のまま SVG の中に見える
+    expect(container.querySelector("svg")?.getAttribute("width")).toBe("1094");
+    expect(
+      ["EOF", "ErrUnexpectedEOF", "ErrClosedPipe", "ErrNoProgress", "ErrShortWrite"].map((term) => foldBoxX(term)),
+    ).toEqual(["930", "962", "994", "1026", "1058"]);
     // 時刻の文は、次のボタンか右端までに入らないので出さない
-    expect([timeWidth("8:16"), timeWidth("8:20"), timeWidth("8:23")]).toEqual(["0", "0", "0"]);
+    expect(["8:16", "8:20", "8:21", "8:22", "8:23"].map((time) => timeWidth(time))).toEqual(["0", "0", "0", "0", "0"]);
   });
 
   it("寄せた開き閉じのボタンは、切り出し点から引き出し線を引き、開いた枝の線をボタンの下から出す", () => {
