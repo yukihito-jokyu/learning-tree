@@ -28,6 +28,7 @@ export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFo
     changeDescription,
     templateId,
     changeTemplateId,
+    agentChoices,
     agent,
     changeAgent,
     modelChoices,
@@ -89,7 +90,13 @@ export function VideoCreateForm({ pending, onCancel, ...options }: VideoCreateFo
           error={templateError}
           onChange={changeTemplateId}
         />
-        <VideoAgentField ref={agentRef} value={agent} error={agentError} onChange={changeAgent} />
+        <VideoAgentField
+          ref={agentRef}
+          options={agentChoices}
+          value={agent}
+          error={agentError}
+          onChange={changeAgent}
+        />
         <div className="col-start-2">
           <VideoModelField
             ref={modelRef}

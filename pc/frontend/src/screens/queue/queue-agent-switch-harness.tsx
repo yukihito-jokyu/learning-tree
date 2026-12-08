@@ -18,7 +18,7 @@ export const settle = () =>
 
 export async function renderSwitch(selectedId: string) {
   const latest: { current: Switch | null } = { current: null };
-  // フックを呼び、AI の丸と送るボタンと、閉じた後の誤りの文だけを置く
+  // フックを呼び、AI の選択肢と送るボタンと、閉じた後の誤りの文だけを置く
   function Switcher({ request }: { request: RequestResponse }) {
     const sw = useQueueAgentSwitch({ request });
     latest.current = sw;
@@ -39,7 +39,7 @@ export async function renderSwitch(selectedId: string) {
       <div>
         {dialogOpen ? (
           <div>
-            {/* 台では、送るときのフォーカスの置き場として探しやすいよう、保存するを先に置く（画面では丸の後） */}
+            {/* 台では、送るときのフォーカスの置き場として探しやすいよう、保存するを先に置く（画面では選択肢の後） */}
             <Button
               ref={saveButtonRef}
               type="submit"
@@ -49,7 +49,7 @@ export async function renderSwitch(selectedId: string) {
             >
               保存する
             </Button>
-            {/* 画面の Radio と同じく、保存の間は丸を押せなくする */}
+            {/* 画面の SegmentedControl と同じく、保存の間は選択肢を押せなくする */}
             <fieldset ref={choiceRef} disabled={saving}>
               {options.map((option) => (
                 <input
@@ -132,7 +132,7 @@ export async function renderSwitch(selectedId: string) {
   return { hook, step, save, resend, holdAndSave };
 }
 
-// フォーカスの行き先の名前。丸と誤りの文は aria-label、ボタンは見える文、どこにも無ければ body
+// フォーカスの行き先の名前。選択肢と誤りの文は aria-label、ボタンは見える文、どこにも無ければ body
 export function focusName(): string {
   const focused = document.activeElement;
   if (focused === null || focused === document.body) {

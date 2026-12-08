@@ -6,6 +6,7 @@ import type {
   ProjectResponse,
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { disconnectedAgentText } from "./video-create-fields";
 import type { VideoCreateField } from "./video-create-fields";
 import type { VideoCreateValues } from "./use-video-create-form";
 import { useVideoCreateForm } from "./use-video-create-form";
@@ -64,7 +65,7 @@ function renderForm(props: Props = {}) {
         {titleError === undefined ? null : <p id="title-error">{titleError}</p>}
         <textarea aria-label="解説する内容" ref={descriptionRef} />
         <select aria-label="テンプレート" ref={templateRef} />
-        <select aria-label="作成のAI" ref={agentRef} />
+        <input type="radio" aria-label="作成のAI" ref={agentRef} />
         <select aria-label="モデル" ref={modelRef} />
       </dialog>
     );
@@ -236,5 +237,36 @@ describe("useVideoCreateForm の送る", () => {
       title: "読み込めませんでした。",
       description: "アプリを起動し直してください。",
     });
+  });
+});
+
+const connection = (agent: string, state: string): AgentConnectionResponse => ({
+  agent,
+  state,
+  reason: "",
+  models: [],
+});
+
+describe("useVideoCreateForm の作成の AI の選択肢", () => {
+  it.each([
+    {
+      name: "Codex がつながっていなければ文を添え、つながったら文を消す",
+      before: [connection("claude_code", "connected"), connection("codex", "disconnected")],
+      after: [connection("claude_code", "connected"), connection("codex", "connected")],
+      wantBefore: [undefined, disconnectedAgentText],
+      wantAfter: [undefined, undefined],
+    },
+    {
+      name: "Claude Code がつないでいる途中なら文を添え、つながっていなくなった Codex にも文を添え直す",
+      before: [connection("claude_code", "connecting"), connection("codex", "connected")],
+      after: [connection("claude_code", "connected"), connection("codex", "disconnected")],
+      wantBefore: [disconnectedAgentText, undefined],
+      wantAfter: [undefined, disconnectedAgentText],
+    },
+  ])("$name", ({ before, after, wantBefore, wantAfter }) => {
+    const { hook, rerender } = renderForm({ connections: before });
+    expect(hook().agentChoices.map((choice) => choice.description)).toEqual(wantBefore);
+    rerender({ connections: after });
+    expect(hook().agentChoices.map((choice) => choice.description)).toEqual(wantAfter);
   });
 });

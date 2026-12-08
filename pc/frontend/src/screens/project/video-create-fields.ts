@@ -1,8 +1,10 @@
 import type {
+  AgentConnectionResponse,
   AppSettingResponse,
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { isAgent } from "../../agents";
+import { toConnectionState } from "../../agent-connection";
+import { agents, isAgent } from "../../agents";
 import type { Agent } from "../../agents";
 import { errorCode, errorMessage } from "../../error-messages";
 import type { TemplateKind } from "../templates/template-fields";
@@ -16,6 +18,19 @@ export type { Agent } from "../../agents";
 export function initialAgent(settings: readonly AppSettingResponse[]): Agent {
   const value = settings.find((s) => s.key === "default_agent")?.value;
   return isAgent(value) ? value : "claude_code";
+}
+
+// つながっていない AI に添える文（ui.md の「つながっていないAIには「つながっていません（待ちに入ります）」と示す」）
+export const disconnectedAgentText = "つながっていません（待ちに入ります）";
+
+// 作成の AI の選択肢。つながっていない（つないでいる途中を含む）AI には、名前の下に disconnectedAgentText を添える。
+// 作成キューの「AIを変える」と同じく選ぶことはでき、つながりを読めていない AI には何も添えない
+export function agentChoices(connections: readonly AgentConnectionResponse[]) {
+  return agents.map((agent) => {
+    const found = connections.find((c) => c.agent === agent.value);
+    const disconnected = found !== undefined && toConnectionState(found.state) !== "connected";
+    return { value: agent.value, label: agent.label, description: disconnected ? disconnectedAgentText : undefined };
+  });
 }
 
 // 選べるテンプレートは、その種類（元の動画用か派生用）の保存済みだけ（下書きは保存するまで作るときの選択肢に出さない。basic-design 5.5）

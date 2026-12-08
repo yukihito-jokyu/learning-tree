@@ -1,10 +1,12 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
+  AgentConnectionResponse,
   AppSettingResponse,
   ProjectResponse,
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { disconnectedAgentText } from "./video-create-fields";
 import type { VideoCutField } from "./video-cut-fields";
 import type { VideoCutValues } from "./use-video-cut-form";
 import { useVideoCutForm } from "./use-video-cut-form";
@@ -21,6 +23,7 @@ type Props = {
   project?: ProjectResponse;
   templates?: TemplateResponse[];
   settings?: AppSettingResponse[];
+  connections?: AgentConnectionResponse[];
   startMs?: number;
   error?: unknown;
   dialogOpen?: boolean;
@@ -46,7 +49,7 @@ function renderForm(props: Props = {}) {
       startMs: rest.startMs ?? playingMs,
       templates: rest.templates ?? templates,
       settings: rest.settings ?? [],
-      connections: [],
+      connections: rest.connections ?? [],
       error,
       onSubmit: (values) => {
         sent.push(values);
@@ -63,12 +66,12 @@ function renderForm(props: Props = {}) {
         <input aria-label="用語" ref={termRef} />
         <input aria-label="時刻" ref={timeRef} />
         <select aria-label="テンプレート" ref={templateRef} />
-        <select aria-label="作成のAI" ref={agentRef} />
+        <input type="radio" aria-label="作成のAI" ref={agentRef} />
         <select aria-label="モデル" ref={modelRef} />
       </dialog>
     );
   }
-  render(<Harness {...props} />);
+  const view = render(<Harness {...props} />);
   const hook = () => {
     if (latest.current === null) {
       throw new Error("フックが動いていない");
@@ -86,7 +89,16 @@ function renderForm(props: Props = {}) {
       await hook().submit();
     });
   };
-  return { hook, submit, sent, answer, invalidCount: () => invalidCount };
+  return {
+    hook,
+    submit,
+    sent,
+    answer,
+    invalidCount: () => invalidCount,
+    rerender: (next: Props) => {
+      view.rerender(<Harness {...next} />);
+    },
+  };
 }
 
 describe("useVideoCutForm の初めの値", () => {
@@ -178,5 +190,36 @@ describe("useVideoCutForm の送る", () => {
 
     expect(hook().bannerText).not.toBeNull();
     expect(hook().termError).toBeUndefined();
+  });
+});
+
+const connection = (agent: string, state: string): AgentConnectionResponse => ({
+  agent,
+  state,
+  reason: "",
+  models: [],
+});
+
+describe("useVideoCutForm の作成の AI の選択肢", () => {
+  it.each([
+    {
+      name: "Codex がつながっていなければ文を添え、つながったら文を消す",
+      before: [connection("claude_code", "connected"), connection("codex", "disconnected")],
+      after: [connection("claude_code", "connected"), connection("codex", "connected")],
+      wantBefore: [undefined, disconnectedAgentText],
+      wantAfter: [undefined, undefined],
+    },
+    {
+      name: "Claude Code がつないでいる途中なら文を添え、つながっていなくなった Codex にも文を添え直す",
+      before: [connection("claude_code", "connecting"), connection("codex", "connected")],
+      after: [connection("claude_code", "connected"), connection("codex", "disconnected")],
+      wantBefore: [disconnectedAgentText, undefined],
+      wantAfter: [undefined, disconnectedAgentText],
+    },
+  ])("$name", ({ before, after, wantBefore, wantAfter }) => {
+    const { hook, rerender } = renderForm({ connections: before });
+    expect(hook().agentChoices.map((choice) => choice.description)).toEqual(wantBefore);
+    rerender({ connections: after });
+    expect(hook().agentChoices.map((choice) => choice.description)).toEqual(wantAfter);
   });
 });

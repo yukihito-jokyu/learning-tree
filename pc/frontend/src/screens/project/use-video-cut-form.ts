@@ -62,13 +62,16 @@ export function useVideoCutForm({
   const [term, setTerm] = useState("");
   const [time, setTime] = useState(() => formatPlayTime(startMs));
   const [templateId, setTemplateId] = useState(() => initialTemplateId(choices, project.defaultDeriveTemplateId));
-  const { agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(settings, connections);
+  const { agentChoices, agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(
+    settings,
+    connections,
+  );
   // 送る前の検査をしたか。した後は、直すたびに欄の下の文を直す
   const [checked, setChecked] = useState(false);
   const termInput = useRef<HTMLInputElement | null>(null);
   const timeRef = useRef<HTMLInputElement>(null);
   const templateRef = useRef<HTMLSelectElement>(null);
-  const agentRef = useRef<HTMLSelectElement>(null);
+  const agentRef = useRef<HTMLInputElement>(null);
   const modelRef = useRef<HTMLSelectElement>(null);
 
   // 用語の欄に付ける ref。開いたときに用語の欄へ移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
@@ -115,6 +118,7 @@ export function useVideoCutForm({
     cutTimeMs,
     templateId,
     changeTemplateId: setTemplateId,
+    agentChoices,
     agent,
     changeAgent,
     modelChoices,
