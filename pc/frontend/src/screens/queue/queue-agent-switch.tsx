@@ -7,7 +7,8 @@ import { disconnectedNoteText, unchangedNoteText, useQueueAgentSwitch } from "./
 
 // 待ちの依頼の「AIを変える」のボタンとモーダル。デザインの Queue.dc.html にはこの操作が無いので、
 // 同じ右の枠の「指示文を直す」のボタンとモーダル（説明・欄・注記・やめると保存する）の形にそろえた。
-// 欄は、選択肢が2つなので SegmentedControl にする（rules 3.1）。選択肢には、それぞれのつながりの状態を名前の下に添える。今と同じ AI のときは「保存する」を押せなくし、押せない理由の文を aria-describedby で結ぶ。
+// 欄は、選択肢が2つなので SegmentedControl にする（rules 3.1）。前の Radio の legend と同じく上に「作成のAI」と見せ、読み上げの名前は
+// SegmentedControl の legend に任せる。選択肢には、それぞれのつながりの状態を名前の下に添える。今と同じ AI のときは「保存する」を押せなくし、押せない理由の文を aria-describedby で結ぶ。
 // モーダルは外側を押しても閉じない（Esc と「やめる」で閉じる）。判断は use-queue-agent-switch.ts
 export function QueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
   const {
@@ -65,6 +66,9 @@ export function QueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
           >
             {error === null ? null : <Banner kind="destructive" title={error.title} description={error.description} />}
             <div ref={choiceRef} className="flex flex-col gap-2">
+              <span aria-hidden="true" className="text-caption font-bold text-foreground">
+                作成のAI
+              </span>
               <SegmentedControl
                 legend="作成のAI"
                 name={`agent-${request.id}`}
