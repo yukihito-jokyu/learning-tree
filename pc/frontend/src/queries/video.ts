@@ -1,10 +1,11 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import type {
   DeleteVideoRequest,
   ExportVideoRequest,
   RenameVideoRequest,
   ReparentVideoRequest,
   RestoreVideoRequest,
+  VideoResponse,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { VideoService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { requestKeys } from "./request";
@@ -28,6 +29,55 @@ export function videoListQueryOptions(projectId: string) {
       return res?.items ?? [];
     },
   });
+}
+
+// 画面の画像の種類（設計書の「記録を読み取る」の op=image の image_kind）
+export type VideoImageKind = "start" | "cut";
+
+// 画面の画像のキー。画像の名前は写る中身が変わると変わるので、名前をキーに入れ、名前が同じ間は読み直さない。
+// 知らせ map_changed で取り直す ["video"] の外に置き、マップを読み直すたびに画像を読み直さない（作業役の案（人の確認待ち、#199））
+export const videoImageKeys = {
+  image: (videoId: string, kind: VideoImageKind, name: string) => ["video-image", videoId, kind, name] as const,
+};
+
+// 動画の始まりか切り出し点の画面の画像を、img の src に入れる data: の住所にして読む（op=image）。
+// 画像が無いと中核が答えたときは、読み直さずに画像の場所に題を出す（失敗の文は出さない）
+export function videoImageQueryOptions(videoId: string, kind: VideoImageKind, name: string) {
+  return queryOptions({
+    queryKey: videoImageKeys.image(videoId, kind, name),
+    queryFn: async () => {
+      const res = await VideoService.GetImage({ videoId, kind });
+      if (res === null) {
+        throw new Error("画像の答えが空だった");
+      }
+      return `data:image/jpeg;base64,${res.jpeg}`;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+}
+
+// 一覧の動画が持っている画面の画像（op=map の startImage・cutImage が null でないもの）を読み、動画と種類から画像の住所を引く関数を
+// 返す。まだ読めていない・読めなかった・持っていない画像は null で、画面は画像の場所に題を出す
+export function useVideoImages(videos: VideoResponse[]): (videoId: string, kind: VideoImageKind) => string | null {
+  const wanted = videos.flatMap((video) =>
+    (
+      [
+        ["start", video.startImage],
+        ["cut", video.cutImage],
+      ] as const
+    ).flatMap(([kind, name]) => (name === null ? [] : [{ videoId: video.id, kind, name }])),
+  );
+  const results = useQueries({
+    queries: wanted.map(({ videoId, kind, name }) => videoImageQueryOptions(videoId, kind, name)),
+  });
+  const sources = new Map(
+    wanted.map(({ videoId, kind }, index) => [`${videoId}:${kind}`, results[index]?.data ?? null]),
+  );
+  function imageOf(videoId: string, kind: VideoImageKind): string | null {
+    return sources.get(`${videoId}:${kind}`) ?? null;
+  }
+  return imageOf;
 }
 
 // 動画の題を変える。結果がどうであれマップを読み直す（ui.md の「答えでマップを読み直す」。

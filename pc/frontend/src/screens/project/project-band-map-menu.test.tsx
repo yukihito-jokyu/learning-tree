@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { ProjectBandMap } from "./project-band-map";
 
+// 画面の画像がまだ無いマップ（帯の始まりと切り出し点に題と用語を出す）
+const noImages = () => null;
+
 // 帯の「…」の項目（書き出す・付け替える）のテスト。project-band-map.test.tsx が lint の行の上限を超えるので分けた
 
 afterEach(cleanup);
@@ -32,6 +35,8 @@ const root: VideoResponse = {
   failed: false,
   revision: 0,
   collapsed: false,
+  startImage: null,
+  cutImage: null,
 };
 
 const menuHandler = () => vi.fn<(video: VideoResponse) => void>();
@@ -46,6 +51,7 @@ describe("ProjectBandMap の「…」", () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[{ ...root, state: "making", durationMs: 0 }]}
         playingId={undefined}
         positionMs={0}
@@ -76,6 +82,7 @@ describe("ProjectBandMap の付け替え", () => {
     const user = userEvent.setup();
     render(
       <ProjectBandMap
+        imageOf={noImages}
         videos={[root, derived, making]}
         playingId={undefined}
         positionMs={0}

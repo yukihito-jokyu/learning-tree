@@ -3,7 +3,7 @@ import { ErrorState } from "@learning-tree/ui/components/error-state";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { CircleAlertIcon } from "@learning-tree/ui/icons/circle-alert";
 import { errorMessage } from "../../error-messages";
-import { videoListQueryOptions } from "../../queries/video";
+import { useVideoImages, videoListQueryOptions } from "../../queries/video";
 import { ProjectMap } from "./project-map";
 import { ProjectPlayer } from "./project-player";
 import type { ProjectPlayerProps } from "./project-player";
@@ -16,6 +16,8 @@ export function ProjectVideos({ project }: Pick<ProjectPlayerProps, "project">) 
   const { data, error, isPending, refetch } = useQuery(videoListQueryOptions(project.id));
   const watched = useWatchedRange(project.id);
   const player = useVideoPlayer({ onPosition: watched.observe, onLeave: watched.leave });
+  // 帯に重ねる画面の画像。一覧を読む前は何も読まない
+  const imageOf = useVideoImages(data ?? []);
 
   if (isPending) {
     return <Skeleton className="aspect-video w-full" />;
@@ -42,6 +44,7 @@ export function ProjectVideos({ project }: Pick<ProjectPlayerProps, "project">) 
         playingId={player.videoId}
         positionMs={player.positionMs}
         watchedOf={watched.watchedOf}
+        imageOf={imageOf}
         onPlay={(video, startMs) => {
           player.play(video, startMs);
         }}
