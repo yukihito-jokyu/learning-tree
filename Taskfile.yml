@@ -52,6 +52,7 @@ tasks:
     # 一時のフォルダに作って比べる。その場で作り直さないのは、-clean=true が bindings を一度消し、同時に動く画面のテストが読めなくなるため
     # wails3 は pc/go.mod の版を go run で動かす（AGENTS.md の wails3 の例外）
     # CGO_ENABLED=0 にしないと、Linux では Wails が gtk4 と webkitgtk を求めて Go の包みを読めない。macOS でも出力は変わらない
+    # purego の札を付けると、CGO_ENABLED=0 で Wails の包みの型が読めないことから出る警告が消える。警告が出たら pc の側の誤り
     # main が embed する frontend/dist が無くても出力は変わらないので、画面のビルドを待たない
     dir: pc
     env:
@@ -62,9 +63,9 @@ tasks:
         out=$(mktemp -d)
         trap 'rm -rf "$out"' EXIT
         version=$(go list -m github.com/wailsapp/wails/v3 | cut -d ' ' -f 2)
-        go run "github.com/wailsapp/wails/v3/cmd/wails3@$version" generate bindings -clean=true -ts -i -silent -d "$out"
+        go run "github.com/wailsapp/wails/v3/cmd/wails3@$version" generate bindings -f '-tags purego' -clean=true -ts -i -d "$out"
         if ! diff -r frontend/bindings "$out"; then
-          echo "bindings が Go の型と合わない。cd pc && wails3 generate bindings -clean=true -ts -i で作り直す" >&2
+          echo "bindings が Go の型と合わない。wails3 $version で作り直す（版は wails3 version で確かめる）: cd pc && wails3 generate bindings -clean=true -ts -i" >&2
           exit 1
         fi
 
