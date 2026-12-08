@@ -218,6 +218,65 @@ func TestTemplateRepository_List(t *testing.T) {
 	}
 }
 
+func TestTemplateRepository_ListUsages(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name          string
+		asDefault     bool     // 依頼を出したテンプレートを、別のプロジェクトの既定（元の動画用）にするか
+		requestStates []string // 依頼を出したテンプレートを使った依頼ごとの状態
+		want          usecase.TemplateUsage
+	}{
+		{
+			name:          "取り消し済みの依頼は数えず、ほかの状態の依頼を数える",
+			requestStates: []string{"waiting", "running", "done", "failed", "canceled"},
+			want:          usecase.TemplateUsage{UseCount: 4},
+		},
+		{
+			name:          "どれかのプロジェクトの既定なら IsDefault にする",
+			asDefault:     true,
+			requestStates: []string{"done"},
+			want:          usecase.TemplateUsage{IsDefault: true, UseCount: 1},
+		},
+		{
+			name:          "取り消し済みの依頼だけなら0回",
+			requestStates: []string{"canceled"},
+			want:          usecase.TemplateUsage{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := openDB(t, 0)
+			migrateApp(t, db)
+
+			repo := NewTemplateRepository(db)
+			unused := createTemplate(t, repo, template.KindDerive, now)
+
+			used := tt.want
+			used.TemplateID = createUsedTemplate(t, db, tt.requestStates, tt.asDefault, now)
+
+			got, err := repo.ListUsages(t.Context())
+			if err != nil {
+				t.Fatalf("ListUsages() error = %v", err)
+			}
+
+			want := []usecase.TemplateUsage{used, {TemplateID: unused.ID()}}
+			slices.SortFunc(want, func(a, b usecase.TemplateUsage) int {
+				return strings.Compare(a.TemplateID.String(), b.TemplateID.String())
+			})
+
+			if !slices.Equal(got, want) {
+				t.Errorf("ListUsages() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 func TestTemplateRepository_Delete(t *testing.T) {
 	t.Parallel()
 
@@ -414,6 +473,34 @@ func snapshot(tp *template.Template) templateSnapshot {
 
 func reconstructTemplateRow(tp *template.Template) *template.Template {
 	return template.Reconstruct(snapshot(tp).record)
+}
+
+// createUsedTemplate は、保存済みの元の動画用のテンプレートを足し、それを使った依頼を states の状態ごとに1つずつ足す
+// （states は1つ以上）。asDefault なら、それを元の動画用の既定にした別のプロジェクトも足す。足したテンプレートの ID を返す。
+func createUsedTemplate(t *testing.T, db *sql.DB, states []string, asDefault bool, now time.Time) template.ID {
+	t.Helper()
+
+	first := createRootRequest(t, db, "第1回", 1, now)
+	setRequestState(t, db, first.request.ID(), states[0])
+
+	for i, state := range states[1:] {
+		f := createRootRequestIn(t, db, first, "続き", int64(i+2))
+		setRequestState(t, db, f.request.ID(), state)
+	}
+
+	if asDefault {
+		d, err := project.NewDefaultTemplates(first.template, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		p := newProjectWith(t, "既定のプロジェクト", d, now)
+		if err := NewProjectRepository(db).Create(t.Context(), p); err != nil {
+			t.Fatalf("プロジェクトの Create() error = %v", err)
+		}
+	}
+
+	return first.template.ID()
 }
 
 // createTemplate は、空の下書きを作って足す。

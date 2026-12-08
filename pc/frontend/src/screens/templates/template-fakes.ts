@@ -61,6 +61,8 @@ export function template(fields: Partial<TemplateResponse> & Pick<TemplateRespon
     state: "draft",
     revision: 1,
     updatedAt: 0,
+    isDefault: false,
+    useCount: 0,
     ...fields,
   };
 }

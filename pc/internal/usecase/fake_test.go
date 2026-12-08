@@ -383,6 +383,8 @@ type fakeTemplateRepository struct {
 	updateErr      error // 設定すると Update がこのエラーを返す
 	createErr      error // 設定すると Create がこのエラーを返す
 	deleteErr      error // 設定すると Delete がこのエラーを返す
+	usages         []TemplateUsage
+	usagesErr      error // 設定すると ListUsages がこのエラーを返す
 }
 
 func (r *fakeTemplateRepository) Create(_ context.Context, t *template.Template) error {
@@ -462,6 +464,14 @@ func (r *fakeTemplateRepository) Delete(_ context.Context, id template.ID) error
 	}
 
 	return nil
+}
+
+func (r *fakeTemplateRepository) ListUsages(context.Context) ([]TemplateUsage, error) {
+	if r.usagesErr != nil {
+		return nil, r.usagesErr
+	}
+
+	return r.usages, nil
 }
 
 // reconstructTemplateCopy は、t と同じ値の別のテンプレートを作る。

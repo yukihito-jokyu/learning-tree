@@ -462,30 +462,58 @@ func TestTemplateUsecase_List(t *testing.T) {
 	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	draft := reconstructTemplate(template.NewID(), template.StateDraft, base)
 	saved := reconstructTemplate(template.NewID(), template.StateSaved, base)
+	savedOut := TemplateOutput{
+		ID: saved.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
+		Body: "前の本文", State: "saved", Revision: 1, UpdatedAt: base,
+	}
+	draftOut := TemplateOutput{
+		ID: draft.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
+		Body: "前の本文", State: "draft", Revision: 1, UpdatedAt: base,
+	}
 
 	tests := []struct {
-		name    string
-		saved   []*template.Template
-		repoErr error
-		want    []TemplateOutput
-		wantErr error
+		name      string
+		saved     []*template.Template
+		usages    []TemplateUsage
+		repoErr   error
+		usagesErr error
+		want      []TemplateListItemOutput
+		wantErr   error
 	}{
-		{name: "1つも無ければ空", want: []TemplateOutput{}},
+		{name: "1つも無ければ空", want: []TemplateListItemOutput{}},
 		{
 			name:  "記録の順のまま、下書きと保存済みの両方を、直す欄の中身と版とともに返す",
 			saved: []*template.Template{saved, draft},
-			want: []TemplateOutput{
-				{
-					ID: saved.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
-					Body: "前の本文", State: "saved", Revision: 1, UpdatedAt: base,
-				},
-				{
-					ID: draft.ID().String(), Kind: "root", Name: "前の名前", Description: "前の説明", LengthLabel: "3分",
-					Body: "前の本文", State: "draft", Revision: 1, UpdatedAt: base,
-				},
+			want:  []TemplateListItemOutput{{TemplateOutput: savedOut}, {TemplateOutput: draftOut}},
+		},
+		{
+			name:  "既定か・使った回数を、ID の合うテンプレートに付ける",
+			saved: []*template.Template{saved, draft},
+			usages: []TemplateUsage{
+				{TemplateID: draft.ID()},
+				{TemplateID: saved.ID(), IsDefault: true, UseCount: 9},
+			},
+			want: []TemplateListItemOutput{
+				{TemplateOutput: savedOut, IsDefault: true, UseCount: 9},
+				{TemplateOutput: draftOut},
+			},
+		},
+		{
+			name:   "使い方の記録に無いテンプレートは、既定でなく0回とする",
+			saved:  []*template.Template{saved, draft},
+			usages: []TemplateUsage{{TemplateID: saved.ID(), UseCount: 2}},
+			want: []TemplateListItemOutput{
+				{TemplateOutput: savedOut, UseCount: 2},
+				{TemplateOutput: draftOut},
 			},
 		},
 		{name: "記録を読めなければエラーを包んで返す", repoErr: errFake, wantErr: errFake},
+		{
+			name:      "既定か・使った回数を読めなければエラーを包んで返す",
+			saved:     []*template.Template{saved},
+			usagesErr: errFake,
+			wantErr:   errFake,
+		},
 	}
 
 	for _, tt := range tests {
@@ -493,7 +521,9 @@ func TestTemplateUsecase_List(t *testing.T) {
 			t.Parallel()
 
 			uc := NewTemplateUsecase(
-				&fakeTemplateRepository{templates: tt.saved, err: tt.repoErr},
+				&fakeTemplateRepository{
+					templates: tt.saved, err: tt.repoErr, usages: tt.usages, usagesErr: tt.usagesErr,
+				},
 				&fakeProjectRepository{},
 				fakeTxManager{},
 			)
