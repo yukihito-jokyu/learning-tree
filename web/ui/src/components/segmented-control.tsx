@@ -19,7 +19,8 @@ type SegmentedControlProps<T extends string> = {
   options: ReadonlyArray<SegmentedControlOption<T>>;
   value: T;
   onValueChange: (value: T) => void;
-  // 台の下に出す誤りの文。空か無ければ出さない。出すときは radiogroup に aria-invalid、各選択肢に aria-describedby で結ぶ
+  // 台の下に出す誤りの文。空か無ければ出さない。出すときは radiogroup に aria-invalid、各選択肢に aria-describedby で結ぶ。
+  // 誤りの文は台（fieldset）の次の兄弟に置くので、使う側は縦に並べる入れ物（flex-col など）で包む
   error?: string;
   // 選ばれている選択肢の radio に付く。誤りの後にこの欄へフォーカスを戻すのに使う
   ref?: Ref<HTMLInputElement>;
