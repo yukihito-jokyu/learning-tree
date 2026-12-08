@@ -804,7 +804,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 }
 
 // wantImages は、動画の中身を作り終えたら（書き出しのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
-// （作業役の案（人の確認待ち、#199））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
+// （人が決めた（2026-12-08、PR #221 の質問で答えた））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
 func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID string) {
 	if o.kind == outcomeDone && claimed.Kind() != request.KindExport {
 		w.clients.Images.WantImages(projectID)

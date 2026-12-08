@@ -35,7 +35,7 @@ export function videoListQueryOptions(projectId: string) {
 export type VideoImageKind = "start" | "cut";
 
 // 画面の画像のキー。画像の名前は写る中身が変わると変わるので、名前をキーに入れ、名前が同じ間は読み直さない。
-// 知らせ map_changed で取り直す ["video"] の外に置き、マップを読み直すたびに画像を読み直さない（作業役の案（人の確認待ち、#199））
+// 知らせ map_changed で取り直す ["video"] の外に置き、マップを読み直すたびに画像を読み直さない（人が決めた（2026-12-08、PR #221 の質問で答えた））
 export const videoImageKeys = {
   image: (videoId: string, kind: VideoImageKind, name: string) => ["video-image", videoId, kind, name] as const,
 };

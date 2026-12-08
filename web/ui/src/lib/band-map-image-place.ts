@@ -1,4 +1,4 @@
-// 帯に重ねる画面の画像の大きさと置き場所（デザインの BandMapD の「画面も表示」の段。作業役の案（人の確認待ち、#199））。
+// 帯に重ねる画面の画像の大きさと置き場所（デザインの BandMapD の「画面も表示」の段。人が決めた（2026-12-08、PR #221 の質問で答えた））。
 // 始まりは 192×108、切り出し点は 128×72 で、始まりを大きく出す（F011 の2）
 export const startImageSize = { width: 192, height: 108 } as const;
 export const cutImageSize = { width: 128, height: 72 } as const;

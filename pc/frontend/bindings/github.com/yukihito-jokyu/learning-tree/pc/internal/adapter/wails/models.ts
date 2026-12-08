@@ -714,7 +714,7 @@ export interface VideoListResponse {
  * Revision は op=map の項目の revision。題を変えるとき（「動画の題を変える」の expected_revision）に送る。
  * Collapsed は op=map の項目の collapsed。この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生を隠す）。
  * StartImage・CutImage は op=map の項目の start_image・cut_image。持っている始まりと切り出し点の画面の画像の名前で、無ければ null。
- * 名前は画像に写る中身が変わると変わるので、画面は名前を画像を読む鍵にし、画像は op=image（GetImage）で読む（作業役の案（人の確認待ち、#199））。
+ * 名前は画像に写る中身が変わると変わるので、画面は名前を画像を読む鍵にし、画像は op=image（GetImage）で読む（人が決めた（2026-12-08、PR #221 の質問で答えた））。
  */
 export interface VideoResponse {
     "id": string;

@@ -22,7 +22,7 @@ type VideoImageOutput struct {
 }
 
 // imageSpot は、1本の動画の1種類の画面の画像の、名前・置き場所と撮り方。
-// 置き場所は、その動画のフォルダの out/stills/ の下（作業役の案（人の確認待ち、#199））。
+// 置き場所は、その動画のフォルダの out/stills/ の下（人が決めた（2026-12-08、PR #221 の質問で答えた））。
 // 撮るデッキは、始まりなら自分、切り出し点なら切り出し元のフォルダで、atMs はそのデッキの中の時刻。
 type imageSpot struct {
 	videoID video.ID
@@ -135,7 +135,7 @@ func (uc *VideoUsecase) GetImage(ctx context.Context, in GetVideoImageInput) (*V
 }
 
 // listImages は、一覧（op=map）の動画に、持っている画面の画像の名前を付ける。足りない画像があれば、画面の画像の処理役に
-// 撮るよう頼む（作業役の案（人の確認待ち、#199）。前からある完了の動画と、撮れなかった画像と、付け替えや手直しで名前が変わった
+// 撮るよう頼む（人が決めた（2026-12-08、PR #221 の質問で答えた）。前からある完了の動画と、撮れなかった画像と、付け替えや手直しで名前が変わった
 // 画像を、マップを読んだときに撮り直す）。画像があるかを確かめられないときは、無いとして題を出し、処理役に任せる。
 func (uc *VideoUsecase) listImages(
 	ctx context.Context,
