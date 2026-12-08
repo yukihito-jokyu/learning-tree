@@ -36,8 +36,10 @@ export function TemplateWorkspace({ templates, edits, onCreate }: TemplateWorksp
     },
   });
 
+  // 行を選ぶ・複製した写しを選ぶ。写しは元と同じ種類なので、どちらも今の種類を住所に持つ。
+  // 選んだテンプレートが無くなっても（TEMPLATE_NOT_FOUND の後の読み直しなど）、見ていた種類の一覧から選び直すため
   const select = (templateId: string) => {
-    void navigate({ search: { templateId } });
+    void navigate({ search: { templateId, kind } });
   };
 
   return (

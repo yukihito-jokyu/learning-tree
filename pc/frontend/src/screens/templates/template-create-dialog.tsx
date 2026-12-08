@@ -28,7 +28,7 @@ type TemplateCreateDialogProps = {
   // 編集の欄に保存していない変更があるテンプレートの ID と欄の名前。その下書きには名前を入れない
   editedNames: ReadonlyMap<string, string>;
   // 名前まで入れて作り終えたときに、その ID で呼ぶ
-  onCreated: (templateId: string) => void;
+  onCreated: (templateId: string, kind: TemplateKind) => void;
   // 「やめる」・「閉じる」・Esc で呼ぶ
   onClose: () => void;
 };

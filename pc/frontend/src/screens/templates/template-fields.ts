@@ -5,10 +5,10 @@ import { codeMessage } from "../../error-messages";
 export type TemplateKind = "root" | "derive";
 
 // 並びはデザインの Templates.dc.html どおり派生用を先にする。最初のものを、種類を選んでいないときに出す
-export const templateKinds: ReadonlyArray<{ value: TemplateKind; label: string }> = [
+export const templateKinds = [
   { value: "derive", label: "派生用" },
   { value: "root", label: "元の動画用" },
-];
+] as const satisfies ReadonlyArray<{ value: TemplateKind; label: string }>;
 
 export function isTemplateKind(value: unknown): value is TemplateKind {
   return templateKinds.some((kind) => kind.value === value);

@@ -39,7 +39,14 @@ describe("pickTemplate", () => {
       wantSelected: "a",
     },
     {
-      name: "選んだテンプレートが無くなっていれば、種類を選んでいないときと同じく派生用を出す",
+      name: "種類を選んでいて、選んだテンプレートが無くなっていれば、その種類の最初の1つを出す",
+      templates,
+      search: { templateId: "gone", kind: "root" },
+      wantKind: "root",
+      wantSelected: "a",
+    },
+    {
+      name: "種類を持たない住所で、選んだテンプレートが無くなっていれば、種類の切り替えの最初の派生用を出す",
       templates,
       search: { templateId: "gone" },
       wantKind: "derive",

@@ -29,14 +29,17 @@ type Props = { templates: readonly TemplateResponse[]; editedNames?: ReadonlyMap
 // フックの今の答えを外へ出し、名前の欄（フォーカスの行き先）と、欄に結んだ誤りの文だけを置く
 function renderCreate(props: Props) {
   const created: string[] = [];
+  // 作り終えたときに受け取った種類。テンプレートの画面は、この種類を住所に入れる
+  const createdKinds: string[] = [];
   const latest: { current: Create | null } = { current: null };
   function Harness({ templates, editedNames }: Props) {
     latest.current = useTemplateCreate({
       initialKind: "root",
       templates,
       editedNames: editedNames ?? new Map(),
-      onCreated: (id) => {
+      onCreated: (id, kind) => {
         created.push(id);
+        createdKinds.push(kind);
       },
     });
     const { nameRef, nameError } = latest.current;
@@ -73,6 +76,7 @@ function renderCreate(props: Props) {
     hook,
     submit,
     created,
+    createdKinds,
     rerender: (next: Props) => {
       view.rerender(<Harness {...next} />);
     },
@@ -147,10 +151,10 @@ describe("useTemplateCreate の作って名前を入れる", () => {
     });
   }
 
-  it("選び直した種類で下書きを作る", async () => {
+  it("選び直した種類で下書きを作り、作り終えたらその種類を知らせる", async () => {
     answer("Create", { templateId: "new", revision: 1, state: "draft" });
     answer("UpdateDraft", { templateId: "new", revision: 2, state: "draft" });
-    const { hook, submit } = renderCreate({ templates: [template({ id: "d1" })] });
+    const { hook, submit, created, createdKinds } = renderCreate({ templates: [template({ id: "d1" })] });
 
     act(() => {
       hook().changeKind("derive");
@@ -158,6 +162,8 @@ describe("useTemplateCreate の作って名前を入れる", () => {
     await submit(" 解説 ");
 
     expect(serviceCalls).toEqual([{ op: "Create", request: { kind: "derive" } }, saveDraft("new", 1)]);
+    expect(created).toEqual(["new"]);
+    expect(createdKinds).toEqual(["derive"]);
   });
 
   it("種類でない値は選ばない", () => {
