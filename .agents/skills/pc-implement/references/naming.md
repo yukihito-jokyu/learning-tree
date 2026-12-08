@@ -277,7 +277,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `VIDEO_INVALID_CUT_TIME_MS` | `video.ErrInvalidCutTimeMs`（派生を頼むときの切り出し点が無いか、0 未満か、切り出し元の長さ以上） | 時刻が動画の長さの外です。 |
 | `VIDEO_INVALID_PARENT_VIDEO_ID` | `video.ErrInvalidParentVideoID`（派生を頼むときの切り出し元の ID の形が違う） | 切り出し元の動画が見つかりませんでした。 |
 | `PARENT_DELETED` | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成の、作る動画か切り出し元が無いか削除済み） | 切り出し元の動画が削除されています。 |
-| `PARENT_DELETED`（もう一度試す。元の動画の作成・書き出し） | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。派生の作成でない依頼の、対象の動画が無いか削除済み。断ることは人が決めた（2026-12-08、#215）） | 動画が削除されています。（画面の `videoDeletedText`。切り出し元の無い依頼なので、共通の文の「切り出し元」を名指さない） |
+| `PARENT_DELETED`（もう一度試す。派生の作成でない、対象の動画が要る依頼） | 設計書の「失敗した依頼をもう一度試す」（`usecase.ErrParentDeleted`。元の動画の作成・書き出しなどの、対象の動画が無いか削除済み。削除済みの動画の依頼を断ることは人が決めた（2026-12-08、#215）。このコードを使うこと・当てる種類・文は作業役の案で、人の確認待ち） | 動画が削除されています。（画面の `videoDeletedText`。切り出し元の無い依頼なので、共通の文の「切り出し元」を名指さない） |
 | `VIDEO_INVALID_VIDEO_ID` | `video.ErrInvalidVideoID` | —（再生の枠の住所の誤り。動画のファイルを配る部品が 404 にし、画面に出さない） |
 | `VIDEO_NOT_FOUND` | `video.ErrNotFound` | —（同じ。404 にする） |
 | `VIDEO_NOT_FOUND`（動画の題を変える） | 設計書の「動画の題を変える」（IF008）の動画の有無（`video.ErrNotFound`。削除済みの動画も同じ） | 動画が見つかりませんでした。（題は `PROJECT_NOT_FOUND`・`TEMPLATE_NOT_FOUND`・`REQUEST_NOT_FOUND` と同じ形。説明の文「削除されたかもしれません。閉じて、マップを確かめてください。」は人が決めた（2026-12-07、PR #201）） |
@@ -407,6 +407,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `request.Format`（`FormatMP4`）・`ParseFormats`・`Format.OutputPath` | domain/request の、書き出しの形式（設計書の「書き出しを頼む」の formats の値）と、境界の formats を読む関数と、動画のフォルダの中の出力のファイル（`out/<フォルダ名>.mp4`） | 人が決めた（2026-12-08、PR #214） |
 | `request.Export`・`NewExport`・`Request.CompleteExport`・`Request.Formats`・`Request.Outputs`（`Record.Formats`・`Record.Outputs`） | domain/request の、書き出しの依頼を作る値と関数、書き出し終えて完了にする操作、形式（requests.params_json の `formats`）と書き出したファイルの場所（requests.result_json の `outputs`） | 人が決めた（2026-12-08、PR #214） |
 | `Request.MakesVideo`・`Request.FirstStage` | domain/request の、動画を作る依頼か（取り消しで作成中の動画を消すのはこの依頼だけ）と、作成の処理役が最初に置く段階（書き出しは `export`） | 人が決めた（2026-12-08、PR #214） |
+| `Request.NeedsTargetVideo`・`kindsWithTargetVideo` | domain/request の、対象の動画が残っていないと進められない種類か（動画を作る・書き出す・上げる・直す。youtube_update は false）。もう一度試すはこの種類の対象の動画が削除済みなら断る | 作業役の案（人の確認待ち、#215） |
 | `Video.MarkMP4Exported`・`Video.ContentRevision`・`Video.MP4Revision`（`Record.ContentRevision`・`Record.MP4Revision`）・`VideoRepository.UpdateMP4Revision` | domain/video の、MP4 を書き出した内容の版を写す操作と、data.md の videos の列 `content_revision`・`mp4_revision` の値と、それを書く port のメソッド | 列の名前は 1.1 から導いた。操作とメソッドの名前は人が決めた（2026-12-08、PR #214） |
 | `RequestExportRepository`（`MaxQueuePosition`・`Create`） | usecase の port の、動画の usecase が書き出しの依頼を足すときに使う依頼の記録 | 人が決めた（2026-12-08、PR #214）（`VideoDeletionRepository` にならった） |
 | `VideoClients`（`Folders`・`Waker`） | `NewVideoUsecase` の引数の、動画の usecase に渡す外とのつなぎをまとめた型（`RequestClients` と同じ形） | 人が決めた（2026-12-08、PR #214） |
