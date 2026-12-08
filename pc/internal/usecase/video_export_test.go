@@ -32,6 +32,15 @@ func TestVideoUsecase_Export(t *testing.T) {
 	}{
 		{name: "完了の動画の MP4 の書き出しを待ちの最後に入れる", videoID: ready.ID().String(), formats: []string{"mp4"}},
 		{
+			name:    "MP4 と PowerPoint の書き出しを、選んだ順のまま1つの依頼で入れる",
+			videoID: ready.ID().String(),
+			formats: []string{"pptx", "mp4"},
+		},
+		{
+			name: "3つ以上の形式は REQUEST_INVALID_FORMATS", videoID: ready.ID().String(),
+			formats: []string{"mp4", "pptx", "pptx"}, wantErr: request.ErrInvalidFormats,
+		},
+		{
 			name:    "動画の ID の形が違えば VIDEO_INVALID_VIDEO_ID",
 			videoID: "x",
 			formats: []string{"mp4"},
@@ -108,7 +117,7 @@ func TestVideoUsecase_Export(t *testing.T) {
 			}
 
 			sent.checkCreated(t, *got, fmt.Sprintf(
-				"%s %s export [mp4] waiting 5 %v %q", p.ID(), ready.ID(), now, "",
+				"%s %s export %v waiting 5 %v %q", p.ID(), ready.ID(), tt.formats, now, "",
 			))
 		})
 	}

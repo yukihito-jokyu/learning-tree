@@ -11,18 +11,22 @@ import (
 // Format は書き出しの形式。値は設計書の「書き出しを頼む」の formats と同じ文字列。
 type Format string
 
-// 書き出しの形式。PowerPoint（pptx）は、それを作る issue（#62）で足す。
+// 書き出しの形式。
 const (
 	// FormatMP4 は MP4。motion-deck の render で書き出す。
 	FormatMP4 Format = "mp4"
+	// FormatPPTX は PowerPoint。motion-deck の pptx で書き出す。
+	FormatPPTX Format = "pptx"
 )
 
 // outputFolder は、書き出したファイルを置く、動画のフォルダの中のフォルダ（motion-deck の render の既定の out/）。
 const outputFolder = "out"
 
-// formatExtensions は、書き出しの形式ごとの、出力のファイルの拡張子（設計書の「renderは既定でout/<フォルダ名>.mp4」）。
+// formatExtensions は、書き出しの形式ごとの、出力のファイルの拡張子
+// （設計書の「renderは既定でout/<フォルダ名>.mp4、pptxはout/<フォルダ名>.pptx」）。
 var formatExtensions = map[Format]string{
-	FormatMP4: ".mp4",
+	FormatMP4:  ".mp4",
+	FormatPPTX: ".pptx",
 }
 
 // Export は、書き出しの依頼を作るのに使う値。

@@ -23,7 +23,7 @@ type ProjectBandMapProps = {
   onRename: (video: VideoResponse) => void;
   // 「…」の「別の動画に付け替える」が選ばれた
   onReparent: (video: VideoResponse) => void;
-  // 「…」の「MP4を書き出す」が選ばれた
+  // 「…」の「MP4・PowerPointを書き出す」が選ばれた
   onExport: (video: VideoResponse) => void;
   // 「…」の「削除する」が選ばれた
   onDelete: (video: VideoResponse) => void;

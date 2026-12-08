@@ -111,6 +111,32 @@ describe("useVideoExport", () => {
     expect(navigations).toEqual([{ to: "/queue" }]);
   });
 
+  it("PowerPoint を足すと、選んだ順によらず選択肢の並びで両方を送る", async () => {
+    answerExport({ requestId: "r1" });
+    const { toggle, submit, get } = renderExport();
+
+    toggle("mp4");
+    toggle("pptx");
+    toggle("mp4");
+    expect(get().formats).toEqual(["mp4", "pptx"]);
+    await submit();
+
+    expect(exportedVideos).toEqual([{ videoId: "v1", formats: ["mp4", "pptx"] }]);
+  });
+
+  it("MP4 を外して PowerPoint だけを送れる", async () => {
+    answerExport({ requestId: "r1" });
+    const { toggle, submit, get } = renderExport();
+
+    toggle("pptx");
+    toggle("mp4");
+    expect(get().formats).toEqual(["pptx"]);
+    expect(get().formatsError).toBeUndefined();
+    await submit();
+
+    expect(exportedVideos).toEqual([{ videoId: "v1", formats: ["pptx"] }]);
+  });
+
   it("形式を1つも選んでいなければ形式の下に誤りを出し、送らずに最初の形式へ移る。選び直すと誤りは消える", async () => {
     const { toggle, submit, get, getByRole, closed } = renderExport();
     getByRole("button", { name: "ほか" }).focus();

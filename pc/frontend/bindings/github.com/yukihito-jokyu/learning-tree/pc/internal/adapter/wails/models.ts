@@ -255,7 +255,7 @@ export interface ExpandBranchRequest {
 
 /**
  * ExportVideoRequest は、書き出しを頼むときの入力（設計書の「書き出しを頼む」の video_id・formats）。
- * formats は mp4 の1つ以上（pptx は #62 で足す）。
+ * formats は mp4・pptx の1〜2個。
  */
 export interface ExportVideoRequest {
     "videoId": string;

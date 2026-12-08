@@ -39,7 +39,7 @@ type DeleteVideoInput struct {
 	VideoID string
 }
 
-// ExportVideoInput は、書き出しを頼むときの入力（設計書の「書き出しを頼む」）。Formats は mp4（pptx は #62 で足す）の1つ以上。
+// ExportVideoInput は、書き出しを頼むときの入力（設計書の「書き出しを頼む」）。Formats は mp4・pptx の1〜2個。
 type ExportVideoInput struct {
 	VideoID string
 	Formats []string

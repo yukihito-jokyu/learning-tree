@@ -24,9 +24,12 @@ func TestRequestRepository_export(t *testing.T) {
 
 	v := readyVideo(t, db, now)
 	repo := NewRequestRepository(db)
+	// 両方の形式を、選んだ順のまま書いて読む（設計書の確認 C014 の「result_jsonに2つのファイルの場所があり」）
+	formats := []request.Format{request.FormatMP4, request.FormatPPTX}
+	outputs := []string{"/work/p/videos/v/out/v.mp4", "/work/p/videos/v/out/v.pptx"}
 
 	r, err := request.NewExport(
-		request.Export{Video: v, Formats: []request.Format{request.FormatMP4}, QueuePosition: 2},
+		request.Export{Video: v, Formats: formats, QueuePosition: 2},
 		now,
 	)
 	if err != nil {
@@ -37,14 +40,14 @@ func TestRequestRepository_export(t *testing.T) {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	checkExportRow(t, db, r.ID(), `{"formats":["mp4"]}`, "{}")
+	checkExportRow(t, db, r.ID(), `{"formats":["mp4","pptx"]}`, "{}")
 
 	got, err := repo.FindByID(t.Context(), r.ID())
 	if err != nil {
 		t.Fatalf("FindByID() error = %v", err)
 	}
 
-	if !slices.Equal(got.Formats(), []request.Format{request.FormatMP4}) || got.Kind() != request.KindExport ||
+	if !slices.Equal(got.Formats(), formats) || got.Kind() != request.KindExport ||
 		got.Agent() != "" || got.Instruction() != "" || got.TemplateID() != "" || got.Outputs() != nil {
 		t.Errorf(
 			"読んだ依頼 = %s %v %q %q %q %v",
@@ -65,7 +68,7 @@ func TestRequestRepository_export(t *testing.T) {
 		t.Fatalf("UpdateState() error = %v", err)
 	}
 
-	if err = got.CompleteExport([]string{"/work/p/videos/v/out/v.mp4"}, now); err != nil {
+	if err = got.CompleteExport(outputs, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -73,14 +76,20 @@ func TestRequestRepository_export(t *testing.T) {
 		t.Fatalf("UpdateState() error = %v", err)
 	}
 
-	checkExportRow(t, db, r.ID(), `{"formats":["mp4"]}`, `{"outputs":["/work/p/videos/v/out/v.mp4"]}`)
+	checkExportRow(
+		t,
+		db,
+		r.ID(),
+		`{"formats":["mp4","pptx"]}`,
+		`{"outputs":["/work/p/videos/v/out/v.mp4","/work/p/videos/v/out/v.pptx"]}`,
+	)
 
 	queued, err := repo.ListByState(t.Context(), request.StateDone)
 	if err != nil {
 		t.Fatalf("ListByState() error = %v", err)
 	}
 
-	if len(queued) != 1 || !slices.Equal(queued[0].Outputs(), []string{"/work/p/videos/v/out/v.mp4"}) {
+	if len(queued) != 1 || !slices.Equal(queued[0].Outputs(), outputs) {
 		t.Errorf("完了の依頼 = %d 件 %v", len(queued), queued)
 	}
 }

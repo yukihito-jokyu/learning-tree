@@ -6,8 +6,15 @@ import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/
 import { errorCode, errorMessage } from "../../error-messages";
 import { useExportVideoMutation } from "../../queries/video";
 
-// 書き出す形式の選択肢（設計書の「書き出しを頼む」の formats）。PowerPoint は、それを作る issue（#62）で足す
-export const exportFormats = [{ value: "mp4", label: "MP4", description: "声付きの動画" }] as const;
+// 書き出す形式の選択肢（設計書の「書き出しを頼む」の formats）。並びと説明の文はデザインの BandMapD.dc.html の書き出すに合わせる
+export const exportFormats = [
+  { value: "mp4", label: "MP4", description: "声付きの動画" },
+  { value: "pptx", label: "PowerPoint", description: "アニメーション付きのスライド" },
+] as const;
+
+// 開いたときに選んでおく形式。設定の既定の書き出し（ui.md の「MP4だけ・MP4とPowerPoint」）はまだ無いので、
+// デザインの書き出すと同じく MP4 だけにする
+const initialFormats: readonly string[] = ["mp4"];
 
 const formatsCode = "REQUEST_INVALID_FORMATS";
 // 形式を1つも選んでいないときに、形式の下に出す文（デザインの BandMapD.dc.html の書き出す）
@@ -26,8 +33,7 @@ export type VideoExportOptions = {
 export function useVideoExport({ video, onClose }: VideoExportOptions) {
   const mutation = useExportVideoMutation();
   const navigate = useNavigate();
-  // 初めは全部の形式を選んでおく（既定の書き出し形式の設定は、まだ無い）
-  const [formats, setFormats] = useState<readonly string[]>(exportFormats.map((format) => format.value));
+  const [formats, setFormats] = useState<readonly string[]>(initialFormats);
   const [error, setError] = useState<unknown>(null);
   const firstFormat = useRef<HTMLInputElement | null>(null);
 
