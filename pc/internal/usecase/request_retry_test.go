@@ -5,6 +5,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 )
 
 func TestRequestUsecase_Retry(t *testing.T) {
@@ -13,7 +14,10 @@ func TestRequestUsecase_Retry(t *testing.T) {
 	tests := []struct {
 		name      string
 		state     request.State
-		repoErr   error // 設定すると記録の読み書きがすべてこのエラーを返す
+		kind      request.Kind // 空なら元の動画の作成
+		video     video.State  // 対象の動画の状態。空なら作成中。noVideo なら行を置かない
+		noVideoID bool         // 依頼の video_id を NULL（空）にする。掃除で動画の行を消した後の形（ON DELETE SET NULL）
+		repoErr   error        // 設定すると記録の読み書きがすべてこのエラーを返す
 		stateErr  error
 		requestID string // 空なら用意した依頼の ID を使う
 		wantErr   error
@@ -55,6 +59,31 @@ func TestRequestUsecase_Retry(t *testing.T) {
 			state: request.StateFailed, stateErr: ErrRevisionConflict, wantErr: ErrRevisionConflict,
 		},
 		{
+			name:  "元の動画の作成の対象の動画が削除済みなら ErrParentDeleted にし、失敗のまま残して知らせず起こさない",
+			state: request.StateFailed, video: video.StateDeleted, wantErr: ErrParentDeleted,
+		},
+		{
+			name:  "元の動画の作成の対象の動画の行が無ければ ErrParentDeleted",
+			state: request.StateFailed, video: noVideo, wantErr: ErrParentDeleted,
+		},
+		{
+			name:  "書き出しの依頼の video_id が NULL なら（30日後の掃除で動画の行を消した後）ErrParentDeleted",
+			state: request.StateFailed, kind: request.KindExport, video: noVideo, noVideoID: true,
+			wantErr: ErrParentDeleted,
+		},
+		{
+			name:  "YouTube の設定を変える依頼は対象の動画を確かめず、video_id が NULL でも待ちに戻す",
+			state: request.StateFailed, kind: "youtube_update", video: noVideo, noVideoID: true,
+		},
+		{
+			name:  "書き出しの対象の動画が残っていれば待ちに戻す",
+			state: request.StateFailed, kind: request.KindExport, video: video.StateReady,
+		},
+		{
+			name:  "書き出しの対象の動画が削除済みなら ErrParentDeleted",
+			state: request.StateFailed, kind: request.KindExport, video: video.StateDeleted, wantErr: ErrParentDeleted,
+		},
+		{
 			name:  "記録を読めなければエラーを包んで返す",
 			state: request.StateFailed, repoErr: errFake, wantErr: errFake,
 		},
@@ -65,8 +94,19 @@ func TestRequestUsecase_Retry(t *testing.T) {
 			t.Parallel()
 
 			p := project.Reconstruct(project.Record{ID: project.NewID(), Name: "線形代数", FolderPath: "/work/p1"})
+			videoID, videos := retryVideos(p.ID(), tt.video)
+
+			kind := tt.kind
+			if kind == "" {
+				kind = request.KindRootCreate
+			}
+
+			if tt.noVideoID {
+				videoID = ""
+			}
+
 			r := request.Reconstruct(request.Record{
-				ID: request.NewID(), ProjectID: p.ID(), Kind: request.KindRootCreate, Origin: request.OriginPC,
+				ID: request.NewID(), ProjectID: p.ID(), VideoID: videoID, Kind: kind, Origin: request.OriginPC,
 				Agent: request.AgentClaudeCode, State: tt.state, ErrorSummary: "声を作れなかった",
 				QueuePosition: 1, Revision: 2,
 			})
@@ -76,7 +116,8 @@ func TestRequestUsecase_Retry(t *testing.T) {
 			notifier := &fakeNotifier{}
 			waker := &fakeQueueWaker{}
 			uc := NewRequestUsecase(
-				RequestRecords{Requests: requests}, recordingTxManager{}, notifier, RequestClients{Waker: waker},
+				RequestRecords{Requests: requests, Videos: &fakeVideoRepository{videos: videos}},
+				recordingTxManager{}, notifier, RequestClients{Waker: waker},
 			)
 
 			requestID := tt.requestID
@@ -100,6 +141,25 @@ func TestRequestUsecase_Retry(t *testing.T) {
 	}
 }
 
+// noVideo は、対象の動画の行を置かないことを表す、テストだけの状態。
+const noVideo video.State = "none"
+
+// retryVideos は、依頼の対象の動画の ID と、記録に置く動画の行を返す。state が空なら作成中の行を、noVideo なら行を置かない。
+func retryVideos(projectID project.ID, state video.State) (video.ID, []*video.Video) {
+	id := video.NewID()
+	if state == noVideo {
+		return id, nil
+	}
+
+	if state == "" {
+		state = video.StateMaking
+	}
+
+	return id, []*video.Video{video.Reconstruct(video.Record{
+		ID: id, ProjectID: projectID, Title: "固有値", FolderName: "videos/v", State: state,
+	})}
+}
+
 // retryResult は、Retry の答えと、断ったか、記録に書いた状態。
 type retryResult struct {
 	got    *RetryRequestOutput
@@ -107,12 +167,16 @@ type retryResult struct {
 	saved  savedState
 }
 
-// checkRetried は、断ったときは知らせず起こさず、試せたときは並びを最後にした待ちをトランザクションの中で書き、
+// checkRetried は、断ったときは状態を書かず（失敗のまま）知らせず起こさず、試せたときは並びを最後にした待ちをトランザクションの中で書き、
 // 作成キューとマップの変化を知らせて処理役を1回起こしたことを確かめる。
 func checkRetried(t *testing.T, res retryResult, notifier *fakeNotifier, waker *fakeQueueWaker, r *request.Request) {
 	t.Helper()
 
 	if res.failed {
+		if res.saved != (savedState{}) {
+			t.Errorf("書いた状態 = %+v, want 書かない", res.saved)
+		}
+
 		if len(notifier.calls) != 0 || waker.count() != 0 {
 			t.Errorf("知らせ = %v・起こした回数 = %d, want どちらも無し", notifier.calls, waker.count())
 		}

@@ -65,6 +65,9 @@ const retriedRequest: RequestResponse = {
   errorSummary: null,
 };
 
+// 失敗した派生の作成の依頼
+const failedDerive: RequestResponse = { ...failedRequest, kind: "derive_create" };
+
 describe("もう一度試すの出し方", () => {
   // 失敗した依頼にだけ出す（設計書の「failedだけを許可する」）
   const cases: Array<{ name: string; state: string; want: number }> = [
@@ -95,71 +98,94 @@ describe("もう一度試すの出し方", () => {
   });
 });
 
-describe("もう一度試す", () => {
-  const cases: Array<{
-    name: string;
-    answer: unknown;
-    // 送った後の一覧
-    after: readonly RequestResponse[];
-    // 送る前に絞り込みを「失敗」にするか
-    failedFilter?: boolean;
-    wantToasts: string[];
-    wantFocus: string;
-    wantText?: string;
-  }> = [
-    {
-      name: "試せたら知らせ、依頼は待ちの最後に移ってボタンが無くなるので、右の枠の題へ移る",
-      answer: { queuePosition: 3 },
-      after: [runningRequest, waitingRequest, retriedRequest],
-      wantToasts: ["「固有値」をもう一度キューに入れました"],
-      wantFocus: detailTitleId,
-      wantText: "待ち 2番目",
-    },
-    {
-      name: "絞り込みが「失敗」で一覧が空になったら、画面の見出しへ移る",
-      answer: { queuePosition: 3 },
-      after: [runningRequest, waitingRequest, retriedRequest],
-      failedFilter: true,
-      wantToasts: ["「固有値」をもう一度キューに入れました"],
-      wantFocus: screenTitleId,
-    },
-    {
-      name: "もう待ちに戻っていたら（STATE_CONFLICT）、作成キューの中身の上に「状態が変わりました」を出し、その文へ移る",
-      answer: appError("STATE_CONFLICT", "waiting"),
-      after: [retriedRequest],
-      wantToasts: [],
-      wantFocus: "誤り",
-      wantText: "状態が変わりました。",
-    },
-    {
-      name: "読んだ後にほかで取り消されていたら（REVISION_CONFLICT）も、「状態が変わりました」を出す",
-      answer: appError("REVISION_CONFLICT"),
-      after: [],
-      wantToasts: [],
-      wantFocus: "誤り",
-      wantText: "状態が変わりました。",
-    },
-    {
-      name: "依頼が無かったら（REQUEST_NOT_FOUND）も、「状態が変わりました」を出す",
-      answer: appError("REQUEST_NOT_FOUND"),
-      after: [],
-      wantToasts: [],
-      wantFocus: "誤り",
-      wantText: "状態が変わりました。",
-    },
-    {
-      name: "保存できなかったら、その誤りを出し、その文へ移る",
-      answer: appError("SAVE_FAILED"),
-      after: [failedRequest],
-      wantToasts: [],
-      wantFocus: "誤り",
-      wantText: "保存できませんでした。",
-    },
-  ];
+// 「もう一度試す」を押したときの答えと、その後の知らせ・フォーカス・文
+const retryCases: Array<{
+  name: string;
+  answer: unknown;
+  // 試す依頼。省けば元の動画の作成の失敗（failedRequest）
+  request?: RequestResponse;
+  // 送った後の一覧
+  after: readonly RequestResponse[];
+  // 送る前に絞り込みを「失敗」にするか
+  failedFilter?: boolean;
+  wantToasts: string[];
+  wantFocus: string;
+  wantText?: string;
+  // 出してはいけない文
+  notWantText?: string;
+}> = [
+  {
+    name: "試せたら知らせ、依頼は待ちの最後に移ってボタンが無くなるので、右の枠の題へ移る",
+    answer: { queuePosition: 3 },
+    after: [runningRequest, waitingRequest, retriedRequest],
+    wantToasts: ["「固有値」をもう一度キューに入れました"],
+    wantFocus: detailTitleId,
+    wantText: "待ち 2番目",
+  },
+  {
+    name: "絞り込みが「失敗」で一覧が空になったら、画面の見出しへ移る",
+    answer: { queuePosition: 3 },
+    after: [runningRequest, waitingRequest, retriedRequest],
+    failedFilter: true,
+    wantToasts: ["「固有値」をもう一度キューに入れました"],
+    wantFocus: screenTitleId,
+  },
+  {
+    name: "もう待ちに戻っていたら（STATE_CONFLICT）、作成キューの中身の上に「状態が変わりました」を出し、その文へ移る",
+    answer: appError("STATE_CONFLICT", "waiting"),
+    after: [retriedRequest],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "状態が変わりました。",
+  },
+  {
+    name: "読んだ後にほかで取り消されていたら（REVISION_CONFLICT）も、「状態が変わりました」を出す",
+    answer: appError("REVISION_CONFLICT"),
+    after: [],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "状態が変わりました。",
+  },
+  {
+    name: "依頼が無かったら（REQUEST_NOT_FOUND）も、「状態が変わりました」を出す",
+    answer: appError("REQUEST_NOT_FOUND"),
+    after: [],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "状態が変わりました。",
+  },
+  {
+    name: "元の動画の作成の対象の動画が削除されていたら（PARENT_DELETED）、「動画が削除されています」を出し、その文へ移る",
+    answer: appError("PARENT_DELETED"),
+    after: [failedRequest],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "戻せないときは、この依頼を取り消してください。",
+    notWantText: "切り出し元",
+  },
+  {
+    name: "派生の作成の切り出し元が削除されていたら（PARENT_DELETED）、「切り出し元の動画が削除されています」を出す",
+    answer: appError("PARENT_DELETED"),
+    request: failedDerive,
+    after: [failedDerive],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "切り出し元の動画が削除されています。",
+  },
+  {
+    name: "保存できなかったら、その誤りを出し、その文へ移る",
+    answer: appError("SAVE_FAILED"),
+    after: [failedRequest],
+    wantToasts: [],
+    wantFocus: "誤り",
+    wantText: "保存できませんでした。",
+  },
+];
 
-  for (const tt of cases) {
+describe("もう一度試す", () => {
+  for (const tt of retryCases) {
     it(tt.name, async () => {
-      answerList([failedRequest], tt.after);
+      answerList([tt.request ?? failedRequest], tt.after);
       answerRetry(tt.answer);
       await renderCancel("f");
       if (tt.failedFilter === true) {
@@ -175,6 +201,9 @@ describe("もう一度試す", () => {
       expect(focusName()).toBe(tt.wantFocus);
       if (tt.wantText !== undefined) {
         expect(document.body.textContent).toContain(tt.wantText);
+      }
+      if (tt.notWantText !== undefined) {
+        expect(document.body.textContent).not.toContain(tt.notWantText);
       }
     });
   }

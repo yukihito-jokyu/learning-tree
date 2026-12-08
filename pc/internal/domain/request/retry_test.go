@@ -67,3 +67,29 @@ func TestRequest_Retry(t *testing.T) {
 		})
 	}
 }
+
+func TestRequest_NeedsTargetVideo(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kind request.Kind
+		want bool
+	}{
+		{name: "元の動画の作成", kind: request.KindRootCreate, want: true},
+		{name: "派生の作成", kind: request.KindDeriveCreate, want: true},
+		{name: "書き出し", kind: request.KindExport, want: true},
+		{name: "YouTube の設定を変える依頼は、動画が消えた後も送り直すので要らない", kind: "youtube_update", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := request.Reconstruct(request.Record{ID: request.NewID(), Kind: tt.kind})
+			if got := r.NeedsTargetVideo(); got != tt.want {
+				t.Errorf("NeedsTargetVideo() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
