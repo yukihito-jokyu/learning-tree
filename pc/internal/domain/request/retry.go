@@ -20,3 +20,19 @@ func (r *Request) Retry(position int64) error {
 
 	return nil
 }
+
+// kindsWithTargetVideo は、対象の動画が残っていないと進められない依頼の種類（動画を作る・書き出す・上げる・直す）。
+// もう一度試すは、この種類で対象の動画が無いか削除済みなら断る（設計書の「失敗した依頼をもう一度試す」の検査順）。
+// 種類を足す issue は、ここに true か false で足す。youtube_upload・instruct_fix・apply_fix は true にする。
+// youtube_update は false にする（30日後の掃除が削除済みの動画を非公開にするために作り、動画の行を消した後の
+// video_id が NULL の依頼も送り直すため）。
+var kindsWithTargetVideo = map[Kind]bool{
+	KindRootCreate:   true,
+	KindDeriveCreate: true,
+	KindExport:       true,
+}
+
+// NeedsTargetVideo は、対象の動画が残っていないと進められない種類（kindsWithTargetVideo）かを返す。
+func (r *Request) NeedsTargetVideo() bool {
+	return kindsWithTargetVideo[r.kind]
+}
