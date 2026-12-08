@@ -334,7 +334,12 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 	}
 
 	return NewVideoUsecase(
-		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{Folders: &fakeFolderClient{}, Waker: &fakeQueueWaker{}},
+		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{
+			Folders:    &fakeFolderClient{},
+			Waker:      &fakeQueueWaker{},
+			Images:     &fakeImageClient{},
+			ImageWaker: &fakeImageWaker{},
+		},
 	)
 }
 

@@ -2552,3 +2552,103 @@ func (r fakeAgentModelReader) Models(agent agentconnection.Agent) []agentconnect
 
 	return models
 }
+
+// imageCall は、fakeImageClient の TakeImages の1回の呼び出し。
+type imageCall struct {
+	deck  string
+	shots []ImageShot
+}
+
+// fakeImageClient は、画面の画像を path ごとの中身で持つ。TakeImages は、takeErr にあるデッキでは失敗し、ほかでは撮った画像を置く。
+type fakeImageClient struct {
+	mu      sync.Mutex
+	files   map[string]string
+	takeErr map[string]error
+	hasErr  error
+	readErr error
+	calls   []imageCall
+}
+
+func (c *fakeImageClient) TakeImages(_ context.Context, deck string, shots []ImageShot) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.calls = append(c.calls, imageCall{deck: deck, shots: slices.Clone(shots)})
+	if err := c.takeErr[deck]; err != nil {
+		return err
+	}
+
+	if c.files == nil {
+		c.files = map[string]string{}
+	}
+
+	for _, s := range shots {
+		c.files[s.Out] = fmt.Sprintf("jpeg@%d", s.AtMs)
+	}
+
+	return nil
+}
+
+func (c *fakeImageClient) HasImage(_ context.Context, path string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.hasErr != nil {
+		return false, c.hasErr
+	}
+
+	_, ok := c.files[path]
+
+	return ok, nil
+}
+
+func (c *fakeImageClient) ReadImage(_ context.Context, path string) ([]byte, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.readErr != nil {
+		return nil, false, c.readErr
+	}
+
+	data, ok := c.files[path]
+	if !ok {
+		return nil, false, nil
+	}
+
+	return []byte(data), true, nil
+}
+
+func (c *fakeImageClient) taken() []imageCall {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Clone(c.calls)
+}
+
+// fakeImageWaker は、画面の画像を頼まれたプロジェクトの ID を順に残す。
+type fakeImageWaker struct {
+	mu     sync.Mutex
+	wanted []string
+}
+
+func (w *fakeImageWaker) WantImages(projectID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.wanted = append(w.wanted, projectID)
+}
+
+func (w *fakeImageWaker) list() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return slices.Clone(w.wanted)
+}
+
+// count は、知らせた回数を返す（処理役の流れと並んで読むので、鍵をかけて読む）。
+func (n *fakeNotifier) count() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return len(n.calls)
+}

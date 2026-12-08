@@ -66,7 +66,8 @@ type DeleteVideoOutput struct {
 // Folder は動画のフォルダの絶対パスで、再生の枠に動画の HTML を配るときに使う。
 // Watched は PC アプリで再生した範囲を始まりの順に並べたもので、Failed は作成の依頼が失敗している作成中の動画か。
 // Collapsed は、この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生をマップから隠す）。
-// この3つは一覧（op=map）でだけ入れる。
+// StartImage・CutImage は、持っている始まりと切り出し点の画面の画像の名前で、無ければ空。名前は画像に写る中身が変わると変わる。
+// この5つは一覧（op=map）でだけ入れる。
 type VideoOutput struct {
 	ID            string
 	ParentVideoID string
@@ -81,6 +82,8 @@ type VideoOutput struct {
 	Watched       []WatchedRangeOutput
 	Failed        bool
 	Collapsed     bool
+	StartImage    string
+	CutImage      string
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -159,9 +162,12 @@ type VideoRecords struct {
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
 // Waker は書き出しの依頼を足した後に作成の処理役を起こすのに使う。
+// Images は画面の画像があるかを確かめて読むのに、ImageWaker は一覧で足りない画像を画面の画像の処理役に頼むのに使う。
 type VideoClients struct {
-	Folders FolderClient
-	Waker   QueueWaker
+	Folders    FolderClient
+	Waker      QueueWaker
+	Images     ImageClient
+	ImageWaker ImageWaker
 }
 
 // VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する、切り出し元を付け替える）。
@@ -178,25 +184,30 @@ type VideoUsecase struct {
 	notifier  Notifier
 	folders   FolderClient
 	waker     QueueWaker
-	now       func() time.Time
+	images    ImageClient
+	// imageWaker は、一覧で足りない画面の画像を、画面の画像の処理役に頼む。
+	imageWaker ImageWaker
+	now        func() time.Time
 }
 
 // NewVideoUsecase は VideoUsecase を作る。
 func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clients VideoClients) *VideoUsecase {
 	return &VideoUsecase{
-		videos:    records.Videos,
-		deletions: records.Deletions,
-		reparents: records.Reparents,
-		projects:  records.Projects,
-		ranges:    records.Ranges,
-		requests:  records.Requests,
-		exports:   records.Exports,
-		branches:  records.Branches,
-		tx:        tx,
-		notifier:  notifier,
-		folders:   clients.Folders,
-		waker:     clients.Waker,
-		now:       time.Now,
+		videos:     records.Videos,
+		deletions:  records.Deletions,
+		reparents:  records.Reparents,
+		projects:   records.Projects,
+		ranges:     records.Ranges,
+		requests:   records.Requests,
+		exports:    records.Exports,
+		branches:   records.Branches,
+		tx:         tx,
+		notifier:   notifier,
+		folders:    clients.Folders,
+		waker:      clients.Waker,
+		images:     clients.Images,
+		imageWaker: clients.ImageWaker,
+		now:        time.Now,
 	}
 }
 
@@ -405,7 +416,8 @@ func (uc *VideoUsecase) Delete(ctx context.Context, in DeleteVideoInput) (*Delet
 	return &res.out, nil
 }
 
-// List は、プロジェクトの削除していない動画を作った順に、再生した範囲と、作成の依頼が失敗しているかと、枝を閉じているかを付けて返す
+// List は、プロジェクトの削除していない動画を作った順に、再生した範囲と、作成の依頼が失敗しているかと、枝を閉じているかと、
+// 画面の画像の名前を付けて返す
 // （設計書の「記録を読み取る」の op=map と、ui.md の「ツリー」の失敗した作成の帯）。
 func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoListOutput, error) {
 	projectID, err := project.ParseID(in.ProjectID)
@@ -462,6 +474,8 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		item.Collapsed = collapsed[v.ID()]
 		out.Items = append(out.Items, item)
 	}
+
+	uc.listImages(ctx, p, videos, out.Items)
 
 	return out, nil
 }

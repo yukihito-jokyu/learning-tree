@@ -32,6 +32,7 @@ type workerRun struct {
 	agents   *fakeAgentSessionClient
 	commands *fakeCommandRunner
 	folders  *fakeFolderClient
+	images   *fakeImageWaker
 	notifier *fakeNotifier
 }
 
@@ -581,6 +582,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		},
 		commands: &fakeCommandRunner{inspection: &VideoInspection{DurationMs: 183000}},
 		folders:  &fakeFolderClient{writable: []string{p.FolderPath()}},
+		images:   &fakeImageWaker{},
 		notifier: &fakeNotifier{},
 	}
 
@@ -611,7 +613,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			QueueControl: run.queue,
 			Logs:         run.logs,
 		},
-		QueueWorkerClients{Agents: run.agents, Commands: run.commands, Folders: run.folders},
+		QueueWorkerClients{Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images},
 		fakeTxManager{},
 		run.notifier,
 	)
@@ -694,6 +696,19 @@ func (tt drainCase) checkSignals(t *testing.T, run *workerRun) {
 	mapChanged := "map_changed:" + run.project.ID().String()
 	if slices.Contains(tt.wantStates, request.StateFailed) && !slices.Contains(run.notifier.calls, mapChanged) {
 		t.Errorf("知らせ = %v, want %q を含む", run.notifier.calls, mapChanged)
+	}
+
+	// 作り終えた依頼ごとに、始まりと切り出し点の画面を撮るよう頼む。失敗・待ちに戻した依頼では頼まない
+	var wantImages []string
+
+	for _, st := range tt.wantStates {
+		if st == request.StateDone {
+			wantImages = append(wantImages, run.project.ID().String())
+		}
+	}
+
+	if got := run.images.list(); !slices.Equal(got, wantImages) {
+		t.Errorf("画面の画像を頼んだプロジェクト = %v, want %v", got, wantImages)
 	}
 
 	wantLimits := make(map[agentconnection.Agent]time.Time, 1)

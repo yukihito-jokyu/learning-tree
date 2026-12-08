@@ -63,6 +63,8 @@ type QueueWorkerClients struct {
 	Agents   AgentSessionClient
 	Commands CommandRunner
 	Folders  FolderClient
+	// Images は、作成を終えた後に、画面の画像の処理役に始まりと切り出し点の画面を撮るよう頼むのに使う。
+	Images ImageWaker
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -787,6 +789,8 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		// 失敗も、マップの帯に「失敗」を付けるので知らせる（設計書の「作成の処理役が依頼を1本ずつ処理する」の結果）
 		w.notifier.MapChanged(ctx, projectID)
 		w.noticeExported(ctx, claimed, o)
+		w.wantImages(claimed, o, projectID)
+
 	case outcomeCanceled:
 		w.notifier.MapChanged(ctx, projectID)
 		removeLeftFolder(ctx, w.clients.Folders, folder)
@@ -797,6 +801,14 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	}
 
 	return nil
+}
+
+// wantImages は、動画の中身を作り終えたら（書き出しのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
+// （作業役の案（人の確認待ち、#199））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
+func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID string) {
+	if o.kind == outcomeDone && claimed.Kind() != request.KindExport {
+		w.clients.Images.WantImages(projectID)
+	}
 }
 
 // settle は、結果に応じて依頼（と完了なら動画）を次の状態にし、ログを書く。
