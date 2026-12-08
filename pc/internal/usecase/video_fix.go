@@ -313,11 +313,25 @@ func (uc *VideoUsecase) checkNoOpenRequest(ctx context.Context, v *video.Video) 
 	return nil
 }
 
-// checkNoLeftBackup は、t の動画の、完了していない声の作り直しの写し（.lt-backup/<依頼のID>/）が残っていれば
+// checkNoLeftBackup は、t の動画の、完了していない依頼の写し（.lt-backup/<依頼のID>/）が残っていれば
 // *StateConflictError を返す。写しは次の起動で動画のフォルダに戻すので、その前に保存すると直した文が消えるため。
 // 完了した依頼の写しは消すだけなので止めない。
 func (uc *VideoUsecase) checkNoLeftBackup(ctx context.Context, t *fixTarget) error {
-	names, err := uc.files.ListBackups(ctx, request.BackupRoot(t.project.FolderPath()))
+	return checkNoLeftBackup(ctx, uc.files, uc.requests.FindByID, t.project.FolderPath(), t.video.ID())
+}
+
+// checkNoLeftBackup は、プロジェクトのフォルダ projectFolder の写しのうち、videoID の動画の完了していない依頼の写しが残っていれば、
+// 写しの依頼の状態を付けた *StateConflictError を返す。画面での手直しの保存と、指示での手直しを頼むときに使う
+// （写しが残ったまま直すと、次の起動の回復で写しに戻され、直したものが消えるため）。find は依頼を ID で取る。
+// 依頼の ID でない名前と、依頼の無い写しは見ない（起動の回復が触らないか消す）。
+func checkNoLeftBackup(
+	ctx context.Context,
+	files VideoFileClient,
+	find func(ctx context.Context, id request.ID) (*request.Request, error),
+	projectFolder string,
+	videoID video.ID,
+) error {
+	names, err := files.ListBackups(ctx, request.BackupRoot(projectFolder))
 	if err != nil {
 		return fmt.Errorf("list backups: %w", err)
 	}
@@ -328,7 +342,7 @@ func (uc *VideoUsecase) checkNoLeftBackup(ctx context.Context, t *fixTarget) err
 			continue
 		}
 
-		r, findErr := uc.requests.FindByID(ctx, id)
+		r, findErr := find(ctx, id)
 		if errors.Is(findErr, request.ErrNotFound) {
 			continue
 		}
@@ -337,7 +351,7 @@ func (uc *VideoUsecase) checkNoLeftBackup(ctx context.Context, t *fixTarget) err
 			return fmt.Errorf("find backup request: %w", findErr)
 		}
 
-		if r.VideoID() == t.video.ID() && r.State() != request.StateDone {
+		if r.VideoID() == videoID && r.State() != request.StateDone {
 			// 進行中の依頼で断るとき（動画の状態を返す）と画面の文を分けるため、写しの依頼の状態を返す
 			return &StateConflictError{CurrentState: string(r.State())}
 		}

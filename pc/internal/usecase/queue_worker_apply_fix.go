@@ -106,15 +106,21 @@ func stoppedOutcome(ctx context.Context) (outcome, bool) {
 	return failed(summaryShutdown), true
 }
 
-// settleApplyFix は、声を作り直した依頼を完了にし、動画の内容の版を1増やして長さを書く。長さが変わったら、その動画の子の派生に
-// 切り出し点を確かめてほしい印を付ける（設計書の「動画の中身を手直しする」の4と6）。
-func (w *QueueWorker) settleApplyFix(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+// settleFixed は、声を作り直した反映の依頼か、作成の AI が直した指示での手直しの依頼を完了にし、動画の内容の版を1増やして
+// 長さを書く。長さが変わったら、その動画の子の派生に切り出し点を確かめてほしい印を付ける
+// （設計書の「動画の中身を手直しする」の4・5と6）。
+func (w *QueueWorker) settleFixed(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
 	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
 	if err != nil {
 		return fmt.Errorf("find video: %w", err)
 	}
 
-	changed, err := v.MarkVoiceRemade(o.durationMs, now)
+	mark, message := v.MarkVoiceRemade, "声を作り直した"
+	if r.Kind() == request.KindInstructFix {
+		mark, message = v.MarkInstructFixed, "手直しした"
+	}
+
+	changed, err := mark(o.durationMs, now)
 	if err != nil {
 		return err
 	}
@@ -133,16 +139,18 @@ func (w *QueueWorker) settleApplyFix(ctx context.Context, r *request.Request, o 
 		return err
 	}
 
-	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "声を作り直した")
+	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, message)
 }
 
-// restoreUnsettledBackup は、画面での手直しの反映が失敗か取り消しで終わるときに、状態を確定する前に写しで動画のフォルダを
-// 置き換える（写しも消える。設計書の「異常・競合・中断」）。確定するまでは依頼が作成中か取り消し中なので、画面の保存は断られ、
-// 戻した後の中身に上書きされない。写しが無ければ（写しを作る前か途中で失敗した。途中の写しは一時の名前のまま消える）
-// 何もしない。置き換えられなければ依頼のログに残して true を返す（写しは残り、画面の保存は写しがある間は断られ、
-// 次の起動の回復で戻し直す。呼び出し元は確定の後に、開き直す道を知らせる）。画面での手直しの反映でなければ何もしない。
+// restoreUnsettledBackup は、写しを作る依頼（画面での手直しの反映と指示での手直し）が完了せずに終わるとき（失敗・取り消し・
+// 作成の AI の上限で待ちに戻す）に、状態を確定する前に写しで動画のフォルダを置き換える（写しも消える。設計書の
+// 「異常・競合・中断」）。確定するまでは依頼が作成中か取り消し中なので、画面の保存は断られ、戻した後の中身に上書きされない。
+// 上限で待ちに戻す指示での手直しは、次に取り出したときに初めの動画から直し直す（元の動画の作成で作りかけのフォルダを消すのと同じ）。
+// 写しが無ければ（写しを作る前か途中で失敗した。途中の写しは一時の名前のまま消える）何もしない。
+// 置き換えられなければ依頼のログに残して true を返す（写しは残り、画面の保存は写しがある間は断られ、
+// 次の起動の回復で戻し直す。呼び出し元は確定の後に、開き直す道を知らせる）。写しを作る依頼でなければ何もしない。
 func (w *QueueWorker) restoreUnsettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) bool {
-	if r.Kind() != request.KindApplyFix || kind == outcomeDone || kind == outcomePostponed {
+	if !r.BacksUpVideo() || kind == outcomeDone {
 		return false
 	}
 
@@ -155,10 +163,19 @@ func (w *QueueWorker) restoreUnsettledBackup(ctx context.Context, r *request.Req
 	return false
 }
 
-// removeSettledBackup は、画面での手直しの反映を完了で確定した後に写しを消す。消せなければ依頼のログに残す（次の起動の回復で
-// 消す）。画面での手直しの反映の完了でなければ何もしない。
+// backupFailedNotice は、依頼 r が完了せずに終わり、写しで戻せなかったときに画面へ出す知らせの文を返す。
+func backupFailedNotice(r *request.Request) string {
+	if r.Kind() == request.KindInstructFix {
+		return noticeInstructBackupFailed
+	}
+
+	return noticeBackupFailed
+}
+
+// removeSettledBackup は、写しを作る依頼（画面での手直しの反映と指示での手直し）を完了で確定した後に写しを消す。
+// 消せなければ依頼のログに残す（次の起動の回復で消す）。写しを作る依頼の完了でなければ何もしない。
 func (w *QueueWorker) removeSettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) {
-	if r.Kind() != request.KindApplyFix || kind != outcomeDone {
+	if !r.BacksUpVideo() || kind != outcomeDone {
 		return
 	}
 

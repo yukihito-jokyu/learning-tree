@@ -64,6 +64,44 @@ func TestVideo_MarkContentFixed(t *testing.T) {
 func TestVideo_MarkVoiceRemade(t *testing.T) {
 	t.Parallel()
 
+	testMarkRemade(t, (*video.Video).MarkVoiceRemade)
+}
+
+// 指示での手直しで作成の AI が直した後も、声の作り直しと同じ規則で内容の版と長さを書く
+func TestVideo_MarkInstructFixed(t *testing.T) {
+	t.Parallel()
+
+	testMarkRemade(t, (*video.Video).MarkInstructFixed)
+}
+
+func TestValidateExpectedContentRevision(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		revision int64
+		wantErr  error
+	}{
+		{name: "1", revision: 1},
+		{name: "0", revision: 0, wantErr: video.ErrInvalidExpectedContentRevision},
+		{name: "負", revision: -1, wantErr: video.ErrInvalidExpectedContentRevision},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := video.ValidateExpectedContentRevision(tt.revision); !errors.Is(err, tt.wantErr) {
+				t.Errorf("ValidateExpectedContentRevision() = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// testMarkRemade は、作り直した後に内容の版を1増やして長さを書く mark を、長さと状態の組で確かめる。
+func testMarkRemade(t *testing.T, mark func(v *video.Video, durationMs int64, now time.Time) (bool, error)) {
+	t.Helper()
+
 	now := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 	tests := []struct {
@@ -95,9 +133,9 @@ func TestVideo_MarkVoiceRemade(t *testing.T) {
 				ID: video.NewID(), State: tt.state, DurationMs: 60000, ContentRevision: 2, Revision: 5,
 			})
 
-			changed, err := v.MarkVoiceRemade(tt.durationMs, now)
+			changed, err := mark(v, tt.durationMs, now)
 			if !errors.Is(err, tt.wantErr) || changed != tt.wantChanged {
-				t.Fatalf("MarkVoiceRemade() = %v, %v, want %v, %v", changed, err, tt.wantChanged, tt.wantErr)
+				t.Fatalf("mark() = %v, %v, want %v, %v", changed, err, tt.wantChanged, tt.wantErr)
 			}
 
 			if v.ContentRevision() != tt.wantContent {
@@ -106,30 +144,6 @@ func TestVideo_MarkVoiceRemade(t *testing.T) {
 
 			if err == nil && (v.DurationMs() != tt.durationMs || v.Revision() != 6) {
 				t.Errorf("duration = %d, revision = %d", v.DurationMs(), v.Revision())
-			}
-		})
-	}
-}
-
-func TestValidateExpectedContentRevision(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		revision int64
-		wantErr  error
-	}{
-		{name: "1", revision: 1},
-		{name: "0", revision: 0, wantErr: video.ErrInvalidExpectedContentRevision},
-		{name: "負", revision: -1, wantErr: video.ErrInvalidExpectedContentRevision},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if err := video.ValidateExpectedContentRevision(tt.revision); !errors.Is(err, tt.wantErr) {
-				t.Errorf("ValidateExpectedContentRevision() = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}

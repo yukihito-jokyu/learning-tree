@@ -37,7 +37,7 @@ func (r *Request) FirstStage() Stage {
 		return StageExport
 	case KindApplyFix:
 		return StageVoice
-	case KindRootCreate, KindDeriveCreate:
+	case KindRootCreate, KindDeriveCreate, KindInstructFix:
 	}
 
 	return StageScript

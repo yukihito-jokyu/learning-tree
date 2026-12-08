@@ -47,6 +47,8 @@ const (
 	noticeToolCheck         = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
 	noticeWorkerFailed      = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
 	noticeBackupFailed      = "声の作り直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
+	// noticeInstructBackupFailed は、指示での手直しが完了せずに終わり、写しで戻せなかったときの知らせ
+	noticeInstructBackupFailed = "手直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
 )
 
 // QueueWorkerRecords は、QueueWorker が読み書きする記録。
@@ -571,6 +573,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = w.runExport(runCtx, r)
 	case request.KindApplyFix:
 		o = w.runApplyFix(runCtx, r)
+	case request.KindInstructFix:
+		o = w.runInstructFix(runCtx, ctx.Done(), r)
 	default:
 		o = failed(summaryNoKind)
 	}
@@ -613,21 +617,61 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 		return failed("前の作りかけのフォルダを消せない: " + osReason(err))
 	}
 
+	o := w.promptAgent(ctx, shutdown, r, agentWork{cwd: p.FolderPath(), folder: folder, voice: p.Voice()})
+
+	switch o.kind {
+	case outcomePostponed:
+		// 上限で待ちに戻すときは、作りかけのフォルダを消して、次は初めから作る
+		if rmErr := w.clients.Folders.RemoveAll(ctx, folder); rmErr != nil {
+			return failed("作りかけのフォルダを消せない: " + osReason(rmErr))
+		}
+
+		return o
+
+	case outcomeFailed, outcomeCanceled:
+		return o
+	case outcomeDone:
+	}
+
+	got, err := w.clients.Commands.InspectVideo(ctx, folder)
+	if err != nil {
+		return failed("出力先のフォルダに動画がそろっていない: " + err.Error())
+	}
+
+	return outcome{kind: outcomeDone, durationMs: got.DurationMs, deckTitle: got.Title}
+}
+
+// agentWork は、作成の AI のセッションの作業の場所（cwd）と出力先のフォルダと、使う声。
+type agentWork struct {
+	cwd    string
+	folder string
+	voice  string
+}
+
+// promptAgent は、依頼の作成の AI の新しいセッションを work.cwd で開いて指示文を送り、作成の AI が作り終えたか
+// （end_turn で止まったか）までを結果にする。出力先のフォルダの中身は確かめない（呼び手が確かめる）。
+// 作り終えたら kind が outcomeDone の結果を返す。上限に当たったら待ちに戻す結果を返す。
+func (w *QueueWorker) promptAgent(
+	ctx context.Context,
+	shutdown <-chan struct{},
+	r *request.Request,
+	work agentWork,
+) outcome {
 	// アプリの道具の鍵は依頼ごとに作り、作成中の間だけ持つ（設計書の「作成のAIにアプリの道具を提供する」）
 	key := w.newKey()
 
 	w.mu.Lock()
 	if w.running != nil && w.running.requestID == r.ID() {
 		w.running.toolKey = key
-		w.running.folder = folder
+		w.running.folder = work.folder
 	}
 	w.mu.Unlock()
 
 	res, err := w.clients.Agents.Prompt(ctx, AgentPrompt{
 		Agent:        agentconnection.Agent(r.Agent()),
-		Cwd:          p.FolderPath(),
-		OutputFolder: folder,
-		Text:         r.Prompt(folder, p.Voice()),
+		Cwd:          work.cwd,
+		OutputFolder: work.folder,
+		Text:         r.Prompt(work.folder, work.voice),
 		Model:        r.Model(),
 		Shutdown:     shutdown,
 		RequestID:    r.ID().String(),
@@ -643,7 +687,7 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 	}
 
 	if err != nil {
-		return w.sessionFailed(ctx, err, folder)
+		return w.sessionFailed(err)
 	}
 
 	if res.Rejected != "" {
@@ -655,16 +699,11 @@ func (w *QueueWorker) runAgent(ctx context.Context, shutdown <-chan struct{}, r 
 		return failed("作成のAIが作り終えずに止まった: " + res.StopReason)
 	}
 
-	got, err := w.clients.Commands.InspectVideo(ctx, folder)
-	if err != nil {
-		return failed("出力先のフォルダに動画がそろっていない: " + err.Error())
-	}
-
-	return outcome{kind: outcomeDone, durationMs: got.DurationMs, deckTitle: got.Title}
+	return outcome{kind: outcomeDone}
 }
 
-// sessionFailed は、セッションが答えを返せなかったときの結果を決める。上限なら待ちに戻し、作りかけのフォルダを消す。
-func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder string) outcome {
+// sessionFailed は、セッションが答えを返せなかったときの結果を決める。上限なら待ちに戻す（作りかけの片付けは呼び手が行う）。
+func (w *QueueWorker) sessionFailed(err error) outcome {
 	se, ok := errors.AsType[*agentconnection.SessionError](err)
 	if !ok {
 		return failed("作成のAIに指示文を送れない: " + err.Error())
@@ -676,10 +715,6 @@ func (w *QueueWorker) sessionFailed(ctx context.Context, err error, folder strin
 		reset := se.ResetAt
 		if now := w.now(); !reset.After(now) {
 			reset = now.Add(usageLimitRetry)
-		}
-
-		if rmErr := w.clients.Folders.RemoveAll(ctx, folder); rmErr != nil {
-			return failed("作りかけのフォルダを消せない: " + osReason(rmErr))
 		}
 
 		return outcome{kind: outcomePostponed, resetAt: reset}
@@ -768,7 +803,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 			return err
 		}
 
-		// 失敗・取り消しの反映は、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
+		// 写しを作る依頼が完了しなかったら、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
 		restoreFailed = w.restoreUnsettledBackup(ctx, r, o.kind)
 
 		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
@@ -801,7 +836,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 
 	if restoreFailed {
 		// 写しが残る間は画面の保存を断るので、抜ける道（開き直すと起動の回復が戻す）を知らせる
-		w.notifier.Notice(ctx, noticeBackupFailed, nil)
+		w.notifier.Notice(ctx, backupFailedNotice(claimed), nil)
 	}
 
 	switch o.kind {
@@ -838,8 +873,8 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		switch r.Kind() {
 		case request.KindExport:
 			return w.settleExport(ctx, r, o, now)
-		case request.KindApplyFix:
-			return w.settleApplyFix(ctx, r, o, now)
+		case request.KindApplyFix, request.KindInstructFix:
+			return w.settleFixed(ctx, r, o, now)
 		case request.KindRootCreate, request.KindDeriveCreate:
 		}
 

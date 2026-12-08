@@ -31,6 +31,7 @@ var kindsWithTargetVideo = map[Kind]bool{
 	KindDeriveCreate: true,
 	KindExport:       true,
 	KindApplyFix:     true,
+	KindInstructFix:  true,
 }
 
 // NeedsTargetVideo は、対象の動画が残っていないと進められない種類（kindsWithTargetVideo）かを返す。

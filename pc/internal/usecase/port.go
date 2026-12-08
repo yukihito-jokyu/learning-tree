@@ -266,6 +266,12 @@ type RequestRepository interface {
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 
+// OpenRequestReader は、動画の進行中か失敗の依頼を読む。指示での手直しを頼むときに、対象の動画の進行中の依頼を確かめるのに使う。
+type OpenRequestReader interface {
+	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
+	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
+}
+
 // RequestDeletionRepository は、動画を削除するときに使う依頼の記録。動画と子孫の依頼を読み、作成に失敗した子孫の依頼を取り消し済みにする。
 // 画面での手直しでも、進行中の依頼と、残った写しの依頼を読むのに使う。
 type RequestDeletionRepository interface {

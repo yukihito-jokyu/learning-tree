@@ -81,6 +81,8 @@ describe("useVideoCut", () => {
         parentVideoId: "v1",
         cutTimeMs: 3000,
         term: " io.Copy ",
+        videoId: "",
+        instruction: "",
         agent: "codex",
         model: null,
       },

@@ -80,6 +80,7 @@ func TestRequest_NeedsTargetVideo(t *testing.T) {
 		{name: "派生の作成", kind: request.KindDeriveCreate, want: true},
 		{name: "書き出し", kind: request.KindExport, want: true},
 		{name: "画面での手直しの反映", kind: request.KindApplyFix, want: true},
+		{name: "指示での手直し", kind: request.KindInstructFix, want: true},
 		{name: "YouTube の設定を変える依頼は、動画が消えた後も送り直すので要らない", kind: "youtube_update", want: false},
 	}
 

@@ -15,16 +15,16 @@ import (
 const maxDescriptionLength = 4000
 
 // parseKinds は、境界「作成キューに入れる依頼を作る」の kind と、依頼の種類の対応。
-// instruct_fix（指示での手直し）は、それを作る issue で足す。
 var parseKinds = map[string]Kind{
-	"root":   KindRootCreate,
-	"derive": KindDeriveCreate,
+	"root":         KindRootCreate,
+	"derive":       KindDeriveCreate,
+	"instruct_fix": KindInstructFix,
 }
 
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画・派生・書き出し・画面での手直しの反映だけ。ほかの種類は、それを作る issue で足す。
+// 依頼の種類。今作れるのは元の動画・派生・書き出し・画面での手直しの反映・指示での手直しだけ。ほかの種類は、それを作る issue で足す。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
@@ -35,6 +35,9 @@ const (
 	// KindApplyFix は、画面での手直しでナレーションの文を直した動画の、声と時間の情報を作り直す
 	// （設計書の「動画の中身を手直しする」の4の「画面での手直しの反映の依頼」）。作成の AI を通さない。
 	KindApplyFix Kind = "apply_fix"
+	// KindInstructFix は、直したいことを書いて、完了の動画を作成の AI に手直ししてもらう
+	// （設計書の「動画の中身を手直しする」の5）。動画は作らない。
+	KindInstructFix Kind = "instruct_fix"
 )
 
 // State は依頼の状態。値は設計書の「作成の依頼の状態」の状態名と同じ文字列。
@@ -141,7 +144,7 @@ type RootCreate struct {
 	QueuePosition int64
 }
 
-// ParseKind は、境界の kind を依頼の種類に変える。root か derive でなければ ErrInvalidKind を返す。
+// ParseKind は、境界の kind を依頼の種類に変える。root・derive・instruct_fix のどれでもなければ ErrInvalidKind を返す。
 func ParseKind(s string) (Kind, error) {
 	k, ok := parseKinds[s]
 	if !ok {

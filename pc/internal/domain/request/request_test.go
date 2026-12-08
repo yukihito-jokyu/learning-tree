@@ -24,7 +24,7 @@ func TestParseKind(t *testing.T) {
 	}{
 		{name: "root は元の動画を作る", input: "root", want: request.KindRootCreate},
 		{name: "derive は派生を作る", input: "derive", want: request.KindDeriveCreate},
-		{name: "instruct_fix はまだ受けず ErrInvalidKind", input: "instruct_fix", wantErr: request.ErrInvalidKind},
+		{name: "instruct_fix は指示での手直し", input: "instruct_fix", want: request.KindInstructFix},
 		{name: "表の名前の root_create は ErrInvalidKind", input: "root_create", wantErr: request.ErrInvalidKind},
 		{name: "空なら ErrInvalidKind", input: "", wantErr: request.ErrInvalidKind},
 	}

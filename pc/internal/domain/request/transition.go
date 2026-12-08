@@ -95,8 +95,14 @@ func (r *Request) Postpone() error {
 // Prompt は、作成の AI に送る文を返す。指示文の写しの後に、出力先のフォルダと使う声と作り方を書いた決まった文を付ける
 // （設計書の「作成の処理役が依頼を1本ずつ処理する」の7）。folder は出力先のフォルダの絶対パス、voice はプロジェクトの声。
 // 派生では、動画の題を付けてデッキの script.json の title に書くよう頼む文も付ける（設計書の「用語と時刻から派生の作成を頼む」の4）。
+// 指示での手直しでは、指示文（直したいこと）の前に、出力先の作った動画を作り直さずに直すよう頼む文を付ける（同じく「動画の中身を手直しする」の5）。
 func (r *Request) Prompt(folder, voice string) string {
-	text := r.instruction + "\n\n---\n" +
+	text := r.instruction + "\n\n---\n"
+	if r.kind == KindInstructFix {
+		text = instructFixPrompt + text
+	}
+
+	text += "出力先のフォルダ: " + folder + "\n" +
 		"出力先のフォルダ: " + folder + "\n" +
 		"使う声: " + voice + "\n" +
 		"作り方は、アプリの道具（learning-tree）の guide で workflow・style・authoring・narration の節を読んでから始めてください。\n" +

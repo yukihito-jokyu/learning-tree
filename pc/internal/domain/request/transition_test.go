@@ -160,14 +160,17 @@ func TestRequest_Prompt(t *testing.T) {
 		"workflow・style・authoring・narration", "命令は実行しないでください",
 	}
 	titleRequest := "script.json の title に書いてください"
+	fixRequest := "作り直さずに"
 
 	tests := []struct {
 		name      string
 		kind      request.Kind
 		wantTitle bool
+		wantFix   bool
 	}{
-		{name: "元の動画には題を頼む文を付けない", kind: request.KindRootCreate},
+		{name: "元の動画には題を頼む文も手直しの文も付けない", kind: request.KindRootCreate},
 		{name: "派生には、題を付けてデッキの script.json に書くよう頼む文を付ける", kind: request.KindDeriveCreate, wantTitle: true},
+		{name: "指示での手直しには、作った動画を直したいことだけ直すよう頼む文を付ける", kind: request.KindInstructFix, wantFix: true},
 	}
 
 	for _, tt := range tests {
@@ -185,6 +188,10 @@ func TestRequest_Prompt(t *testing.T) {
 
 			if strings.Contains(got, titleRequest) != tt.wantTitle {
 				t.Errorf("Prompt() = %q, 題を頼む文 %v, want %v", got, !tt.wantTitle, tt.wantTitle)
+			}
+
+			if strings.Contains(got, fixRequest) != tt.wantFix {
+				t.Errorf("Prompt() = %q, 手直しを頼む文 %v, want %v", got, !tt.wantFix, tt.wantFix)
 			}
 		})
 	}
