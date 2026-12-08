@@ -430,6 +430,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `video.ImageKind`（`ImageStart`・`ImageCut`・`ParseImageKind`）・`Video.ImageName`・`video.ErrInvalidImageKind`・`VIDEO_INVALID_IMAGE_KIND` | domain の、画面の画像の種類と、画像に写る中身から決まるファイルの名前（`start-<内容の版>.jpg`・`cut-<切り出し元のID>-<内容の版>-<ミリ秒>.jpg`）と、種類の誤りとそのコード | 作業役の案（人の確認待ち、#199）。コードは 1.4 の規則で `image_kind` から導いた |
 | `ImageWorker`（`NewImageWorker`・`Run`）・`ImageWaker`（`WantImages`）・`ImageClient`（`TakeImages`・`HasImage`・`ReadImage`）・`ImageShot`（`AtMs`・`Out`）・`QueueWorkerClients.Images`・`VideoClients.Images`・`VideoClients.ImageWaker` | usecase の、画面の画像を後ろで撮る処理役と、それに頼む port と、画像を撮って読む port（`adapter/command` の `video_image.go`） | 作業役の案（人の確認待ち、#199）。`QueueWorker`・`QueueWaker`（`Wake`）にならった |
 | `BandMapImage`（`src`・`text`）・`BandMapLane.image`・`BandMapCut.image`・`BandMapImageBox`（`web/ui/src/map/band-map-image.tsx`）・`VideoImageKind`・`ProjectBandMap` の `imageOf` | web/ui の帯のマップに重ねる画面の画像の値と部品、画面の画像の種類の型、画像の住所を引く関数 | 作業役の案（人の確認待ち、#199） |
+| `BandMapBandButton`（`web/ui/src/map/band-map-band-button.tsx`）・`BandMapLaneImages` の `onPlayStart`・`ImageShot.Folder` | web/ui の帯を押して再生するボタン（始まりの画像より後に描くため band-map.tsx から分けた）、始まりの画像を押したときの手当て、画像を持つ動画のフォルダ（無ければ作り直さずに置くのをやめる） | 作業役の案（人の確認待ち、#199、PR #221 の見直し） |
 
 ### 2.9 作成のAIのモデル
 
