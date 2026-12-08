@@ -518,7 +518,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `QueueWorker.restoreUnsettledBackup`・`removeSettledBackup` | usecase の、失敗・取り消しの反映を確定する前に写しで戻す手順と、完了を確定した後に写しを消す手順（`settleBackup` を2つに分けた） | 人が決めた（2026-12-08、PR #220 の質問で答えた） |
 | `backupTempSuffix`・`copyTree`・`errorCurrentState`・`leftBackupTexts`・`fixBannerText` | folder の、写しを作っている間の一時の名前の後ろ（`.tmp`）とフォルダを中身ごと写す関数、画面の、AppError の今の状態を読む関数と、写しが残って断られたときの文と、保存の誤りの文を選ぶ関数 | 人が決めた（2026-12-08、PR #220 の質問で答えた） |
 
-### 2.14 テンプレートの一覧の既定と使った回数
+### 2.15 テンプレートの一覧の既定と使った回数
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
