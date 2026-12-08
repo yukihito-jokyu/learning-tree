@@ -5,7 +5,7 @@ import type {
   AppSettingResponse,
   VideoResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { instructionEmptyText, useVideoInstructFix } from "./use-video-instruct-fix";
+import { instructionEmptyText, unsavedFixText, useVideoInstructFix } from "./use-video-instruct-fix";
 import {
   answerCreate,
   appError,
@@ -68,7 +68,7 @@ const connections: AgentConnectionResponse[] = [
 type InstructFix = ReturnType<typeof useVideoInstructFix>;
 
 // フックを呼んで欄を置くだけの部品。フォーカスの行き先を見るため、欄に ref と名前を付ける
-function renderInstruct() {
+function renderInstruct(unsaved = false) {
   const requested: string[] = [];
   const current: { value: InstructFix | undefined } = { value: undefined };
   function Harness() {
@@ -77,6 +77,7 @@ function renderInstruct() {
       video,
       settings,
       connections,
+      unsaved,
       onRequested: () => {
         requested.push("requested");
       },
@@ -112,6 +113,23 @@ function renderInstruct() {
 }
 
 describe("useVideoInstructFix", () => {
+  it("保存していない直しがあれば頼めなくし、先に保存するよう示す。押されても送らない", async () => {
+    const { get, type, submit, requested } = renderInstruct(true);
+    type("2つ目の場面の図を大きくして");
+
+    expect(get().blockedText).toBe(unsavedFixText);
+    await submit();
+
+    expect(createdRequests).toEqual([]);
+    expect(requested).toEqual([]);
+  });
+
+  it("保存していない直しが無ければ、先に保存するよう示さない", () => {
+    const { get } = renderInstruct();
+
+    expect(get().blockedText).toBeNull();
+  });
+
   it("AI は設定の既定、モデルは既定のモデルを初めに選び、選択肢はそのAIの今の一覧にする", () => {
     const { get } = renderInstruct();
 

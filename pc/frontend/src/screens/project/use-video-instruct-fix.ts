@@ -16,6 +16,10 @@ import { splitFieldError } from "./video-create-fields";
 // 直したいことが空のまま頼んだときに、欄の下に出す文（ui.md の「手直し（PCアプリ）」の「指示は1文字以上」）
 export const instructionEmptyText = "直したいことを入れてください。";
 
+// 場面の欄で直した文を保存していない間に、「頼む」の横に出す文。頼むと作成の AI が保存した動画のフォルダを直すので、
+// 保存していない直しは消えるか、後の保存が REVISION_CONFLICT で断られる（作業役の案（人の確認待ち））
+export const unsavedFixText = "直した文を保存してから頼んでください。";
+
 // 欄の下に出す、中核の誤りのコードとその欄
 const fieldCodes = {
   REQUEST_INVALID_INSTRUCTION: "instruction",
@@ -30,6 +34,8 @@ export type VideoInstructFixOptions = {
   settings: readonly AppSettingResponse[];
   // 作成の AI とのつながりの一覧（モデルの選択肢に、そのAIの今のモデルの一覧を使う）
   connections: readonly AgentConnectionResponse[];
+  // 場面の欄で直した文を保存していないか。している間は頼めない（利用者が 2026-12-08 に PR #227 の質問で答えた）
+  unsaved: boolean;
   // 頼んだ後に呼ぶ（モーダルを閉じる）
   onRequested: () => void;
 };
@@ -37,8 +43,16 @@ export type VideoInstructFixOptions = {
 // 直したいことを書いて手直しを頼む判断（ui.md の「手直し（PCアプリ）」の「直したいことの入力」「頼む」と、その横のモデルの選択）。
 // この画面には AI を選ぶ欄が無く、依頼の AI は設定の既定にする。モデルの選択肢はその AI の今の一覧で、初めの選択はその AI の
 // 既定のモデル（直す動画を作ったモデルは引き継がない）。空なら送らずに欄の下に誤りを出して欄へ移る。頼むと Toast の
-// 「キューを見る」で作成キューへ移れるようにして閉じる。欄の誤り（指示文・モデル）は欄の下に出して欄へ移り、ほかは Banner に出す
-export function useVideoInstructFix({ projectId, video, settings, connections, onRequested }: VideoInstructFixOptions) {
+// 「キューを見る」で作成キューへ移れるようにして閉じる。欄の誤り（指示文・モデル）は欄の下に出して欄へ移り、ほかは Banner に出す。
+// 場面の欄で直した文を保存していない間は頼めず、先に保存するよう示す
+export function useVideoInstructFix({
+  projectId,
+  video,
+  settings,
+  connections,
+  unsaved,
+  onRequested,
+}: VideoInstructFixOptions) {
   const mutation = useCreateRequestMutation();
   const navigate = useNavigate();
   const [instruction, setInstruction] = useState("");
@@ -61,6 +75,9 @@ export function useVideoInstructFix({ projectId, video, settings, connections, o
 
   // 頼む。欄は保存の form の中にあるので、form の送信ではなく「頼む」を押したときに呼ぶ
   const submit = async () => {
+    if (unsaved) {
+      return;
+    }
     if (empty) {
       // 移った時点の欄に誤りの文が結ばれているよう、誤りを描いてから移す
       flushSync(() => {
@@ -123,6 +140,8 @@ export function useVideoInstructFix({ projectId, video, settings, connections, o
     instructionError: checked && empty ? instructionEmptyText : instructionFieldText,
     modelError: field === "model" ? fieldText : undefined,
     bannerText: error === null || field !== undefined ? null : fixBannerText(error, "頼んで"),
+    // 頼めない理由（保存していない直しがあるとき）。null なら頼める
+    blockedText: unsaved ? unsavedFixText : null,
     pending: mutation.isPending,
     submit,
   };

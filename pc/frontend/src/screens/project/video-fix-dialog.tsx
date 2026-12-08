@@ -41,7 +41,13 @@ export function VideoFixDialog({ projectId, ...options }: VideoFixOptions & { pr
           <Banner kind="destructive" title={fix.bannerText.title} description={fix.bannerText.description} />
         )}
         <FixBody fix={fix} />
-        <InstructFixPlace projectId={projectId} video={video} saving={fix.pending} onRequested={onClose} />
+        <InstructFixPlace
+          projectId={projectId}
+          video={video}
+          saving={fix.pending}
+          unsaved={fix.unsaved}
+          onRequested={onClose}
+        />
         <div className="flex justify-end gap-3">
           <Button variant="outline" disabled={busy} onClick={onClose}>
             やめる

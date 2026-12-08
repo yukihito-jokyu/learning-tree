@@ -224,6 +224,8 @@ export function useVideoFix({ video, onClose, onSaved }: VideoFixOptions) {
     change,
     fieldRef,
     bannerText,
+    // 保存していない直しがあるか（あれば指示での手直しを頼めない）
+    unsaved: edits.length > 0,
     pending: mutation.isPending,
     submit,
   };

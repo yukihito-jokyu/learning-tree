@@ -20,13 +20,23 @@ type InstructFixSectionProps = {
   connections: readonly AgentConnectionResponse[];
   // 保存している間は頼めない
   saving: boolean;
+  // 場面の欄で直した文を保存していないか
+  unsaved: boolean;
   onRequested: () => void;
 };
 
 // 直したいことを書いて頼む欄（ui.md の「手直し（PCアプリ）」の「直したいことの入力」「頼む」と、その横のモデルの選択）。
 // 初めの選択を読み込んだ設定で決めるので、設定を読み込んでから置く。保存の form の中に置くが、頼むは送信のボタンにしない
 // （欄で Enter を押しても保存しか送らない）。判断は use-video-instruct-fix.ts
-function InstructFixSection({ projectId, video, settings, connections, saving, onRequested }: InstructFixSectionProps) {
+function InstructFixSection({
+  projectId,
+  video,
+  settings,
+  connections,
+  saving,
+  unsaved,
+  onRequested,
+}: InstructFixSectionProps) {
   const {
     instruction,
     changeInstruction,
@@ -39,9 +49,10 @@ function InstructFixSection({ projectId, video, settings, connections, saving, o
     instructionError,
     modelError,
     bannerText,
+    blockedText,
     pending,
     submit,
-  } = useVideoInstructFix({ projectId, video, settings, connections, onRequested });
+  } = useVideoInstructFix({ projectId, video, settings, connections, unsaved, onRequested });
   return (
     <section aria-labelledby="instruct-fix-heading" className="flex flex-col gap-3 border-t border-border pt-4">
       <div className="flex flex-col gap-1">
@@ -78,7 +89,8 @@ function InstructFixSection({ projectId, video, settings, connections, saving, o
         <Button
           variant="outline"
           pending={pending}
-          disabled={saving}
+          disabled={saving || blockedText !== null}
+          aria-describedby={blockedText === null ? undefined : "instruct-fix-blocked"}
           onClick={() => {
             void submit();
           }}
@@ -86,6 +98,11 @@ function InstructFixSection({ projectId, video, settings, connections, saving, o
           頼む
         </Button>
       </div>
+      {blockedText === null ? null : (
+        <p id="instruct-fix-blocked" className="text-caption text-muted-foreground">
+          {blockedText}
+        </p>
+      )}
     </section>
   );
 }
