@@ -309,6 +309,12 @@ func prepare(
 		localTTSDir,
 		command.DefaultBrowsers(agentEnv.HomeDir),
 	)
+	tts := command.NewLocalTTSClient(
+		agentEnv.Shell,
+		agentEnv.Environ,
+		localTTSDir,
+		filepath.Join(cfg.TmpDir, "tts"),
+	)
 	queueControlRepo := sqlite.NewQueueControlRepository(db)
 	// 帯に重ねる画面の画像を後ろで撮る処理役。作成を終えたときとマップを読んで足りないときに頼まれる
 	images := usecase.NewImageWorker(videoRepo, projectRepo, commands, notifier)
@@ -320,12 +326,17 @@ func prepare(
 			Settings:     settingRepo,
 			QueueControl: queueControlRepo,
 			Logs:         requestLogRepo,
+			Fixes:        videoRepo,
 		},
 		usecase.QueueWorkerClients{
 			Agents:   agents,
 			Commands: commands,
 			Folders:  folders,
 			Images:   images,
+			// 画面での手直しでナレーションを直したときの声の作り直しに使う
+			Decks: commands,
+			TTS:   tts,
+			Files: folders,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -334,12 +345,6 @@ func prepare(
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders, connections)
-	tts := command.NewLocalTTSClient(
-		agentEnv.Shell,
-		agentEnv.Environ,
-		localTTSDir,
-		filepath.Join(cfg.TmpDir, "tts"),
-	)
 	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
 	voicevoxClient := voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}})
 	projects := usecase.NewProjectUsecase(
@@ -414,13 +419,20 @@ func prepare(
 			Requests:  requestRepo,
 			Exports:   requestRepo,
 			Branches:  collapsedBranchRepo,
+			Fixes:     videoRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
-		// 書き出しを頼んだ後に処理役を起こす
+		// 書き出しと声の作り直しを頼んだ後に処理役を起こす
 		// 一覧で画面の画像があるかを確かめ、足りなければ画像の処理役に頼む
-		usecase.VideoClients{Folders: folders, Waker: worker, Images: commands, ImageWaker: images},
+		usecase.VideoClients{Folders: folders, Waker: worker, Images: commands, ImageWaker: images, Files: folders},
 	)
+
+	// 起動時の回復として、画面の受付より前に、画面での手直しの保存の途中で止まった動画の置き換えを終える（設計書の回復の
+	// 「画面での手直しの保存で…」）。片付けられなかった動画は記録のファイルが残り、次の起動でやり直すので、起動は止めない
+	if err := videos.Recover(ctx); err != nil {
+		slog.WarnContext(ctx, "recover video fixes failed", "error", err)
+	}
 
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
@@ -433,7 +445,7 @@ func prepare(
 		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
 	)
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
-	app.RegisterService(application.NewService(wails.NewVideoService(videos)))
+	app.RegisterService(application.NewService(wails.NewVideoService(videos, videos)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 	app.RegisterService(application.NewService(wails.NewWatchedRangeService(
 		usecase.NewWatchedRangeUsecase(watchedRangeRepo, videoRepo, sqlite.NewTxManager(db)),

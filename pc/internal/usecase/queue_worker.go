@@ -68,9 +68,9 @@ type QueueWorkerClients struct {
 	Folders  FolderClient
 	// Images は、作成を終えた後に、画面の画像の処理役に始まりと切り出し点の画面を撮るよう頼むのに使う。
 	Images ImageWaker
-	Decks    MotionDeckClient
-	TTS      LocalTTSClient
-	Files    VideoFileClient
+	Decks  MotionDeckClient
+	TTS    LocalTTSClient
+	Files  VideoFileClient
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。

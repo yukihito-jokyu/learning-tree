@@ -57,9 +57,16 @@ type videoUsecase interface {
 	GetImage(ctx context.Context, in usecase.GetVideoImageInput) (*usecase.VideoImageOutput, error)
 }
 
+// videoFixUsecase は VideoService が使う、画面での手直し（設計書の「動画の中身を手直しする」）。
+type videoFixUsecase interface {
+	ListFixContent(ctx context.Context, in usecase.ListFixContentVideoInput) (*usecase.VideoFixContentOutput, error)
+	Update(ctx context.Context, in usecase.UpdateVideoInput) (*usecase.UpdateVideoOutput, error)
+}
+
 // VideoService は、画面から呼ぶ動画の操作。
 type VideoService struct {
-	uc videoUsecase
+	uc  videoUsecase
+	fix videoFixUsecase
 }
 
 // VideoFileHandler は、完了の動画の HTML と、それが読むファイルを、動画のフォルダから画面に配る。
@@ -69,8 +76,8 @@ type VideoFileHandler struct {
 }
 
 // NewVideoService は VideoService を作る。
-func NewVideoService(uc videoUsecase) *VideoService {
-	return &VideoService{uc: uc}
+func NewVideoService(uc videoUsecase, fix videoFixUsecase) *VideoService {
+	return &VideoService{uc: uc, fix: fix}
 }
 
 // NewVideoFileHandler は VideoFileHandler を作る。
