@@ -668,6 +668,7 @@ type ListVideoRequest struct {
 // Collapsed は op=map の項目の collapsed。この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生を隠す）。
 // StartImage・CutImage は op=map の項目の start_image・cut_image。持っている始まりと切り出し点の画面の画像の名前で、無ければ null。
 // 名前は画像に写る中身が変わると変わるので、画面は名前を画像を読む鍵にし、画像は op=image（GetImage）で読む（人が決めた（2026-12-08、PR #221 の質問で答えた））。
+// ContentRevision は op=map の項目の content_revision。動画の中身を変えると上がり、画面は開いている動画の版が上がったら再生の枠を読み直す。
 type VideoResponse struct {
 	ID            string                 `json:"id"`
 	ParentVideoID *string                `json:"parentVideoId"`
@@ -683,6 +684,8 @@ type VideoResponse struct {
 	Collapsed     bool                   `json:"collapsed"`
 	StartImage    *string                `json:"startImage"`
 	CutImage      *string                `json:"cutImage"`
+
+	ContentRevision int64 `json:"contentRevision"`
 }
 
 // GetVideoImageRequest は、画面の画像を読む動画と種類（設計書の「記録を読み取る」の op=image の video_id と image_kind）。
@@ -868,6 +871,8 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 			Failed:        item.Failed,
 			Revision:      item.Revision,
 			Collapsed:     item.Collapsed,
+
+			ContentRevision: item.ContentRevision,
 		}
 
 		if item.StartImage != "" {

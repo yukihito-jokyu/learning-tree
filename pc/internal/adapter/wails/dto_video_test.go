@@ -17,11 +17,13 @@ func TestNewVideoListResponse(t *testing.T) {
 		want string
 	}{
 		{
-			name: "元の動画は切り出し元を null にする",
-			item: usecase.VideoOutput{ID: "r", Title: "第1回", State: "ready", DurationMs: 1000, Revision: 2},
+			name: "元の動画は切り出し元を null にし、内容の版を返す",
+			item: usecase.VideoOutput{
+				ID: "r", Title: "第1回", State: "ready", DurationMs: 1000, Revision: 2, ContentRevision: 3,
+			},
 			want: `{"id":"r","parentVideoId":null,"cutTimeMs":null,"term":null,"title":"第1回","state":"ready",` +
 				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2,"collapsed":false,` +
-				`"startImage":null,"cutImage":null}`,
+				`"startImage":null,"cutImage":null,"contentRevision":3}`,
 		},
 		{
 			name: "持っている画面の画像の名前を返し、無い画像は null にする",
@@ -31,7 +33,7 @@ func TestNewVideoListResponse(t *testing.T) {
 			},
 			want: `{"id":"d","parentVideoId":"r","cutTimeMs":134000,"term":"io","title":"io とは","state":"ready",` +
 				`"durationMs":0,"needsCutCheck":false,"watched":[],"failed":false,"revision":0,"collapsed":false,` +
-				`"startImage":"start-1.jpg","cutImage":null}`,
+				`"startImage":"start-1.jpg","cutImage":null,"contentRevision":0}`,
 		},
 		{
 			name: "派生は切り出し元と枝を閉じているかを返す。切り出し点の 0 ミリ秒も null にしない",
@@ -41,7 +43,7 @@ func TestNewVideoListResponse(t *testing.T) {
 			},
 			want: `{"id":"c","parentVideoId":"r","cutTimeMs":0,"term":"EOF","title":"EOF とは","state":"making",` +
 				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0,"collapsed":true,` +
-				`"startImage":null,"cutImage":null}`,
+				`"startImage":null,"cutImage":null,"contentRevision":0}`,
 		},
 	}
 

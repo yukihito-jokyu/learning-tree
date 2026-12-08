@@ -68,7 +68,7 @@ type DeleteVideoOutput struct {
 // Watched は PC アプリで再生した範囲を始まりの順に並べたもので、Failed は作成の依頼が失敗している作成中の動画か。
 // Collapsed は、この派生へ出る枝を閉じているか（閉じていれば、この派生とそこから先の派生をマップから隠す）。
 // StartImage・CutImage は、持っている始まりと切り出し点の画面の画像の名前で、無ければ空。名前は画像に写る中身が変わると変わる。
-// この5つは一覧（op=map）でだけ入れる。
+// この5つは一覧（op=map）でだけ入れる。ContentRevision は内容の版で、動画の中身を変えると上がる（画面は上がったら再生の枠を読み直す）。
 type VideoOutput struct {
 	ID            string
 	ParentVideoID string
@@ -85,6 +85,8 @@ type VideoOutput struct {
 	Collapsed     bool
 	StartImage    string
 	CutImage      string
+
+	ContentRevision int64
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -617,6 +619,8 @@ func newVideoOutput(v *video.Video) VideoOutput {
 		DurationMs:    v.DurationMs(),
 		NeedsCutCheck: v.NeedsCutCheck(),
 		Revision:      v.Revision(),
+
+		ContentRevision: v.ContentRevision(),
 	}
 
 	if cut, ok := v.Cut(); ok {
