@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -148,7 +149,7 @@ type deleteResult struct {
 // VideoRecords は、VideoUsecase が読み書きする記録。Deletions と Requests は、削除で子孫と依頼を読み書きするのに使う。
 // Reparents は、派生の切り出し元を付け替えるのに使う。
 // Exports は、書き出しの依頼を足すのに使う。
-// Branches は、一覧（op=map）に閉じている枝を付けるのに使う。
+// Branches は、一覧（op=map）に閉じている枝を付けるのに使う。Fixes は、手直しで内容の版を書くのに使う。
 type VideoRecords struct {
 	Videos    VideoRepository
 	Deletions VideoDeletionRepository
@@ -158,16 +159,19 @@ type VideoRecords struct {
 	Requests  RequestDeletionRepository
 	Exports   RequestExportRepository
 	Branches  CollapsedBranchRepository
+	Fixes     VideoFixRepository
 }
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
 // Waker は書き出しの依頼を足した後に作成の処理役を起こすのに使う。
 // Images は画面の画像があるかを確かめて読むのに、ImageWaker は一覧で足りない画像を画面の画像の処理役に頼むのに使う。
+// Files は手直しで動画のファイルを読み書きするのに使う。
 type VideoClients struct {
 	Folders    FolderClient
 	Waker      QueueWaker
 	Images     ImageClient
 	ImageWaker ImageWaker
+	Files      VideoFileClient
 }
 
 // VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する、切り出し元を付け替える）。
@@ -180,6 +184,7 @@ type VideoUsecase struct {
 	requests  RequestDeletionRepository
 	exports   RequestExportRepository
 	branches  CollapsedBranchRepository
+	fixes     VideoFixRepository
 	tx        TxManager
 	notifier  Notifier
 	folders   FolderClient
@@ -187,7 +192,10 @@ type VideoUsecase struct {
 	images    ImageClient
 	// imageWaker は、一覧で足りない画面の画像を、画面の画像の処理役に頼む。
 	imageWaker ImageWaker
+	files      VideoFileClient
 	now        func() time.Time
+	// fixing は、手直しの保存を1本ずつにする（ファイルを読んで書き戻す間に、別の保存が同じファイルを書かないように）。
+	fixing sync.Mutex
 }
 
 // NewVideoUsecase は VideoUsecase を作る。
@@ -201,12 +209,14 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		requests:   records.Requests,
 		exports:    records.Exports,
 		branches:   records.Branches,
+		fixes:      records.Fixes,
 		tx:         tx,
 		notifier:   notifier,
 		folders:    clients.Folders,
 		waker:      clients.Waker,
 		images:     clients.Images,
 		imageWaker: clients.ImageWaker,
+		files:      clients.Files,
 		now:        time.Now,
 	}
 }

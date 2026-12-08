@@ -154,6 +154,8 @@ var errorCodes = []struct {
 	{err: video.ErrInvalidDeleteGroupID, code: "VIDEO_INVALID_DELETE_GROUP_ID"},
 	{err: video.ErrInvalidImageKind, code: "VIDEO_INVALID_IMAGE_KIND"},
 	{err: video.ErrExpired, code: "EXPIRED"},
+	{err: video.ErrInvalidExpectedContentRevision, code: "VIDEO_INVALID_EXPECTED_CONTENT_REVISION"},
+	{err: video.ErrInvalidEdits, code: "VIDEO_INVALID_EDITS"},
 	{err: collapsedbranch.ErrInvalidVideoID, code: "COLLAPSED_BRANCH_INVALID_VIDEO_ID"},
 	{err: watchedrange.ErrInvalidStartMs, code: "WATCHED_RANGE_INVALID_START_MS"},
 	{err: watchedrange.ErrInvalidEndMs, code: "WATCHED_RANGE_INVALID_END_MS"},
