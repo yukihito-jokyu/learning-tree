@@ -548,5 +548,5 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
-| `SegmentedControl` の `description`・`error`・`ref`・`disabled` | web/ui の SegmentedControl に足した、選択肢の名前の下の説明（つながりの状態など）、台の下の誤りの文、選んでいる選択肢の radio に付く ref、まとめて押せなくする指定（Select・Radio の同じ名前にそろえた） | 作業役の案（人の確認待ち）、#233 |
-| `video-agent` | 動画を作る・ここから切り出すの作成のAIの欄の radio の name | 作業役の案（人の確認待ち）、#233 |
+| `SegmentedControl` の `description`・`error`・`ref`・`disabled` | web/ui の SegmentedControl に足した、選択肢の名前の下の説明（つながりの状態など）、台の下の誤りの文、選んでいる選択肢の radio に付く ref、まとめて押せなくする指定（Select・Radio の同じ名前にそろえた） | 人が決めた（2026-12-09、PR #234 の質問で答えた） |
+| `video-agent` | 動画を作る・ここから切り出すの作成のAIの欄の radio の name | 人が決めた（2026-12-09、PR #234 の質問で答えた） |
