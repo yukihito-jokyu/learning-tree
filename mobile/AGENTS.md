@@ -34,4 +34,4 @@
 | APK を作る（`mobile/bin/learning-tree.apk`） | `task build:android`   |
 | つないだ端末に上書きで入れて起動する         | `task install:android` |
 
-- 端末に入れるのは `task install:android` だけにする。Wails の `android:run`・`android:run:device`・`android:deploy-device` は消してから入れるので、端末の鍵も消える
+- 実機（利用者のスマホ）に入れるのは `task install:android` だけにする。Wails の `android:run:device`・`android:deploy-device` は消してから入れるので、端末の鍵も消える（人が決めた（2026-12-09、PR #239 の質問で答えた））

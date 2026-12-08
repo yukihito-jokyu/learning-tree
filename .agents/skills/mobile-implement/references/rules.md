@@ -41,7 +41,7 @@ mobile/
 | Go のテスト | `cd mobile && go test ./...` |
 | bindings を作り直す | `cd mobile && wails3 generate bindings -ts` |
 | APK を作る（Android の SDK が要る。`nix develop` の中で） | 直下で `task build:android` |
-| エミュレーターで動かす | `cd mobile && wails3 task android:run` |
+| エミュレーターで動かす（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた）） | `cd mobile && wails3 task android:run` |
 
 ---
 
