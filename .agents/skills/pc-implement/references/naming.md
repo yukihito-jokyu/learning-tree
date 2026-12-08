@@ -543,3 +543,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `TemplateListItemOutput` | usecase の、テンプレートの一覧の1件（`TemplateOutput` に `IsDefault`・`UseCount` を足した形） | 人が決めた（2026-12-08、PR #228 の質問で答えた） |
 | `TemplateResponse` の `isDefault`・`useCount` | adapter/wails の、画面に渡す一覧の1件の項目（設計書の `is_default`・`use_count` の camelCase） | 1.1 から導いた。項目の名前は人が決めた（2026-12-08、PR #228 の質問で答えた） |
 | 「既定」・「<n>回使用」 | 画面の文。テンプレートの一覧の行の印と補足 | デザインの Templates.dc.html の一覧の行 |
+
+### 2.16 作成のAIの欄
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `SegmentedControl` の `description`・`error`・`ref`・`disabled` | web/ui の SegmentedControl に足した、選択肢の名前の下の説明（つながりの状態など）、台の下の誤りの文、選んでいる選択肢の radio に付く ref、まとめて押せなくする指定（Select・Radio の同じ名前にそろえた） | 作業役の案（人の確認待ち）、#233 |
+| `video-agent` | 動画を作る・ここから切り出すの作成のAIの欄の radio の name | 作業役の案（人の確認待ち）、#233 |

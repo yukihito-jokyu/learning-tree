@@ -166,7 +166,7 @@ export function formatTime(ms: number): string {
 | 晴天の部品 | ファイル | 土台（`shadcn add` で入れる） | 直すところ |
 |---|---|---|---|
 | Button | `button.tsx` | button | 3.2 |
-| SegmentedControl | `segmented-control.tsx` | なし（shadcn の toggle-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | 台は `bg-muted`、選択中は `bg-card` と小さな影と `font-bold`、それ以外は `text-muted-foreground`。`type="single"`。選択を `primary` で示さない。2〜4個（表の下の「選ぶ欄の部品の選び方」） |
+| SegmentedControl | `segmented-control.tsx` | なし（shadcn の toggle-group は radix-ui などの外の部品が増え、HTML の radio で矢印のキーの操作まで足りるため） | 台は `bg-muted`、選択中は `bg-card` と小さな影と `font-bold`、それ以外は `text-muted-foreground`。`type="single"`。選択を `primary` で示さない。2〜4個（表の下の「選ぶ欄の部品の選び方」）。説明（つながりの状態など）は名前の下に `text-caption` で添え、aria-describedby で読ませる。誤りは FieldError で台の下に出し、radiogroup に aria-invalid、各選択肢に aria-describedby で結ぶ。`ref` は選んでいる選択肢に付ける（作業役の案（人の確認待ち）、#233） |
 | SearchField | `search-field.tsx` | なし（TextField と同じく HTML の label と input で足り、画面から使わない shadcn の input を増やさないため） | 地 `bg-card`、枠 `border-border`、`rounded-lg`、`shadow-card`（暗は影なし）。虫眼鏡（`search`）を中に置く。絞り込みボタン（`filt`。`aria-label` 必須、色は `foreground`）は、絞り込みのある画面を作るときに足す。見えないラベル（`sr-only`） |
 | TextField | `text-field.tsx` | なし（shadcn の label は radix-ui などの外の部品が増え、HTML の label と input で足りるため） | ラベルは上（`text-caption font-bold`）。枠 `border-input` の 1px、地 `bg-background`、`rounded-md`、高さ `h-11`。フォーカスで枠が `primary` と輪。誤りは FieldError で下に出す |
 | TextArea | `text-area.tsx` | なし（晴天に複数行の入力欄が無く、shadcn の textarea を入れずに HTML の label と textarea で TextField と同じ形に作れるため。テンプレートの指示文で使う） | TextField と同じ見た目で、高さは `min-h-40`、内の余白は `px-4 py-3`。誤りは FieldError で下に出す |
