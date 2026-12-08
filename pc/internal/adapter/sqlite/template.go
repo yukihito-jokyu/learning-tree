@@ -177,7 +177,7 @@ func (r *TemplateRepository) Delete(ctx context.Context, id template.ID) error {
 }
 
 // ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。
-// 使った回数は、テンプレートを使った作成の依頼のうち、取り消し済み（canceled）でないものの数。
+// 使った回数は、テンプレートを使った作成の依頼のうち、取り消し中（canceling）でも取り消し済み（canceled）でもないものの数。
 func (r *TemplateRepository) ListUsages(ctx context.Context) ([]usecase.TemplateUsage, error) {
 	const q = `
 		SELECT
@@ -192,7 +192,7 @@ func (r *TemplateRepository) ListUsages(ctx context.Context) ([]usecase.Template
 				SELECT COUNT(*)
 				FROM requests AS r
 				WHERE r.template_id = t.id
-					AND r.state <> 'canceled'
+					AND r.state NOT IN ('canceling', 'canceled')
 			)
 		FROM templates AS t
 		ORDER BY

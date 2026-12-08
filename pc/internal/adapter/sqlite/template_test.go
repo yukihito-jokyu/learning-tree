@@ -230,8 +230,8 @@ func TestTemplateRepository_ListUsages(t *testing.T) {
 		want          usecase.TemplateUsage
 	}{
 		{
-			name:          "取り消し済みの依頼は数えず、ほかの状態の依頼を数える",
-			requestStates: []string{"waiting", "running", "done", "failed", "canceled"},
+			name:          "取り消し中と取り消し済みの依頼は数えず、ほかの状態の依頼を数える",
+			requestStates: []string{"waiting", "running", "done", "failed", "canceling", "canceled"},
 			want:          usecase.TemplateUsage{UseCount: 4},
 		},
 		{
@@ -241,8 +241,8 @@ func TestTemplateRepository_ListUsages(t *testing.T) {
 			want:          usecase.TemplateUsage{IsDefault: true, UseCount: 1},
 		},
 		{
-			name:          "取り消し済みの依頼だけなら0回",
-			requestStates: []string{"canceled"},
+			name:          "取り消し中と取り消し済みの依頼だけなら0回",
+			requestStates: []string{"canceling", "canceled"},
 			want:          usecase.TemplateUsage{},
 		},
 	}

@@ -66,7 +66,7 @@ type TemplateListItemOutput struct {
 
 	// IsDefault は、どれかのプロジェクトの既定（元の動画用か派生用）になっているか
 	IsDefault bool
-	// UseCount は、このテンプレートを使った作成の依頼のうち、取り消し済みでないものの数
+	// UseCount は、このテンプレートを使った作成の依頼のうち、取り消し中でも取り消し済みでもないものの数
 	UseCount int64
 }
 
