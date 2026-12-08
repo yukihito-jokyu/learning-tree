@@ -1,38 +1,41 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { projectsRootKey } from "../../projects-root";
 import { appSettingListQueryOptions } from "../../queries/app-setting";
 import { themeKey, toTheme } from "../../theme";
+import { AgentConnectionsField } from "./agent-connections-field";
+import { DefaultsField } from "./defaults-field";
 import { SettingsLoadError } from "./settings-load-error";
 import { ProjectsRootField } from "./projects-root-field";
 import { ThemeField } from "./theme-field";
 
-// 設定の画面のうち、アプリの設定（表 app_settings）を読む区画。今は作業フォルダと表示を出し、間に既定の値の区画を差し込む。並びはデザインどおり表示を最後にする
-type AppSettingFieldsProps = {
-  // 作業フォルダと表示の間に置く区画（既定の値）。デザインどおり表示を最後にするため、間に差し込む
-  children?: ReactNode;
-};
-
-export function AppSettingFields({ children }: AppSettingFieldsProps) {
+// 設定の画面の区画を、デザインの Settings.dc.html の並び（作成の AI・既定の値・表示）で出す。
+// 作業フォルダはデザインどおり作成の AI の区画の中に置く。アプリの設定（表 app_settings）が読めないあいだと
+// 読めなかったときも、作成の AI の接続は別に読むので区画を残し、読めなかったことはその下に1つだけ出す
+export function AppSettingFields() {
   const { data, error, isPending, refetch } = useQuery(appSettingListQueryOptions());
 
   if (isPending) {
     return (
       <>
-        <Skeleton className="h-36 w-full rounded-lg" />
+        <AgentConnectionsField>
+          <Skeleton className="h-20 w-full rounded-md" />
+        </AgentConnectionsField>
         <Skeleton className="h-28 w-full rounded-lg" />
       </>
     );
   }
   if (error !== null) {
     return (
-      <SettingsLoadError
-        error={error}
-        onRetry={() => {
-          void refetch();
-        }}
-      />
+      <>
+        <AgentConnectionsField />
+        <SettingsLoadError
+          error={error}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
+      </>
     );
   }
   // 作業フォルダが決まるまでは門が設定の画面を出さないので、ふつうは必ずある
@@ -40,8 +43,10 @@ export function AppSettingFields({ children }: AppSettingFieldsProps) {
   const theme = toTheme(data.find((setting) => setting.key === themeKey)?.value);
   return (
     <>
-      <ProjectsRootField projectsRoot={projectsRoot} />
-      {children}
+      <AgentConnectionsField>
+        <ProjectsRootField projectsRoot={projectsRoot} />
+      </AgentConnectionsField>
+      <DefaultsField />
       <ThemeField theme={theme} />
     </>
   );
