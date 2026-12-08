@@ -63,7 +63,7 @@ export function useVideoCreateForm({
   const titleInput = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const templateRef = useRef<HTMLSelectElement>(null);
-  const agentRef = useRef<HTMLSelectElement>(null);
+  const agentRef = useRef<HTMLInputElement>(null);
   const modelRef = useRef<HTMLSelectElement>(null);
   // 題の欄に付ける ref。開いたときに題の欄へ移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする
   const titleRef = useCallback((element: HTMLInputElement | null) => {

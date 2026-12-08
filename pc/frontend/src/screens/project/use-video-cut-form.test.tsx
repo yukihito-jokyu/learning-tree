@@ -63,7 +63,7 @@ function renderForm(props: Props = {}) {
         <input aria-label="用語" ref={termRef} />
         <input aria-label="時刻" ref={timeRef} />
         <select aria-label="テンプレート" ref={templateRef} />
-        <select aria-label="作成のAI" ref={agentRef} />
+        <input type="radio" aria-label="作成のAI" ref={agentRef} />
         <select aria-label="モデル" ref={modelRef} />
       </dialog>
     );

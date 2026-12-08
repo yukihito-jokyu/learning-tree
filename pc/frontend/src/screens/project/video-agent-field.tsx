@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { Select } from "@learning-tree/ui/components/select";
+import { SegmentedControl } from "@learning-tree/ui/components/segmented-control";
 import { agents } from "../../agents";
 import type { Agent } from "../../agents";
 
@@ -8,29 +8,29 @@ type VideoAgentFieldProps = {
   onChange: (value: Agent) => void;
   // 送った結果の、この欄の誤り
   error: string | undefined;
-  ref?: Ref<HTMLSelectElement>;
+  // 選んでいる AI の radio に付く。誤りの後にこの欄へ戻すのに使う
+  ref?: Ref<HTMLInputElement>;
 };
 
-// 作成の AI を選ぶ欄（ui.md の「どちらも作成のAI（Claude Code・Codex）を選ぶ」）。初めの選択は設定の既定
+// 作成の AI を選ぶ欄（ui.md の「どちらも作成のAI（Claude Code・Codex）を選ぶ」）。初めの選択は設定の既定。
+// 選択肢が2つなので SegmentedControl にする（rules 3.1）。隣のテンプレートの欄にそろえて上に名前を見せ、
+// 読み上げの名前は legend に任せる（見せる名前は二重に読ませない）
 export function VideoAgentField({ value, onChange, error, ref }: VideoAgentFieldProps) {
   return (
-    <Select
-      ref={ref}
-      label="作成のAI"
-      value={value}
-      error={error}
-      onChange={(event) => {
-        const next = agents.find((agent) => agent.value === event.target.value);
-        if (next !== undefined) {
-          onChange(next.value);
-        }
-      }}
-    >
-      {agents.map((agent) => (
-        <option key={agent.value} value={agent.value}>
-          {agent.label}
-        </option>
-      ))}
-    </Select>
+    <div className="flex flex-col gap-2">
+      <span aria-hidden="true" className="text-caption font-bold text-foreground">
+        作成のAI
+      </span>
+      <SegmentedControl
+        ref={ref}
+        legend="作成のAI"
+        name="video-agent"
+        options={agents}
+        value={value}
+        error={error}
+        onValueChange={onChange}
+        className="w-full"
+      />
+    </div>
   );
 }

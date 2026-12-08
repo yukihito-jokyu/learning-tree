@@ -68,7 +68,7 @@ export function useVideoCutForm({
   const termInput = useRef<HTMLInputElement | null>(null);
   const timeRef = useRef<HTMLInputElement>(null);
   const templateRef = useRef<HTMLSelectElement>(null);
-  const agentRef = useRef<HTMLSelectElement>(null);
+  const agentRef = useRef<HTMLInputElement>(null);
   const modelRef = useRef<HTMLSelectElement>(null);
 
   // 用語の欄に付ける ref。開いたときに用語の欄へ移す。同じ関数のままにして、描き直すたびにフォーカスを奪わないようにする

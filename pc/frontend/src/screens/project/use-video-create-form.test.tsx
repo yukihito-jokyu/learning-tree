@@ -64,7 +64,7 @@ function renderForm(props: Props = {}) {
         {titleError === undefined ? null : <p id="title-error">{titleError}</p>}
         <textarea aria-label="解説する内容" ref={descriptionRef} />
         <select aria-label="テンプレート" ref={templateRef} />
-        <select aria-label="作成のAI" ref={agentRef} />
+        <input type="radio" aria-label="作成のAI" ref={agentRef} />
         <select aria-label="モデル" ref={modelRef} />
       </dialog>
     );
