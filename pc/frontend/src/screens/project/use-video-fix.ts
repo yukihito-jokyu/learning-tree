@@ -71,8 +71,6 @@ export type VideoFixOptions = {
   video: VideoResponse;
   // 保存した後と、やめたときに呼ぶ
   onClose: () => void;
-  // 保存した後に呼ぶ（再生の枠の HTML を読み直す）
-  onSaved: (videoId: string) => void;
 };
 
 // 1つの欄。key は直した文を持つ名前（場面と種類と要素の ID。要素の ID は文のハッシュを含むので、文が変われば別の欄になる）
@@ -109,8 +107,9 @@ function sceneElements(scene: VideoFixSceneResponse): Array<{ target: Target; el
 
 // 画面で直す判断（ui.md の「手直し（PCアプリ）」）。中核から読んだ場面の文字とナレーションの文、直した文、欄の誤り、
 // Banner の誤り、フォーカスの行き先を持つ。開くと最初の場面の文字へ移る。直した文が空なら送らずにその欄へ移る。
-// 保存すると Toast で示し、再生の枠を読み直させて閉じる。ナレーションを直したときは、声の作り直しを作成キューに入れたことも示す
-export function useVideoFix({ video, onClose, onSaved }: VideoFixOptions) {
+// 保存すると Toast で示して閉じる（内容の版が上がるので、再生の枠はマップを読み直したときに読み直す）。ナレーションを直したときは、
+// 声の作り直しを作成キューに入れたことも示す
+export function useVideoFix({ video, onClose }: VideoFixOptions) {
   const content = useQuery(videoFixContentQueryOptions(video.id));
   const mutation = useUpdateVideoMutation();
   const navigate = useNavigate();
@@ -203,7 +202,6 @@ export function useVideoFix({ video, onClose, onSaved }: VideoFixOptions) {
           },
         });
       }
-      onSaved(video.id);
       onClose();
     } catch (error_) {
       flushSync(() => {
