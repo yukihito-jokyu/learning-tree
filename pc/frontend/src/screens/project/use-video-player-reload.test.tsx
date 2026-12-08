@@ -146,6 +146,21 @@ describe("useVideoPlayer の中身が変わったときの読み直し", () => {
     expect(result.current.status).toBe("loading");
   });
 
+  it("手直しで長さが今の位置より短くなったら、新しい長さの終わりから読み込み直す", () => {
+    const shortDurationMs = laterMs - halfWaitMs;
+    const { result, rerender } = renderPlayer();
+    openPlaying(result);
+
+    rerender({ videos: [listed(videoA, fixedRevision, shortDurationMs)] });
+    expect(result.current.positionMs).toBe(shortDurationMs);
+    const fake = attach(result);
+    act(() => {
+      fake.receive({ type: "motion:hello" });
+    });
+
+    expect(fake.sent).toEqual([{ type: "motion:start", startMs: shortDurationMs }]);
+  });
+
   it("読み込み直した後は、手直しで変わった長さで位置を知らせる", () => {
     const positions: unknown[] = [];
     const { result, rerender } = renderPlayer((...args) => {

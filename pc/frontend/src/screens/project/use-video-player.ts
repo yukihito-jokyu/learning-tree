@@ -108,12 +108,13 @@ function openedOf(selection: Selection | null, videos: readonly PlayTarget[]): P
   return videos.find((video) => video.id === selection.video.id) ?? selection.video;
 }
 
-// 開いている動画の内容の版が上がったときに読み込み直す選択。今の位置 ms から読み込む。読み込み直さないなら null
+// 開いている動画の内容の版が上がったときに読み込み直す選択。今の位置 ms から読み込む。手直しで長さが今の位置より短くなったら、
+// 新しい長さの終わりから読み込む（動画に無い時刻を示さない）。読み込み直さないなら null
 function reloadOf(selection: Selection | null, opened: PlayTarget | undefined, ms: number): Selection | null {
   if (selection === null || opened === undefined || opened.contentRevision <= selection.video.contentRevision) {
     return null;
   }
-  return { video: opened, startMs: ms, load: selection.load + 1 };
+  return { video: opened, startMs: Math.min(ms, opened.durationMs), load: selection.load + 1 };
 }
 
 // 開いている動画の ID と、iframe の key と住所。key は読み込むたびに変え、iframe を作り直させる
