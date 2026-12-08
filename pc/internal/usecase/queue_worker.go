@@ -767,6 +767,9 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 			return err
 		}
 
+		// 失敗・取り消しの反映は、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
+		w.restoreUnsettledBackup(ctx, r, o.kind)
+
 		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
 			return fmt.Errorf("save request state: %w", err)
 		}
@@ -793,7 +796,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	}
 
 	w.notifier.QueueChanged(ctx, claimed.ID().String())
-	w.settleBackup(ctx, claimed, o.kind)
+	w.removeSettledBackup(ctx, claimed, o.kind)
 
 	switch o.kind {
 	case outcomeDone, outcomeFailed:

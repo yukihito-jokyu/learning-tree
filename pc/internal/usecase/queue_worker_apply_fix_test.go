@@ -144,6 +144,69 @@ func TestQueueWorker_Run_restoresLeftBackups(t *testing.T) {
 	}
 }
 
+// 失敗の反映は、写しで動画のフォルダを戻してから状態を確定する。確定してから戻すと、その間に画面の保存が通り
+// （失敗の依頼は保存を止めない）、直後の戻しで直した文が消えるため（PR #220 の見直しの2）。
+func TestQueueWorker_drain_applyFixRestoresBeforeCommit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		ssmlErr    error
+		inspectErr error
+	}{
+		{name: "声を作れなかったとき", ssmlErr: &StepError{Output: "local-tts が止まった"}},
+		{name: "長さを読めなかったとき", inspectErr: errFake},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			run, _ := newWorkerRun(t)
+			record := video.Record{
+				ID: video.NewID(), ProjectID: run.project.ID(), Title: "行列", FolderName: "videos/v1",
+				State: video.StateReady, DurationMs: 183000, ContentRevision: 3, Revision: 5,
+				CreatedAt: workerNow, UpdatedAt: workerNow,
+			}
+
+			r, err := request.NewApplyFix(
+				request.ApplyFix{Video: video.Reconstruct(record), QueuePosition: 1},
+				workerNow,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			run.videos.videos = []*video.Video{video.Reconstruct(record)}
+			run.requests.requests = []*request.Request{r}
+			run.commands.inspection = &VideoInspection{DurationMs: 183000}
+			run.commands.inspectErr = tt.inspectErr
+			run.decks.ssml = []DeckSSML{{Scene: "intro", SSML: "<speak>直した文です。</speak>"}}
+			run.tts.ssmlErr = tt.ssmlErr
+
+			var stateAtRestore request.State
+
+			run.files.restoreHook = func() {
+				got, findErr := run.requests.FindByID(t.Context(), r.ID())
+				if findErr == nil {
+					stateAtRestore = got.State()
+				}
+			}
+
+			run.w.drain(t.Context())
+
+			got, err := run.requests.FindByID(t.Context(), r.ID())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if stateAtRestore != request.StateRunning || got.State() != request.StateFailed {
+				t.Errorf("戻したときの状態 = %q・後の状態 = %s, want running の間に戻し、その後 failed", stateAtRestore, got.State())
+			}
+		})
+	}
+}
+
 // applyFixWant は、画面での手直しの反映を1本処理した後の期待。
 type applyFixWant struct {
 	state    request.State

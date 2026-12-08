@@ -136,16 +136,29 @@ func (w *QueueWorker) settleApplyFix(ctx context.Context, r *request.Request, o 
 	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "声を作り直した")
 }
 
-// settleBackup は、画面での手直しの反映の結果を保存した後に、完了なら写しを消し、失敗か取り消しなら写しで動画のフォルダを
-// 置き換える（写しも消える。設計書の「異常・競合・中断」）。画面での手直しの反映でなければ何もしない。
-// 置き換えられなければ依頼のログに残す（写しは残り、次の起動の回復で戻し直す）。
-func (w *QueueWorker) settleBackup(ctx context.Context, r *request.Request, kind outcomeKind) {
-	if r.Kind() != request.KindApplyFix || kind == outcomePostponed {
+// restoreUnsettledBackup は、画面での手直しの反映が失敗か取り消しで終わるときに、状態を確定する前に写しで動画のフォルダを
+// 置き換える（写しも消える。設計書の「異常・競合・中断」）。確定するまでは依頼が作成中か取り消し中なので、画面の保存は断られ、
+// 戻した後の中身に上書きされない。置き換えられなければ依頼のログに残す（写しは残り、画面の保存は写しがある間は断られ、
+// 次の起動の回復で戻し直す）。画面での手直しの反映でなければ何もしない。
+func (w *QueueWorker) restoreUnsettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) {
+	if r.Kind() != request.KindApplyFix || kind == outcomeDone || kind == outcomePostponed {
 		return
 	}
 
-	if err := w.applyBackup(ctx, r, kind == outcomeDone); err != nil {
-		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "動画のフォルダの写しを片付けられない: "+err.Error())
+	if err := w.applyBackup(ctx, r, false); err != nil {
+		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "動画のフォルダを写しで戻せない: "+err.Error())
+	}
+}
+
+// removeSettledBackup は、画面での手直しの反映を完了で確定した後に写しを消す。消せなければ依頼のログに残す（次の起動の回復で
+// 消す）。画面での手直しの反映の完了でなければ何もしない。
+func (w *QueueWorker) removeSettledBackup(ctx context.Context, r *request.Request, kind outcomeKind) {
+	if r.Kind() != request.KindApplyFix || kind != outcomeDone {
+		return
+	}
+
+	if err := w.applyBackup(ctx, r, true); err != nil {
+		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "動画のフォルダの写しを消せない: "+err.Error())
 	}
 }
 
