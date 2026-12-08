@@ -181,8 +181,8 @@ func TestRequest_Prompt(t *testing.T) {
 
 			got := r.Prompt("/work/p1/videos/v1", "voicevox:8")
 			for _, want := range common {
-				if !strings.Contains(got, want) {
-					t.Errorf("Prompt() = %q, want %q を含む", got, want)
+				if n := strings.Count(got, want); n != 1 {
+					t.Errorf("Prompt() = %q, %q が %d 回, want ちょうど1回", got, want, n)
 				}
 			}
 

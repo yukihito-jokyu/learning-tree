@@ -103,7 +103,6 @@ func (r *Request) Prompt(folder, voice string) string {
 	}
 
 	text += "出力先のフォルダ: " + folder + "\n" +
-		"出力先のフォルダ: " + folder + "\n" +
 		"使う声: " + voice + "\n" +
 		"作り方は、アプリの道具（learning-tree）の guide で workflow・style・authoring・narration の節を読んでから始めてください。\n" +
 		"雛形・検査・静止画・声はアプリの道具で行い、命令は実行しないでください。\n"
