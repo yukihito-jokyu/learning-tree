@@ -29,6 +29,7 @@ function derived(collapsed: boolean): VideoResponse {
     collapsed,
     startImage: null,
     cutImage: null,
+    contentRevision: 1,
   };
 }
 

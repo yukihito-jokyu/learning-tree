@@ -21,7 +21,12 @@ func TestVideoUsecase_List(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "proj")
 	p := project.Reconstruct(project.Record{ID: project.NewID(), Name: "Go", FolderPath: folder})
 	other := project.Reconstruct(project.Record{ID: project.NewID(), Name: "別", FolderPath: t.TempDir()})
-	ready := videoFixture(p.ID(), "第1回 fmt", video.StateReady, 180000)
+	readyID := video.NewID()
+	// 手直しで内容の版が上がった完了の動画
+	ready := video.Reconstruct(video.Record{
+		ID: readyID, ProjectID: p.ID(), Title: "第1回 fmt", FolderName: "videos/" + readyID.String(),
+		State: video.StateReady, DurationMs: 180000, ContentRevision: 3,
+	})
 	making := videoFixture(p.ID(), "第2回 io", video.StateMaking, 0)
 	deleted := videoFixture(p.ID(), "消した", video.StateDeleted, 60000)
 	elsewhere := videoFixture(other.ID(), "別の動画", video.StateReady, 1000)
@@ -47,11 +52,11 @@ func TestVideoUsecase_List(t *testing.T) {
 		wantErr   error
 	}{
 		{
-			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗・閉じた枝を付けて返す",
+			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗・閉じた枝・内容の版を付けて返す",
 			projectID: p.ID().String(),
 			want: []VideoOutput{
 				{
-					ID: ready.ID().String(), Title: "第1回 fmt", State: "ready", DurationMs: 180000,
+					ID: ready.ID().String(), Title: "第1回 fmt", State: "ready", DurationMs: 180000, ContentRevision: 3,
 					Folder:  filepath.Join(folder, "videos", ready.ID().String()),
 					Watched: []WatchedRangeOutput{{StartMs: 0, EndMs: 15000}, {StartMs: 60000, EndMs: 90000}},
 				},

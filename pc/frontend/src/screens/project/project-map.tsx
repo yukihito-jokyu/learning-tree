@@ -18,13 +18,11 @@ type ProjectMapProps = Omit<
   "onRename" | "onReparent" | "onExport" | "onFix" | "onDelete" | "onToggleBranch" | "onCollapseAll" | "branchError"
 > & {
   projectId: string;
-  // 手直しを保存した（再生の枠の HTML を読み直す）
-  onFixed: (videoId: string) => void;
 };
 
 // プロジェクトの帯のマップと、帯の「…」から開くモーダル（ui.md の「動画のメニュー」。今は名前を変える・付け替える・書き出す・手直しする・削除する）と、
 // マップの下の「削除した動画」と、枝の開き閉じ。削除の後の知らせの「元に戻す」と一覧の「元に戻す」は、同じ元に戻す判断を使う
-export function ProjectMap({ projectId, onFixed, ...props }: ProjectMapProps) {
+export function ProjectMap({ projectId, ...props }: ProjectMapProps) {
   const restore = useVideoRestore(projectId);
   const branches = useCollapsedBranch(projectId);
   const [renaming, setRenaming] = useState<VideoResponse | null>(null);
@@ -85,7 +83,6 @@ export function ProjectMap({ projectId, onFixed, ...props }: ProjectMapProps) {
         <VideoFixDialog
           projectId={projectId}
           video={fixing}
-          onSaved={onFixed}
           onClose={() => {
             setFixing(null);
           }}

@@ -61,6 +61,7 @@ function video(id: string, startImage: string | null, cutImage: string | null): 
     collapsed: false,
     startImage,
     cutImage,
+    contentRevision: 1,
   };
 }
 

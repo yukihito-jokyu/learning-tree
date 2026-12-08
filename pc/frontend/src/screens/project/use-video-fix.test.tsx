@@ -45,6 +45,7 @@ const video: VideoResponse = {
   collapsed: false,
   startImage: null,
   cutImage: null,
+  contentRevision: 1,
 };
 
 const content: VideoFixContentResponse = {
@@ -71,16 +72,12 @@ type Fix = ReturnType<typeof useVideoFix>;
 // フックを呼んで欄を置くだけの部品。フォーカスの行き先を見るため、欄の名前を aria-label にする
 async function renderFix() {
   const closed: string[] = [];
-  const saved: string[] = [];
   const current: { value: Fix | undefined } = { value: undefined };
   function Harness() {
     const fix = useVideoFix({
       video,
       onClose: () => {
         closed.push("closed");
-      },
-      onSaved: (videoId) => {
-        saved.push(videoId);
       },
     });
     current.value = fix;
@@ -117,7 +114,7 @@ async function renderFix() {
       await get().submit();
     });
   };
-  return { ...view, closed, saved, get, change, submit };
+  return { ...view, closed, get, change, submit };
 }
 
 // 場面を「場面の名前と欄の名前の一覧」にする
@@ -192,7 +189,7 @@ describe("useVideoFix の保存", () => {
   it.each(saves)("$name", async ({ scene, field, value, answer, wantEdit, wantRemake, wantToast }) => {
     answerFixContent(content);
     answerUpdate(answer);
-    const { get, change, submit, closed, saved } = await renderFix();
+    const { get, change, submit, closed } = await renderFix();
 
     change(scene, field, value);
     expect(get().scenes[scene]?.remakesVoice).toBe(wantRemake);
@@ -200,7 +197,6 @@ describe("useVideoFix の保存", () => {
 
     expect(updates()).toEqual([{ videoId: "v1", expectedContentRevision: 2, edits: [wantEdit] }]);
     expect(shownToasts).toEqual([wantToast]);
-    expect(saved).toEqual(["v1"]);
     expect(closed).toEqual(["closed"]);
     if (wantToast.action !== undefined) {
       toastActions[0]?.();
@@ -287,7 +283,7 @@ describe("useVideoFix の誤り", () => {
   it.each(failures)("$name", async ({ code, currentState, wantBanner, wantReads }) => {
     answerFixContent(content);
     answerUpdate(currentState === undefined ? appError(code) : new Error(code, { cause: { code, currentState } }));
-    const { get, change, submit, closed, saved } = await renderFix();
+    const { get, change, submit, closed } = await renderFix();
 
     change(1, 0, "おわりに");
     await submit();
@@ -299,7 +295,6 @@ describe("useVideoFix の誤り", () => {
     // 読み直しても、変わっていない欄の直した文は残す
     expect(get().scenes[1]?.fields[0]?.value).toBe("おわりに");
     expect(shownToasts).toEqual([]);
-    expect(saved).toEqual([]);
     expect(closed).toEqual([]);
   });
 
@@ -308,7 +303,7 @@ describe("useVideoFix の誤り", () => {
     const { wrapper } = queryWrapper();
     const current: { value: Fix | undefined } = { value: undefined };
     function Harness() {
-      current.value = useVideoFix({ video, onClose: vi.fn<() => void>(), onSaved: vi.fn<(id: string) => void>() });
+      current.value = useVideoFix({ video, onClose: vi.fn<() => void>() });
       return null;
     }
     render(<Harness />, { wrapper });

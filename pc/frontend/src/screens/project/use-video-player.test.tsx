@@ -14,7 +14,7 @@ const durationMs = 180_000;
 
 // 再生の枠で開く動画
 function target(id: string) {
-  return { id, durationMs };
+  return { id, durationMs, contentRevision: 1 };
 }
 
 type Player = { current: ReturnType<typeof useVideoPlayer> };
