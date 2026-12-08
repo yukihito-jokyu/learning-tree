@@ -62,14 +62,14 @@ export function agentOptions(connections: readonly AgentConnectionResponse[] | u
   });
 }
 
-// 誤りの後のフォーカスの行き先。choice は選んでいる AI の丸
+// 誤りの後のフォーカスの行き先。choice は選んでいる AI の選択肢
 type FocusTarget = "choice" | "save" | "closedBanner";
 
 // 送るのは開いたときの版にする。開いている間に別の画面で変わったら REVISION_CONFLICT になり、読み直した版へ進める。
-// AI も変えられていたら（AI は2つだけなので、今の AI は選んだ AI と同じになっている）、今の AI を示して選んでいる丸へ移す。
+// AI も変えられていたら（AI は2つだけなので、今の AI は選んだ AI と同じになっている）、今の AI を示して選んでいる選択肢へ移す。
 // 処理役が先に取り出した（STATE_CONFLICT）ときは、もう変えられないので閉じ、誤りを右の枠に残して、その文へフォーカスを移す。
 // 保存の間は「保存する」が押せなくなりフォーカスが外れるので、終わったら flushSync で描いてから、誤りに合う所へ移す。
-// 選んでいる丸も保存の間は押せないので、丸へ移すのも flushSync の後にする（rules 10.10）
+// 選んでいる選択肢も保存の間は押せないので、選択肢へ移すのも flushSync の後にする（rules 10.10）
 export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
   const queryClient = useQueryClient();
   const mutation = useSwitchAgentRequestMutation();
@@ -91,7 +91,7 @@ export function useQueueAgentSwitch({ request }: QueueAgentSwitchOptions) {
   const options = agentOptions(connections);
   const choiceDisconnected = options.find((option) => option.value === draft?.choice)?.disconnected ?? false;
 
-  // 選択肢を包む要素に付ける ref。開いたときに選んでいる丸へ移すのは、dialog の showModal に任せる（autofocus の丸へ移す）。
+  // 選択肢を包む要素に付ける ref。開いたときに選んでいる選択肢へ移すのは、dialog の showModal に任せる（autofocus の選択肢へ移す）。
   // 子の ref は dialog の ref より先に走るので、showModal の前に属性が付く
   const choiceRef = (element: HTMLElement | null) => {
     choiceGroup.current = element;

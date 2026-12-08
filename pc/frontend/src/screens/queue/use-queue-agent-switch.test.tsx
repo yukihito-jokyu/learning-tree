@@ -202,7 +202,7 @@ const saveCases: SaveCase[] = [
   },
   {
     ...failedSave,
-    name: "別の画面で同じ AI に変えられた REVISION_CONFLICT は、今の AI だけを示し、保存するが押せないので選んでいる丸へ移る",
+    name: "別の画面で同じ AI に変えられた REVISION_CONFLICT は、今の AI だけを示し、保存するが押せないので選んでいる選択肢へ移る",
     answer: appError("REVISION_CONFLICT"),
     listAfter: [running, { ...waiting, revision: 4, agent: "codex" }],
     wantUnchanged: true,
@@ -219,7 +219,7 @@ const saveCases: SaveCase[] = [
   },
   {
     ...failedSave,
-    name: "中核の REQUEST_INVALID_AGENT は Banner に出し、選んでいる丸へ移る",
+    name: "中核の REQUEST_INVALID_AGENT は Banner に出し、選んでいる選択肢へ移る",
     answer: appError("REQUEST_INVALID_AGENT"),
     wantError: "作成のAIが正しくありません。",
     wantFocus: "Codex",
