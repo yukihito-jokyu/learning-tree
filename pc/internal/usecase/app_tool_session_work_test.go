@@ -3,6 +3,8 @@ package usecase
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 )
@@ -55,4 +57,38 @@ func TestAppToolUsecase_Call_countsSessionWork(t *testing.T) {
 	if _, err := uc.Call(t.Context(), in); AppToolErrorCode(err) != AppToolCodeNotRunning {
 		t.Errorf("締め切った後の Call() error = %v, want NOT_RUNNING", err)
 	}
+}
+
+// voice_speak が答えを返した後も中核で続ける合成は、セッションの作業に数える。処理役が締め切ると、合成が片付けを終えて
+// 止まりきるまで待つ。
+func TestAppToolUsecase_startJob_countsSessionWork(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		tts := &fakeLocalTTSClient{seconds: 1.25, release: make(chan struct{}), cleanup: 2 * time.Second}
+		f := newSpeakFixture(t, "voxcpm2:learner", nil, tts, &fakeFolderClient{})
+		f.uc.now = time.Now
+		work := &AppToolWork{}
+		f.uc.sessions = fakeAppToolSessionReader{
+			session: AppToolSession{RequestID: f.id, Key: "k", Folder: "/work/v1", Done: f.end, Work: work},
+		}
+		in := speakInput(f.id, new("あ"), new("a.wav"))
+
+		// 40秒で「作成中」と答えて呼出しは戻るが、合成は続く
+		checkSpeakText(t.Context(), t, f.uc, in, "作成中：")
+
+		close(f.end)
+
+		start := time.Now()
+
+		work.Close()
+
+		if waited := time.Since(start); waited != tts.cleanup {
+			t.Errorf("締め切りの待ち = %v, want 続けていた合成の片付けの %v", waited, tts.cleanup)
+		}
+
+		if stopped := tts.stopped(); len(stopped) != 1 || !errors.Is(stopped[0], errAppToolSessionEnded) {
+			t.Errorf("止めた理由 = %v, want [%v]", stopped, errAppToolSessionEnded)
+		}
+	})
 }
