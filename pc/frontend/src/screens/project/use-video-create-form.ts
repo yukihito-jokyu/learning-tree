@@ -58,7 +58,10 @@ export function useVideoCreateForm({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [templateId, setTemplateId] = useState(() => initialTemplateId(choices, project.defaultRootTemplateId));
-  const { agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(settings, connections);
+  const { agentChoices, agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(
+    settings,
+    connections,
+  );
   const [titleChecked, setTitleChecked] = useState(false);
   const titleInput = useRef<HTMLInputElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -109,6 +112,7 @@ export function useVideoCreateForm({
     changeDescription: setDescription,
     templateId,
     changeTemplateId: setTemplateId,
+    agentChoices,
     agent,
     changeAgent,
     modelChoices,

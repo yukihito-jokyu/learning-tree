@@ -2,18 +2,30 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { agents } from "../../agents";
 import type { Agent } from "../../agents";
+import { disconnectedAgentText } from "./video-create-fields";
 import { VideoAgentField } from "./video-agent-field";
 
 afterEach(cleanup);
 
 // 欄を、選んだ値を持つ親と、誤りの後に欄へ戻すボタンと一緒に置く
-function Harness({ initial, error }: { initial: Agent; error: string | undefined }) {
+type Options = ReadonlyArray<{ value: Agent; label: string; description?: string }>;
+
+function Harness({
+  initial,
+  error,
+  options = agents,
+}: {
+  initial: Agent;
+  error: string | undefined;
+  options?: Options;
+}) {
   const [value, setValue] = useState<Agent>(initial);
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <VideoAgentField ref={ref} value={value} error={error} onChange={setValue} />
+      <VideoAgentField ref={ref} options={options} value={value} error={error} onChange={setValue} />
       <button
         type="button"
         onClick={() => {
@@ -67,5 +79,22 @@ describe("VideoAgentField", () => {
     expect(focused).toBe(screen.getByRole("radio", { name: "Codex" }));
     const describedBy = focused?.getAttribute("aria-describedby") ?? "";
     expect(document.querySelector(`[id="${describedBy}"]`)?.textContent).toBe("作成のAIが正しくありません。");
+  });
+
+  it("つながっていない AI には、名前の下に文を添えて説明として読ませ、名前は AI の名前のまま", () => {
+    render(
+      <Harness
+        initial="claude_code"
+        error={undefined}
+        options={[
+          { value: "claude_code", label: "Claude Code", description: undefined },
+          { value: "codex", label: "Codex", description: disconnectedAgentText },
+        ]}
+      />,
+    );
+    const codex = screen.getByRole("radio", { name: "Codex" });
+    const describedBy = codex.getAttribute("aria-describedby") ?? "";
+    expect(document.querySelector(`[id="${describedBy}"]`)?.textContent).toBe(disconnectedAgentText);
+    expect(screen.getByRole("radio", { name: "Claude Code" }).getAttribute("aria-describedby")).toBeNull();
   });
 });

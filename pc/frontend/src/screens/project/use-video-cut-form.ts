@@ -62,7 +62,10 @@ export function useVideoCutForm({
   const [term, setTerm] = useState("");
   const [time, setTime] = useState(() => formatPlayTime(startMs));
   const [templateId, setTemplateId] = useState(() => initialTemplateId(choices, project.defaultDeriveTemplateId));
-  const { agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(settings, connections);
+  const { agentChoices, agent, changeAgent, modelChoices, model, changeModel, sentModel } = useAgentModel(
+    settings,
+    connections,
+  );
   // 送る前の検査をしたか。した後は、直すたびに欄の下の文を直す
   const [checked, setChecked] = useState(false);
   const termInput = useRef<HTMLInputElement | null>(null);
@@ -115,6 +118,7 @@ export function useVideoCutForm({
     cutTimeMs,
     templateId,
     changeTemplateId: setTemplateId,
+    agentChoices,
     agent,
     changeAgent,
     modelChoices,

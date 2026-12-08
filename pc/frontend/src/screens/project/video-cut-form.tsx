@@ -29,6 +29,7 @@ export function VideoCutForm({ pending, onCancel, ...options }: VideoCutFormProp
     cutTimeMs,
     templateId,
     changeTemplateId,
+    agentChoices,
     agent,
     changeAgent,
     modelChoices,
@@ -92,7 +93,13 @@ export function VideoCutForm({ pending, onCancel, ...options }: VideoCutFormProp
           error={templateError}
           onChange={changeTemplateId}
         />
-        <VideoAgentField ref={agentRef} value={agent} error={agentError} onChange={changeAgent} />
+        <VideoAgentField
+          ref={agentRef}
+          options={agentChoices}
+          value={agent}
+          error={agentError}
+          onChange={changeAgent}
+        />
         <div className="col-start-2">
           <VideoModelField
             ref={modelRef}

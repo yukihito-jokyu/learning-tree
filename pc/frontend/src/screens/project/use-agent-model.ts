@@ -5,7 +5,7 @@ import type {
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { agentModels } from "../../agent-connection";
 import { chosenModel, defaultModel, requestModelChoices } from "../../agent-models";
-import { initialAgent } from "./video-create-fields";
+import { agentChoices, initialAgent } from "./video-create-fields";
 import type { Agent } from "./video-create-fields";
 
 // 動画を作る・ここから切り出すモーダルの、作成の AI とモデルの欄の判断（ui.md の「動画を作る・ここから切り出す」）。
@@ -27,6 +27,8 @@ export function useAgentModel(
   };
 
   return {
+    // 作成の AI の選択肢と、つながっていない AI に添える文
+    agentChoices: agentChoices(connections),
     agent,
     changeAgent,
     modelChoices,
