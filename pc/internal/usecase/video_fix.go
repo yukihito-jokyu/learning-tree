@@ -65,6 +65,7 @@ type UpdateVideoOutput struct {
 // fixTarget は、手直しする動画と、そのフォルダと、今のファイルの中身。
 type fixTarget struct {
 	video   *video.Video
+	project *project.Project
 	folder  string
 	content *video.Content
 	html    []byte
@@ -72,7 +73,7 @@ type fixTarget struct {
 }
 
 // ListFixContent は、完了の動画の場面ごとの文字とナレーションの文と内容の版を返す（設計書の「動画の中身を手直しする」の1）。
-// 削除済みの動画は無いとし、完了でなければ今の状態を付けた *StateConflictError を返す。
+// 削除済みと作成中の動画は無いとする（IF017「記録を読み取る」のエラーは INVALID_INPUT・NOT_FOUND だけ）。
 func (uc *VideoUsecase) ListFixContent(
 	ctx context.Context,
 	in ListFixContentVideoInput,
@@ -83,6 +84,10 @@ func (uc *VideoUsecase) ListFixContent(
 	}
 
 	t, err := uc.findFixTarget(ctx, id)
+	if _, notReady := errors.AsType[*StateConflictError](err); notReady {
+		return nil, video.ErrNotFound
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -129,18 +134,22 @@ func (uc *VideoUsecase) Update(ctx context.Context, in UpdateVideoInput) (*Updat
 	}
 
 	next := in.ExpectedContentRevision + 1
-	if err = uc.files.WriteFix(ctx, t.folder, map[string][]byte{fixHTML: html, fixScript: script}, next); err != nil {
+	files := map[string][]byte{fixHTML: html, fixScript: script}
+
+	j := FixJournal{ContentRevision: next, RemakesVoice: narrationEdited(edits)}
+	if err = uc.files.WriteFix(ctx, t.folder, files, j); err != nil {
 		return nil, fmt.Errorf("write fix: %w", err)
 	}
 
-	r, err := uc.saveFix(ctx, id, in.ExpectedContentRevision, narrationEdited(edits))
+	r, err := uc.saveFix(ctx, id, in.ExpectedContentRevision, j.RemakesVoice)
 	if err != nil {
 		return nil, errors.Join(err, uc.undoFix(ctx, t))
 	}
 
-	if err = uc.files.FinishFix(ctx, t.folder); err != nil {
-		return nil, fmt.Errorf("finish fix: %w", err)
-	}
+	// 記録はもう確定したので、記録のファイルを消せなくても保存はできている。残った記録のファイルは、版がもう入っているので
+	// 起動の回復が版も依頼も変えずに消す
+	//nolint:errcheck // 確定の後の片付けで、失敗しても保存の結果は変わらない（起動の回復が消す）
+	_ = uc.files.FinishFix(ctx, t.folder)
 
 	out := &UpdateVideoOutput{ContentRevision: next}
 
@@ -186,7 +195,7 @@ func (uc *VideoUsecase) Recover(ctx context.Context) error {
 
 // recoverFix は、1本の動画のフォルダの、手直しの保存の途中を片付ける。
 func (uc *VideoUsecase) recoverFix(ctx context.Context, v *video.Video, folder string) error {
-	revision, found, err := uc.files.RecoverFix(ctx, folder)
+	j, found, err := uc.files.RecoverFix(ctx, folder)
 	if err != nil {
 		return fmt.Errorf("recover fix: %w", err)
 	}
@@ -195,14 +204,14 @@ func (uc *VideoUsecase) recoverFix(ctx context.Context, v *video.Video, folder s
 		return nil
 	}
 
-	changed, err := v.MarkContentFixed(revision, uc.now())
+	changed, err := v.MarkContentFixed(j.ContentRevision, uc.now())
 	if err != nil {
 		return err
 	}
 
 	if changed {
-		if err = uc.fixes.UpdateContent(ctx, v); err != nil {
-			return fmt.Errorf("update content revision: %w", err)
+		if err = uc.saveRecoveredFix(ctx, v, j.RemakesVoice); err != nil {
+			return err
 		}
 	}
 
@@ -211,6 +220,24 @@ func (uc *VideoUsecase) recoverFix(ctx context.Context, v *video.Video, folder s
 	}
 
 	return nil
+}
+
+// saveRecoveredFix は、回復で版を上げた v を1つのトランザクションで保存し、ナレーションの直しなら声の作り直しの依頼も
+// 待ちの最後に足す（保存の確定の前に止まったので、依頼はまだ作られていない）。
+func (uc *VideoUsecase) saveRecoveredFix(ctx context.Context, v *video.Video, remakesVoice bool) error {
+	return uc.tx.Do(ctx, func(ctx context.Context) error {
+		if err := uc.fixes.UpdateContent(ctx, v); err != nil {
+			return fmt.Errorf("update content revision: %w", err)
+		}
+
+		if !remakesVoice {
+			return nil
+		}
+
+		_, err := uc.queueApplyFix(ctx, v)
+
+		return err
+	})
 }
 
 // parseUpdateVideoInput は、入力だけで決まる検査（ID の形・内容の版・直しの形）をして、動画の ID と直しを返す。
@@ -254,15 +281,12 @@ func (uc *VideoUsecase) checkFix(
 		return nil, err
 	}
 
-	open, err := uc.requests.ListOpenByVideos(ctx, []video.ID{id})
-	if err != nil {
-		return nil, fmt.Errorf("list open requests: %w", err)
+	if err = uc.checkNoOpenRequest(ctx, t.video); err != nil {
+		return nil, err
 	}
 
-	for _, r := range open {
-		if r.State() != request.StateFailed {
-			return nil, &StateConflictError{CurrentState: string(t.video.State())}
-		}
+	if err = uc.checkNoLeftBackup(ctx, t); err != nil {
+		return nil, err
 	}
 
 	if t.video.ContentRevision() != expected || t.content.Stale(edits) {
@@ -270,6 +294,55 @@ func (uc *VideoUsecase) checkFix(
 	}
 
 	return t, nil
+}
+
+// checkNoOpenRequest は、v に待ち・作成中・取り消し中の依頼があれば *StateConflictError を返す（IF037 の許可状態）。
+// 失敗した依頼は止めない。
+func (uc *VideoUsecase) checkNoOpenRequest(ctx context.Context, v *video.Video) error {
+	open, err := uc.requests.ListOpenByVideos(ctx, []video.ID{v.ID()})
+	if err != nil {
+		return fmt.Errorf("list open requests: %w", err)
+	}
+
+	for _, r := range open {
+		if r.State() != request.StateFailed {
+			return &StateConflictError{CurrentState: string(v.State())}
+		}
+	}
+
+	return nil
+}
+
+// checkNoLeftBackup は、t の動画の、完了していない声の作り直しの写し（.lt-backup/<依頼のID>/）が残っていれば
+// *StateConflictError を返す。写しは次の起動で動画のフォルダに戻すので、その前に保存すると直した文が消えるため。
+// 完了した依頼の写しは消すだけなので止めない。
+func (uc *VideoUsecase) checkNoLeftBackup(ctx context.Context, t *fixTarget) error {
+	names, err := uc.files.ListBackups(ctx, request.BackupRoot(t.project.FolderPath()))
+	if err != nil {
+		return fmt.Errorf("list backups: %w", err)
+	}
+
+	for _, name := range names {
+		id, parseErr := request.ParseID(name)
+		if parseErr != nil {
+			continue
+		}
+
+		r, findErr := uc.requests.FindByID(ctx, id)
+		if errors.Is(findErr, request.ErrNotFound) {
+			continue
+		}
+
+		if findErr != nil {
+			return fmt.Errorf("find backup request: %w", findErr)
+		}
+
+		if r.VideoID() == t.video.ID() && r.State() != request.StateDone {
+			return &StateConflictError{CurrentState: string(t.video.State())}
+		}
+	}
+
+	return nil
 }
 
 // findFixTarget は、完了の動画と、そのフォルダの index.html と script.json を読む。削除済みは video.ErrNotFound、
@@ -315,7 +388,7 @@ func (uc *VideoUsecase) readFixTarget(ctx context.Context, v *video.Video, p *pr
 		return nil, fmt.Errorf("parse content: %w", err)
 	}
 
-	return &fixTarget{video: v, folder: folder, content: content, html: html, script: script}, nil
+	return &fixTarget{video: v, project: p, folder: folder, content: content, html: html, script: script}, nil
 }
 
 // saveFix は、1つのトランザクションで、内容の版を expected + 1 にし、narration なら画面での手直しの反映の依頼を作る。
@@ -332,6 +405,11 @@ func (uc *VideoUsecase) saveFix(
 		v, err := uc.videos.FindByID(ctx, id)
 		if err != nil {
 			return fmt.Errorf("find video: %w", err)
+		}
+
+		// ファイルを置き換えている間に進行中の依頼が入っていないかを、確定の時点で確かめ直す（IF037 の許可状態）
+		if err = uc.checkNoOpenRequest(ctx, v); err != nil {
+			return err
 		}
 
 		if v.ContentRevision() != expected {
@@ -382,8 +460,9 @@ func (uc *VideoUsecase) queueApplyFix(ctx context.Context, v *video.Video) (*req
 // （設計書の SAVE_FAILED の「記録は呼出し前のままである」）。
 func (uc *VideoUsecase) undoFix(ctx context.Context, t *fixTarget) error {
 	files := map[string][]byte{fixHTML: t.html, fixScript: t.script}
+	j := FixJournal{ContentRevision: t.video.ContentRevision()}
 
-	if err := uc.files.WriteFix(ctx, t.folder, files, t.video.ContentRevision()); err != nil {
+	if err := uc.files.WriteFix(ctx, t.folder, files, j); err != nil {
 		return fmt.Errorf("undo fix: %w", err)
 	}
 

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
 func TestClient_WriteFix(t *testing.T) {
@@ -16,19 +18,23 @@ func TestClient_WriteFix(t *testing.T) {
 	writeFiles(t, dir, map[string]string{"index.html": "前", "script.json": "前"})
 
 	c := &Client{}
-	if err := c.WriteFix(t.Context(), dir, map[string][]byte{"index.html": []byte("後")}, 4); err != nil {
+	fix := usecase.FixJournal{ContentRevision: 4, RemakesVoice: true}
+
+	if err := c.WriteFix(t.Context(), dir, map[string][]byte{"index.html": []byte("後")}, fix); err != nil {
 		t.Fatalf("WriteFix() error = %v", err)
 	}
 
 	if got := readFiles(t, dir); !slices.Equal(got, []string{
-		".fix-journal=" + `{"contentRevision":4,"files":["index.html"]}`, "index.html=後", "script.json=前",
+		".fix-journal=" + `{"contentRevision":4,"remakesVoice":true,"files":["index.html"]}`,
+		"index.html=後",
+		"script.json=前",
 	}) {
 		t.Errorf("files = %v", got)
 	}
 
-	rev, ok, err := c.RecoverFix(t.Context(), dir)
-	if err != nil || !ok || rev != 4 {
-		t.Fatalf("RecoverFix() = %d %v %v, want 4 true nil", rev, ok, err)
+	got, ok, err := c.RecoverFix(t.Context(), dir)
+	if err != nil || !ok || got != fix {
+		t.Fatalf("RecoverFix() = %+v %v %v, want %+v true nil", got, ok, err, fix)
 	}
 
 	if err = c.FinishFix(t.Context(), dir); err != nil {
@@ -76,9 +82,9 @@ func TestClient_RecoverFix(t *testing.T) {
 			dir := t.TempDir()
 			writeFiles(t, dir, tt.files)
 
-			rev, ok, err := (&Client{}).RecoverFix(t.Context(), dir)
-			if err != nil || rev != tt.wantRev || ok != tt.wantOK {
-				t.Fatalf("RecoverFix() = %d %v %v, want %d %v nil", rev, ok, err, tt.wantRev, tt.wantOK)
+			got, ok, err := (&Client{}).RecoverFix(t.Context(), dir)
+			if err != nil || got.ContentRevision != tt.wantRev || ok != tt.wantOK {
+				t.Fatalf("RecoverFix() = %+v %v %v, want %d %v nil", got, ok, err, tt.wantRev, tt.wantOK)
 			}
 
 			if got := readFiles(t, dir); !slices.Equal(got, tt.want) {

@@ -26,9 +26,10 @@ const (
 
 var _ usecase.VideoFileClient = (*Client)(nil)
 
-// journal は、記録のファイルの中身。置き換えるファイルの名前と、置き換えた後の内容の版。
+// journal は、記録のファイルの中身。置き換えるファイルの名前と、置き換えた後の内容の版と、ナレーションを直したか。
 type journal struct {
 	ContentRevision int64    `json:"contentRevision"`
+	RemakesVoice    bool     `json:"remakesVoice"`
 	Files           []string `json:"files"`
 }
 
@@ -44,7 +45,12 @@ func (*Client) ReadFile(_ context.Context, folder, name string) ([]byte, error) 
 
 // WriteFix は、files の全てを一時ファイルに書いてディスクへ送り終えてから、記録のファイルを書き（一時の名前から名前を
 // 変えるので、半分だけの記録は残らない）、一時ファイルで元のファイルを置き換える。記録のファイルは残す。
-func (*Client) WriteFix(_ context.Context, folder string, files map[string][]byte, contentRevision int64) error {
+func (*Client) WriteFix(
+	_ context.Context,
+	folder string,
+	files map[string][]byte,
+	fix usecase.FixJournal,
+) error {
 	names := slices.Sorted(func(yield func(string) bool) {
 		for name := range files {
 			if !yield(name) {
@@ -59,7 +65,7 @@ func (*Client) WriteFix(_ context.Context, folder string, files map[string][]byt
 		}
 	}
 
-	b, err := json.Marshal(journal{ContentRevision: contentRevision, Files: names})
+	b, err := json.Marshal(journal{ContentRevision: fix.ContentRevision, RemakesVoice: fix.RemakesVoice, Files: names})
 	if err != nil {
 		return fmt.Errorf("marshal fix journal: %w", err)
 	}
@@ -85,28 +91,28 @@ func (*Client) FinishFix(_ context.Context, folder string) error {
 	return nil
 }
 
-// RecoverFix は、記録のファイルがあれば残っている一時ファイルの置き換えを終えて記録の内容の版と true を返す。
+// RecoverFix は、記録のファイルがあれば残っている一時ファイルの置き換えを終えて記録の中身と true を返す。
 // 無ければ残っている一時ファイル（記録の一時ファイルを含む）を消して false を返す。
-func (*Client) RecoverFix(_ context.Context, folder string) (int64, bool, error) {
+func (*Client) RecoverFix(_ context.Context, folder string) (usecase.FixJournal, bool, error) {
 	b, err := os.ReadFile(filepath.Join(folder, journalName))
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, false, removeTemps(folder)
+		return usecase.FixJournal{}, false, removeTemps(folder)
 	}
 
 	if err != nil {
-		return 0, false, fmt.Errorf("read fix journal: %w", err)
+		return usecase.FixJournal{}, false, fmt.Errorf("read fix journal: %w", err)
 	}
 
 	var j journal
 	if err = json.Unmarshal(b, &j); err != nil {
-		return 0, false, fmt.Errorf("parse fix journal: %w", err)
+		return usecase.FixJournal{}, false, fmt.Errorf("parse fix journal: %w", err)
 	}
 
 	if err = replaceTemps(folder, j.Files); err != nil {
-		return 0, false, err
+		return usecase.FixJournal{}, false, err
 	}
 
-	return j.ContentRevision, true, nil
+	return usecase.FixJournal{ContentRevision: j.ContentRevision, RemakesVoice: j.RemakesVoice}, true, nil
 }
 
 // Backup は、folder を中身ごと backup に写す（シンボリックリンクはリンクのまま写す）。backup がもうあれば先に消す。

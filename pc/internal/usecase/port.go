@@ -177,19 +177,26 @@ type VideoFixRepository interface {
 	MarkCutCheckNeeded(ctx context.Context, parentID video.ID, now time.Time) error
 }
 
+// FixJournal は、画面での手直しの保存の記録のファイルに書く、置き換えた後の内容の版と、ナレーションを直したか
+// （直したなら、起動の回復で版を上げるときに声の作り直しの依頼も作る）。
+type FixJournal struct {
+	ContentRevision int64
+	RemakesVoice    bool
+}
+
 // VideoFileClient は、動画のフォルダの中のファイルを読み書きする（設計書の「動画の中身を手直しする」と、
 // 回復「画面での手直しの保存で、ファイルを書いている途中に止まった」）。名前は動画のフォルダからの相対パス。
 type VideoFileClient interface {
 	// ReadFile は、folder の中のファイル name を読む。
 	ReadFile(ctx context.Context, folder, name string) ([]byte, error)
-	// WriteFix は、files の全てを一時ファイルに書き終えてから、置き換える組と内容の版 contentRevision を記録のファイル
-	// （folder/.fix-journal）に書き、一時ファイルで元のファイルを置き換える。記録のファイルは残す（FinishFix で消す）。
-	WriteFix(ctx context.Context, folder string, files map[string][]byte, contentRevision int64) error
+	// WriteFix は、files の全てを一時ファイルに書き終えてから、置き換える組と j を記録のファイル（folder/.fix-journal）に
+	// 書き、一時ファイルで元のファイルを置き換える。記録のファイルは残す（FinishFix で消す）。
+	WriteFix(ctx context.Context, folder string, files map[string][]byte, j FixJournal) error
 	// FinishFix は、folder の記録のファイルを消す。無ければ何もしない。
 	FinishFix(ctx context.Context, folder string) error
-	// RecoverFix は、起動の回復で、folder に記録のファイルがあれば残っている一時ファイルの置き換えを終え、記録の内容の版と
+	// RecoverFix は、起動の回復で、folder に記録のファイルがあれば残っている一時ファイルの置き換えを終え、記録の中身と
 	// true を返す（記録のファイルは消さない）。無ければ残っている一時ファイルを消し、false を返す。
-	RecoverFix(ctx context.Context, folder string) (int64, bool, error)
+	RecoverFix(ctx context.Context, folder string) (FixJournal, bool, error)
 	// Backup は、folder を中身ごと backup に写す。backup がもうあれば先に消す。
 	Backup(ctx context.Context, folder, backup string) error
 	// RestoreBackup は、backup があれば folder を消して backup を folder に置き換え（写しは無くなる）、true を返す。
@@ -248,7 +255,10 @@ type RequestRepository interface {
 }
 
 // RequestDeletionRepository は、動画を削除するときに使う依頼の記録。動画と子孫の依頼を読み、作成に失敗した子孫の依頼を取り消し済みにする。
+// 画面での手直しでも、進行中の依頼と、残った写しの依頼を読むのに使う。
 type RequestDeletionRepository interface {
+	// FindByID は ID で依頼を取る。なければ request.ErrNotFound を返す。
+	FindByID(ctx context.Context, id request.ID) (*request.Request, error)
 	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
 	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。

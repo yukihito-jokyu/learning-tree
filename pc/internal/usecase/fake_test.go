@@ -2692,16 +2692,26 @@ func (n *fakeNotifier) count() int {
 // 内容の版、backups は写しのフォルダから、写したときの中身。
 type fakeVideoFileClient struct {
 	files    map[string][]byte
-	journals map[string]int64
+	journals map[string]FixJournal
 	backups  map[string]map[string][]byte
 	writeErr error // 設定すると WriteFix がこのエラーを返す
+	// writeHook を設定すると、WriteFix の初めに呼ぶ（ファイルを置き換えている間に、ほかの操作が割り込んだことにする）
+	writeHook func()
+	// finishErr を設定すると、FinishFix がこのエラーを返す
+	finishErr error
+	// restoreHook を設定すると、RestoreBackup の初めに呼ぶ（写しで戻す直前に、画面の保存が割り込んだことにする）
+	restoreHook func()
 	// writes は WriteFix で書いた内容の版を順に残す。restored は RestoreBackup で戻したフォルダを順に残す
 	writes   []int64
 	restored []string
 }
 
 func newFakeVideoFileClient(files map[string][]byte) *fakeVideoFileClient {
-	return &fakeVideoFileClient{files: files, journals: map[string]int64{}, backups: map[string]map[string][]byte{}}
+	return &fakeVideoFileClient{
+		files:    files,
+		journals: map[string]FixJournal{},
+		backups:  map[string]map[string][]byte{},
+	}
 }
 
 func (c *fakeVideoFileClient) ReadFile(_ context.Context, folder, name string) ([]byte, error) {
@@ -2718,8 +2728,12 @@ func (c *fakeVideoFileClient) WriteFix(
 	_ context.Context,
 	folder string,
 	files map[string][]byte,
-	contentRevision int64,
+	j FixJournal,
 ) error {
+	if c.writeHook != nil {
+		c.writeHook()
+	}
+
 	if c.writeErr != nil {
 		return c.writeErr
 	}
@@ -2728,22 +2742,26 @@ func (c *fakeVideoFileClient) WriteFix(
 		c.files[filepath.Join(folder, name)] = b
 	}
 
-	c.journals[folder] = contentRevision
-	c.writes = append(c.writes, contentRevision)
+	c.journals[folder] = j
+	c.writes = append(c.writes, j.ContentRevision)
 
 	return nil
 }
 
 func (c *fakeVideoFileClient) FinishFix(_ context.Context, folder string) error {
+	if c.finishErr != nil {
+		return c.finishErr
+	}
+
 	delete(c.journals, folder)
 
 	return nil
 }
 
-func (c *fakeVideoFileClient) RecoverFix(_ context.Context, folder string) (int64, bool, error) {
-	rev, ok := c.journals[folder]
+func (c *fakeVideoFileClient) RecoverFix(_ context.Context, folder string) (FixJournal, bool, error) {
+	j, ok := c.journals[folder]
 
-	return rev, ok, nil
+	return j, ok, nil
 }
 
 // Backup は、folder の中のファイルを写して backup に持つ。
@@ -2763,6 +2781,10 @@ func (c *fakeVideoFileClient) Backup(_ context.Context, folder, backup string) e
 
 // RestoreBackup は、写しがあれば folder のファイルを写しの中身に戻して写しを消す。
 func (c *fakeVideoFileClient) RestoreBackup(_ context.Context, backup, folder string) (bool, error) {
+	if c.restoreHook != nil {
+		c.restoreHook()
+	}
+
 	copied, ok := c.backups[backup]
 	if !ok {
 		return false, nil

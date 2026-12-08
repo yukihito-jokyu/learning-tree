@@ -39,7 +39,8 @@ func TestVideoUsecase_ListFixContent(t *testing.T) {
 		{name: "ID の形が違えば VIDEO_INVALID_VIDEO_ID", videoID: "x", wantErr: video.ErrInvalidVideoID},
 		{name: "無い動画は VIDEO_NOT_FOUND", videoID: video.NewID().String(), wantErr: video.ErrNotFound},
 		{name: "削除済みは VIDEO_NOT_FOUND", videoID: f.deleted.ID().String(), wantErr: video.ErrNotFound},
-		{name: "作成中は STATE_CONFLICT", videoID: f.making.ID().String(), wantState: "making"},
+		// IF017 のエラーは INVALID_INPUT・NOT_FOUND だけなので、読むときは作成中も無いとする（PR #220 の見直しの6）
+		{name: "作成中は VIDEO_NOT_FOUND", videoID: f.making.ID().String(), wantErr: video.ErrNotFound},
 	}
 
 	for _, tt := range tests {
@@ -258,10 +259,17 @@ func TestVideoUsecase_Recover(t *testing.T) {
 	tests := []struct {
 		name        string
 		journal     int64 // 0 は記録のファイルが無い
+		voice       bool  // 記録のファイルの、ナレーションを直したか
 		wantContent int64
+		wantQueued  bool
 	}{
 		{name: "記録の版が今より大きければ記録の版にする", journal: 3, wantContent: 3},
-		{name: "記録の版がもう入っていれば版は変えない", journal: 2, wantContent: 2},
+		{
+			// 確定の前に止まったナレーションの直しは、版を上げるのと一緒に声の作り直しの依頼を作る（PR #220 の見直しの3）
+			name: "ナレーションの直しで版を上げたら、声の作り直しの依頼も作る", journal: 3, voice: true,
+			wantContent: 3, wantQueued: true,
+		},
+		{name: "記録の版がもう入っていれば版も依頼も変えない", journal: 2, voice: true, wantContent: 2},
 		{name: "記録のファイルが無ければ何もしない", wantContent: 2},
 	}
 
@@ -271,27 +279,35 @@ func TestVideoUsecase_Recover(t *testing.T) {
 
 			f := newFixFixture(t)
 			if tt.journal > 0 {
-				f.files.journals[f.folder()] = tt.journal
+				f.files.journals[f.folder()] = FixJournal{ContentRevision: tt.journal, RemakesVoice: tt.voice}
 			}
 
 			if err := f.uc.Recover(t.Context()); err != nil {
 				t.Fatalf("Recover() error = %v", err)
 			}
 
-			v, err := f.videos.FindByID(t.Context(), f.ready.ID())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if v.ContentRevision() != tt.wantContent || len(f.files.journals) != 0 {
-				t.Errorf(
-					"content = %d, journals = %v, want %d and none",
-					v.ContentRevision(),
-					f.files.journals,
-					tt.wantContent,
-				)
-			}
+			checkFixRecovered(t, f, tt.wantContent, tt.wantQueued)
 		})
+	}
+}
+
+// checkFixRecovered は、起動の回復の後に、内容の版が want になり、記録のファイルが消え、queued なら声の作り直しの依頼が
+// 1件だけ作られたことを確かめる。
+func checkFixRecovered(t *testing.T, f *fixFixture, want int64, queued bool) {
+	t.Helper()
+
+	v, err := f.videos.FindByID(t.Context(), f.ready.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if v.ContentRevision() != want || len(f.files.journals) != 0 {
+		t.Errorf("content = %d, journals = %v, want %d and none", v.ContentRevision(), f.files.journals, want)
+	}
+
+	got := len(f.requests.requests) == 1 && f.requests.requests[0].Kind() == request.KindApplyFix
+	if got != queued || len(f.requests.requests) > 1 {
+		t.Errorf("requests = %v, want queued %v", f.requests.requests, queued)
 	}
 }
 
