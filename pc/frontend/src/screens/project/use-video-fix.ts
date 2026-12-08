@@ -31,7 +31,7 @@ const fixErrorTexts: Record<string, ErrorText> = {
 };
 
 // 前の声の作り直しの写しが残って断られたときの文（STATE_CONFLICT の currentState が写しの依頼の状態）。待っても抜けられないので、
-// 抜ける道を示す。失敗した依頼は「もう一度試す」でも抜けられる（作業役の案（人の確認待ち、#59））
+// 抜ける道を示す。失敗した依頼は「もう一度試す」でも抜けられる（人が決めた（2026-12-08、PR #220 の質問で答えた））
 const leftBackupTexts: Record<string, ErrorText> = {
   failed: {
     title: "前の声の作り直しを戻せていません。",
