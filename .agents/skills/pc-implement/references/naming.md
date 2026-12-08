@@ -522,7 +522,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
-| `TemplateUsage`・`TemplateRepository.ListUsages` | usecase の port の、テンプレートごとの、どれかのプロジェクトの既定か（`IsDefault`）と使った回数（`UseCount`。取り消し済みでない作成の依頼の数）と、それを全部読むメソッド | 作業役の案（人の確認待ち）、issue #226（1.3 の `List` から導いた） |
-| `TemplateListItemOutput` | usecase の、テンプレートの一覧の1件（`TemplateOutput` に `IsDefault`・`UseCount` を足した形） | 作業役の案（人の確認待ち）、issue #226 |
-| `TemplateResponse` の `isDefault`・`useCount` | adapter/wails の、画面に渡す一覧の1件の項目（設計書の `is_default`・`use_count` の camelCase） | 1.1 から導いた。項目の名前は作業役の案（人の確認待ち）、issue #226 |
+| `TemplateUsage`・`TemplateRepository.ListUsages` | usecase の port の、テンプレートごとの、どれかのプロジェクトの既定か（`IsDefault`）と使った回数（`UseCount`。取り消し中でも取り消し済みでもない作成の依頼の数）と、それを全部読むメソッド | 人が決めた（2026-12-08、PR #228 の質問で答えた）（1.3 の `List` から導いた） |
+| `TemplateListItemOutput` | usecase の、テンプレートの一覧の1件（`TemplateOutput` に `IsDefault`・`UseCount` を足した形） | 人が決めた（2026-12-08、PR #228 の質問で答えた） |
+| `TemplateResponse` の `isDefault`・`useCount` | adapter/wails の、画面に渡す一覧の1件の項目（設計書の `is_default`・`use_count` の camelCase） | 1.1 から導いた。項目の名前は人が決めた（2026-12-08、PR #228 の質問で答えた） |
 | 「既定」・「<n>回使用」 | 画面の文。テンプレートの一覧の行の印と補足 | デザインの Templates.dc.html の一覧の行 |
