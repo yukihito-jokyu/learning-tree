@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TemplateResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { answer, appError, queryWrapper, resetFakes, serviceCalls, shownToasts, template } from "./template-fakes";
 import type { TemplateKind } from "./template-fields";
+import { pickTemplate } from "./templates-search";
 import { useTemplateDelete } from "./use-template-delete";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -198,20 +199,24 @@ describe("useTemplateDelete の消せなかったとき", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "行b" }));
   });
 
-  it("派生用でもう無かった後に閉じると、一覧の読み直しで替わった種類の、選び直した行へ移る", async () => {
+  // 画面が住所を書くところは、どれも種類を入れる。種類を持たない住所（PR #225 の前に積んだ戻るの履歴など）だけが、
+  // 選んだテンプレートが無くなった後の読み直しで、見ていなかった種類を出しうる。そのときも、出した種類の行へ移る守りを確かめる
+  it("種類を持たない住所でもう無かった後に閉じると、読み直しで pickTemplate が出した種類の、選び直した行へ移る", async () => {
     answer("Delete", appError("TEMPLATE_NOT_FOUND"));
     const derive2 = template({ id: "d", kind: "derive", name: "派生の問い", state: "saved" });
-    const { deleting, deleted, openAndConfirm, showKind } = renderDelete([first, second, derive, derive2], "derive");
-    await openAndConfirm(derive, "派生");
-    // 一覧の読み直しで、画面に出している種類が元の動画用に替わる
-    showKind("root");
+    const { deleting, deleted, openAndConfirm, showKind } = renderDelete([first, second, derive, derive2], "root");
+    await openAndConfirm(first, "解説");
+    // 読み直した一覧に a は無く、住所は { templateId: "a" } だけなので、種類の切り替えの先頭（派生用）に落ちる
+    const { kind } = pickTemplate([second, derive, derive2], { templateId: first.id });
+    expect(kind).toBe("derive");
+    showKind(kind);
 
     act(() => {
       deleting().cancel();
     });
 
-    expect(deleted).toEqual(["c"]);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "行a" }));
+    expect(deleted).toEqual(["a"]);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "行c" }));
   });
 
   it("既定で断られた後に閉じても選び直さない", async () => {
