@@ -2,19 +2,22 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { ErrorCode } from "./http";
 import { logEvent } from "./log";
-import { migrations } from "./migrations";
+import { migrate } from "./migrations";
+import type { OpAnswer, OpInput } from "./op-waits";
+import { OpWaits } from "./op-waits";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
-import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
-import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction, revokeDevice } from "./store/pairing";
+import type { PutMapRequest } from "./schemas/pc-publish";
+import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
-import { deletePublicImage, insertPublicImage, listPublicImage } from "./store/public-images";
-import { deletePublicMap, findPublicMap, insertPublicMap } from "./store/public-maps";
+import { deleteMapInTransaction, putImage, putMapInTransaction, staleMapRevision } from "./store/publish";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
 // この設計では1通を1MiB以下にする（設計書の最大サイズ）
 const maxMessageBytes = 1_048_576;
+// スマホの操作を PC へ渡してから op_result を待つ上限（設計書「スマホの操作を取り次ぐ」の切断後の扱い。15秒）
+const opTimeoutMs = 15_000;
 
 // 閉じる理由の番号（RFC 6455 の 7.4.1）
 const closeReplaced = 1012;
@@ -77,42 +80,12 @@ function randomPairingCode(): string {
   }
 }
 
-// 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。
-// 前のコードに戻して版が並びより新しいときは、何もしない。作れなければ例外のまま起動を止め、要求を断る
-function migrate(storage: DurableObjectStorage): void {
-  storage.transactionSync(() => {
-    storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT NOT NULL PRIMARY KEY, v INTEGER NOT NULL) STRICT");
-    const [row] = storage.sql.exec<{ v: number }>("SELECT v FROM meta WHERE k = 'schema'").toArray();
-    const current = row?.v ?? 0;
-    if (current >= migrations.length) {
-      return;
-    }
-    for (const statement of migrations.slice(current)) {
-      storage.sql.exec(statement);
-    }
-    storage.sql.exec(
-      "INSERT INTO meta (k, v) VALUES ('schema', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
-      migrations.length,
-    );
-  });
-}
-
-// マップが指す画像のハッシュ（重ねない）
-function imageHashesOf(map: PublicMap): Set<string> {
-  const hashes = new Set<string>();
-  for (const video of map.videos) {
-    for (const hash of [video.start_image_hash, video.cut_image_hash]) {
-      if (hash !== null) {
-        hashes.add(hash);
-      }
-    }
-  }
-  return hashes;
-}
-
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
 // （設計書「取り次ぎ役との常時の接続（PC）」）
 export class PcRelay extends DurableObject<Env> {
+  // 答えを待っているスマホの操作（relay の rules 4.1 でフィールドに置いてよいもの）
+  private readonly opWaits = new OpWaits(opTimeoutMs);
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(() => {
@@ -165,13 +138,37 @@ export class PcRelay extends DurableObject<Env> {
       case "revoke_device": {
         ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, parsed.data));
         logEvent({ type: "device_revoked", id: parsed.data.id });
+        return;
+      }
+      case "op_result": {
+        this.opWaits.answer(parsed.data);
       }
     }
   }
 
-  // スマホの鍵のハッシュが、この PC の paired のスマホのものか（外した revoked の鍵は使えない）
-  isPairedDevice(tokenHash: string): boolean {
-    return isPairedToken(this.ctx.storage.sql, this.env.PC_ID, tokenHash);
+  // スマホの鍵のハッシュが、この PC の paired のスマホのものなら、そのスマホの ID を返す（外した revoked の鍵は使えない）
+  pairedDeviceId(tokenHash: string): string | null {
+    return pairedDeviceId(this.ctx.storage.sql, this.env.PC_ID, tokenHash);
+  }
+
+  // PC が hello を済ませてつながっているか（設計書「スマホの操作を取り次ぐ」の検査順の2つ目）
+  isPcConnected(): boolean {
+    return this.helloedSocket() !== undefined;
+  }
+
+  // スマホの操作を PC へ op で渡し、同じ id の op_result を待つ（設計書「スマホの操作がPCへ届き答えが返る順序」）。
+  // PC がつながっていなければ PC_OFFLINE、15秒までに答えが無いか、待つ間に接続が切れたら RESULT_UNKNOWN を返す
+  sendOp(input: OpInput): Promise<HubResult<OpAnswer>> {
+    const ws = this.helloedSocket();
+    if (ws === undefined) {
+      return Promise.resolve({ ok: false, code: "PC_OFFLINE" });
+    }
+    return this.opWaits.send(ws, input);
+  }
+
+  // hello を受けた接続（新しい接続の hello が通ると前の接続を閉じるので、多くて1つ）
+  private helloedSocket(): WebSocket | undefined {
+    return this.ctx.getWebSockets().find((ws) => attachmentOf(ws).hello);
   }
 
   // スマホをつなぐ（設計書「コードでスマホをつなぐ」）。形と6けたは窓口が確かめ、鍵の乱数とハッシュも窓口が先に作った。
@@ -206,6 +203,7 @@ export class PcRelay extends DurableObject<Env> {
 
   override webSocketClose(ws: WebSocket, code: number): void {
     logEvent({ type: "closed", code: String(code) });
+    this.opWaits.endSocket(ws);
     // 閉じる知らせに答えて閉じ終える。もう閉じていれば何もしない
     try {
       ws.close(code, "closed");
@@ -216,65 +214,25 @@ export class PcRelay extends DurableObject<Env> {
 
   // 置いてある公開の情報より古い revision なら、置いてある revision を返す（設計書「公開の情報を置く・消す」の検査順の revision の大小）
   staleRevision(slug: string, revision: number): number | undefined {
-    const row = findPublicMap(this.ctx.storage.sql, slug);
-    return row !== undefined && row.revision > revision ? row.revision : undefined;
+    return staleMapRevision(this.ctx.storage.sql, slug, revision);
   }
 
-  // 公開の情報の全体を置き換える。同じ revision の再送は同じ結果にし、古い revision は STALE で無視する。
-  // マップが置いていない画像を指せば FAILED（field=map）で断り、置けたら新しいマップが指さない同じ slug の画像を消す
+  // 公開の情報の全体を置き換える（store/publish.ts の putMapInTransaction）
   putMap(slug: string, input: PutMapRequest, now: number): HubResult<{ revision: number }> {
     const { sql } = this.ctx.storage;
-    return this.ctx.storage.transactionSync((): HubResult<{ revision: number }> => {
-      const row = findPublicMap(sql, slug);
-      if (row !== undefined && row.revision > input.revision) {
-        return { ok: false, code: "STALE", revision: row.revision };
-      }
-      const stored = new Set(listPublicImage(sql, slug));
-      const wanted = imageHashesOf(input.map);
-      if ([...wanted].some((hash) => !stored.has(hash))) {
-        return { ok: false, code: "FAILED", field: "map" };
-      }
-      insertPublicMap(sql, {
-        slug,
-        pc_id: this.env.PC_ID,
-        revision: input.revision,
-        viewer: input.viewer,
-        passphrase_json: input.passphrase === null ? null : JSON.stringify(input.passphrase),
-        map_json: JSON.stringify(input.map),
-        updated_at: now,
-      });
-      for (const hash of stored) {
-        if (!wanted.has(hash)) {
-          deletePublicImage(sql, slug, hash);
-        }
-      }
-      return { ok: true, value: { revision: input.revision } };
-    });
+    const put = { slug, pcId: this.env.PC_ID, request: input, now };
+    return this.ctx.storage.transactionSync(() => putMapInTransaction(sql, put));
   }
 
-  // 公開の情報と slug の画像を全て消す。無くても成功にする。置いてある公開の情報より古い revision は STALE で無視する
+  // 公開の情報と slug の画像を全て消す（store/publish.ts の deleteMapInTransaction）
   deleteMap(slug: string, revision: number): HubResult<Record<string, never>> {
     const { sql } = this.ctx.storage;
-    return this.ctx.storage.transactionSync((): HubResult<Record<string, never>> => {
-      const row = findPublicMap(sql, slug);
-      if (row !== undefined && row.revision > revision) {
-        return { ok: false, code: "STALE", revision: row.revision };
-      }
-      deletePublicMap(sql, slug);
-      deletePublicImage(sql, slug);
-      return { ok: true, value: {} };
-    });
+    return this.ctx.storage.transactionSync(() => deleteMapInTransaction(sql, slug, revision));
   }
 
   // 画像を1枚置く。同じハッシュの再送も成功にする（本体とハッシュが合うことは窓口が確かめた）
   putImage(slug: string, imageHash: string, bytes: ArrayBuffer, now: number): HubResult<{ image_hash: string }> {
-    insertPublicImage(this.ctx.storage.sql, {
-      slug,
-      image_hash: imageHash,
-      content_type: "image/jpeg",
-      bytes,
-      created_at: now,
-    });
+    putImage(this.ctx.storage.sql, { slug, imageHash, bytes, now });
     return { ok: true, value: { image_hash: imageHash } };
   }
 
@@ -299,6 +257,7 @@ export class PcRelay extends DurableObject<Env> {
     // 新しい接続の hello が通ったら、前の接続を 1012（replaced）で閉じる
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws) {
+        this.opWaits.endSocket(other);
         other.close(closeReplaced, "replaced");
       }
     }

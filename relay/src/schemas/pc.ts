@@ -28,12 +28,30 @@ export const revokeDeviceSchema = z.strictObject({
 
 export type RevokeDevice = z.infer<typeof revokeDeviceSchema>;
 
-// hello の後に受ける1通。今は ping と issue_code と revoke_device で、op_result などは取り次ぐ issue で足す。
+// スマホの操作への PC の答え（設計書「取り次ぎ役との常時の接続（PC）」の op_result。id・outcome・result・code・detail）。
+// outcome は「スマホの操作を取り次ぐ」の応答の名前のうち PC が決める success・rejected・unauthorized にする
+// （作業役の案（人の確認待ち、#78））。code は PC のコード（大文字のスネークケース）
+const opResultBase = { type: z.literal("op_result"), id: z.uuid() };
+export const opResultSchema = z.discriminatedUnion("outcome", [
+  z.object({ ...opResultBase, outcome: z.literal("success"), result: z.record(z.string(), z.unknown()) }),
+  z.object({
+    ...opResultBase,
+    outcome: z.literal("rejected"),
+    code: z.string().regex(/^[A-Z][A-Z_]*$/u),
+    detail: z.record(z.string(), z.unknown()).nullable(),
+  }),
+  z.object({ ...opResultBase, outcome: z.literal("unauthorized") }),
+]);
+
+export type OpResult = z.infer<typeof opResultSchema>;
+
+// hello の後に受ける1通。ping・issue_code・revoke_device・op_result。
 // 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来る ping は空白などで文字列が違うものだけ
 export const pcMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
   issueCodeSchema,
   revokeDeviceSchema,
+  opResultSchema,
 ]);
 
 export type PcMessage = z.infer<typeof pcMessageSchema>;
