@@ -37,7 +37,7 @@ deploy)
   prev=""
   for a in "$@"; do
     if [ "$prev" = "--secrets-file" ]; then
-      mode=$(stat -f %Lp "$a" 2>/dev/null || stat -c %a "$a")
+      mode=$(ls -l "$a" | cut -c1-10)
       echo "secrets $(cat "$a") $mode" >> "$FAKE_LOG"
     fi
     prev="$a"
@@ -197,7 +197,7 @@ func TestClient_Deploy(t *testing.T) {
 			wantVersion: "v-123",
 			wantLog: []string{
 				`^wrangler deploy --config wrangler.json --secrets-file /.+/secrets-[0-9]+\.json$`,
-				`^secrets {"PC_ID":"id"} 600$`,
+				`^secrets {"PC_ID":"id"} -rw-------$`,
 				`^bundle ok$`,
 			},
 		},
