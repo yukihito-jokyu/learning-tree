@@ -206,8 +206,6 @@ func (r *fakePublishRequests) ListStatesByRun(_ context.Context, run publication
 		}
 	}
 
-	slices.Sort(states)
-
 	return states, nil
 }
 
@@ -296,7 +294,7 @@ func (r *fakePublishRequests) ListOpenYouTubeByProject(
 	return open, nil
 }
 
-// ListFailedByProject は、プロジェクトの全ての種類の失敗の依頼を、待ちの並びの順で返す。
+// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
 func (r *fakePublishRequests) ListStatesByProject(_ context.Context, projectID project.ID) ([]request.State, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -313,9 +311,12 @@ func (r *fakePublishRequests) ListStatesByProject(_ context.Context, projectID p
 		}
 	}
 
+	slices.Sort(states)
+
 	return states, nil
 }
 
+// ListFailedByProject は、プロジェクトの全ての種類の失敗の依頼を、待ちの並びの順で返す。
 func (r *fakePublishRequests) ListFailedByProject(_ context.Context, projectID project.ID) ([]*request.Request, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
