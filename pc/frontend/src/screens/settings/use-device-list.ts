@@ -8,7 +8,7 @@ import type { ErrorText } from "../../error-messages";
 import { useUnpairDeviceMutation } from "../../queries/device";
 
 // 一覧の行の2行目。最後に操作を受けた日時（デザインの「最後の依頼」）、まだ無ければつないだ日にする
-// （作業役の案（人の確認待ち、#76））
+// （人が決めた（2026-12-09、PR #258 の質問で答えた））
 export function deviceMeta(device: DeviceResponse): string {
   if (device.lastSeenAt !== null) {
     return `最後の依頼 ${formatDate(device.lastSeenAt)} ${formatTime(device.lastSeenAt)}`;
@@ -16,7 +16,7 @@ export function deviceMeta(device: DeviceResponse): string {
   return `${formatDate(device.pairedAt)}につなぎました`;
 }
 
-// 外した結果の知らせ。取り次ぎ役へ届かなかったときは、次につながったときに中核が送り直す（作業役の案（人の確認待ち、#76））
+// 外した結果の知らせ。取り次ぎ役へ届かなかったときは、次につながったときに中核が送り直す（人が決めた（2026-12-09、PR #258 の質問で答えた））
 function unpairedMessage(name: string, result: { already: boolean; relaySynced: boolean }): string {
   if (result.already) {
     return `${name}は既に外してあります`;
