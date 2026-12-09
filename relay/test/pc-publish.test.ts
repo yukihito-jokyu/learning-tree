@@ -148,8 +148,11 @@ describe("PUT /pc/maps/{slug}", () => {
     expect(await response.json()).toStrictEqual(want);
   });
 
-  it("1MiB を超える本文は、公開の情報（map）の誤りとして断る", async () => {
-    const big = { ...mapBody(1), map: { name: "Go", videos: [], pad: "x".repeat(1_048_576) } };
+  it("1MiB + 1 バイトの本文は、公開の情報（map）の誤りとして断る", async () => {
+    const limit = 1_048_576;
+    const empty = { ...mapBody(1), map: { name: "Go", videos: [], pad: "" } };
+    const big = { ...empty, map: { ...empty.map, pad: "x".repeat(limit + 1 - JSON.stringify(empty).length) } };
+    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBe(limit + 1);
     const response = await putMap(newSlug(), big);
     expect(response.status).toBe(400);
     expect(await response.json()).toStrictEqual({ code: "FAILED", field: "map" });
@@ -227,7 +230,7 @@ describe("DELETE /pc/maps/{slug}", () => {
       wantStatus: 400,
       want: { code: "FAILED", field: "revision" },
     },
-    ...["", "0", "0x10", "1e2", "%201", "01", "-1", "1.5", "99999999999999999999"].map((revision) => ({
+    ...["", "0x10", "1e2", "%201", "01", "-1", "1.5", "99999999999999999999"].map((revision) => ({
       name: `revision が十進の正の整数でない（${revision}）`,
       slug: "abcdefghijkl",
       revision,
@@ -238,6 +241,14 @@ describe("DELETE /pc/maps/{slug}", () => {
     const response = await deleteMap(slug, revision, key);
     expect(response.status).toBe(wantStatus);
     expect(await response.json()).toStrictEqual(want);
+  });
+
+  it("取り次ぎ役が受ける最大の revision（2^53−1）で消せる", async () => {
+    const slug = newSlug();
+    expect((await putMap(slug, mapBody(1))).status).toBe(200);
+    const response = await deleteMap(slug, String(Number.MAX_SAFE_INTEGER));
+    expect(response.status).toBe(200);
+    expect(await (await putMap(slug, mapBody(1))).json()).toStrictEqual({ revision: 1 });
   });
 
   it("置いてある revision より古い削除は STALE で無視する", async () => {
