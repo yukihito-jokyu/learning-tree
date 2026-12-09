@@ -748,6 +748,20 @@ export interface UnpairDeviceResponse {
 }
 
 /**
+ * UnpublishPublicationRequest は、公開をやめるの入力（公開の設計の「公開をやめる」の project_id）。
+ */
+export interface UnpublishPublicationRequest {
+    "projectId": string;
+}
+
+/**
+ * UnpublishPublicationResponse は、公開をやめる処理を始めた結果（started の run_id）。
+ */
+export interface UnpublishPublicationResponse {
+    "runId": string;
+}
+
+/**
  * UpdateAppSettingRequest は設定を1つ保存するときの入力。
  */
 export interface UpdateAppSettingRequest {

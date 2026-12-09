@@ -501,6 +501,16 @@ type PublishPublicationResponse struct {
 	Passphrase   *string `json:"passphrase"`
 }
 
+// UnpublishPublicationRequest は、公開をやめるの入力（公開の設計の「公開をやめる」の project_id）。
+type UnpublishPublicationRequest struct {
+	ProjectID string `json:"projectId"`
+}
+
+// UnpublishPublicationResponse は、公開をやめる処理を始めた結果（started の run_id）。
+type UnpublishPublicationResponse struct {
+	RunID string `json:"runId"`
+}
+
 // PublicationResponse は、Web公開の管理に出すプロジェクトごとの公開。State は公開の状態（unpublished・preparing・published・
 // updating・stopping）。PageURL は公開リンクで、まだ公開していないか取り次ぎ役を配備していなければ空。LastReflectedAt は
 // 最後に反映した時刻（UTC ミリ秒）で、反映していなければ null。PendingCount はまだ載っていない本数。

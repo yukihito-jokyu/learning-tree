@@ -11,6 +11,8 @@ import type {
 
 // 中核へ送った公開する・反映する
 export const publishedRequests: unknown[] = [];
+// 中核へ送った公開をやめる
+export const unpublishedRequests: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
 // プロジェクトの動画の一覧の答え
@@ -33,11 +35,22 @@ export function answerPublish(value: unknown) {
   publishAnswer = value;
 }
 
+// 公開をやめるの答え。Error なら失敗として返す
+let unpublishAnswer: unknown = null;
+
+export function answerUnpublish(value: unknown) {
+  unpublishAnswer = value;
+}
+
 export const fakePublicationService = {
   List: () => Promise.resolve([]),
   Publish: (request: unknown) => {
     publishedRequests.push(request);
     return publishAnswer instanceof Error ? Promise.reject(publishAnswer) : Promise.resolve(publishAnswer);
+  },
+  Unpublish: (request: unknown) => {
+    unpublishedRequests.push(request);
+    return unpublishAnswer instanceof Error ? Promise.reject(unpublishAnswer) : Promise.resolve(unpublishAnswer);
   },
 };
 
@@ -51,6 +64,8 @@ export function fakeShowToast({ message }: { message: string }) {
 
 export function resetFakes() {
   publishedRequests.length = 0;
+  unpublishedRequests.length = 0;
+  unpublishAnswer = { runId: "r2" };
   shownToasts.length = 0;
   listedVideos.length = 0;
   openedUrls.length = 0;

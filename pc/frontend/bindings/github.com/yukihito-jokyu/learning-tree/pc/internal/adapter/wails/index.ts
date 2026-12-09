@@ -116,6 +116,8 @@ export type {
     TryVoiceResponse,
     UnpairDeviceRequest,
     UnpairDeviceResponse,
+    UnpublishPublicationRequest,
+    UnpublishPublicationResponse,
     UpdateAppSettingRequest,
     UpdateDraftTemplateRequest,
     UpdateDraftTemplateResponse,
