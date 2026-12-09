@@ -103,6 +103,20 @@ tasks:
   build:deploy:
     summary: 配備の命令が同梱する取り次ぎ役のまとめた中身と公開ページを作る（adapter/wrangler が embed する）
     run: once
+    # pnpm install の後に動かす（公開ページのビルドと relay の wrangler を使うため）
+    deps:
+      - task: install:frontend:deps
+    # 元が変わっていなければ飛ばす（wails3 dev が Go の保存ごとに build を動かすため）
+    sources:
+      - ../web/public/src/**/*
+      - ../web/public/public/**/*
+      - ../web/public/index.html
+      - ../web/public/vite.config.ts
+      - ../web/ui/src/**/*
+      - ../relay/src/**/*
+      - ../relay/wrangler.jsonc
+    generates:
+      - internal/adapter/wrangler/dist/**/*
     cmds:
       - pnpm --filter @learning-tree/public build
       - task --dir .. build:deploy:bundle
