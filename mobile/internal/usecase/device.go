@@ -31,7 +31,7 @@ func NewDeviceUsecase(store DeviceStore, relay RelayClient, deviceName string) *
 	return &DeviceUsecase{store: store, relay: relay, deviceName: deviceName}
 }
 
-// Get は、このスマホが今つないであるかを返す（設定の「PC」の区画の出し分け。名前は naming.md 1.3 の「取る」。作業役の案（人の確認待ち、#75））。
+// Get は、このスマホが今つないであるかを返す（設定の「PC」の区画の出し分け。名前は naming.md 1.3 の「取る」。人が決めた（2026-12-09、PR #254 の質問で答えた））。
 func (uc *DeviceUsecase) Get(ctx context.Context) (*DeviceOutput, error) {
 	if _, err := uc.store.Load(ctx); err != nil {
 		if errors.Is(err, device.ErrNotPaired) {

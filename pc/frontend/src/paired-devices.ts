@@ -1,4 +1,4 @@
-// 中核から届いた device_paired（PC の記録に新しくスマホを加えた知らせ。作業役の案（人の確認待ち、#75））。
+// 中核から届いた device_paired（PC の記録に新しくスマホを加えた知らせ。人が決めた（2026-12-09、PR #254 の質問で答えた））。
 // 最後に届いたスマホに、届いた順の番号を付けて持つ。「スマホをつなぐ」の窓は、開いた後に届いたかを番号で見分ける。
 // React の外の値なので useSyncExternalStore で読む（useEffect を使わない）
 export type PairedDevice = { deviceId: string; name: string; seq: number };

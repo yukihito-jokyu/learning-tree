@@ -30,7 +30,7 @@ export function formatPairingCode(code: string): string {
 
 // 設定の「端末を追加する」の判断。押すと窓を開いてコードを作り、「コードを作り直す」で作り直す（前のコードは取り次ぎ役が無効にする）。
 // 残りの分は1秒ごとに進む時計で数え直す。期限が来たら作り直しを促す。閉じると答えを捨てる。
-// 開いている間に中核から device_paired が届いたら、「<名前>とつながりました」に変える（作業役の案（人の確認待ち、#75））
+// 開いている間に中核から device_paired が届いたら、「<名前>とつながりました」に変える（人が決めた（2026-12-09、PR #254 の質問で答えた））
 export function usePairingCode() {
   const [open, setOpen] = useState(false);
   const [recreated, setRecreated] = useState(false);

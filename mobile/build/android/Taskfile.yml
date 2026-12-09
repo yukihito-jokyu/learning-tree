@@ -114,7 +114,7 @@ tasks:
     vars:
       # 取り次ぎ役の住所（PUBLIC_HOST）があれば main.relayBase に埋め込む（直下の Taskfile.yml の build:android が渡す）。
       # GOFLAGS の -ldflags は、この命令行の -ldflags に置き換えられて効かないので、ここに足す。
-      # debug の作り（android:run など）でも、PUBLIC_HOST を渡したときだけ埋め込む。作業役の案（人の確認待ち、#75）
+      # debug の作り（android:run など）でも、PUBLIC_HOST を渡したときだけ埋め込む。人が決めた（2026-12-09、PR #254 の質問で答えた）
       RELAY_LDFLAGS: '{{if .PUBLIC_HOST}} -X main.relayBase=https://{{.PUBLIC_HOST}}{{end}}'
       BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false -ldflags="-w -s{{.RELAY_LDFLAGS}}"{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{if .PUBLIC_HOST}} -ldflags="{{trim .RELAY_LDFLAGS}}"{{end}}{{end}}'
 

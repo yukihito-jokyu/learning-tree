@@ -570,7 +570,7 @@ func toAppError(ctx context.Context, err error, fallback string) error {
 ### 4.4 画面への知らせ（`notifier.go`）
 
 - 中核から画面への知らせは Wails のイベントで送る。usecase の `Notifier` port を、このファイルの `Notifier` が満たす
-- 知らせの名前は設計書の5つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`）だけにし、定数で書く（naming.md 1.5）
+- 知らせの名前は設計書の6つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`・`device_paired`。6つ目は人が決めた（2026-12-09、PR #254 の質問で答えた））だけにし、定数で書く（naming.md 1.5）
 - 知らせは、画面の外で起きた変化（処理役・スマホ・取り次ぎ役）にだけ使う。画面が自分で頼んだ変更は、TanStack Query の `onSuccess` で取り直す（10.3）ので知らせない
 - 中身（`data`）は対象の ID だけ（設計書の決まり。1通 64KiB 以下）。名前は設計書どおり snake_case にし、`map[string]string` で送る（`adapter/wails` の JSON は camelCase の決まりなので、struct の json タグにしない）。画面は受けたら取り直す
 - 送る相手（`app.Event`）は `main.go` から受け取る
@@ -1120,6 +1120,6 @@ const nameRef = (element: HTMLInputElement | null) => {
 6. 表を変えたら、`migrations/` に新しい番号のファイルを足した（入れたファイルは直していない）
 7. port にメソッドを足したら、`fake_test.go` の fake と、adapter の実装と、`main.go` の配線にも足した
 8. Wails のサービスを足したら、`main.go` で登録し、`wails3 generate bindings -clean=true -ts -i` で bindings を作り直した
-9. 知らせを使ったら、設計書の5つの名前のどれかで、`notifier.go` の定数と `notifications.ts` の表 `refetchKeys`（名前と取り直すキー）の両方に書いた
+9. 知らせを使ったら、設計書の6つの名前のどれかで、`notifier.go` の定数と `notifications.ts` の表 `refetchKeys`（名前と取り直すキー）の両方に書いた
 10. 新しい名前を作ったら、naming.md の 2 章に行を足した（規則で作れない名前はユーザーに確かめた）
 11. 画面を足したら、routes のファイルと `screens/<画面>/` の両方を作った

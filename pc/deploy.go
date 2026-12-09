@@ -127,7 +127,7 @@ func reportDeployError(err error, host string, stderr io.Writer) int {
 }
 
 // printUnpaired は、新しい pc_id の取り次ぎ役を配備した後に、スマホを外した台数とつなぎ直す案内を出す。外したスマホが無ければ
-// 何も出さない。外せなかったときは、配備は済んでいるので終了値を変えずに注意を出す（作業役の案（人の確認待ち、#75））。
+// 何も出さない。外せなかったときは、配備は済んでいるので終了値を変えずに注意を出す（人が決めた（2026-12-09、PR #254 の質問で答えた））。
 func printUnpaired(count int, err error, stdout, stderr io.Writer) {
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr,

@@ -12,7 +12,7 @@ import (
 const codeInternal = "INTERNAL"
 
 // errorMappings は、Go のエラーから画面に返すコードへの対応（mobile-implement の rules 4・5.3）。
-// コードの形の誤りは naming.md 1.4 の <集約>_INVALID_<項目> で DEVICE_INVALID_CODE（作業役の案（人の確認待ち、#75））、
+// コードの形の誤りは naming.md 1.4 の <集約>_INVALID_<項目> で DEVICE_INVALID_CODE（人が決めた（2026-12-09、PR #254 の質問で答えた））、
 // 取り次ぎ役の答えは取り次ぎ役のコードのまま。
 var errorMappings = []struct {
 	err  error

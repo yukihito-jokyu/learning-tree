@@ -118,7 +118,7 @@ type DeviceInput = { code: string; pcId: string; deviceId: string; tokenHash: st
 // コードの有無と状態・期限・台数を検査順に見て、通れば使用済みにしてスマホの行を加える。トランザクションの中で呼ぶ。
 // 送られたコードがこの PC の active でなければ（無い・used・invalid）、この PC の active で期限前のコードの間違いを1増やし、
 // 5回で無効にする。active で期限切れのコードは無効にするが、間違いには数えない。DEVICE_LIMIT は記録を変えない
-// （主キーが (code, pc_id) なので、違う数字はどの行にも当たらない。設計書 C044 に合わせた数え方。作業役の案（人の確認待ち、#75））
+// （主キーが (code, pc_id) なので、違う数字はどの行にも当たらない。設計書 C044 に合わせた数え方。人が決めた（2026-12-09、PR #254 の質問で答えた））
 function pairInTransaction(sql: SqlStorage, device: DeviceInput, now: number): HubResult<null> {
   const row = findPairingCode(sql, device.code, device.pcId);
   if (row?.state !== "active") {

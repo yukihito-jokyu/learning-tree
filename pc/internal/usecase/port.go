@@ -999,7 +999,7 @@ type DeviceRepository interface {
 
 // DeviceNotifier は、スマホをつないだことと、記録できなかったことを画面へ知らせる。
 type DeviceNotifier interface {
-	// DevicePaired は、PC の記録に新しくスマホを加えたことを知らせる（知らせ device_paired。作業役の案（人の確認待ち、#75））。
+	// DevicePaired は、PC の記録に新しくスマホを加えたことを知らせる（知らせ device_paired。人が決めた（2026-12-09、PR #254 の質問で答えた））。
 	DevicePaired(ctx context.Context, deviceID, name string)
 	// Notice は、学習者に伝える1文を知らせる。cause は知らせのもとになった誤りで、ログにだけ残す。
 	Notice(ctx context.Context, message string, cause error)

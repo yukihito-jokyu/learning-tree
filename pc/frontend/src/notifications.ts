@@ -18,7 +18,7 @@ const refetchKeys: Record<string, readonly QueryKey[]> = {
 const noticeEvent = "notice";
 
 // PC の記録に新しくスマホを加えた知らせ。取り直す表示はまだ無く（スマホの一覧は #76）、「スマホをつなぐ」の窓を変える
-// （paired-devices.ts。作業役の案（人の確認待ち、#75））
+// （paired-devices.ts。人が決めた（2026-12-09、PR #254 の質問で答えた））
 const devicePairedEvent = "device_paired";
 
 // data の device_id と name を読む。形が違えば空にし、窓を変えない
