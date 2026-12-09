@@ -38,12 +38,15 @@ func TestClient_ListProjects(t *testing.T) {
 		wantRej  string
 	}{
 		{
-			name:     "200 の result を読み、続きの位置を返す",
-			status:   http.StatusOK,
-			body:     `{"result":{"items":[{"id":"p1","name":"Go","description":"標準"}],"next_cursor":"100"}}`,
+			name:   "200 の result を読み、続きの位置を返す",
+			status: http.StatusOK,
+			body: `{"result":{"items":[{"id":"p1","name":"Go","description":"標準","video_count":3,"making":true}],` +
+				`"next_cursor":"100"}}`,
 			wantBody: `{"op":"list_projects","payload":{}}`,
 			want: &usecase.ListProjectsResult{
-				Items:      []usecase.ProjectSummary{{ID: "p1", Name: "Go", Description: "標準"}},
+				Items: []usecase.ProjectSummary{
+					{ID: "p1", Name: "Go", Description: "標準", VideoCount: 3, Making: true},
+				},
 				NextCursor: "100",
 			},
 		},
@@ -161,6 +164,7 @@ func TestClient_ListVideos(t *testing.T) {
 			CutTimeMs:     134000,
 			Term:          "io.Reader",
 			Depth:         1,
+			Failed:        true,
 		},
 	}
 	if !slices.Equal(got.Items, want) || got.NextCursor != "" {

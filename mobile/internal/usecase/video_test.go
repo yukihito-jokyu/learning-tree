@@ -19,6 +19,7 @@ func TestVideoUsecase_List(t *testing.T) {
 		CutTimeMs:     134000,
 		Term:          "io.Reader",
 		Depth:         1,
+		Failed:        true,
 	}
 
 	tests := []struct {
@@ -44,7 +45,7 @@ func TestVideoUsecase_List(t *testing.T) {
 				{ID: "r1", Title: "第1回", State: "ready", DurationMs: 420000, YouTubeVideoID: "dQw4w9WgXcQ"},
 				{
 					ID: "c1", Title: "io.Readerとは", State: "making", ParentVideoID: "r1", CutTimeMs: 134000,
-					Term: "io.Reader", Depth: 1,
+					Term: "io.Reader", Depth: 1, Failed: true,
 				},
 			},
 			wantSent: []string{"list_videos p1 ", "list_videos p1 100"},

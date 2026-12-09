@@ -30,12 +30,14 @@ export interface ProjectListResponse {
 }
 
 /**
- * ProjectResponse は、画面に返すプロジェクトの一覧の1件。
+ * ProjectResponse は、画面に返すプロジェクトの一覧の1件。videoCount は動画の本数、making は作成中の動画があるか。
  */
 export interface ProjectResponse {
     "id": string;
     "name": string;
     "description": string;
+    "videoCount": number;
+    "making": boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface VideoListResponse {
 
 /**
  * VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
- * YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。
+ * YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
  */
 export interface VideoResponse {
     "id": string;
@@ -59,4 +61,5 @@ export interface VideoResponse {
     "durationMs": number;
     "depth": number;
     "youTubeVideoId": string | null;
+    "failed": boolean;
 }

@@ -13,8 +13,8 @@ type listVideosRequest struct {
 	Cursor    string `json:"cursor,omitempty"`
 }
 
-// listVideosResponse は list_videos の result（作業役の案（人の確認待ち、#78））。元の動画では parent_video_id・cut_time_ms・term が
-// null、YouTube に上がっていなければ youtube_video_id が null。
+// listVideosResponse は list_videos の result（人が決めた（2026-12-09、PR #260 の質問で答えた））。
+// 元の動画では parent_video_id・cut_time_ms・term が null、YouTube に上がっていなければ youtube_video_id が null。
 type listVideosResponse struct {
 	Items      []videoItem `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
@@ -31,6 +31,7 @@ type videoItem struct {
 	DurationMs     int64   `json:"duration_ms"`
 	Depth          int64   `json:"depth"`
 	YouTubeVideoID *string `json:"youtube_video_id"`
+	Failed         bool    `json:"failed"`
 }
 
 // ListVideos は、プロジェクトの動画の一覧の1回分を頼む。
@@ -61,6 +62,7 @@ func (c *Client) ListVideos(
 			DurationMs:     item.DurationMs,
 			Depth:          item.Depth,
 			YouTubeVideoID: stringOf(item.YouTubeVideoID),
+			Failed:         item.Failed,
 		})
 	}
 

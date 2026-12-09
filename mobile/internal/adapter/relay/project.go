@@ -12,7 +12,7 @@ type listProjectsRequest struct {
 	Cursor string `json:"cursor,omitempty"`
 }
 
-// listProjectsResponse は list_projects の result（作業役の案（人の確認待ち、#78））。
+// listProjectsResponse は list_projects の result（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 type listProjectsResponse struct {
 	Items      []projectItem `json:"items"`
 	NextCursor *string       `json:"next_cursor"`
@@ -23,6 +23,8 @@ type projectItem struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	VideoCount  int64  `json:"video_count"`
+	Making      bool   `json:"making"`
 }
 
 // ListProjects は、PC のプロジェクトの一覧の1回分を頼む。
@@ -43,7 +45,7 @@ func (c *Client) ListProjects(
 	for _, item := range res.Items {
 		out.Items = append(
 			out.Items,
-			usecase.ProjectSummary{ID: item.ID, Name: item.Name, Description: item.Description},
+			usecase.ProjectSummary(item),
 		)
 	}
 

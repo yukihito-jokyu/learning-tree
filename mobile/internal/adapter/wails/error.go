@@ -23,7 +23,7 @@ var errorMappings = []struct {
 	{err: device.ErrDeviceLimit, code: "DEVICE_LIMIT"},
 	{err: usecase.ErrInvalidInput, code: "INVALID_INPUT"},
 	{err: usecase.ErrRelayUnavailable, code: "RELAY_UNAVAILABLE"},
-	// つないでいないのに PC への操作を頼んだ。naming.md 1.4 に形が無いので <集約>_NOT_PAIRED にした（作業役の案（人の確認待ち、#78））
+	// つないでいないのに PC への操作を頼んだ。naming.md 1.4 に形が無いので <集約>_NOT_PAIRED にした（人が決めた（2026-12-09、PR #260 の質問で答えた））
 	{err: device.ErrNotPaired, code: "DEVICE_NOT_PAIRED"},
 	{err: device.ErrUnauthorized, code: "UNAUTHORIZED"},
 	{err: usecase.ErrPCOffline, code: "PC_OFFLINE"},
