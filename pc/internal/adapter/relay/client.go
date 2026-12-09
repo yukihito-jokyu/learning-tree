@@ -260,16 +260,25 @@ func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) ([]knownD
 
 // keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
 // （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。workCtx は read へ渡す。
+// 戻る前に、読みの goroutine が戻るのを待つ。
 func (c *Client) keep(ctx, workCtx context.Context, s *session) relayconnection.Reason {
 	conn := s.conn
-	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
-	defer conn.CloseNow()
-
 	pongs := make(chan struct{}, 1)
 	readErr := make(chan error, 1)
+	readDone := make(chan struct{})
 
 	go func() {
+		defer close(readDone)
+
 		readErr <- c.read(ctx, workCtx, s, pongs)
+	}()
+
+	// 閉じてから、読みの goroutine が戻るのを待つ。ctx の止まりや pong の時間切れで戻ったときも、読みが後から op を受けて
+	// s.work.Go を呼び、Connect の s.work.Wait と並ばないようにするため
+	defer func() {
+		//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
+		conn.CloseNow()
+		<-readDone
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
