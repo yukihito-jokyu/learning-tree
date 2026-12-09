@@ -79,8 +79,9 @@ func (uc *YouTubeAccountUsecase) SaveClient(
 
 // Connect は、保管の OAuth クライアントで学習者に許可を求め、許可を得たら更新用の鍵とチャンネルの ID と名前を youtube に置く。
 // クライアントが無ければブラウザーを開かずに youtubeaccount.ErrClientMissing を返す。許可の範囲が足りなければ、
-// チャンネルを読む前に、受け取った鍵を Google に取り消して youtubeaccount.ErrScopeMissing を返す（設計書の検査順）。
-// どの失敗でも、前につないだアカウントは残す。別のチャンネルにつなぎ直したときは、新しい鍵を置いてから前の鍵を取り消す。
+// チャンネルを読む前に youtubeaccount.ErrScopeMissing を返す（設計書の検査順）。どの失敗でも、前につないだアカウントは残す。
+// 許可を得た後で失敗したときは、前につないだアカウントが無いときだけ新しい鍵を Google に取り消す（discardGrant）。
+// 別のチャンネルにつなぎ直したときは、新しい鍵を置いてから前の鍵を取り消す。
 func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*ConnectYouTubeAccountOutput, error) {
 	client, err := uc.credentials.FindYouTubeClient(ctx)
 	if err != nil {
@@ -92,31 +93,19 @@ func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*ConnectYouTubeAc
 		return nil, fmt.Errorf("authorize youtube: %w", err)
 	}
 
-	if scopeErr := youtubeaccount.CheckScopes(grant.Scopes); scopeErr != nil {
-		// 使わない許可を Google に残さない。取り消せなくても、学習者に返すのは範囲が足りないこと
-		revoked := uc.youtube.Revoke(ctx, grant.RefreshToken) == nil
-
-		return nil, fmt.Errorf("check youtube scopes (revoked=%t): %w", revoked, scopeErr)
-	}
-
-	channel, err := uc.youtube.FindChannel(ctx, grant.AccessToken)
-	if err != nil {
-		return nil, fmt.Errorf("find youtube channel: %w", err)
-	}
-
-	account, err := youtubeaccount.New(grant.RefreshToken, grant.Scopes, channel.ID, channel.Title)
-	if err != nil {
-		return nil, fmt.Errorf("new youtube account: %w", err)
-	}
-
-	// 今つないでいるアカウント。つないでいなければ nil のまま
+	// 今つないでいるアカウント。つないでいなければ nil のまま。読めなければ、前があるかもしれないので新しい鍵も取り消さない
 	previous, err := uc.credentials.FindYouTubeAccount(ctx)
 	if err != nil && !errors.Is(err, youtubeaccount.ErrNotFound) {
 		return nil, fmt.Errorf("find youtube account: %w", err)
 	}
 
-	if err := uc.credentials.SaveYouTubeAccount(ctx, account); err != nil {
-		return nil, fmt.Errorf("save youtube account: %w", err)
+	account, err := uc.newAccount(ctx, grant)
+	if err == nil {
+		err = uc.saveAccount(ctx, account)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("connect youtube (%s): %w", uc.discardGrant(ctx, grant, previous), err)
 	}
 
 	out := &ConnectYouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: account.ChannelTitle()}
@@ -150,6 +139,52 @@ func (uc *YouTubeAccountUsecase) Disconnect(ctx context.Context) (*DisconnectYou
 	}
 
 	return &DisconnectYouTubeAccountOutput{Revoked: revoked}, nil
+}
+
+// newAccount は、許可の範囲を確かめてから（設計書の検査順）チャンネルを読み、Account を作る。
+func (uc *YouTubeAccountUsecase) newAccount(ctx context.Context, grant *YouTubeGrant) (*youtubeaccount.Account, error) {
+	if err := youtubeaccount.CheckScopes(grant.Scopes); err != nil {
+		return nil, fmt.Errorf("check youtube scopes: %w", err)
+	}
+
+	channel, err := uc.youtube.FindChannel(ctx, grant.AccessToken)
+	if err != nil {
+		return nil, fmt.Errorf("find youtube channel: %w", err)
+	}
+
+	account, err := youtubeaccount.New(grant.RefreshToken, grant.Scopes, channel.ID, channel.Title)
+	if err != nil {
+		return nil, fmt.Errorf("new youtube account: %w", err)
+	}
+
+	return account, nil
+}
+
+func (uc *YouTubeAccountUsecase) saveAccount(ctx context.Context, account *youtubeaccount.Account) error {
+	if err := uc.credentials.SaveYouTubeAccount(ctx, account); err != nil {
+		return fmt.Errorf("save youtube account: %w", err)
+	}
+
+	return nil
+}
+
+// discardGrant は、使わなかった新しい鍵を片付け、何をしたかを返す（エラーの文に入れる）。前につないだアカウントがあれば、
+// 取り消さずに捨てる。同じ Google のアカウントかもしれず、取り消すと Google が許可ごと消して前の鍵も使えなくなるため。
+// 前が無ければ、使わない許可を Google に残さないよう取り消す（画面が呼び出しを取り消していても送り切る）。
+func (uc *YouTubeAccountUsecase) discardGrant(
+	ctx context.Context,
+	grant *YouTubeGrant,
+	previous *youtubeaccount.Account,
+) string {
+	if previous != nil {
+		return "new key kept away from previous account"
+	}
+
+	if uc.youtube.Revoke(context.WithoutCancel(ctx), grant.RefreshToken) != nil {
+		return "new key not revoked"
+	}
+
+	return "new key revoked"
 }
 
 func (uc *YouTubeAccountUsecase) clientSaved(ctx context.Context) (bool, error) {
