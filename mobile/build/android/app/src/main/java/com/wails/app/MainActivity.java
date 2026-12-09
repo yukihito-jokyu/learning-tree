@@ -22,6 +22,9 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.webkit.ConsoleMessage;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -32,9 +35,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
@@ -78,6 +85,21 @@ public class MainActivity extends AppCompatActivity {
     // WebView's WebChromeClient (null when idle).
     private static final int WEBVIEW_FILE_CHOOSER_REQUEST = 7004;
     private ValueCallback<Uri[]> webViewFileChooserCallback;
+
+    // The view a page shows in full screen (the YouTube player's full screen button), and the
+    // callback that asks the page to leave full screen. null when not in full screen.
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
+    // Back while in full screen leaves full screen. Enabled only in full screen. Registered on the
+    // OnBackPressedDispatcher so it also runs on Android 16 with predictive back, where onBackPressed
+    // is no longer called (https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture,
+    // https://developer.android.com/about/versions/16/behavior-changes-16).
+    private final OnBackPressedCallback fullscreenBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            exitFullscreen();
+        }
+    };
     private File pendingCaptureFile;
     private boolean pendingCaptureIsVideo;
 
@@ -94,6 +116,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        getOnBackPressedDispatcher().addCallback(this, fullscreenBack);
 
         String devURL = WailsBridge.devServerURL(this);
         if (devURL != null) devServer = Uri.parse(devURL);
@@ -269,7 +292,67 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return true;
             }
+
+            // Full screen for <iframe allowfullscreen> (the YouTube player). Without this override,
+            // WebView tells the page it does not support full screen. The two methods must be
+            // overridden together (https://developer.android.com/reference/android/webkit/WebChromeClient#onShowCustomView(android.view.View,%20android.webkit.WebChromeClient.CustomViewCallback)).
+            // learning-tree #78: decided by the user (2026-12-09, answer to PR #260).
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                showFullscreen(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideFullscreen();
+            }
         });
+    }
+
+    // Shows the page's full screen view over the WebView and hides the system bars
+    // (https://developer.android.com/develop/ui/views/layout/immersive).
+    private void showFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
+        fullscreenView = view;
+        fullscreenCallback = callback;
+        FrameLayout container = findViewById(R.id.main_container);
+        container.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        webView.setVisibility(View.GONE);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
+        fullscreenBack.setEnabled(true);
+    }
+
+    // Leaves full screen from the app side (the back button): removes the view first, then tells the
+    // page with CustomViewCallback.onCustomViewHidden, which is "Invoked when the host application
+    // dismisses the custom view" (https://developer.android.com/reference/android/webkit/WebChromeClient.CustomViewCallback).
+    private void exitFullscreen() {
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        hideFullscreen();
+        if (callback != null) {
+            callback.onCustomViewHidden();
+        }
+    }
+
+    // Removes the full screen view and shows the WebView and the system bars again.
+    private void hideFullscreen() {
+        if (fullscreenView == null) {
+            return;
+        }
+        FrameLayout container = findViewById(R.id.main_container);
+        container.removeView(fullscreenView);
+        fullscreenView = null;
+        fullscreenCallback = null;
+        fullscreenBack.setEnabled(false);
+        webView.setVisibility(View.VISIBLE);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .show(WindowInsetsCompat.Type.systemBars());
     }
 
     private void loadApplication() {
@@ -937,6 +1020,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        // Before Android 16 this method still receives back first, so leave full screen here too
+        // (fullscreenBack handles it on Android 16 and later).
+        if (fullscreenView != null) {
+            exitFullscreen();
+            return;
+        }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {

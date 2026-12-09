@@ -23,6 +23,11 @@ var errorMappings = []struct {
 	{err: device.ErrDeviceLimit, code: "DEVICE_LIMIT"},
 	{err: usecase.ErrInvalidInput, code: "INVALID_INPUT"},
 	{err: usecase.ErrRelayUnavailable, code: "RELAY_UNAVAILABLE"},
+	// つないでいないのに PC への操作を頼んだ。naming.md 1.4 に形が無いので <集約>_NOT_PAIRED にした（人が決めた（2026-12-09、PR #260 の質問で答えた））
+	{err: device.ErrNotPaired, code: "DEVICE_NOT_PAIRED"},
+	{err: device.ErrUnauthorized, code: "UNAUTHORIZED"},
+	{err: usecase.ErrPCOffline, code: "PC_OFFLINE"},
+	{err: usecase.ErrResultUnknown, code: "RESULT_UNKNOWN"},
 }
 
 // AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。
@@ -33,6 +38,11 @@ type AppError struct {
 func (e AppError) Error() string { return e.Code }
 
 func toAppError(ctx context.Context, err error) error {
+	// PC の境界が断った操作は、PC のコードをそのまま返す（mobile-implement の rules 4）
+	if rejected, ok := errors.AsType[*usecase.RejectedError](err); ok {
+		return &AppError{Code: rejected.Code}
+	}
+
 	for _, m := range errorMappings {
 		if errors.Is(err, m.err) {
 			return &AppError{Code: m.code}

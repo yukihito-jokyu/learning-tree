@@ -77,6 +77,8 @@ type deviceRecorder interface {
 type Client struct {
 	httpClient *http.Client
 	devices    deviceRecorder
+	// ops は、取り次ぎ役が渡すスマホの操作に答える usecase
+	ops Ops
 	// 待つ長さ。テストが短くするために差し替える
 	handshakeTimeout time.Duration
 	pingInterval     time.Duration
@@ -96,6 +98,10 @@ type session struct {
 	// pending は、答えを待つ1通の id ごとの受け口。接続が終わったら全て閉じ、ended を true にする
 	pending map[string]chan message
 	ended   bool
+
+	// work は、この接続で動いている外したことの送り直しとスマホの操作（serveOp）。接続が終わったら、その ctx を止めて
+	// 全て戻るのを待つ
+	work sync.WaitGroup
 }
 
 // hello は、つないだ後に最初に送る1通（設計書の要求の項目）。
@@ -126,11 +132,12 @@ type knownDevice struct {
 }
 
 // NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。devices は、hello_ok の一覧と paired で
-// 届いたスマホを PC の記録に加える。
-func NewClient(httpClient *http.Client, devices deviceRecorder) *Client {
+// 届いたスマホを PC の記録に加える。ops は、取り次ぎ役が渡すスマホの操作に答える。
+func NewClient(httpClient *http.Client, devices deviceRecorder, ops Ops) *Client {
 	return &Client{
 		httpClient:       httpClient,
 		devices:          devices,
+		ops:              ops,
 		handshakeTimeout: handshakeTimeout,
 		pingInterval:     pingInterval,
 		pongTimeout:      pongTimeout,
@@ -150,6 +157,9 @@ func (c *Client) Connect(
 		return nil, err
 	}
 
+	// 外したことの送り直しとスマホの操作は、この接続の間だけ動かす（workCtx と s.work）。接続が終わったら workCtx を止め、
+	// 全て戻るのを待ってから理由を送る。次の接続やアプリの終わりの後に、前の接続の処理が残らないため
+	workCtx, stopWork := context.WithCancel(ctx)
 	s := &session{conn: conn, pending: map[string]chan message{}}
 
 	c.mu.Lock()
@@ -163,21 +173,13 @@ func (c *Client) Connect(
 		in := usecase.SyncDevicesInput{Devices: syncInputs(known)}
 		c.devices.Sync(ctx, in)
 
-		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる。この接続が終わったら
-		// ctx を止め、戻るのを待ってから理由を送る。次の接続やアプリの終わりの後に、前の接続の送り直しが残らないため
-		resendCtx, stopResend := context.WithCancel(ctx)
-		resent := make(chan struct{})
+		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる
+		s.work.Go(func() { c.devices.Resend(workCtx, in) })
 
-		go func() {
-			defer close(resent)
-
-			c.devices.Resend(resendCtx, in)
-		}()
-
-		reason := c.keep(ctx, s)
+		reason := c.keep(ctx, workCtx, s)
 		c.end(s)
-		stopResend()
-		<-resent
+		stopWork()
+		s.work.Wait()
 
 		ended <- reason
 	}()
@@ -257,17 +259,26 @@ func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) ([]knownD
 }
 
 // keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
-// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。
-func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
+// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。workCtx は read へ渡す。
+// 戻る前に、読みの goroutine が戻るのを待つ。
+func (c *Client) keep(ctx, workCtx context.Context, s *session) relayconnection.Reason {
 	conn := s.conn
-	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
-	defer conn.CloseNow()
-
 	pongs := make(chan struct{}, 1)
 	readErr := make(chan error, 1)
+	readDone := make(chan struct{})
 
 	go func() {
-		readErr <- c.read(ctx, s, pongs)
+		defer close(readDone)
+
+		readErr <- c.read(ctx, workCtx, s, pongs)
+	}()
+
+	// 閉じてから、読みの goroutine が戻るのを待つ。ctx の止まりや pong の時間切れで戻ったときも、読みが後から op を受けて
+	// s.work.Go を呼び、Connect の s.work.Wait と並ばないようにするため
+	defer func() {
+		//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
+		conn.CloseNow()
+		<-readDone
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
@@ -328,9 +339,9 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 }
 
 // read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result と device_revoked は同じ id で
-// 待つ受け口に渡し、
-// paired はつないだスマホを PC の記録に加える。ほかの type は、取り次ぐ issue で読むまで捨てる。
-func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
+// 待つ受け口に渡し、paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で、接続の間だけ動く
+// workCtx で答える。ほかの type は捨てる。
+func (c *Client) read(ctx, workCtx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
 		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
@@ -354,6 +365,9 @@ func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) er
 
 		case typePaired:
 			c.devices.Pair(ctx, usecase.PairDeviceInput{DeviceID: m.DeviceID, Name: m.Name})
+
+		case typeOp:
+			s.work.Go(func() { c.serveOp(workCtx, s, raw) })
 		}
 	}
 }

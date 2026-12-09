@@ -20,6 +20,9 @@ const (
 	deviceName = "Android（アプリ）"
 	// relayTimeout は、取り次ぎ役への1通を待つ長さ。答えが無いまま「つなぐ」が回り続けないようにする。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	relayTimeout = 15 * time.Second
+	// opTimeout は、PC への操作（/api/op）の1通を待つ長さ。取り次ぎ役は PC の答えを15秒まで待ってから 504 の RESULT_UNKNOWN を
+	// 返すので、それを受けられるように取り次ぎ役の待ちより長くする（人が決めた（2026-12-09、PR #260 の質問で答えた））
+	opTimeout = 20 * time.Second
 )
 
 //go:embed all:frontend/dist
@@ -41,6 +44,13 @@ func main() {
 	deviceStore := keystore.New(application.Mobile)
 	deviceService := wails.NewDeviceService(usecase.NewDeviceUsecase(deviceStore, relayClient, deviceName))
 	app.RegisterService(application.NewService(deviceService))
+
+	// PC への操作は、取り次ぎ役が PC の答えを待つ長さより長く待つので、つなぐときとは別の http.Client で送る
+	pcClient := relay.New(&http.Client{Timeout: opTimeout}, relayBase)
+	app.RegisterService(
+		application.NewService(wails.NewProjectService(usecase.NewProjectUsecase(deviceStore, pcClient))),
+	)
+	app.RegisterService(application.NewService(wails.NewVideoService(usecase.NewVideoUsecase(deviceStore, pcClient))))
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "学習ツリー",

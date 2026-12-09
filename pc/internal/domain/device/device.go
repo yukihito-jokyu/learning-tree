@@ -150,6 +150,23 @@ func (d *Device) Rename(name string) error {
 	return nil
 }
 
+// ReceiveOperation は、取り次ぎ役を通したスマホの操作を受け、最後に操作を受けた時刻を now にする（表 devices の last_seen_at。
+// 人が決めた（2026-12-09、PR #260 の質問で答えた））。外したスマホは ErrInvalidTransition、now が下限から上限までになければ
+// ErrInvalidLastSeenAt を返す。
+func (d *Device) ReceiveOperation(now time.Time) error {
+	if d.state != StatePaired {
+		return ErrInvalidTransition
+	}
+
+	if !validTime(now) {
+		return ErrInvalidLastSeenAt
+	}
+
+	d.lastSeenAt = now
+
+	return nil
+}
+
 // ID は取り次ぎ役が付けた識別子を返す。
 func (d *Device) ID() ID { return d.id }
 

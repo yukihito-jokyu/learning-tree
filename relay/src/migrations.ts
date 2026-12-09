@@ -42,3 +42,23 @@ export const migrations: readonly string[] = [
     paired_at              INTEGER NOT NULL
   ) STRICT`,
 ];
+
+// 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。
+// 前のコードに戻して版が並びより新しいときは、何もしない。作れなければ例外のまま起動を止め、要求を断る
+export function migrate(storage: DurableObjectStorage): void {
+  storage.transactionSync(() => {
+    storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT NOT NULL PRIMARY KEY, v INTEGER NOT NULL) STRICT");
+    const [row] = storage.sql.exec<{ v: number }>("SELECT v FROM meta WHERE k = 'schema'").toArray();
+    const current = row?.v ?? 0;
+    if (current >= migrations.length) {
+      return;
+    }
+    for (const statement of migrations.slice(current)) {
+      storage.sql.exec(statement);
+    }
+    storage.sql.exec(
+      "INSERT INTO meta (k, v) VALUES ('schema', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
+      migrations.length,
+    );
+  });
+}

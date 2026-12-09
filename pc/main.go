@@ -501,20 +501,6 @@ func prepare(
 	queueLater.worker.Store(worker)
 
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
-	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
-	// （つなぐときの待ちは adapter/relay が ctx で区切る）
-	// hello_ok の一覧と paired で届いたスマホを、devices に加えて画面へ知らせる
-	// 外したスマホを取り次ぎ役でも外させるのに、作った後の relayClient を使う
-	deviceRelay := &deviceRelayLater{}
-	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier, deviceRelay)
-	relayClient := relay.NewClient(&http.Client{}, devices)
-	deviceRelay.client.Store(relayClient)
-
-	relayConnection := usecase.NewRelayConnectionUsecase(
-		keyring.NewCredentialStore(credentialService),
-		relayClient,
-		notifier,
-	)
 	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders, connections)
 	projects := usecase.NewProjectUsecase(
@@ -605,6 +591,26 @@ func prepare(
 		// 書き出しと声の作り直しを頼んだ後に処理役を起こす
 		// 一覧で画面の画像があるかを確かめ、足りなければ画像の処理役に頼む
 		usecase.VideoClients{Folders: folders, Waker: worker, Images: commands, ImageWaker: images, Files: folders},
+	)
+
+	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
+	// （つなぐときの待ちは adapter/relay が ctx で区切る）
+	// hello_ok の一覧と paired で届いたスマホを、devices に加えて画面へ知らせる。スマホの操作（op）には、画面と同じ
+	// usecase で答えるので、プロジェクトと動画の usecase を作った後に作る
+	// 外したスマホを取り次ぎ役でも外させるのに、作った後の relayClient を使う
+	deviceRelay := &deviceRelayLater{}
+	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier, deviceRelay)
+	relayClient := relay.NewClient(
+		&http.Client{},
+		devices,
+		relay.Ops{Devices: devices, Projects: projects, Videos: videos},
+	)
+	deviceRelay.client.Store(relayClient)
+
+	relayConnection := usecase.NewRelayConnectionUsecase(
+		keyring.NewCredentialStore(credentialService),
+		relayClient,
+		notifier,
 	)
 
 	// 起動時の回復として、画面の受付より前に、画面での手直しの保存の途中で止まった動画の置き換えを終える（設計書の回復の

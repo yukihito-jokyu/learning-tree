@@ -122,6 +122,18 @@ func (r *DeviceRepository) Update(ctx context.Context, d *device.Device) error {
 	return nil
 }
 
+// UpdateLastSeen は d の最後に操作を受けた時刻だけを書き換える。行が無ければ device.ErrNotFound を返す。
+func (r *DeviceRepository) UpdateLastSeen(ctx context.Context, d *device.Device) error {
+	const q = `
+		UPDATE devices
+		SET
+			last_seen_at = ?
+		WHERE id = ?
+	`
+
+	return updateRows(ctx, r.db, q, device.ErrNotFound, nullMilli(d.LastSeenAt()), d.ID().String())
+}
+
 // list は、state の行を、つないだ順（同じ時刻なら id の順）に返す。
 func (r *DeviceRepository) list(ctx context.Context, state device.State) ([]*device.Device, error) {
 	const q = `

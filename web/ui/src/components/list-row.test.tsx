@@ -25,3 +25,14 @@ describe("ListRow", () => {
     expect(link.querySelectorAll("svg")).toHaveLength(iconCount);
   });
 });
+
+describe("ListRow の省ける印と状態", () => {
+  it("icon が無ければ左の印を出さず、aside があれば chev の前に出す", () => {
+    render(<ListRow href="#/v/1" label="io.Readerとは" aside={<span data-testid="aside">作成中</span>} />);
+    const link = screen.getByRole("link");
+    // 右端の chev だけ
+    expect(link.querySelectorAll("svg")).toHaveLength(1);
+    const aside = screen.getByTestId("aside");
+    expect(aside.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
+  });
+});
