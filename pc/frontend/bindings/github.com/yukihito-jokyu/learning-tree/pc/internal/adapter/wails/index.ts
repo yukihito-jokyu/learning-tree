@@ -12,6 +12,7 @@ import * as TemplateService from "./templateservice.js";
 import * as VideoService from "./videoservice.js";
 import * as VoiceService from "./voiceservice.js";
 import * as WatchedRangeService from "./watchedrangeservice.js";
+import * as YouTubeAccountService from "./youtubeaccountservice.js";
 export {
     AgentConnectionService,
     AppSettingService,
@@ -23,7 +24,8 @@ export {
     TemplateService,
     VideoService,
     VoiceService,
-    WatchedRangeService
+    WatchedRangeService,
+    YouTubeAccountService
 };
 
 export type {
@@ -40,6 +42,7 @@ export type {
     CheckRecordingResponse,
     CollapseAllBranchesRequest,
     CollapseBranchRequest,
+    ConnectYouTubeAccountResponse,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,
@@ -52,6 +55,7 @@ export type {
     DeleteVideoResponse,
     DeletedVideoListResponse,
     DeletedVideoResponse,
+    DisconnectYouTubeAccountResponse,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
     ExpandBranchRequest,
@@ -85,6 +89,7 @@ export type {
     RestoreVideoResponse,
     RetryRequestRequest,
     RetryRequestResponse,
+    SaveClientYouTubeAccountRequest,
     SaveVoiceRequest,
     SwitchAgentRequestRequest,
     SwitchAgentRequestResponse,
@@ -118,5 +123,6 @@ export type {
     VoiceSelection,
     VoiceSpecResponse,
     VoicevoxSpeakerResponse,
-    WatchedRangeResponse
+    WatchedRangeResponse,
+    YouTubeAccountResponse
 } from "./models.js";

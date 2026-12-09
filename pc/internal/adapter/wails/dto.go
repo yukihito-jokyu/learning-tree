@@ -936,3 +936,33 @@ func newWatchedRangeResponses(ranges []usecase.WatchedRangeOutput) []WatchedRang
 
 	return res
 }
+
+// SaveClientYouTubeAccountRequest は、学習者が OS のファイルを選ぶ窓で選んだ OAuth クライアントの JSON の絶対パス。
+type SaveClientYouTubeAccountRequest struct {
+	Path string `json:"path"`
+}
+
+// YouTubeAccountResponse は画面に返す、YouTube のアカウントの今の状態。clientSaved は OAuth クライアントを置いたか、
+// connected は更新用の鍵があるか、channelTitle はつないだチャンネルの名前（設計書の connected の channel_title）で、
+// つないでいなければ空。
+type YouTubeAccountResponse struct {
+	ClientSaved  bool   `json:"clientSaved"`
+	Connected    bool   `json:"connected"`
+	ChannelTitle string `json:"channelTitle"`
+}
+
+// ConnectYouTubeAccountResponse は画面に返す、つないだ結果。previousRevokeFailed が true なら、別のチャンネルに
+// つなぎ直したが前のチャンネルの許可を Google に取り消せなかったので、前の Google のアカウントの「サードパーティのアクセス」
+// からも外すよう示す。
+type ConnectYouTubeAccountResponse struct {
+	ClientSaved          bool   `json:"clientSaved"`
+	Connected            bool   `json:"connected"`
+	ChannelTitle         string `json:"channelTitle"`
+	PreviousRevokeFailed bool   `json:"previousRevokeFailed"`
+}
+
+// DisconnectYouTubeAccountResponse は画面に返す、アカウントを外した結果。revoked が false なら、Google に取り消しを
+// 送れなかったので、Google のアカウントの「サードパーティのアクセス」からも外すよう示す。
+type DisconnectYouTubeAccountResponse struct {
+	Revoked bool `json:"revoked"`
+}

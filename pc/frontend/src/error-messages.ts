@@ -1,3 +1,5 @@
+import { youTubeMessages } from "./youtube-error-messages";
+
 export type ErrorText = { title: string; description: string };
 
 const messages: Record<string, ErrorText> = {
@@ -112,10 +114,7 @@ const messages: Record<string, ErrorText> = {
     description: "Claude Code か Codex を選んでください。",
   },
   // ui.md の「動画を作る・ここから切り出す」の「モデルの欄に「選んだモデルが使えません」と示し、閉じない」
-  REQUEST_INVALID_MODEL: {
-    title: "選んだモデルが使えません。",
-    description: "",
-  },
+  REQUEST_INVALID_MODEL: { title: "選んだモデルが使えません。", description: "" },
   REQUEST_INVALID_REQUEST_ID: {
     title: "依頼が見つかりませんでした。",
     description: "作成キューの一覧から選び直してください。",
@@ -230,6 +229,7 @@ const messages: Record<string, ErrorText> = {
     title: "プロジェクトのフォルダを作れませんでした。",
     description: "作業フォルダに書き込めるかを確かめてから、もう一度お試しください。",
   },
+  ...youTubeMessages,
   SAVE_FAILED: { title: "保存できませんでした。", description: "もう一度お試しください。" },
   INTERNAL: { title: "読み込めませんでした。", description: "アプリを起動し直してください。" },
 };

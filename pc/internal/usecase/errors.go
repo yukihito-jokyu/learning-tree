@@ -13,6 +13,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
 )
 
 // ErrRevisionConflict は、取った後に別の変更が保存されていたことを表す。画面とスマホには errorCodes の表のコードで返す。
@@ -92,6 +93,25 @@ type VoiceAddError struct {
 
 func (e *VoiceAddError) Error() string { return "usecase: voice add failed: " + e.Reason }
 
+// YouTube のアカウントをつなぐときの、学習者の操作で終わった結果（設計書の「YouTubeのアカウントをつなぐ」の canceled と、
+// 「取りやめ、拒否、失敗を区別する」の拒否）。YouTubeClient がこれを返す。
+var (
+	// ErrYouTubeCanceled は、学習者がやめたか、許可を待つ時間が過ぎたことを表す。
+	ErrYouTubeCanceled = errors.New("usecase: youtube canceled")
+	// ErrYouTubeDenied は、学習者がブラウザーで許可しなかったことを表す。
+	ErrYouTubeDenied = errors.New("usecase: youtube denied")
+	// ErrYouTubeNoChannel は、許可したアカウントに YouTube のチャンネルが無いことを表す。
+	ErrYouTubeNoChannel = errors.New("usecase: youtube no channel")
+)
+
+// YouTubeError は、Google の OAuth か YouTube Data API とのやりとりに失敗したことを表す（設計書の failed）。
+// Reason は失敗の理由で、鍵や応答の本文を入れない。
+type YouTubeError struct {
+	Reason string
+}
+
+func (e *YouTubeError) Error() string { return "usecase: youtube failed: " + e.Reason }
+
 // StateConflictError は、今の状態では操作できないことを表す。
 // CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {
@@ -100,7 +120,7 @@ type StateConflictError struct {
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
 
-// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED、CurrentState は STATE_CONFLICT、
+// ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED と YOUTUBE_FAILED、CurrentState は STATE_CONFLICT、
 // Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT、
 // Seconds は VOICE_INVALID_RECORDING のうち長さが範囲の外のとき（測った長さ）だけ入る。
 type ErrorInfo struct {
@@ -178,6 +198,15 @@ var errorCodes = []struct {
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 	{err: ErrParentDeleted, code: "PARENT_DELETED"},
 	{err: ErrCycle, code: "CYCLE"},
+	{err: youtubeaccount.ErrClientMissing, code: "CLIENT_MISSING"},
+	{err: youtubeaccount.ErrScopeMissing, code: "YOUTUBE_SCOPE_MISSING"},
+	{err: youtubeaccount.ErrInvalidRefreshToken, code: "YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN"},
+	{err: youtubeaccount.ErrInvalidChannelID, code: "YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID"},
+	{err: youtubeaccount.ErrInvalidChannelTitle, code: "YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE"},
+	{err: youtubeaccount.ErrNotFound, code: "YOUTUBE_ACCOUNT_NOT_FOUND"},
+	{err: ErrYouTubeCanceled, code: "YOUTUBE_CANCELED"},
+	{err: ErrYouTubeDenied, code: "YOUTUBE_DENIED"},
+	{err: ErrYouTubeNoChannel, code: "YOUTUBE_NO_CHANNEL"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
@@ -194,6 +223,10 @@ func DescribeError(err error, fallback string) (ErrorInfo, bool) {
 
 	if folder, ok := errors.AsType[*FolderError](err); ok {
 		return ErrorInfo{Code: "FOLDER_FAILED", Reason: folder.Reason}, true
+	}
+
+	if youtube, ok := errors.AsType[*YouTubeError](err); ok {
+		return ErrorInfo{Code: "YOUTUBE_FAILED", Reason: youtube.Reason}, true
 	}
 
 	if _, ok := errors.AsType[*VoiceAddError](err); ok {

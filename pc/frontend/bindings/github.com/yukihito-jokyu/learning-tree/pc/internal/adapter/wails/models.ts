@@ -114,6 +114,18 @@ export interface CollapseBranchRequest {
 }
 
 /**
+ * ConnectYouTubeAccountResponse は画面に返す、つないだ結果。previousRevokeFailed が true なら、別のチャンネルに
+ * つなぎ直したが前のチャンネルの許可を Google に取り消せなかったので、前の Google のアカウントの「サードパーティのアクセス」
+ * からも外すよう示す。
+ */
+export interface ConnectYouTubeAccountResponse {
+    "clientSaved": boolean;
+    "connected": boolean;
+    "channelTitle": string;
+    "previousRevokeFailed": boolean;
+}
+
+/**
  * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。
@@ -234,6 +246,14 @@ export interface DeletedVideoResponse {
     "title": string;
     "descendantCount": number;
     "restoreDeadline": number;
+}
+
+/**
+ * DisconnectYouTubeAccountResponse は画面に返す、アカウントを外した結果。revoked が false なら、Google に取り消しを
+ * 送れなかったので、Google のアカウントの「サードパーティのアクセス」からも外すよう示す。
+ */
+export interface DisconnectYouTubeAccountResponse {
+    "revoked": boolean;
 }
 
 /**
@@ -533,6 +553,13 @@ export interface RetryRequestRequest {
  */
 export interface RetryRequestResponse {
     "queuePosition": number;
+}
+
+/**
+ * SaveClientYouTubeAccountRequest は、学習者が OS のファイルを選ぶ窓で選んだ OAuth クライアントの JSON の絶対パス。
+ */
+export interface SaveClientYouTubeAccountRequest {
+    "path": string;
 }
 
 /**
@@ -902,4 +929,15 @@ export interface VoicevoxSpeakerResponse {
 export interface WatchedRangeResponse {
     "startMs": number;
     "endMs": number;
+}
+
+/**
+ * YouTubeAccountResponse は画面に返す、YouTube のアカウントの今の状態。clientSaved は OAuth クライアントを置いたか、
+ * connected は更新用の鍵があるか、channelTitle はつないだチャンネルの名前（設計書の connected の channel_title）で、
+ * つないでいなければ空。
+ */
+export interface YouTubeAccountResponse {
+    "clientSaved": boolean;
+    "connected": boolean;
+    "channelTitle": string;
 }

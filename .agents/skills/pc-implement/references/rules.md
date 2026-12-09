@@ -756,7 +756,7 @@ app.RegisterService(application.NewService(projectService))
 
 ### 9.1 何をテストするか
 
-- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。ほかの adapter のテストは、決まりができるまで足さない。画面は、判断を持つフック（10.9）に 9.3 の形でテストを書く
+- domain と usecase は必ずテストを書く。adapter/sqlite と infra/database は、`t.TempDir()` に作った本物の SQLite のファイルで確かめる（移行のファイルはテストの中の `fstest.MapFS` で作る）。外の仕組みを差し替えて確かめられる adapter（OS の鍵束を go-keyring の MockInit で、HTTP を httptest で）はテストを書いてよい（人が決めた（2026-12-09、PR #240 の質問で答えた）。本物の鍵束と本物の外の窓口には触れない）。ほかの adapter のテストは、決まりができるまで足さない。画面は、判断を持つフック（10.9）に 9.3 の形でテストを書く
 - infra/config・infra/logger・adapter/folder は、`t.TempDir()` に作った本物のフォルダとファイルで確かめる
 - テストは対象と同じフォルダに `xxx_test.go` として置く。テーブル駆動で、`t.Parallel()` を呼ぶ。ケース名は日本語
 - domain は `package <集約>_test` から、usecase は `now` を差し替えるため `package usecase` からテストする。adapter/sqlite と adapter/folder は、adapter 同士の import を止める lint（depguard）があるので `package sqlite`・`package folder` から、infra/database・infra/config・infra/logger は `package database_test`・`config_test`・`logger_test` からテストする

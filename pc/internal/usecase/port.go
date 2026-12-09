@@ -17,6 +17,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -701,4 +702,45 @@ type VoiceRegistrationRepository interface {
 	Update(ctx context.Context, r *voiceregistration.VoiceRegistration) error
 	// Delete は行を消す。無ければ voiceregistration.ErrNotFound を返す。
 	Delete(ctx context.Context, id voiceregistration.ID) error
+}
+
+// CredentialStore は、OS の資格情報の保管（表 os_credentials。サービスの名前は learning-tree）。
+type CredentialStore interface {
+	// FindYouTubeClient は、youtube_client の OAuth クライアントを読む。無ければ youtubeaccount.ErrClientMissing を返す。
+	FindYouTubeClient(ctx context.Context) (*youtubeaccount.Client, error)
+	// SaveYouTubeClient は、youtube_client を置き換える。
+	SaveYouTubeClient(ctx context.Context, client *youtubeaccount.Client) error
+	// FindYouTubeAccount は、youtube の更新用の鍵とチャンネルの ID と名前を読む。無ければ youtubeaccount.ErrNotFound を返す。
+	FindYouTubeAccount(ctx context.Context) (*youtubeaccount.Account, error)
+	// SaveYouTubeAccount は、youtube を置き換える。
+	SaveYouTubeAccount(ctx context.Context, account *youtubeaccount.Account) error
+	// DeleteYouTubeAccount は、youtube を消す。無くても成功とする。
+	DeleteYouTubeAccount(ctx context.Context) error
+}
+
+// YouTubeClient は、Google の OAuth 2.0 と YouTube Data API とのつなぎ。
+type YouTubeClient interface {
+	// ReadClientFile は、学習者が選んだ OAuth クライアントの JSON（デスクトップアプリの種類）を読む。
+	// 無いか形が違えば youtubeaccount.ErrClientMissing を返す。
+	ReadClientFile(ctx context.Context, path string) (*youtubeaccount.Client, error)
+	// Authorize は、ブラウザーで学習者に許可を求め、PC の中のループバックの受け口で答えを受けて鍵に換える。
+	// 学習者がやめたら ErrYouTubeCanceled、拒否したら ErrYouTubeDenied、ほかは *YouTubeError を返す。
+	Authorize(ctx context.Context, client *youtubeaccount.Client) (*YouTubeGrant, error)
+	// FindChannel は、許可を得たアカウントのチャンネルの ID と名前を読む。チャンネルが無ければ ErrYouTubeNoChannel を返す。
+	FindChannel(ctx context.Context, accessToken string) (*YouTubeChannel, error)
+	// Revoke は、Google の取り消しの窓口に更新用の鍵を送る。
+	Revoke(ctx context.Context, refreshToken string) error
+}
+
+// YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。
+type YouTubeChannel struct {
+	ID    string
+	Title string
+}
+
+// YouTubeGrant は、許可の答えを鍵に換えた結果。Scopes は学習者が実際に許可した範囲。
+type YouTubeGrant struct {
+	RefreshToken string
+	AccessToken  string
+	Scopes       []string
 }

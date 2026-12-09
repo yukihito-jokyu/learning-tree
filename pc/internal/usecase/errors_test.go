@@ -8,6 +8,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
 )
 
 func TestDescribeError(t *testing.T) {
@@ -53,6 +54,49 @@ func TestDescribeError(t *testing.T) {
 			name:      "VOICEVOX ENGINE が合成の途中で止まれば VOICEVOX_NOT_RUNNING",
 			err:       fmt.Errorf("speak: %w: %w: %w", ErrVoicevoxNotRunning, errFake, errFake),
 			wantCode:  "VOICEVOX_NOT_RUNNING",
+			wantKnown: true,
+		},
+		{
+			name:       "YouTube とのやりとりの失敗は、理由を付けて YOUTUBE_FAILED",
+			err:        fmt.Errorf("authorize youtube: %w", &YouTubeError{Reason: "token exchange: status 400"}),
+			wantCode:   "YOUTUBE_FAILED",
+			wantReason: "token exchange: status 400",
+			wantKnown:  true,
+		},
+		{
+			name:      "OAuth クライアントが無ければ、設計書のまま CLIENT_MISSING",
+			err:       fmt.Errorf("find youtube client: %w", youtubeaccount.ErrClientMissing),
+			wantCode:  "CLIENT_MISSING",
+			wantKnown: true,
+		},
+		{
+			name:      "学習者がやめたら YOUTUBE_CANCELED",
+			err:       fmt.Errorf("authorize youtube: %w", ErrYouTubeCanceled),
+			wantCode:  "YOUTUBE_CANCELED",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントの更新用の鍵の誤りは YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidRefreshToken),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントのチャンネルの IDの誤りは YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidChannelID),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントのチャンネルの名前の誤りは YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidChannelTitle),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントの鍵が無いことの誤りは YOUTUBE_ACCOUNT_NOT_FOUND",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrNotFound),
+			wantCode:  "YOUTUBE_ACCOUNT_NOT_FOUND",
 			wantKnown: true,
 		},
 		{name: "表にないエラーは fallback", err: errFake, wantCode: "SAVE_FAILED"},
