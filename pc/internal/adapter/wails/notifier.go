@@ -14,7 +14,7 @@ const (
 	eventConnectionChanged  = "connection_changed"
 	eventPublicationChanged = "publication_changed"
 	eventNotice             = "notice"
-	// eventDevicePaired は、PC の記録に新しくスマホを加えたこと。設計書の5つの知らせは showModal の窓の覆いの下になり、
+	// eventDevicePaired は、PC の記録に新しくスマホを加えたこと。ほかの5つの知らせは showModal の窓の覆いの下になり、
 	// 「スマホをつなぐ」の窓を変えられないので足した（人が決めた（2026-12-09、PR #254 の質問で答えた））
 	eventDevicePaired = "device_paired"
 )

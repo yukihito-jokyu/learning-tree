@@ -447,7 +447,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | id | TEXT | false | 取り次ぎ役が作る | UUID版4の36文字の文字列。 | 参照先なし。 | 非該当 | PK 1 |
-| name | TEXT | false | なし | 1〜40文字。「コードでスマホをつなぐ」のとおり、スマホアプリが端末の種類から作って送るdevice_nameを、取り次ぎ役が前後の空白を除いて保存し、pairedでPCへ渡す。PCで変えられる（人が決めた（2026-12-09、PR #254 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| name | TEXT | false | なし | 1〜40文字。「コードでスマホをつなぐ」のとおり、スマホアプリが端末の種類から作って送るdevice_nameを、取り次ぎ役が前後の空白を除いて保存し、pairedでPCへ渡す（人が決めた（2026-12-09、PR #254 の質問で答えた））。PCで変えられる。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'paired' | CHECK(state IN ('paired','revoked'))。 | 参照先なし。 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない | — |
 | relay_synced | INTEGER | false | 1 | 0か1。外したことを取り次ぎ役へ送れていなければ0。 | 参照先なし。 | 非該当 | — |
 | paired_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
@@ -921,6 +921,7 @@ erDiagram
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | relay | JSON | true | NULL | {relay_url, pc_id, pc_key}。中核が取り次ぎ役への接続で使う。配備していなければ無い。前の版のapp_urlは読まずに捨てる。relay_urlは https://公開の住所、pc_idはUUIDの版4、pc_keyは32バイトの暗号の乱数の小文字の16進（64文字）とする（人が決めた（2026-12-09、PR #241 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | relay_next | JSON | true | NULL | relayと同じ形。配備の命令が秘密の値を送るときに配備の前に書き、PCアプリが新しい鍵でhello_okを受けたときにrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」）。配備が成功し、今回の値がrelayと同じなら、配備の命令も消す（人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| relay_unpair | JSON | true | NULL | {pc_id}。配備の命令が新しいpc_idを作ったときに配備の前に書き、そのpc_idの配備が成功してPCのdevicesを全てrevokedにできたら消す（スマホを外すのを1回だけにする印。人が決めた（2026-12-09、PR #254 の質問で答えた））。置き場をアプリの記録ではなく資格情報の保管にしたのは、同じ時に書くrelay_nextと並べて置けて、アプリの記録のファイルが無い（アプリをまだ起動していない）ときも配備の命令が記録を作らずに済むため（作業役の案（人の確認待ち、#75））。 | 参照先なし。 | 非該当 | — |
 | youtube_client | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で学習者が選んだGoogle CloudのOAuthクライアント（デスクトップアプリ）の{client_id, client_secret}。アプリには同梱しない。 | 参照先なし。 | 非該当 | — |
 | youtube | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で得たYouTubeの更新用の鍵。 中身は{refresh_token, channel_id, channel_title}とし、チャンネルの名前は設定の画面に示すために、IDはつなぎ直しで別のチャンネルになったかを比べるために置く（人が決めた（2026-12-09、PR #240 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 
@@ -935,6 +936,7 @@ erDiagram
   os_credentials {
     JSON relay "relay: JSON"
     JSON relay_next "relay_next: JSON"
+    JSON relay_unpair "relay_unpair: JSON"
     JSON youtube_client "youtube_client: JSON"
     JSON youtube "youtube: JSON"
   }
