@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -9,10 +10,13 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 )
 
-// fakeDeviceRepository は、つないだスマホの記録を id ごとに持つ。addErr・listErr・updateErr を設定すると、そのメソッドがそれを返す。
+// fakeDeviceRepository は、つないだスマホの記録を id ごとに持つ。addErr・findErr・listErr・updateErr を設定すると、
+// そのメソッドがそれを返す。Update は渡された値の写しを置き、渡した集約を後から変えても記録は変わらない。
 type fakeDeviceRepository struct {
+	mu        sync.Mutex
 	devices   map[device.ID]*device.Device
 	addErr    error
+	findErr   error
 	listErr   error
 	updateErr error
 }
@@ -27,6 +31,9 @@ func newFakeDeviceRepository(devices ...*device.Device) *fakeDeviceRepository {
 }
 
 func (r *fakeDeviceRepository) Add(_ context.Context, d *device.Device) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.addErr != nil {
 		return false, r.addErr
 	}
@@ -40,25 +47,34 @@ func (r *fakeDeviceRepository) Add(_ context.Context, d *device.Device) (bool, e
 	return true, nil
 }
 
+func (r *fakeDeviceRepository) Find(_ context.Context, id device.ID) (*device.Device, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+
+	d, ok := r.devices[id]
+	if !ok {
+		return nil, device.ErrNotFound
+	}
+
+	return copyDevice(d), nil
+}
+
 func (r *fakeDeviceRepository) ListPaired(_ context.Context) ([]*device.Device, error) {
-	if r.listErr != nil {
-		return nil, r.listErr
-	}
+	return r.list(device.StatePaired)
+}
 
-	var out []*device.Device
-
-	for _, d := range r.devices {
-		if d.State() == device.StatePaired {
-			out = append(out, d)
-		}
-	}
-
-	slices.SortFunc(out, func(a, b *device.Device) int { return strings.Compare(a.ID().String(), b.ID().String()) })
-
-	return out, nil
+func (r *fakeDeviceRepository) ListRevoked(_ context.Context) ([]*device.Device, error) {
+	return r.list(device.StateRevoked)
 }
 
 func (r *fakeDeviceRepository) Update(_ context.Context, d *device.Device) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.updateErr != nil {
 		return r.updateErr
 	}
@@ -67,9 +83,69 @@ func (r *fakeDeviceRepository) Update(_ context.Context, d *device.Device) error
 		return device.ErrNotFound
 	}
 
-	r.devices[d.ID()] = d
+	r.devices[d.ID()] = copyDevice(d)
 
 	return nil
+}
+
+// stored は、id の行の今の値を返す。無ければ nil。
+func (r *fakeDeviceRepository) stored(id device.ID) *device.Device {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.devices[id]
+}
+
+// list は、state の行をつないだ順（同じ時刻なら id の順）に、写しで返す。
+func (r *fakeDeviceRepository) list(state device.State) ([]*device.Device, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.listErr != nil {
+		return nil, r.listErr
+	}
+
+	var out []*device.Device
+
+	for _, d := range r.devices {
+		if d.State() == state {
+			out = append(out, copyDevice(d))
+		}
+	}
+
+	slices.SortFunc(out, func(a, b *device.Device) int {
+		return cmp.Or(a.PairedAt().Compare(b.PairedAt()), strings.Compare(a.ID().String(), b.ID().String()))
+	})
+
+	return out, nil
+}
+
+func copyDevice(d *device.Device) *device.Device {
+	return device.Reconstruct(device.Record{
+		ID:          d.ID(),
+		Name:        d.Name(),
+		State:       d.State(),
+		RelaySynced: d.RelaySynced(),
+		PairedAt:    d.PairedAt(),
+		RevokedAt:   d.RevokedAt(),
+		LastSeenAt:  d.LastSeenAt(),
+	})
+}
+
+// fakeDeviceRelay は、取り次ぎ役へ送った revoke_device の device_id を順に残し、err を返す。
+type fakeDeviceRelay struct {
+	mu   sync.Mutex
+	sent []string
+	err  error
+}
+
+func (c *fakeDeviceRelay) RevokeDevice(_ context.Context, deviceID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.sent = append(c.sent, deviceID)
+
+	return c.err
 }
 
 // fakeDeviceNotifier は、スマホをつないだ知らせを「<device_id> <name>」、文の知らせを文のまま、受けた順に残す。
