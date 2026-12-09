@@ -44,7 +44,7 @@ export function errorResponse(code: ErrorCode, extra: Record<string, string | nu
 }
 
 // PC の境界が操作を断った答え（設計書「スマホの操作を取り次ぐ」の rejected）。code は PC のコードなので statusByCode を通さず、
-// PC の NOT_FOUND も INVALID_INPUT も 409 で code と detail を返す（作業役の案（人の確認待ち、#78））
+// PC の NOT_FOUND も INVALID_INPUT も 409 で code と detail を返す（人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function rejectedResponse(code: string, detail: Record<string, unknown> | null): Response {
   return new Response(JSON.stringify({ code, detail }), { status: 409, headers: responseHeaders });
 }

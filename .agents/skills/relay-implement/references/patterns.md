@@ -36,7 +36,7 @@
 4. `webSocketMessage` で `type: "op_result"` を受けたら、同じ `id` の `pending` を取り出して答えを渡す
 5. 待つ時間の上限（設計書は15秒）は名前の付いた定数にし、過ぎたら `pending` から消して `RESULT_UNKNOWN` を返す
 6. 接続が切れたら（`webSocketClose`）、その接続の `pending` を全部 `RESULT_UNKNOWN` で終える
-7. #78 では、3〜6 の `pending` と送る処理を `op-waits.ts` の `OpWaits`（`send`・`answer`・`endSocket`）に置き、`hub.ts` の `sendOp` は接続を選んで `OpWaits.send` を呼ぶだけにした。`hub.ts` を oxlint の max-lines と max-dependencies に収めるため（作業役の案（人の確認待ち、#78））。下の例は形の説明として残す
+7. #78 では、3〜6 の `pending` と送る処理を `op-waits.ts` の `OpWaits`（`send`・`answer`・`endSocket`）に置き、`hub.ts` の `sendOp` は接続を選んで `OpWaits.send` を呼ぶだけにした。`hub.ts` を oxlint の max-lines と max-dependencies に収めるため（人が決めた（2026-12-09、PR #260 の質問で答えた））。下の例は形の説明として残す
 
 ```ts
 // hub.ts のファイルの先頭
