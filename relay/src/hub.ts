@@ -5,7 +5,7 @@ import { logEvent } from "./log";
 import { migrate } from "./migrations";
 import type { OpAnswer, OpInput } from "./op-waits";
 import { OpWaits } from "./op-waits";
-import type { IssueCode } from "./schemas/pc";
+import type { IssueCode, PcMessage } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PutMapRequest } from "./schemas/pc-publish";
 import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
@@ -126,22 +126,27 @@ export class PcRelay extends DurableObject<Env> {
       logEvent({ type: typed.success ? typed.data.type : "unknown" });
       return;
     }
-    switch (parsed.data.type) {
+    this.receive(ws, parsed.data);
+  }
+
+  // hello の後に受けた形の合う1通を、type ごとに処理する（webSocketMessage を oxlint の complexity 10 に収めるため分けた）
+  private receive(ws: WebSocket, message: PcMessage): void {
+    switch (message.type) {
       case "ping": {
         ws.send(pongText);
         return;
       }
       case "issue_code": {
-        this.issueCode(ws, parsed.data, Date.now());
+        this.issueCode(ws, message, Date.now());
         return;
       }
       case "revoke_device": {
-        ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, parsed.data));
-        logEvent({ type: "device_revoked", id: parsed.data.id });
+        ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, message));
+        logEvent({ type: "device_revoked", id: message.id });
         return;
       }
       case "op_result": {
-        this.opWaits.answer(parsed.data);
+        this.opWaits.answer(message);
       }
     }
   }
