@@ -483,6 +483,40 @@ type PairingCodeResponse struct {
 	ExpiresAt int64  `json:"expiresAt"`
 }
 
+// PublishPublicationRequest は、公開する・反映するの入力（公開の設計の「公開する・反映する」の project_id・scope・
+// root_video_ids・viewer・new_passphrase）。
+type PublishPublicationRequest struct {
+	ProjectID       string   `json:"projectId"`
+	Scope           string   `json:"scope"`
+	RootVideoIDs    []string `json:"rootVideoIDs"`
+	Viewer          string   `json:"viewer"`
+	RenewPassphrase bool     `json:"renewPassphrase"`
+}
+
+// PublishPublicationResponse は、公開の処理を始めた結果（started の run_id・request_count・passphrase）。
+// Passphrase は新しく作った合言葉で、作らなかったときは null。画面で1度だけ示す。
+type PublishPublicationResponse struct {
+	RunID        string  `json:"runId"`
+	RequestCount int     `json:"requestCount"`
+	Passphrase   *string `json:"passphrase"`
+}
+
+// PublicationResponse は、Web公開の管理に出すプロジェクトごとの公開。State は公開の状態（unpublished・preparing・published・
+// updating・stopping）。PageURL は公開リンクで、まだ公開していないか取り次ぎ役を配備していなければ空。LastReflectedAt は
+// 最後に反映した時刻（UTC ミリ秒）で、反映していなければ null。PendingCount はまだ載っていない本数。
+type PublicationResponse struct {
+	ProjectID       string   `json:"projectId"`
+	ProjectName     string   `json:"projectName"`
+	State           string   `json:"state"`
+	Scope           string   `json:"scope"`
+	RootVideoIDs    []string `json:"rootVideoIDs"`
+	Viewer          string   `json:"viewer"`
+	HasPassphrase   bool     `json:"hasPassphrase"`
+	PageURL         string   `json:"pageUrl"`
+	LastReflectedAt *int64   `json:"lastReflectedAt"`
+	PendingCount    int      `json:"pendingCount"`
+}
+
 // VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。
 type VoiceSelection struct {
 	Engine      string `json:"engine"`

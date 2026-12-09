@@ -1,0 +1,339 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+// fakePublicationRepository は、公開の記録の手書きの差し替え。行は保存した値の写しで持つ。
+type fakePublicationRepository struct {
+	mu        sync.Mutex
+	pubs      []*publication.Publication
+	published map[project.ID][]publication.PublishedVideo
+	err       error // 設定すると全メソッドがこのエラーを返す
+	saved     int   // Create・Update を呼んだ回数
+}
+
+func (r *fakePublicationRepository) FindByProject(_ context.Context, id project.ID) (*publication.Publication, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	for _, p := range r.pubs {
+		if p.ProjectID() == id {
+			return copyPublication(p), nil
+		}
+	}
+
+	return nil, publication.ErrNotFound
+}
+
+func (r *fakePublicationRepository) List(context.Context) ([]*publication.Publication, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	items := make([]*publication.Publication, 0, len(r.pubs))
+	for _, p := range r.pubs {
+		items = append(items, copyPublication(p))
+	}
+
+	return items, nil
+}
+
+func (r *fakePublicationRepository) Create(_ context.Context, p *publication.Publication) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	r.saved++
+	r.pubs = append(r.pubs, copyPublication(p))
+
+	return nil
+}
+
+func (r *fakePublicationRepository) Update(_ context.Context, p *publication.Publication) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	i := slices.IndexFunc(r.pubs, func(o *publication.Publication) bool { return o.ProjectID() == p.ProjectID() })
+	if i < 0 || r.pubs[i].Revision() != p.Revision()-1 {
+		return ErrRevisionConflict
+	}
+
+	r.saved++
+	r.pubs[i] = copyPublication(p)
+
+	return nil
+}
+
+func (r *fakePublicationRepository) ListPublishedVideos(
+	_ context.Context, id project.ID,
+) ([]publication.PublishedVideo, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return slices.Clone(r.published[id]), nil
+}
+
+func (r *fakePublicationRepository) ReplacePublishedVideos(
+	_ context.Context, id project.ID, videos []publication.PublishedVideo,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	if r.published == nil {
+		r.published = map[project.ID][]publication.PublishedVideo{}
+	}
+
+	r.published[id] = slices.Clone(videos)
+
+	return nil
+}
+
+// find は、保存した公開を返す（テストが結果を確かめるのに使う）。
+func (r *fakePublicationRepository) find(id project.ID) *publication.Publication {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, p := range r.pubs {
+		if p.ProjectID() == id {
+			return p
+		}
+	}
+
+	return nil
+}
+
+func copyPublication(p *publication.Publication) *publication.Publication {
+	phrase, ok := p.Passphrase()
+
+	rec := publication.Record{
+		ProjectID:       p.ProjectID(),
+		State:           p.State(),
+		Scope:           p.Scope(),
+		Roots:           p.Roots(),
+		Viewer:          p.Viewer(),
+		Slug:            p.Slug(),
+		RunID:           p.RunID(),
+		MapRevision:     p.MapRevision(),
+		LastReflectedAt: p.LastReflectedAt(),
+		Revision:        p.Revision(),
+	}
+	if ok {
+		rec.Passphrase = &phrase
+	}
+
+	return publication.Reconstruct(rec)
+}
+
+// runRequest は、公開の処理の依頼と、その run。
+type runRequest struct {
+	request *request.Request
+	run     publication.RunID
+}
+
+// fakePublishRequests は、公開の処理の依頼の記録の手書きの差し替え。
+type fakePublishRequests struct {
+	mu          sync.Mutex
+	requests    []runRequest
+	maxPosition int64
+	err         error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakePublishRequests) MaxQueuePosition(context.Context) (int64, error) {
+	return r.maxPosition, r.err
+}
+
+func (r *fakePublishRequests) CreateInRun(_ context.Context, req *request.Request, run publication.RunID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	r.requests = append(r.requests, runRequest{request: req, run: run})
+
+	return nil
+}
+
+func (r *fakePublishRequests) ListStatesByRun(_ context.Context, run publication.RunID) ([]request.State, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var states []request.State
+
+	for _, rr := range r.requests {
+		if rr.run == run {
+			states = append(states, rr.request.State())
+		}
+	}
+
+	return states, nil
+}
+
+func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
+	_ context.Context, projectID project.ID, run publication.RunID,
+) ([]video.ID, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var ids []video.ID
+
+	for i, rr := range r.requests {
+		open := rr.request.State().IsActive() || rr.request.State() == request.StateFailed
+		if rr.request.ProjectID() == projectID && rr.request.Kind() == request.KindYouTubeUpload && open {
+			r.requests[i].run = run
+
+			ids = append(ids, rr.request.VideoID())
+		}
+	}
+
+	return ids, nil
+}
+
+// fakePublicMapClient は、取り次ぎ役の公開の情報のつなぎの手書きの差し替え。
+type fakePublicMapClient struct {
+	mu      sync.Mutex
+	images  int
+	maps    []PublicMap
+	deleted []int64 // DeleteMap に渡した revision
+	putErr  error   // 設定すると PutMap がこのエラーを返す
+	err     error   // 設定すると全メソッドがこのエラーを返す
+}
+
+func (c *fakePublicMapClient) PutImage(
+	context.Context, *relaycredential.Credential, publication.Slug, []byte,
+) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.err != nil {
+		return c.err
+	}
+
+	c.images++
+
+	return nil
+}
+
+func (c *fakePublicMapClient) PutMap(
+	_ context.Context, _ *relaycredential.Credential, _ publication.Slug, m PublicMap,
+) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.err != nil {
+		return c.err
+	}
+
+	if c.putErr != nil {
+		return c.putErr
+	}
+
+	c.maps = append(c.maps, m)
+
+	return nil
+}
+
+func (c *fakePublicMapClient) DeleteMap(
+	_ context.Context, _ *relaycredential.Credential, _ publication.Slug, revision int64,
+) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.err != nil {
+		return c.err
+	}
+
+	c.deleted = append(c.deleted, revision)
+
+	return nil
+}
+
+// fakePublicationWaker は、公開の処理役を起こした回数を数える。
+type fakePublicationWaker struct {
+	mu    sync.Mutex
+	count int
+}
+
+func (w *fakePublicationWaker) Advance() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.count++
+}
+
+// fakePublicationNotifier は、公開が変わった知らせを記録する。
+type fakePublicationNotifier struct {
+	mu      sync.Mutex
+	changed []string
+}
+
+func (n *fakePublicationNotifier) PublicationChanged(_ context.Context, projectID string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.changed = append(n.changed, projectID)
+}
+
+var testRelayCredential = relaycredential.Reconstruct(
+	"https://study.example.com", "11111111-2222-4333-8444-555555555555", "key",
+)
+
+// checkStateErr は、err が want か、want が StateConflictError なら同じ今の状態の StateConflictError であることを確かめる。
+func checkStateErr(t *testing.T, err, want error) {
+	t.Helper()
+
+	if wantConflict, ok := errors.AsType[*StateConflictError](want); ok {
+		conflict, isConflict := errors.AsType[*StateConflictError](err)
+		if !isConflict || conflict.CurrentState != wantConflict.CurrentState {
+			t.Fatalf("error = %v, want STATE_CONFLICT（%s）", err, wantConflict.CurrentState)
+		}
+
+		return
+	}
+
+	if !errors.Is(err, want) {
+		t.Fatalf("error = %v, want %v", err, want)
+	}
+}

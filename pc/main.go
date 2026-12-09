@@ -62,6 +62,9 @@ const (
 	credentialService = "learning-tree"
 	// youtubeTimeout は、Google の OAuth と YouTube Data API の1回の答えを待つ上限。ブラウザーで許可を待つ長さとは別。
 	youtubeTimeout = 30 * time.Second
+	// publicMapTimeout は、取り次ぎ役に公開の情報か画像を置く1回の答えを待つ上限（作業役の案（人の確認待ち、#86））。
+	// 過ぎたら結果が分からないとして、同じ revision で送り直す（回復「公開の情報を置く答えが届かなかった」）。
+	publicMapTimeout = 30 * time.Second
 
 	// toolServerArg は、アプリをアプリの道具のサーバー（MCP の stdio）として起動する引数。作成の AI の接続の部品が起動する。
 	toolServerArg = "mcp"
@@ -384,6 +387,26 @@ func prepare(
 		youtube.GoogleEndpoints(),
 		app.Browser.OpenURL,
 	)
+	publicationRepo := sqlite.NewPublicationRepository(db)
+	// 取り次ぎ役に公開の情報と画像を置く。答えを待つ長さを publicMapTimeout で区切る
+	publicMaps := usecase.PublicMapClients{
+		Maps:        relay.NewPublicMapClient(&http.Client{Timeout: publicMapTimeout}),
+		Credentials: credentials,
+		Images:      commands,
+	}
+	// 公開の処理役。run の依頼が全て完了したら、画像と公開の情報を取り次ぎ役に置き、公開中にする
+	publisher := usecase.NewPublicationWorker(
+		usecase.PublicationWorkerRecords{
+			Publications: publicationRepo,
+			Requests:     requestRepo,
+			Projects:     projectRepo,
+			Videos:       videoRepo,
+			Uploads:      youtubeUploadRepo,
+		},
+		publicMaps,
+		sqlite.NewTxManager(db),
+		notifier,
+	)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
 			Requests:     requestRepo,
@@ -398,6 +421,8 @@ func prepare(
 			YouTubeUploads: youtubeUploadRepo,
 			// 取り消しより先に上げ終えた動画を非公開にする依頼を入れる
 			YouTubeUpdateRequests: requestRepo,
+			// 説明文に入れる公開ページの住所を読む
+			Publications: publicationRepo,
 		},
 		usecase.QueueWorkerClients{
 			Agents:   agents,
@@ -414,6 +439,8 @@ func prepare(
 			Voicevox:    voicevoxClient,
 			// YouTube の設定を変える依頼で使う
 			YouTubeUpdate: youtubeClient,
+			Relay:         credentials,
+			Publisher:     publisher,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -438,10 +465,15 @@ func prepare(
 			FolderDeletions: folderDeletionRepo,
 			Videos:          videoRepo,
 			Requests:        requestRepo,
+			Publications:    publicationRepo,
 		},
-		folders,
-		tts,
-		voicevoxClient,
+		usecase.ProjectClients{
+			Folders:  folders,
+			TTS:      tts,
+			Voicevox: voicevoxClient,
+			// 公開中のプロジェクトを削除するときに、取り次ぎ役の公開の情報を消す
+			Relay: usecase.ProjectRelay{Maps: publicMaps.Maps, Credentials: credentials},
+		},
 		sqlite.NewTxManager(db),
 	)
 	requests := usecase.NewRequestUsecase(
@@ -524,6 +556,23 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
+	app.RegisterService(application.NewService(wails.NewPublicationService(usecase.NewPublicationUsecase(
+		usecase.PublicationRecords{
+			Publications: publicationRepo,
+			Requests:     requestRepo,
+			Projects:     projectRepo,
+			Videos:       videoRepo,
+			Uploads:      youtubeUploadRepo,
+		},
+		usecase.PublicationClients{
+			YouTube:   credentials,
+			Relay:     credentials,
+			Queue:     worker,
+			Publisher: publisher,
+			Notifier:  notifier,
+		},
+		sqlite.NewTxManager(db),
+	))))
 	app.RegisterService(application.NewService(wails.NewRelayConnectionService(relayConnection)))
 	// つなぎ込みのコードは、取り次ぎ役との常時の接続（relayClient）の今の接続で作らせる
 	app.RegisterService(application.NewService(wails.NewPairingCodeService(usecase.NewPairingCodeUsecase(relayClient))))
@@ -553,10 +602,18 @@ func prepare(
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
 	// 30日後の掃除を、起動時と起動している間の24時間ごとに行う。画面の受付を待たせないよう別の流れで行い、終了の手順8で止める
-	// 削除から30日たった動画を消し、限定公開のままの YouTube の動画を非公開にする依頼を入れて処理役を起こす
+	// 削除から30日たった動画を消し、限定公開のままの YouTube の動画を非公開にする依頼を入れて処理役を起こす。
+	// 公開中のプロジェクトの動画を消すときは、先にその動画を外した公開の情報を置き直す
 	cleanup := usecase.NewCleanup(
 		usecase.CleanupRecords{
 			Videos: videoRepo, Projects: projectRepo, YouTubeUploads: youtubeUploadRepo, Requests: requestRepo,
+			Publishing: usecase.CleanupPublishing{
+				Publications: publicationRepo,
+				Videos:       videoRepo,
+				Maps:         publicMaps,
+				Notifier:     notifier,
+				Tx:           sqlite.NewTxManager(db),
+			},
 		},
 		sqlite.NewTxManager(db),
 		folders,
@@ -617,6 +674,8 @@ func prepare(
 	res.stopWorker = runUntilStopped(ctx, worker.Run)
 	// 画面の画像の処理役を始める。止めると、撮っている命令を止めて戻る
 	res.stopImages = runUntilStopped(ctx, images.Run)
+	// 公開の処理役を始める。起動の回復として、run の依頼が全て完了した準備中か反映中の公開を、画像から置き直して進める
+	res.stopPublisher = runUntilStopped(ctx, publisher.Run)
 
 	return nil
 }
@@ -689,6 +748,8 @@ type resources struct {
 	stopWorker func()
 	// stopImages は、画面の画像の処理役を止めて待つ。記録を閉じる前に呼ぶ
 	stopImages func()
+	// stopPublisher は、公開の処理役を止めて待つ。記録を閉じる前に呼ぶ
+	stopPublisher func()
 	// stopAppTools は、voice_speak と deck_voice が中核で続けている合成を止め、子のプロセスと一時のフォルダの片付けまで待つ。stopWorker の後に呼ぶ
 	stopAppTools func()
 	stopTools    func()
@@ -713,6 +774,10 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopImages != nil {
 		r.stopImages()
+	}
+
+	if r.stopPublisher != nil {
+		r.stopPublisher()
 	}
 
 	if r.stopAppTools != nil {

@@ -71,6 +71,8 @@ type QueueWorkerRecords struct {
 	YouTubeUploads YouTubeUploadRepository
 	// YouTubeUpdateRequests は、取り消しより先に上げ終えた動画を非公開にする依頼を作るのに使う
 	YouTubeUpdateRequests RequestEnqueueRepository
+	// Publications は、YouTube の説明文に入れる公開ページの住所（slug）を読むのに使う
+	Publications PublicationRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -90,6 +92,10 @@ type QueueWorkerClients struct {
 	Voicevox    VoicevoxClient
 	// YouTubeUpdate は YouTube の設定を変えるのに使う（アクセスの鍵は YouTube の Refresh で得る）
 	YouTubeUpdate YouTubeUpdateClient
+	// Relay は公開ページの住所の取り次ぎ役の住所を読むのに、Publisher は YouTube に上げ終えた後に公開の処理を進めるよう
+	// 公開の処理役に頼むのに使う
+	Relay     PublicMapCredentials
+	Publisher PublicationWaker
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -904,6 +910,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		w.notifier.MapChanged(ctx, projectID)
 		w.noticeExported(ctx, claimed, o)
 		w.wantImages(claimed, o, projectID)
+		w.advancePublication(claimed, o)
 
 	case outcomeCanceled:
 		w.notifier.MapChanged(ctx, projectID)
@@ -1065,6 +1072,14 @@ func (w *QueueWorker) finishCancel(ctx context.Context, r *request.Request, now 
 	}
 
 	return folder, nil
+}
+
+// advancePublication は、YouTube に上げる依頼が完了したら、run の依頼が全て完了したかを公開の処理役に見てもらう
+// （公開の設計の「公開する・反映する・公開をやめる」の4）。
+func (w *QueueWorker) advancePublication(r *request.Request, o outcome) {
+	if o.kind == outcomeDone && r.Kind() == request.KindYouTubeUpload {
+		w.clients.Publisher.Advance()
+	}
 }
 
 // stopIdleVoiceServer は、作成の AI の作成か画面での手直しの反映が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める

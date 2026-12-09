@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -98,6 +99,7 @@ func TestCleanup_Run(t *testing.T) {
 					Projects:       &fakeProjectRepository{projects: []*project.Project{tr.project}},
 					YouTubeUploads: &fakeYouTubeUploadRepository{},
 					Requests:       &fakeRequestRepository{},
+					Publishing:     CleanupPublishing{Publications: &fakePublicationRepository{}},
 				},
 				recordingTxManager{},
 				folders,
@@ -185,6 +187,7 @@ func TestCleanup_Run_HideYouTubeUploads(t *testing.T) {
 					Projects:       &fakeProjectRepository{projects: []*project.Project{tr.project}},
 					YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tr.uploads(now), err: tt.uploadErr},
 					Requests:       requests,
+					Publishing:     CleanupPublishing{Publications: &fakePublicationRepository{}},
 				},
 				recordingTxManager{},
 				&fakeFolderClient{},
@@ -215,6 +218,114 @@ func TestCleanup_Run_HideYouTubeUploads(t *testing.T) {
 				t.Errorf("処理役を起こした回数 = %d・作成キューの知らせ = %d, want %d", waker.count(), len(queued), tt.wantWoken)
 			}
 		})
+	}
+}
+
+// TestCleanup_RunRepublish は、公開中のプロジェクトの動画を消すとき、消す動画を外した公開の情報を次の版ですぐ置き直し、
+// 最後に反映した一覧からも外すことを確かめる（公開の設計の回復「30日後の掃除」）。
+func TestCleanup_RunRepublish(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name      string
+		state     publication.State
+		putErr    error
+		wantMaps  int
+		wantErr   error
+		wantNotif int
+	}{
+		{
+			name: "公開中なら消す動画を外して置き直す", state: publication.StatePublished,
+			wantMaps: 1, wantNotif: 1,
+		},
+		{
+			name: "公開していなければ置き直さない", state: publication.StateUnpublished,
+		},
+		{
+			name: "置き直せなければ動画を消さずに理由を返す", state: publication.StatePublished,
+			putErr: errFake, wantErr: errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tr := newCleanupTree(t, now)
+			pubs := republishedRecords(tr, tt.state, now)
+			maps := &fakePublicMapClient{putErr: tt.putErr}
+			notifier := &fakePublicationNotifier{}
+			videos := &fakeVideoRepository{videos: tr.videos()}
+			c := NewCleanup(
+				CleanupRecords{
+					Videos:         videos,
+					Projects:       &fakeProjectRepository{projects: []*project.Project{tr.project}},
+					YouTubeUploads: &fakeYouTubeUploadRepository{},
+					Requests:       &fakeRequestRepository{},
+					Publishing: CleanupPublishing{
+						Publications: pubs,
+						Videos:       videos,
+						Maps: PublicMapClients{
+							Maps: maps, Credentials: &fakeRelayCredentials{current: testRelayCredential},
+							Images: &fakeImageClient{},
+						},
+						Notifier: notifier,
+						Tx:       fakeTxManager{},
+					},
+				},
+				recordingTxManager{},
+				&fakeFolderClient{},
+				&fakeNotifier{},
+				&fakeQueueWaker{},
+			)
+			c.now = func() time.Time { return now }
+
+			if err := c.Run(t.Context()); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Run() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if len(maps.maps) != tt.wantMaps || len(notifier.changed) != tt.wantNotif {
+				t.Fatalf("置き直した回数 = %d・知らせ = %d, want %d・%d",
+					len(maps.maps), len(notifier.changed), tt.wantMaps, tt.wantNotif)
+			}
+
+			if tt.wantMaps == 0 {
+				return
+			}
+
+			checkRepublished(t, maps.maps[0], pubs, tr)
+		})
+	}
+}
+
+// republishedRecords は、tr のプロジェクトを state で公開し、元の動画と30日たった派生を版 2 で最後に反映した記録を作る。
+func republishedRecords(tr cleanupTree, state publication.State, now time.Time) *fakePublicationRepository {
+	return &fakePublicationRepository{
+		pubs: []*publication.Publication{publication.Reconstruct(publication.Record{
+			ProjectID: tr.project.ID(), State: state, Scope: publication.ScopeAll,
+			Viewer: publication.ViewerLink, Slug: "abcdefghijkl", MapRevision: 2,
+		})},
+		published: map[project.ID][]publication.PublishedVideo{tr.project.ID(): {
+			{VideoID: tr.root.ID(), YouTubeVideoID: "root00000001", Title: "第1回 io", ReflectedAt: now},
+			{VideoID: tr.expired.ID(), YouTubeVideoID: "expired00001", Title: "io.Reader", ReflectedAt: now},
+		}},
+	}
+}
+
+// checkRepublished は、置き直した公開の情報 m と記録が、版 3 で元の動画だけを載せていることを確かめる。
+func checkRepublished(t *testing.T, m PublicMap, pubs *fakePublicationRepository, tr cleanupTree) {
+	t.Helper()
+
+	if m.Revision != 3 || len(m.Videos) != 1 || m.Videos[0].ID != tr.root.ID() || m.Videos[0].Title != "第1回 io" {
+		t.Errorf("公開の情報 = %+v, want 版 3 で元の動画だけ", m)
+	}
+
+	kept := pubs.published[tr.project.ID()]
+	if revision := pubs.find(tr.project.ID()).MapRevision(); len(kept) != 1 || kept[0].VideoID != tr.root.ID() ||
+		revision != 3 {
+		t.Errorf("最後に反映した一覧 = %+v（版 %d）, want 元の動画だけ・版 3", kept, revision)
 	}
 }
 

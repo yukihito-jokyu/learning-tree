@@ -80,7 +80,7 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 
 	// 書き出した後は、MP4 の内容の版は今の内容の版と等しい
 	revision := v.ContentRevision()
-	meta := youtubeupload.NewMetadata(v.Title(), p.Name(), "", characters)
+	meta := youtubeupload.NewMetadata(v.Title(), p.Name(), w.pageURL(ctx, p.ID()), characters)
 
 	stat, err := w.clients.Files.StatFile(ctx, file)
 	if err != nil {
@@ -424,4 +424,20 @@ func (w *QueueWorker) settleYouTubeUpload(ctx context.Context, r *request.Reques
 	}
 
 	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "YouTubeに上げた: "+o.youtubeVideoID.String())
+}
+
+// pageURL は、YouTube の説明文に入れる公開ページの住所を返す（設計書の「YouTubeに上げる・YouTubeの設定を変える」の2）。
+// プロジェクトの公開の設定が無いか、取り次ぎ役をまだ配備していないか、読めなければ空にする（説明文は名前と表記だけにする）。
+func (w *QueueWorker) pageURL(ctx context.Context, id project.ID) string {
+	pub, err := w.records.Publications.FindByProject(ctx, id)
+	if err != nil {
+		return ""
+	}
+
+	cred, err := w.clients.Relay.FindRelay(ctx)
+	if err != nil {
+		return ""
+	}
+
+	return pageURLOf(cred, pub.Slug())
 }

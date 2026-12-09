@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -18,6 +21,8 @@ type CleanupRecords struct {
 	// YouTubeUploads と Requests は、消す動画の限定公開のままの YouTube の動画を非公開にする依頼を作るのに使う
 	YouTubeUploads YouTubeUploadRepository
 	Requests       RequestEnqueueRepository
+	// Publishing は、公開中のプロジェクトの動画を消すときに、その動画を外した公開の情報を置き直すのに使う
+	Publishing CleanupPublishing
 }
 
 // Cleanup は、削除から30日たった動画を消す30日後の掃除（設計書の「題を変える・削除する・元に戻す・30日後に消す」の5）。
@@ -29,6 +34,16 @@ type Cleanup struct {
 	notifier Notifier
 	waker    QueueWaker
 	now      func() time.Time
+}
+
+// CleanupPublishing は、30日後の掃除が公開中のプロジェクトの動画を消すときに、その動画を外した公開の情報を置き直すのに使う
+// （公開の設計の「公開する・反映する・公開をやめる」の8）。Videos は、残る動画の今の切り出し元・長さ・画像を読むのに使う。
+type CleanupPublishing struct {
+	Publications PublicationRepository
+	Videos       VideoRepository
+	Maps         PublicMapClients
+	Notifier     PublicationNotifier
+	Tx           TxManager
 }
 
 // NewCleanup は Cleanup を作る。
@@ -71,6 +86,8 @@ func (c *Cleanup) Run(ctx context.Context) error {
 // cleanGroup は、まとまりと、その子孫（行を消すと一緒に消える）のフォルダを消し（無ければ飛ばす）、次にまとまりの行を消す。
 // 行を消すのと同じトランザクションで、消える動画の限定公開のままの YouTube の動画を非公開にする依頼を入れる（YouTube の動画は消さない）。
 // 消したら、そのプロジェクトのマップが変わったことを知らせ、依頼を入れたら作成キューが変わったことを知らせて処理役を起こす。
+// 公開中のプロジェクトで、消す動画を公開の情報に載せていれば、
+// 先にその動画を外した公開の情報を置き直す。置き直せなければ消さずに残し、次の掃除でもう一度試す。
 func (c *Cleanup) cleanGroup(ctx context.Context, group video.DeleteGroupID, cutoff time.Time) error {
 	videos, err := c.records.Videos.ListGroupWithDescendants(ctx, group)
 	if err != nil {
@@ -85,6 +102,10 @@ func (c *Cleanup) cleanGroup(ctx context.Context, group video.DeleteGroupID, cut
 	p, err := c.records.Projects.FindByID(ctx, videos[0].ProjectID())
 	if err != nil {
 		return fmt.Errorf("find project: %w", err)
+	}
+
+	if err := c.unpublish(ctx, p, videos); err != nil {
+		return fmt.Errorf("unpublish delete group %s: %w", group, err)
 	}
 
 	for _, v := range videos {
@@ -161,4 +182,116 @@ func (c *Cleanup) hideUploads(ctx context.Context, videos []*video.Video) (int, 
 	}
 
 	return len(uploads), nil
+}
+
+// unpublish は、プロジェクト p が取り次ぎ役に公開の情報を置いていて（公開中か反映中）、最後に反映した一覧に removed の動画が
+// あれば、それらを外した公開の情報を、反映を待たずに revision を1増やして置き直し、最後に反映した一覧からも外す。
+// 残す動画の題と YouTube の動画は反映したときのまま、切り出し元・長さ・画像は今の記録から作る。削除済みの動画は載せない。
+// 取り次ぎ役により新しい公開の情報があれば（stale）、置き直さずに消してよい（新しい公開の情報は、消す動画を載せていない）。
+func (c *Cleanup) unpublish(ctx context.Context, p *project.Project, removed []*video.Video) error {
+	pub, err := c.records.Publishing.Publications.FindByProject(ctx, p.ID())
+	if errors.Is(err, publication.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("find publication: %w", err)
+	}
+
+	published, err := c.records.Publishing.Publications.ListPublishedVideos(ctx, p.ID())
+	if err != nil {
+		return fmt.Errorf("list published videos: %w", err)
+	}
+
+	kept := withoutVideos(published, removed)
+	if !pub.HasPublicMap() || len(kept) == len(published) {
+		return nil
+	}
+
+	videos, err := c.records.Publishing.Videos.ListByProject(ctx, p.ID())
+	if err != nil {
+		return fmt.Errorf("list videos: %w", err)
+	}
+
+	// 今は削除済みの動画（まだ30日たっていない）も載せないので、最後に反映した一覧からも外す
+	kept = slices.DeleteFunc(kept, func(pv publication.PublishedVideo) bool {
+		return !slices.ContainsFunc(videos, func(v *video.Video) bool { return v.ID() == pv.VideoID })
+	})
+
+	revision, err := putPublicMap(ctx, c.records.Publishing.Maps, publicMapInput{
+		pub: pub, proj: p, videos: videos, entries: keptEntries(kept, videos),
+	})
+	if errors.Is(err, ErrPublicMapStale) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	err = c.records.Publishing.Tx.Do(ctx, func(ctx context.Context) error {
+		return c.replaceMap(ctx, p.ID(), revision, kept)
+	})
+	if err != nil {
+		return err
+	}
+
+	c.records.Publishing.Notifier.PublicationChanged(ctx, p.ID().String())
+
+	return nil
+}
+
+// replaceMap は、トランザクションの中で、公開の情報を revision で置き直したことを記録し、最後に反映した一覧を kept にする。
+func (c *Cleanup) replaceMap(
+	ctx context.Context, id project.ID, revision int64, kept []publication.PublishedVideo,
+) error {
+	current, err := c.records.Publishing.Publications.FindByProject(ctx, id)
+	if err != nil {
+		return fmt.Errorf("find publication: %w", err)
+	}
+
+	if err = current.ReplaceMap(revision); err != nil {
+		return fmt.Errorf("replace public map: %w", err)
+	}
+
+	if err = c.records.Publishing.Publications.Update(ctx, current); err != nil {
+		return fmt.Errorf("save publication: %w", err)
+	}
+
+	if err = c.records.Publishing.Publications.ReplacePublishedVideos(ctx, id, kept); err != nil {
+		return fmt.Errorf("replace published videos: %w", err)
+	}
+
+	return nil
+}
+
+// withoutVideos は、最後に反映した一覧 published から removed の動画を外した写しを返す。
+func withoutVideos(published []publication.PublishedVideo, removed []*video.Video) []publication.PublishedVideo {
+	gone := make(map[video.ID]bool, len(removed))
+	for _, v := range removed {
+		gone[v.ID()] = true
+	}
+
+	return slices.DeleteFunc(
+		slices.Clone(published),
+		func(v publication.PublishedVideo) bool { return gone[v.VideoID] },
+	)
+}
+
+// keptEntries は、最後に反映した一覧 kept の動画（どれも videos にある）を、公開の情報に載せる形にする。
+func keptEntries(kept []publication.PublishedVideo, videos []*video.Video) []mapEntry {
+	entries := make([]mapEntry, 0, len(kept))
+
+	for _, pv := range kept {
+		i := slices.IndexFunc(videos, func(v *video.Video) bool { return v.ID() == pv.VideoID })
+
+		entries = append(entries, mapEntry{
+			video:           videos[i],
+			youtubeVideoID:  pv.YouTubeVideoID,
+			title:           pv.Title,
+			contentRevision: pv.ContentRevision,
+		})
+	}
+
+	return entries
 }

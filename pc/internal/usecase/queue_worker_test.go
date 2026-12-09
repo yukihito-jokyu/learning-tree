@@ -46,6 +46,10 @@ type workerRun struct {
 	// YouTube の設定を変える依頼で使う。hides は、取り消しより先に上がった動画を非公開にする依頼を入れる記録
 	update *fakeYouTubeUpdateClient
 	hides  *fakeRequestRepository
+	// publications と relay は説明文の公開ページの住所を、publisher は上げ終えた後に起こした公開の処理役を見る
+	publications *fakePublicationRepository
+	relay        *fakeRelayCredentials
+	publisher    *fakePublicationWaker
 }
 
 // waitingRequest は、待ちの依頼と、その依頼で作る作成中の動画。
@@ -598,15 +602,18 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			},
 			result: &AgentResult{StopReason: "end_turn"},
 		},
-		commands: &fakeCommandRunner{inspection: &VideoInspection{DurationMs: 183000}},
-		folders:  &fakeFolderClient{writable: []string{p.FolderPath()}},
-		images:   &fakeImageWaker{},
-		notifier: &fakeNotifier{},
-		files:    newFakeVideoFileClient(map[string][]byte{}),
-		decks:    &fakeMotionDeckClient{},
-		tts:      &fakeLocalTTSClient{},
-		uploads:  &fakeYouTubeUploadRepository{},
-		youtube:  &fakeYouTubeUploadClient{},
+		commands:     &fakeCommandRunner{inspection: &VideoInspection{DurationMs: 183000}},
+		folders:      &fakeFolderClient{writable: []string{p.FolderPath()}},
+		images:       &fakeImageWaker{},
+		notifier:     &fakeNotifier{},
+		files:        newFakeVideoFileClient(map[string][]byte{}),
+		decks:        &fakeMotionDeckClient{},
+		tts:          &fakeLocalTTSClient{},
+		uploads:      &fakeYouTubeUploadRepository{},
+		publications: &fakePublicationRepository{},
+		relay:        &fakeRelayCredentials{},
+		publisher:    &fakePublicationWaker{},
+		youtube:      &fakeYouTubeUploadClient{},
 		credentials: &fakeCredentialStore{
 			client:  youtubeaccount.ReconstructClient("client-id", "client-secret"),
 			account: youtubeaccount.Reconstruct("the-refresh", "UC1", "学習チャンネル"),
@@ -647,6 +654,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			Fixes:          run.videos,
 			Params:         run.requests,
 			YouTubeUploads: run.uploads,
+			Publications:   run.publications,
 
 			YouTubeUpdateRequests: run.hides,
 		},
@@ -654,6 +662,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
 			Decks: run.decks, TTS: run.tts, Files: run.files,
 			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox, YouTubeUpdate: run.update,
+			Relay: run.relay, Publisher: run.publisher,
 		},
 		fakeTxManager{},
 		run.notifier,
