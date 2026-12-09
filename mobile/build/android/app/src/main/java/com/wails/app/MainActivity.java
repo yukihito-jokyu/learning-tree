@@ -22,6 +22,9 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.webkit.ConsoleMessage;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -35,6 +38,9 @@ import android.webkit.WebViewClient;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
@@ -78,6 +84,11 @@ public class MainActivity extends AppCompatActivity {
     // WebView's WebChromeClient (null when idle).
     private static final int WEBVIEW_FILE_CHOOSER_REQUEST = 7004;
     private ValueCallback<Uri[]> webViewFileChooserCallback;
+
+    // The view a page shows in full screen (the YouTube player's full screen button), and the
+    // callback that asks the page to leave full screen. null when not in full screen.
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
     private File pendingCaptureFile;
     private boolean pendingCaptureIsVideo;
 
@@ -269,7 +280,54 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return true;
             }
+
+            // Full screen for <iframe allowfullscreen> (the YouTube player). Without this override,
+            // WebView tells the page it does not support full screen. The two methods must be
+            // overridden together (https://developer.android.com/reference/android/webkit/WebChromeClient#onShowCustomView(android.view.View,%20android.webkit.WebChromeClient.CustomViewCallback)).
+            // learning-tree #78: decided by the user (2026-12-09, answer to PR #260).
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                showFullscreen(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideFullscreen();
+            }
         });
+    }
+
+    // Shows the page's full screen view over the WebView and hides the system bars
+    // (https://developer.android.com/develop/ui/views/layout/immersive).
+    private void showFullscreen(View view, WebChromeClient.CustomViewCallback callback) {
+        fullscreenView = view;
+        fullscreenCallback = callback;
+        FrameLayout container = findViewById(R.id.main_container);
+        container.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        webView.setVisibility(View.GONE);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
+    }
+
+    // Removes the full screen view and shows the WebView and the system bars again.
+    private void hideFullscreen() {
+        if (fullscreenView == null) {
+            return;
+        }
+        FrameLayout container = findViewById(R.id.main_container);
+        container.removeView(fullscreenView);
+        fullscreenView = null;
+        fullscreenCallback = null;
+        webView.setVisibility(View.VISIBLE);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .show(WindowInsetsCompat.Type.systemBars());
     }
 
     private void loadApplication() {
@@ -937,6 +995,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        // The back button leaves full screen first. WebView then calls onHideCustomView.
+        if (fullscreenCallback != null) {
+            fullscreenCallback.onCustomViewHidden();
+            return;
+        }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
