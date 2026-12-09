@@ -24,8 +24,11 @@
         </intent>
     </queries>
 
+    <!-- スマホの鍵は端末の暗号化した保管（EncryptedSharedPreferences）に置き、その暗号の鍵は Android Keystore にあって
+         バックアップに入らない。バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるので、バックアップを止める
+         （data.md の phone_storage。人が決めた（2026-12-09、PR #254 の質問で答えた）） -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
