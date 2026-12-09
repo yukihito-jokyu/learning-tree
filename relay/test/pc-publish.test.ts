@@ -148,6 +148,13 @@ describe("PUT /pc/maps/{slug}", () => {
     expect(await response.json()).toStrictEqual(want);
   });
 
+  it("1MiB を超える本文は、公開の情報（map）の誤りとして断る", async () => {
+    const big = { ...mapBody(1), map: { name: "Go", videos: [], pad: "x".repeat(1_048_576) } };
+    const response = await putMap(newSlug(), big);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({ code: "FAILED", field: "map" });
+  });
+
   it("項目が違っても、より新しい revision があれば先に STALE を返す", async () => {
     const slug = newSlug();
     expect((await putMap(slug, mapBody(3))).status).toBe(200);
@@ -220,6 +227,13 @@ describe("DELETE /pc/maps/{slug}", () => {
       wantStatus: 400,
       want: { code: "FAILED", field: "revision" },
     },
+    ...["", "0", "0x10", "1e2", "%201", "01", "-1", "1.5", "99999999999999999999"].map((revision) => ({
+      name: `revision が十進の正の整数でない（${revision}）`,
+      slug: "abcdefghijkl",
+      revision,
+      wantStatus: 400,
+      want: { code: "FAILED", field: "revision" },
+    })),
   ])("$name", async ({ slug, revision, key, wantStatus, want }) => {
     const response = await deleteMap(slug, revision, key);
     expect(response.status).toBe(wantStatus);

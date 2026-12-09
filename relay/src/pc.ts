@@ -51,7 +51,12 @@ async function handlePutMap(request: Request, env: Env, rawSlug: string): Promis
   if (!slug.success) {
     return errorResponse("FAILED", { field: "slug" });
   }
-  const body = await readJson(request, maxMapBytes);
+  const read = await readJson(request, maxMapBytes);
+  if (read.tooLarge) {
+    // 1回の公開の情報は1MiB以下（設計書の最大サイズ）。大きすぎるのは公開の情報の中身なので map の誤りにする
+    return errorResponse("FAILED", { field: "map" });
+  }
+  const body = read.value;
   const revision = revisionOnlySchema.safeParse(body);
   if (!revision.success) {
     return errorResponse("FAILED", { field: "revision" });
@@ -68,6 +73,8 @@ async function handlePutMap(request: Request, env: Env, rawSlug: string): Promis
   return hubResponse(await hub.putMap(slug.data, parsed.data, Date.now()));
 }
 
+const decimalRevisionPattern = /^[1-9]\d*$/u;
+
 // DELETE /pc/maps/{slug}?revision=<n>。revision は本文の無い DELETE なので住所の問い合わせで受ける
 async function handleDeleteMap(request: Request, env: Env, rawSlug: string): Promise<Response> {
   if (!(await authorizePc(request, env))) {
@@ -77,8 +84,11 @@ async function handleDeleteMap(request: Request, env: Env, rawSlug: string): Pro
   if (!slug.success) {
     return errorResponse("FAILED", { field: "slug" });
   }
+  // 十進の正の整数だけを受ける（Number は空・16進・指数・前後の空白も数にするので、先に形を見る）
   const rawRevision = new URL(request.url).searchParams.get("revision");
-  const revision = revisionSchema.safeParse(rawRevision === null ? undefined : Number(rawRevision));
+  const revision = revisionSchema.safeParse(
+    rawRevision !== null && decimalRevisionPattern.test(rawRevision) ? Number(rawRevision) : undefined,
+  );
   if (!revision.success) {
     return errorResponse("FAILED", { field: "revision" });
   }

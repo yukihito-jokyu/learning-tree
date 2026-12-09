@@ -41,14 +41,17 @@ export function fieldOf(error: z.ZodError): string {
 }
 
 // 本文を上限まで読む。上限を超えたときと JSON でないときは undefined を返す（その後の safeParse で不合格になる）
-export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+export async function readJson(
+  request: Request,
+  maxBytes: number,
+): Promise<{ tooLarge: true } | { tooLarge: false; value: unknown }> {
   const body = await request.arrayBuffer();
   if (body.byteLength > maxBytes) {
-    return undefined;
+    return { tooLarge: true };
   }
   try {
-    return JSON.parse(new TextDecoder().decode(body));
+    return { tooLarge: false, value: JSON.parse(new TextDecoder().decode(body)) };
   } catch {
-    return undefined;
+    return { tooLarge: false, value: undefined };
   }
 }
