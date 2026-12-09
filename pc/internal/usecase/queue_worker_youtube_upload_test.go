@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
@@ -211,6 +213,25 @@ func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 			mp4Revision: 3, voice: "omnivoice:jp", prepare: sendDone,
 			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
 			wantDescription: "線形代数",
+		},
+		{
+			name:        "公開の設定と取り次ぎ役の資格情報があれば、説明文の2行目に公開ページの住所を入れる",
+			mp4Revision: 3,
+			prepare: func(run *workerRun) {
+				sendDone(run)
+				publishWith(run, testRelayCredential)
+			},
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
+			wantDescription: "線形代数\nhttps://study.example.com/p/abcdefghijkl\n\nVOICEVOX:春日部つむぎ",
+		},
+		{
+			name:        "公開の設定があっても取り次ぎ役の資格情報が無ければ、住所を入れない",
+			mp4Revision: 3,
+			prepare: func(run *workerRun) {
+				sendDone(run)
+				publishWith(run, nil)
+			},
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
 		},
 		{
 			name:        "VOICEVOX ENGINE が答えなければ、描く前に失敗にする",
@@ -468,4 +489,13 @@ func mustUpload(t *testing.T, id youtubeupload.ID, v *video.Video, revision int6
 	}
 
 	return u
+}
+
+// publishWith は、プロジェクトの公開の設定（slug abcdefghijkl）と、取り次ぎ役の資格情報 cred（nil なら無い）を置く。
+func publishWith(run *workerRun, cred *relaycredential.Credential) {
+	run.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+		ProjectID: run.project.ID(), State: publication.StatePreparing, Scope: publication.ScopeAll,
+		Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-1",
+	})}
+	run.relay.current = cred
 }
