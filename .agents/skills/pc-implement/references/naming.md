@@ -723,3 +723,13 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | web/ui の `TabBar`・`TabBarItem`（`tab-bar.tsx`）・`Header`（`header.tsx`）・`YouTubePlayer`（`player/youtube-player.tsx`）・`CornerDownRightIcon`・`ListRow` の `aside` と省ける `icon` | 晴天の TabBar と Header、YouTube の再生の枠、派生の行の印 | 部品の名前は晴天の rules 3.3 のまま |
 | mobile の画面の `ProjectsScreen`・`ProjectScreen`・`VideoScreen`・`LoadError`・`RowLink`・`TabLink`・`videoMeta`・`projectKeys`（`["project"]`）・`projectListQueryOptions`・`videoKeys`（`["video"]`）・`videoListQueryOptions`、住所の `/projects`・`/projects/$projectId`・`/projects/$projectId/videos/$videoId` | mobile の画面のプロジェクトの一覧、プロジェクトの動画の一覧、動画の画面 | 「PCとつながっていません」はデザインの PhoneRequest2.dc.html のまま |
 
+
+### 2.23 スマホの要求の取り決めの版
+
+全ての行は作業役の案（人の確認待ち、#262）。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| 見出し `LT-Protocol`・`APP_UPDATE_REQUIRED`（426） | スマホの要求に付ける取り決めの版の見出しと、受けない版の答えのコード | 設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目のまま |
+| relay の `phoneProtocolVersion`・`acceptsPhoneProtocol`・`versionPattern`（`api.ts`） | スマホの取り決めの版（今は1）と、見出しの値が受けられる版（今の版と1つ前。見出しの無い要求は版0）かを見る純粋な関数 | PC の hello の版（`hub.ts`）と分けるので `phone` を付けた。形は 1.3 |
+| mobile の `protocolHeader`・`protocolVersion`・`codeUpdate`（`adapter/relay/client.go`）・`usecase.ErrAppUpdateRequired`、画面に返すコード `APP_UPDATE_REQUIRED` | スマホが付ける見出しと版、426 の答えを読む誤り | コードは設計書のまま。誤りの名前は `Err<コード>` の形（`ErrPCOffline` と同じ） |
