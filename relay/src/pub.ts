@@ -8,16 +8,43 @@ import { mapRequestSchema } from "./schemas/pub";
 // 応答は1MiB以下（設計書「公開中のプロジェクトの一覧を取る」の最大サイズ）
 const maxListBytes = 1_048_576;
 
+const maxMapBytes = 1_048_576;
 // 要求の本文は合言葉だけなので 1KiB までにする（作業役の案（人の確認待ち、#89））
 const maxMapRequestBytes = 1024;
 
 const mapPattern = new URLPattern({ pathname: "/pub/maps/:slug" });
 const imagePattern = new URLPattern({ pathname: "/pub/images/:slug/:image_hash" });
 
-// マップの答え。置いた map_json は PC が1MiB以下の本文で置いたものの一部なので、答えも1MiBを超えない（設計書の最大サイズ）
+// Durable Object を呼ぶ。届かなければ FAILED にする（作業役の案（人の確認待ち、#89））
+async function callHub<T>(call: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
+  try {
+    return await call();
+  } catch {
+    return { ok: false, code: "FAILED" };
+  }
+}
+
+// マップの答え。応答は1MiB以下（設計書「マップの情報を取る」の最大サイズ）で、超えれば FAILED（作業役の案（人の確認待ち、#89））
+function parseMap(mapJson: string): unknown {
+  try {
+    return JSON.parse(mapJson);
+  } catch {
+    return undefined;
+  }
+}
+
 function mapResponse(map: ViewerMap): Response {
-  const value: unknown = JSON.parse(map.mapJson);
-  return jsonResponse({ map: value });
+  const value = parseMap(map.mapJson);
+  if (value === undefined) {
+    logEvent({ type: "get_map", code: "FAILED" });
+    return errorResponse("FAILED");
+  }
+  const body = { map: value };
+  if (new TextEncoder().encode(JSON.stringify(body)).byteLength > maxMapBytes) {
+    logEvent({ type: "get_map", code: "FAILED" });
+    return errorResponse("FAILED");
+  }
+  return jsonResponse(body);
 }
 
 // 合言葉の要るプロジェクトの照合（設計書「マップの情報を取る」の検査順の、合言葉の要否・止める期限・照合）。
@@ -40,26 +67,19 @@ async function verifyPassphrase(
     return errorResponse("RATE_LIMITED");
   }
   const matched = await passphraseMatches(passphrase, map.passphrase);
-  const verdict = await env.RELAY.getByName(env.PC_ID).recordPassphraseAttempt({
-    slug: input.slug,
-    clientKey: input.key,
-    matched,
-    now: Date.now(),
-  });
-  if (verdict !== "matched") {
-    logEvent({ type: "get_map", code: verdict });
-    return errorResponse(verdict);
+  const recorded = await callHub(() =>
+    env.RELAY.getByName(env.PC_ID).recordPassphraseAttempt({
+      slug: input.slug,
+      clientKey: input.key,
+      matched,
+      now: Date.now(),
+    }),
+  );
+  if (!recorded.ok) {
+    logEvent({ type: "get_map", code: recorded.code });
+    return errorResponse(recorded.code);
   }
   return mapResponse(map);
-}
-
-// Durable Object から見る人の向けの公開の情報を取る。届かなければ FAILED（作業役の案（人の確認待ち、#89））
-async function findMap(env: Env, slug: string, key: string): Promise<HubResult<ViewerMap>> {
-  try {
-    return await env.RELAY.getByName(env.PC_ID).findViewerMap(slug, key, Date.now());
-  } catch {
-    return { ok: false, code: "FAILED" };
-  }
 }
 
 // POST /pub/maps/{slug}。検査順は設計書のとおり、slug の有無、合言葉の要否、見る人の住所の止める期限、合言葉の照合の順にする。
@@ -72,7 +92,7 @@ async function handleGetMap(request: Request, env: Env, rawSlug: string): Promis
   }
   const read = await readJson(request, maxMapRequestBytes);
   const key = await clientKey(request);
-  const result = await findMap(env, slug.data, key);
+  const result = await callHub(() => env.RELAY.getByName(env.PC_ID).findViewerMap(slug.data, key, Date.now()));
   if (!result.ok) {
     return errorResponse(result.code);
   }
@@ -94,7 +114,7 @@ async function handleGetImage(env: Env, rawSlug: string, rawHash: string): Promi
   if (!slug.success || !imageHash.success) {
     return errorResponse("NOT_FOUND");
   }
-  const result = await env.RELAY.getByName(env.PC_ID).findImage(slug.data, imageHash.data);
+  const result = await callHub(() => env.RELAY.getByName(env.PC_ID).findImage(slug.data, imageHash.data));
   if (!result.ok) {
     return errorResponse(result.code);
   }

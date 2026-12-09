@@ -10,7 +10,7 @@ import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } f
 import type { PutMapRequest } from "./schemas/pc-publish";
 import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
-import type { PassphraseAttemptInput, PassphraseVerdict, PublicMapSummaryRow, ViewerMap } from "./store/publish";
+import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
   deleteMapInTransaction,
   findPublicImage,
@@ -52,7 +52,7 @@ const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pair
 export type PairInput = { code: string; name: string; tokenHash: string };
 
 // 窓口が一覧の行・見る人の公開の情報の型を store/ から直に import しないよう、ここから書き出す
-export type { PassphraseVerdict, PublicMapSummaryRow, ViewerMap };
+export type { PublicMapSummaryRow, ViewerMap };
 
 // 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
@@ -274,16 +274,26 @@ export class PcRelay extends DurableObject<Env> {
     }
   }
 
-  // 合言葉の照合の結果を記録し、通すか・間違いか・止めているかを返す（store/publish.ts の recordPassphraseAttemptInTransaction）
-  recordPassphraseAttempt(input: PassphraseAttemptInput): PassphraseVerdict {
+  // 合言葉の照合の結果を記録する（store/publish.ts の recordPassphraseAttemptInTransaction）。通すなら ok、間違いなら
+  // WRONG_PASSPHRASE、止めているなら RATE_LIMITED、記録できなければ FAILED を返す
+  recordPassphraseAttempt(input: PassphraseAttemptInput): HubResult<Record<string, never>> {
     const { sql } = this.ctx.storage;
-    return this.ctx.storage.transactionSync(() => recordPassphraseAttemptInTransaction(sql, input));
+    try {
+      const verdict = this.ctx.storage.transactionSync(() => recordPassphraseAttemptInTransaction(sql, input));
+      return verdict === "matched" ? { ok: true, value: {} } : { ok: false, code: verdict };
+    } catch {
+      return { ok: false, code: "FAILED" };
+    }
   }
 
-  // 公開ページの画像の本体（設計書「公開ページの画像を取る」）。無ければ NOT_FOUND
+  // 公開ページの画像の本体（設計書「公開ページの画像を取る」）。無ければ NOT_FOUND、読めなければ FAILED
   findImage(slug: string, imageHash: string): HubResult<ArrayBuffer> {
-    const bytes = findPublicImage(this.ctx.storage.sql, slug, imageHash);
-    return bytes === undefined ? { ok: false, code: "NOT_FOUND" } : { ok: true, value: bytes };
+    try {
+      const bytes = findPublicImage(this.ctx.storage.sql, slug, imageHash);
+      return bytes === undefined ? { ok: false, code: "NOT_FOUND" } : { ok: true, value: bytes };
+    } catch {
+      return { ok: false, code: "FAILED" };
+    }
   }
 
   // 検査順は設計書のとおり、hello の形、pc_id の一致、protocol_version の一致の順にする。

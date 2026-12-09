@@ -246,3 +246,61 @@ describe("POST /pub/maps/{slug} の合言葉の間違いの記録", () => {
     expect(response.status).toBe(405);
   });
 });
+
+// 窓口を通さずに、誰でも見られる公開の情報を map_json のまま置く（PC からは置けない大きさと壊れた値を置くため）
+async function putRawLinkMap(slug: string, mapJson: string): Promise<void> {
+  await runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) => {
+    state.storage.sql.exec(
+      `INSERT INTO relay_public_maps (slug, pc_id, revision, viewer, passphrase_json, map_json, updated_at)
+       VALUES (?, ?, 1, 'link', NULL, ?, 0)`,
+      slug,
+      env.PC_ID,
+      mapJson,
+    );
+  });
+}
+
+// 答えの全体（{"map":…}）が bytes バイトになる map_json
+function mapJsonForBytes(bytes: number): string {
+  const empty = JSON.stringify({ map: { name: "", videos: [] } });
+  return JSON.stringify({ name: "a".repeat(bytes - new TextEncoder().encode(empty).byteLength), videos: [] });
+}
+
+describe("POST /pub/maps/{slug} の答えの上限と並べて送ったとき", () => {
+  it.each([
+    { name: "答えがちょうど1MiBなら返す", bytes: 1_048_576, wantStatus: 200 },
+    { name: "答えが1MiBを1バイト超えるなら FAILED を返す", bytes: 1_048_577, wantStatus: 400 },
+  ])("$name", async ({ bytes, wantStatus }) => {
+    const slug = newSlug();
+    await putRawLinkMap(slug, mapJsonForBytes(bytes));
+    const response = await getMap(slug, {});
+    expect(response.status).toBe(wantStatus);
+    const body = await response.text();
+    if (wantStatus === 200) {
+      expect(new TextEncoder().encode(body).byteLength).toBe(bytes);
+    } else {
+      expect(JSON.parse(body)).toStrictEqual({ code: "FAILED" });
+    }
+  });
+
+  it("置いた map_json を読めなければ FAILED を返す", async () => {
+    const slug = newSlug();
+    await putRawLinkMap(slug, "壊れた map_json");
+    await expectAnswer(await getMap(slug, {}), 400, { code: "FAILED" });
+  });
+
+  it("同じ住所から違う合言葉を10回並べて送っても、通る間違いは4回までで、5回目で止める", async () => {
+    const slug = newSlug();
+    await putMap(slug, "passphrase");
+    const responses = await Promise.all(Array.from({ length: 10 }, () => getMap(slug, { passphrase: "wrongwrong22" })));
+    const statuses = responses.map((response) => response.status);
+    expect(statuses.filter((status) => status === 403)).toHaveLength(4);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(6);
+    const row = await runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) => {
+      return state.storage.sql
+        .exec<{ failed_count: number }>("SELECT failed_count FROM relay_passphrase_attempts WHERE slug = ?", slug)
+        .toArray()[0];
+    });
+    expect(row?.failed_count).toBe(5);
+  });
+});
