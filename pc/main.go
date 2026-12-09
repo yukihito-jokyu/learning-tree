@@ -62,7 +62,7 @@ const (
 	credentialService = "learning-tree"
 	// youtubeTimeout は、Google の OAuth と YouTube Data API の1回の答えを待つ上限。ブラウザーで許可を待つ長さとは別。
 	youtubeTimeout = 30 * time.Second
-	// publicMapTimeout は、取り次ぎ役に公開の情報か画像を置く1回の答えを待つ上限（作業役の案（人の確認待ち、#86））。
+	// publicMapTimeout は、取り次ぎ役に公開の情報か画像を置く1回の答えを待つ上限（人が決めた（2026-12-09、PR #253 の質問で答えた））。
 	// 過ぎたら結果が分からないとして、同じ revision で送り直す（回復「公開の情報を置く答えが届かなかった」）。
 	publicMapTimeout = 30 * time.Second
 

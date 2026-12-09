@@ -69,7 +69,7 @@ function isFirstPublish(state: string): boolean {
 
 // Web公開の管理の、選んだプロジェクトの欄の判断（publish/ui.md の「Web公開の管理」）。載せる範囲・見られる人の値、送る前の
 // 検査、公開の確かめのモーダル、作った合言葉を1度だけ示すこと、誤りの Banner を持つ。
-// 「公開する」は確かめのモーダル（やめるに先に移る）の後に、「反映する」と合言葉の「作り直す」はすぐに送る（作業役の案（人の確認待ち、#86））
+// 「公開する」は確かめのモーダル（やめるに先に移る）の後に、「反映する」と合言葉の「作り直す」はすぐに送る（人が決めた（2026-12-09、PR #253 の質問で答えた））
 export function usePublishPanel({ publication }: PublishPanelOptions) {
   const mutation = usePublishPublicationMutation();
   const videos = useQuery(videoListQueryOptions(publication.projectId));
