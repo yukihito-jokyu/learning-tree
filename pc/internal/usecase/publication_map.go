@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sync"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
@@ -19,6 +20,31 @@ type PublicMapClients struct {
 	Maps        PublicMapClient
 	Credentials PublicMapCredentials
 	Images      ImageClient
+	// Turn は、取り次ぎ役の公開の情報を置く・消す順番。公開の処理役・30日後の掃除・プロジェクトの削除で同じものを使う
+	Turn *PublicMapTurn
+}
+
+// maxPublicMapRevision は、取り次ぎ役が数として正しく受ける最大の revision（JavaScript の Number.MAX_SAFE_INTEGER）。
+// プロジェクトの削除で取り次ぎ役が STALE を返したときに、この版で消し直す（作業役の案（人の確認待ち、#86））。
+const maxPublicMapRevision int64 = 1<<53 - 1
+
+// PublicMapTurn は、取り次ぎ役の公開の情報を置く・消す流れを1本ずつにする順番（PR #253 の見直しの指摘）。公開の処理役と
+// 30日後の掃除とプロジェクトの削除は別の流れで動くので、同じ次の revision を取り合って、取り次ぎ役と記録が食い違わないよう、
+// revision を読んでから記録をコミットするまでを、この順番の中で行う。アプリに1つだけ置く（作業役の案（人の確認待ち、#86））。
+type PublicMapTurn struct {
+	mu sync.Mutex
+}
+
+// Exclusive は、順番が来るまで待ってから fn を呼ぶ。t が nil なら待たずに呼ぶ（順番の要らないテストのため）。
+func (t *PublicMapTurn) Exclusive(fn func() error) error {
+	if t == nil {
+		return fn()
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return fn()
 }
 
 // mapEntry は、公開の情報に載せる動画1本と、載せる YouTube の動画・題・内容の版。

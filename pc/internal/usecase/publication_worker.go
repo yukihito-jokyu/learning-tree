@@ -104,10 +104,24 @@ func (w *PublicationWorker) AdvanceAll(ctx context.Context) error {
 
 	var errs []error
 
-	for _, pub := range pubs {
-		if pub.InProgress() {
-			errs = append(errs, w.advanceOne(ctx, pub))
+	for _, listed := range pubs {
+		if !listed.InProgress() {
+			continue
 		}
+
+		// 掃除と削除と同じ次の revision を取り合わないよう、順番の中で読み直してから進める
+		errs = append(errs, w.clients.Turn.Exclusive(func() error {
+			pub, findErr := w.records.Publications.FindByProject(ctx, listed.ProjectID())
+			if findErr != nil {
+				return fmt.Errorf("find publication: %w", findErr)
+			}
+
+			if !pub.InProgress() {
+				return nil
+			}
+
+			return w.advanceOne(ctx, pub)
+		}))
 	}
 
 	return errors.Join(errs...)

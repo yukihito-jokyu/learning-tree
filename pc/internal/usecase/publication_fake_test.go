@@ -239,6 +239,11 @@ type fakePublicMapClient struct {
 	deleted []int64 // DeleteMap に渡した revision
 	putErr  error   // 設定すると PutMap がこのエラーを返す
 	err     error   // 設定すると全メソッドがこのエラーを返す
+	// entered と release を設定すると、1回目の PutMap は entered を閉じてから release を待つ（並んだ流れを止めて見るため）
+	entered, release chan struct{}
+	blocked          bool
+	deleteStale      int    // DeleteMap が先にこの回数だけ ErrPublicMapStale を返す
+	onDelete         func() // 設定すると DeleteMap が消した後に呼ぶ（消している間に記録が変わるのを見るため）
 }
 
 func (c *fakePublicMapClient) PutImage(
@@ -260,6 +265,13 @@ func (c *fakePublicMapClient) PutMap(
 	_ context.Context, _ *relaycredential.Credential, _ publication.Slug, m PublicMap,
 ) error {
 	c.mu.Lock()
+	if c.release != nil && !c.blocked {
+		c.blocked = true
+		c.mu.Unlock()
+		close(c.entered)
+		<-c.release
+		c.mu.Lock()
+	}
 	defer c.mu.Unlock()
 
 	if c.err != nil {
@@ -286,6 +298,16 @@ func (c *fakePublicMapClient) DeleteMap(
 	}
 
 	c.deleted = append(c.deleted, revision)
+
+	if c.deleteStale > 0 {
+		c.deleteStale--
+
+		return ErrPublicMapStale
+	}
+
+	if c.onDelete != nil {
+		c.onDelete()
+	}
 
 	return nil
 }

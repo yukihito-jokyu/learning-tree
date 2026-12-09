@@ -388,11 +388,13 @@ func prepare(
 		app.Browser.OpenURL,
 	)
 	publicationRepo := sqlite.NewPublicationRepository(db)
-	// 取り次ぎ役に公開の情報と画像を置く。答えを待つ長さを publicMapTimeout で区切る
+	// 取り次ぎ役に公開の情報と画像を置く。答えを待つ長さを publicMapTimeout で区切る。公開の処理役・30日後の掃除・
+	// プロジェクトの削除は、同じ順番（Turn）で1本ずつ置く・消す
 	publicMaps := usecase.PublicMapClients{
 		Maps:        relay.NewPublicMapClient(&http.Client{Timeout: publicMapTimeout}),
 		Credentials: credentials,
 		Images:      commands,
+		Turn:        &usecase.PublicMapTurn{},
 	}
 	// 公開の処理役。run の依頼が全て完了したら、画像と公開の情報を取り次ぎ役に置き、公開中にする
 	publisher := usecase.NewPublicationWorker(
@@ -472,7 +474,7 @@ func prepare(
 			TTS:      tts,
 			Voicevox: voicevoxClient,
 			// 公開中のプロジェクトを削除するときに、取り次ぎ役の公開の情報を消す
-			Relay: usecase.ProjectRelay{Maps: publicMaps.Maps, Credentials: credentials},
+			Relay: usecase.ProjectRelay{Maps: publicMaps.Maps, Credentials: credentials, Turn: publicMaps.Turn},
 		},
 		sqlite.NewTxManager(db),
 	)
