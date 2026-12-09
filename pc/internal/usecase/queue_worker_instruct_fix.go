@@ -52,7 +52,7 @@ func (w *QueueWorker) runInstructFix(ctx context.Context, shutdown <-chan struct
 // deckVoice は、指示で直したデッキのシーンごとの声の記録（motion.voice）を読み、全てのシーンが同じ声なら、完了にするときに
 // 動画へ記録する声として返す（指示そのものは声を変えないが、作成の AI が deck_voice で作り直した声は記録に合わせる）。
 // 読めないか、声の記録が無いシーンがあるか、声がシーンでそろっていなければ、ログに残して nil を返す（前の記録のまま）。
-// そろっていないときの扱いは作業役の案（人の確認待ち、#64）。
+// そろっていないときの扱いは人が決めた（2026-12-09、PR #246 の質問で答えた）。
 func (w *QueueWorker) deckVoice(ctx context.Context, id request.ID, folder string) *voice.Selection {
 	voices, err := w.clients.Decks.NarrationVoices(ctx, folder)
 	if err != nil {
