@@ -86,9 +86,15 @@ func failedNotice(name string) string {
 }
 
 // deleteFailedNotice は、公開をやめるときに取り次ぎ役の公開の情報を消せなかったときに学習者に知らせる文（公開の設計の回復
-// 「…stoppingで公開の情報の削除の答えが届かなかった」の「取り次ぎ役につながったら続けます」。文は作業役の案（人の確認待ち、#87））。
+// 「…stoppingで公開の情報の削除の答えが届かなかった」の「取り次ぎ役につながったら続けます」。文は人が決めた（2026-12-09、PR #257 の質問で答えた））。
 func deleteFailedNotice(name string) string {
 	return fmt.Sprintf("「%s」の公開の情報を取り次ぎ役から消せませんでした。取り次ぎ役につながったら続けます。", name)
+}
+
+// unauthorizedNotice は、取り次ぎ役が PC の鍵が合わないと断ったときに学習者に知らせる文。置くときも消すときも同じ文にし、
+// 鍵を作り直すまで待つ（人が決めた（2026-12-09、PR #257 の質問で答えた））。
+func unauthorizedNotice(name string) string {
+	return fmt.Sprintf("取り次ぎ役の鍵が合わないため、「%s」の公開の情報を送れません。配備の命令で鍵を作り直してください。直したら続けます。", name)
 }
 
 // Advance は、公開の処理を後で進めるよう頼んで、すぐ戻る。何度呼んでも、まだ見ていない頼みは1つにまとめる。
@@ -202,14 +208,20 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 	return nil
 }
 
-// advanceStopping は、公開をやめている pub の公開の情報を取り次ぎ役から消し（何度送っても同じ結果なので、見るたびに送る）、
-// 1つのトランザクションで、run に非公開にする依頼の無い限定公開のアップロードに依頼を足すか、run の依頼が全て完了していれば遷移
-// 「stopping → unpublished（公開をやめ終えた）」で公開していないにして最後に反映した一覧を消す。取り次ぎ役の資格情報が無く、
-// 公開の情報を一度も置いていなければ（置いた版が 0。まだ配備していないまま公開しようとした）、消すものが無いので消さずに進める
-// （作業役の案（人の確認待ち、#87））。置いたことがあれば、資格情報が戻るまで公開をやめているのままにする。
+// advanceStopping は、公開をやめている pub を進める。まず1つのトランザクションで、run に非公開にする依頼の無い限定公開の
+// アップロードに依頼を足す（取り次ぎ役につながらなくても、後から上げ終えた動画を非公開にするため）。次に公開の情報を取り次ぎ役から
+// 消し（何度送っても同じ結果なので、見るたびに送る）、消せて run の依頼が全て完了していれば、遷移「stopping → unpublished（公開を
+// やめ終えた）」で公開していないにして最後に反映した一覧を消す（見直しの案。人が決めた（2026-12-09、PR #257 の質問で答えた））。
+// 取り次ぎ役の資格情報が無く、今の公開でまだ公開の情報を置けていなければ（最後に反映した時刻が空）、今回は何も載せていないので
+// 消さずに進める（人が決めた（2026-12-09、PR #257 の質問で答えた））。置けていれば、資格情報が戻るまで公開をやめているのままにする。
+// 鍵が合わないと断られたときも、鍵を作り直すまで公開をやめているのままにする。
 func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publication.Publication) error {
+	if err := w.enqueueMissingHides(ctx, pub); err != nil {
+		return err
+	}
+
 	revision, err := deletePublicMap(ctx, w.clients.Maps, w.clients.Credentials, pub)
-	if errors.Is(err, relaycredential.ErrNotFound) && pub.MapRevision() == 0 {
+	if errors.Is(err, relaycredential.ErrNotFound) && pub.LastReflectedAt().IsZero() {
 		revision, err = pub.MapRevision(), nil
 	}
 
@@ -217,28 +229,12 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 		return err
 	}
 
-	var created int
-
 	finished := false
 
 	err = w.tx.Do(ctx, func(ctx context.Context) error {
-		current, findErr := w.records.Publications.FindByProject(ctx, pub.ProjectID())
-		if findErr != nil {
-			return fmt.Errorf("find publication: %w", findErr)
-		}
-
-		// 消している間に、もう一度「公開をやめる」が押されて run が替わっていたら、今の run で見直すのを待つ
-		if !current.Stopping() || current.RunID() != pub.RunID() {
-			return nil
-		}
-
-		var hideErr error
-
-		created, hideErr = enqueueStopHides(ctx, stopHideRecords{
-			requests: w.records.Requests, uploads: w.records.Uploads, videos: w.records.Videos,
-		}, current, w.now())
-		if hideErr != nil || created > 0 {
-			return hideErr
+		current, ok, findErr := w.stillStopping(ctx, pub)
+		if findErr != nil || !ok {
+			return findErr
 		}
 
 		finished, findErr = w.finishStopping(ctx, current, revision)
@@ -249,16 +245,53 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 		return err
 	}
 
-	if created > 0 {
-		w.notifier.QueueChanged(ctx, "")
-		w.queue.Wake()
-	}
-
 	if finished {
 		w.notifier.PublicationChanged(ctx, pub.ProjectID().String())
 	}
 
 	return nil
+}
+
+// enqueueMissingHides は、1つのトランザクションで、公開をやめている pub の run に非公開にする依頼の無い限定公開のアップロードに
+// 依頼を足し、足したら作成キューを起こす。
+func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *publication.Publication) error {
+	var created int
+
+	err := w.tx.Do(ctx, func(ctx context.Context) error {
+		current, ok, err := w.stillStopping(ctx, pub)
+		if err != nil || !ok {
+			return err
+		}
+
+		created, err = enqueueStopHides(ctx, stopHideRecords{
+			requests: w.records.Requests, uploads: w.records.Uploads, videos: w.records.Videos,
+		}, current, w.now())
+
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	if created > 0 {
+		w.notifier.QueueChanged(ctx, "")
+		w.queue.Wake()
+	}
+
+	return nil
+}
+
+// stillStopping は、トランザクションの中で pub を読み直し、読み直した公開と、まだ同じ run で公開をやめているかを返す（消している
+// 間に、もう一度「公開をやめる」が押されて run が替わっていたら、今の run で見直すのを待つ）。
+func (w *PublicationWorker) stillStopping(
+	ctx context.Context, pub *publication.Publication,
+) (*publication.Publication, bool, error) {
+	current, err := w.records.Publications.FindByProject(ctx, pub.ProjectID())
+	if err != nil {
+		return nil, false, fmt.Errorf("find publication: %w", err)
+	}
+
+	return current, current.Stopping() && current.RunID() == pub.RunID(), nil
 }
 
 // finishStopping は、トランザクションの中で、公開をやめている pub の run の依頼が全て完了していれば、公開の情報を revision で
@@ -306,7 +339,11 @@ func (w *PublicationWorker) report(ctx context.Context, listed *publication.Publ
 	}
 
 	message := failedNotice(name)
-	if listed.Stopping() {
+
+	switch {
+	case errors.Is(err, ErrPublicMapUnauthorized):
+		message = unauthorizedNotice(name)
+	case listed.Stopping():
 		message = deleteFailedNotice(name)
 	}
 

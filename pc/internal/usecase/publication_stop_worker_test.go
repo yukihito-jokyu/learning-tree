@@ -24,16 +24,20 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 		hide request.State
 		// stillUnlisted は、非公開にする依頼が完了しても記録が限定公開のまま（YouTube に動画が無かった）か
 		stillUnlisted bool
-		maps          *fakePublicMapClient
-		noCredential  bool
-		// neverPut は、公開の情報を一度も置いていない（置いた版が 0）か
-		neverPut     bool
+		// outsideHide は run の外の uploaded0001 を非公開にする依頼の状態（空なら入れない。上げ終えた後の取り消しや30日後の掃除が入れる）
+		outsideHide  request.State
+		maps         *fakePublicMapClient
+		noCredential bool
+		// notReflected は、今の公開でまだ公開の情報を置けていない（最後に反映した時刻が空）か。置いた版は前の公開の 3 のまま
+		notReflected bool
 		wantDeleted  []int64
 		wantState    publication.State
 		wantRevision int64
 		wantHidden   []youtubeupload.ID
 		wantErr      bool
 		wantNotices  []string
+		// wantAdopted は、run の外の非公開にする依頼を今の run に移すか
+		wantAdopted bool
 	}{
 		{
 			name:         "非公開にする依頼が全て完了し、消せたら公開していないにする",
@@ -87,15 +91,32 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 			wantRevision:  4,
 		},
 		{
-			name: "公開の情報を置いたことがあるのに資格情報が無ければ、公開をやめているのままエラーを返し、知らせる",
+			name: "今の公開で公開の情報を置いたのに資格情報が無ければ、公開をやめているのままエラーを返し、知らせる",
 			hide: request.StateDone, maps: &fakePublicMapClient{}, noCredential: true,
 			wantState: publication.StateStopping, wantRevision: 3, wantErr: true,
 			wantNotices: []string{deleteFailedNotice("Go")},
 		},
 		{
-			name: "公開の情報を一度も置いていない（取り次ぎ役をまだ配備していない）なら、消すものが無いのでやめ終える",
-			hide: request.StateDone, maps: &fakePublicMapClient{}, noCredential: true, neverPut: true,
-			wantState: publication.StateUnpublished,
+			name: "一度公開してやめた後、資格情報が無いままもう一度公開して止まったなら、今回は何も置いていないのでやめ終える",
+			hide: request.StateDone, maps: &fakePublicMapClient{}, noCredential: true, notReflected: true,
+			wantState: publication.StateUnpublished, wantRevision: 3,
+		},
+		{
+			name: "取り次ぎ役が鍵が合わないと断れば、公開をやめているのままエラーを返し、鍵を作り直すよう知らせる",
+			hide: request.StateDone, maps: &fakePublicMapClient{err: errUnauthorized},
+			wantState: publication.StateStopping, wantRevision: 3, wantErr: true,
+			wantNotices: []string{unauthorizedNotice("Go")},
+		},
+		{
+			name: "消せなくても、run に非公開にする依頼の無い限定公開のアップロードには非公開にする依頼を足す",
+			maps: &fakePublicMapClient{err: errFake}, wantState: publication.StateStopping, wantRevision: 3,
+			wantHidden: []youtubeupload.ID{"uploaded0001"}, wantErr: true,
+			wantNotices: []string{deleteFailedNotice("Go")},
+		},
+		{
+			name:        "run の外に待ちの非公開にする依頼があれば、重ねずに今の run に移し、終わるまでやめ終えない",
+			outsideHide: request.StateWaiting, maps: &fakePublicMapClient{}, wantDeleted: []int64{4},
+			wantState: publication.StateStopping, wantRevision: 3, wantAdopted: true,
 		},
 	}
 
@@ -106,7 +127,12 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 			f := newPublishFixture()
 			f.prepareStopping(tt.hide, tt.stillUnlisted)
 
-			w := newStoppingWorker(f, tt.maps, tt.noCredential, tt.neverPut)
+			var outside *request.Request
+			if tt.outsideHide != "" {
+				outside = f.addHide("", "uploaded0001", tt.outsideHide)
+			}
+
+			w := newStoppingWorker(f, tt.maps, tt.noCredential, tt.notReflected)
 
 			before := len(f.requests.requests)
 
@@ -128,6 +154,7 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 			}
 
 			checkUnpublishHides(t, f, "run-2", before, tt.wantHidden)
+			checkAdopted(t, f, outside, tt.wantAdopted)
 
 			wantWoken := min(len(tt.wantHidden), 1)
 			if f.queue.count() != wantWoken || f.notifier.queueChangedCount() != wantWoken {
@@ -159,19 +186,33 @@ func (f *publishFixture) prepareStopping(hide request.State, stillUnlisted bool)
 	}
 }
 
-// TestPublicationWorker_UnpublishEscapesStuckPublish は、STALE でない失敗が続いて準備中のまま進めない公開から、「公開をやめる」で
-// 抜けられることを確かめる（設計書の遷移「preparing → stopping（公開をやめる）」。#87 に引き継ぐことは人が決めた（2026-12-09、
+// TestPublicationWorker_UnpublishEscapesStuckPublish は、STALE でない失敗が続いて準備中・反映中のまま進めない公開から、「公開を
+// やめる」で抜けられることを確かめる（設計書の遷移「preparing → stopping（公開をやめる）」「updating → stopping（公開をやめる）」。#87 に引き継ぐことは人が決めた（2026-12-09、
 // PR #253 の見直しで答えた））。
 func TestPublicationWorker_UnpublishEscapesStuckPublish(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name   string
-		states []request.State // run-1 の依頼の状態
+		state  publication.State // 止まっている状態
+		states []request.State   // run-1 の依頼の状態
 		putErr error
+		// wantDeleted は消した版（反映中は前に置いた版 2 の次）
+		wantDeleted []int64
 	}{
-		{name: "run の依頼が失敗のまま残っている", states: []request.State{request.StateDone, request.StateFailed}},
-		{name: "取り次ぎ役が公開の情報を FAILED で断り続ける", states: []request.State{request.StateDone}, putErr: errFake},
+		{
+			name: "準備中で run の依頼が失敗のまま残っている", state: publication.StatePreparing,
+			states: []request.State{request.StateDone, request.StateFailed}, wantDeleted: []int64{1},
+		},
+		{
+			name: "準備中で取り次ぎ役が公開の情報を FAILED で断り続ける", state: publication.StatePreparing,
+			states: []request.State{request.StateDone}, putErr: errFake, wantDeleted: []int64{1},
+		},
+		{
+			name:  "反映中で run の依頼が失敗のまま残っている（公開の情報を版 2 で置き、最後に反映した一覧がある）",
+			state: publication.StateUpdating, states: []request.State{request.StateDone, request.StateFailed},
+			wantDeleted: []int64{3},
+		},
 	}
 
 	for _, tt := range tests {
@@ -179,13 +220,13 @@ func TestPublicationWorker_UnpublishEscapesStuckPublish(t *testing.T) {
 			t.Parallel()
 
 			f := newPublishFixture()
-			f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
+			f.prepareStuck(tt.state)
 			f.addRunRequests("run-1", tt.states)
 
 			maps := &fakePublicMapClient{putErr: tt.putErr}
 			w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
 
-			checkStuck(t, f, w, tt.putErr != nil)
+			checkStuck(t, f, w, tt.state, tt.putErr != nil)
 
 			out, err := f.usecase().
 				Unpublish(t.Context(), UnpublishPublicationInput{ProjectID: f.project.ID().String()})
@@ -201,8 +242,10 @@ func TestPublicationWorker_UnpublishEscapesStuckPublish(t *testing.T) {
 			}
 
 			pub := f.publications.find(f.project.ID())
-			if pub.State() != publication.StateUnpublished || len(maps.deleted) == 0 {
-				t.Errorf("状態 = %s・消した版 = %v, want unpublished・消した", pub.State(), maps.deleted)
+			if pub.State() != publication.StateUnpublished || !slices.Equal(maps.deleted, tt.wantDeleted) ||
+				len(f.publications.published[f.project.ID()]) != 0 {
+				t.Errorf("状態 = %s・消した版 = %v・最後に反映した一覧 = %+v, want unpublished・%v・空",
+					pub.State(), maps.deleted, f.publications.published[f.project.ID()], tt.wantDeleted)
 			}
 		})
 	}
@@ -304,26 +347,48 @@ func checkStopped(t *testing.T, f *publishFixture, wantState publication.State, 
 	}
 }
 
-// checkStuck は、処理役が進めても準備中のまま進めないこと（置けなかったときだけ誤りを返す）を確かめる。
-func checkStuck(t *testing.T, f *publishFixture, w *PublicationWorker, wantErr bool) {
+// checkStuck は、処理役が進めても state のまま進めないこと（置けなかったときだけ誤りを返す）を確かめる。
+func checkStuck(t *testing.T, f *publishFixture, w *PublicationWorker, state publication.State, wantErr bool) {
 	t.Helper()
 
 	if err := w.AdvanceAll(t.Context()); (err != nil) != wantErr {
 		t.Fatalf("AdvanceAll error = %v, want 置けなかったときだけ誤り", err)
 	}
 
-	if pub := f.publications.find(f.project.ID()); pub.State() != publication.StatePreparing {
-		t.Fatalf("状態 = %s, want 準備中のまま進めない", pub.State())
+	if pub := f.publications.find(f.project.ID()); pub.State() != state {
+		t.Fatalf("状態 = %s, want %s のまま進めない", pub.State(), state)
 	}
 }
 
-// newStoppingWorker は、公開をやめている途中の f を見る処理役を作る。noCredential なら取り次ぎ役の資格情報を無くし、neverPut なら
-// 公開の情報を一度も置いていないことにする（置いた版を 0 にする）。
-func newStoppingWorker(f *publishFixture, maps *fakePublicMapClient, noCredential, neverPut bool) *PublicationWorker {
-	if neverPut {
+// prepareStuck は、run-1 で state（準備中か反映中）にする。反映中なら、前の公開で公開の情報を版 2 で置き、上げ済みの動画を
+// 最後に反映した一覧に載せておく。
+func (f *publishFixture) prepareStuck(state publication.State) {
+	if state == publication.StatePreparing {
+		f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
+
+		return
+	}
+
+	f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+		ProjectID: f.project.ID(), State: state, Scope: publication.ScopeAll, Viewer: publication.ViewerLink,
+		Slug: "abcdefghijkl", RunID: "run-1", MapRevision: 2, LastReflectedAt: publishNow,
+	})}
+	f.publications.published = map[project.ID][]publication.PublishedVideo{f.project.ID(): {
+		{VideoID: f.uploaded.ID(), YouTubeVideoID: "uploaded0001", Title: "select", ContentRevision: 2},
+	}}
+}
+
+// newStoppingWorker は、公開をやめている途中の f を見る処理役を作る。noCredential なら取り次ぎ役の資格情報を無くし、notReflected
+// なら今の公開でまだ公開の情報を置けていないことにする（最後に反映した時刻を空にし、置いた版は前の公開の 3 のままにする）。
+func newStoppingWorker(
+	f *publishFixture,
+	maps *fakePublicMapClient,
+	noCredential, notReflected bool,
+) *PublicationWorker {
+	if notReflected {
 		f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
 			ProjectID: f.project.ID(), State: publication.StateStopping, Scope: publication.ScopeAll,
-			Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-2",
+			Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-2", MapRevision: 3,
 		})}
 	}
 
@@ -333,4 +398,20 @@ func newStoppingWorker(f *publishFixture, maps *fakePublicMapClient, noCredentia
 	}
 
 	return w
+}
+
+// checkAdopted は、run の外の非公開にする依頼 outside（nil なら見ない）を、wantAdopted のときだけ今の run（run-2）に移したことを
+// 確かめる。
+func checkAdopted(t *testing.T, f *publishFixture, outside *request.Request, wantAdopted bool) {
+	t.Helper()
+
+	if outside == nil {
+		return
+	}
+
+	for _, rr := range f.requests.requests {
+		if rr.request.ID() == outside.ID() && (rr.run == "run-2") != wantAdopted {
+			t.Errorf("run の外の非公開にする依頼の run = %q, want 移す %v", rr.run, wantAdopted)
+		}
+	}
 }

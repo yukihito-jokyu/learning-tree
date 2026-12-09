@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -350,6 +351,9 @@ func (r *fakePublishRequests) inRun(run publication.RunID) []*request.Request {
 }
 
 // fakePublicMapClient は、取り次ぎ役の公開の情報のつなぎの手書きの差し替え。
+// errUnauthorized は、取り次ぎ役が PC の鍵が合わないと断った（401 の UNAUTHORIZED）ときに PublicMapClient が返す誤り。
+var errUnauthorized = fmt.Errorf("%w: status 401", ErrPublicMapUnauthorized)
+
 type fakePublicMapClient struct {
 	mu      sync.Mutex
 	images  int

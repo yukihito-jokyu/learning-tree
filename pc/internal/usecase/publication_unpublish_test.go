@@ -163,7 +163,7 @@ func TestPublicationUsecase_UnpublishRejected(t *testing.T) {
 func withPublicationState(f *publishFixture, state publication.State, run publication.RunID) *publication.Publication {
 	return publication.Reconstruct(publication.Record{
 		ProjectID: f.project.ID(), State: state, Scope: publication.ScopeAll, Viewer: publication.ViewerLink,
-		Slug: "abcdefghijkl", RunID: run, MapRevision: 3,
+		Slug: "abcdefghijkl", RunID: run, MapRevision: 3, LastReflectedAt: publishNow,
 	})
 }
 

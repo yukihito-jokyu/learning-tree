@@ -105,7 +105,7 @@ func (uc *PublicationUsecase) stop(ctx context.Context, id project.ID) (*publica
 
 // stopRequests は、公開をやめた pub のプロジェクトの YouTube の依頼を片付け、取り消した本数を返す（呼び手のトランザクションの中で呼ぶ）。
 //   - 待ちと失敗の依頼は取り消す（設計書の「待ちの公開の依頼は取り消した」。失敗も取り消すのは、公開をやめた後に「もう一度」されて
-//     動画が限定公開に戻るのを防ぐため。作業役の案（人の確認待ち、#87））。ただし待ちの非公開にする依頼は、新しい run に移して
+//     動画が限定公開に戻るのを防ぐため。人が決めた（2026-12-09、PR #257 の質問で答えた））。ただし待ちの非公開にする依頼は、新しい run に移して
 //     そのまま待たせる（作り直すのは失敗か取り消しになったものだけ。確かめ方 C054）。
 //   - 作成中の依頼は新しい run に移す。終わるまで公開をやめ終えず、上げ終えたら公開の処理役が非公開にする依頼を足す
 //     （並行制御「publicationsの状態とrun_id、published…」）。
@@ -166,6 +166,9 @@ type stopHideRecords struct {
 // （公開の設計の「公開する・反映する・公開をやめる」の6。呼び手のトランザクションの中で呼ぶ）。run の依頼は状態を問わずに見るので、
 // 完了したのに記録が限定公開のまま（YouTube に動画が無かった）のアップロードと、失敗のまま学習者を待つ依頼には重ねない。
 // 動画の行があるアップロードだけ、依頼に動画を結ぶ（作成キューに題を出すため。行が消えた動画は結べない）。
+// run の外の、待ちか作成中の非公開にする依頼があるアップロード（公開をやめると押した後に、上げ終えた後の取り消しや30日後の掃除が
+// 入れたもの）には重ねず、その依頼を run に移して、終わるまでやめ終えないようにする（見直しの案。人が決めた（2026-12-09、PR #257 の
+// 質問で答えた））。
 func enqueueStopHides(
 	ctx context.Context, recs stopHideRecords, pub *publication.Publication, now time.Time,
 ) (int, error) {
@@ -178,6 +181,13 @@ func enqueueStopHides(
 	if err != nil {
 		return 0, fmt.Errorf("list requests of run: %w", err)
 	}
+
+	adopted, err := adoptOutsideHides(ctx, recs.requests, pub, uploads, inRun)
+	if err != nil {
+		return 0, err
+	}
+
+	inRun = append(inRun, adopted...)
 
 	uploads = slices.DeleteFunc(uploads, func(u *youtubeupload.YouTubeUpload) bool {
 		return slices.ContainsFunc(inRun, func(r *request.Request) bool { return hides(r, u) })
@@ -218,4 +228,53 @@ func enqueueStopHides(
 	}
 
 	return len(uploads), nil
+}
+
+// adoptOutsideHides は、uploads のどれかを非公開にする、run の外の待ちか作成中の依頼を pub の run に移し、移した依頼を返す。
+// inRun は pub の run の依頼。
+func adoptOutsideHides(
+	ctx context.Context, requests PublishRequestRepository, pub *publication.Publication,
+	uploads []*youtubeupload.YouTubeUpload, inRun []*request.Request,
+) ([]*request.Request, error) {
+	open, err := requests.ListOpenYouTubeByProject(ctx, pub.ProjectID())
+	if err != nil {
+		return nil, fmt.Errorf("list open youtube requests: %w", err)
+	}
+
+	var (
+		adopted []*request.Request
+		ids     []request.ID
+	)
+
+	for _, r := range open {
+		if !outsideHide(r, uploads, inRun) {
+			continue
+		}
+
+		adopted = append(adopted, r)
+		ids = append(ids, r.ID())
+	}
+
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	if err = requests.AdoptRequests(ctx, pub.RunID(), ids); err != nil {
+		return nil, fmt.Errorf("adopt youtube hide requests: %w", err)
+	}
+
+	return adopted, nil
+}
+
+// outsideHide は、r が run の依頼 inRun に無い、uploads のどれかを非公開にする待ちか作成中の依頼か。
+func outsideHide(r *request.Request, uploads []*youtubeupload.YouTubeUpload, inRun []*request.Request) bool {
+	if r.State() != request.StateWaiting && r.State() != request.StateRunning {
+		return false
+	}
+
+	if slices.ContainsFunc(inRun, func(o *request.Request) bool { return o.ID() == r.ID() }) {
+		return false
+	}
+
+	return slices.ContainsFunc(uploads, func(u *youtubeupload.YouTubeUpload) bool { return hides(r, u) })
 }

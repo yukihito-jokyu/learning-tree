@@ -43,6 +43,9 @@ var (
 	// ErrPublicMapStale は、取り次ぎ役により新しい revision の公開の情報があり、置いた情報が無視されたことを表す
 	// （公開の設計の「公開の情報を置く・消す」の stale）。PublicMapClient は、今の revision を持つ *PublicMapStaleError で返す。
 	ErrPublicMapStale = errors.New("usecase: public map stale")
+	// ErrPublicMapUnauthorized は、取り次ぎ役が PC の鍵が合わないと断ったことを表す（公開の設計の「公開の情報を置く・消す」の
+	// UNAUTHORIZED）。配備の命令で鍵を作り直すまで、送り直しても通らない。
+	ErrPublicMapUnauthorized = errors.New("usecase: public map unauthorized")
 )
 
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。

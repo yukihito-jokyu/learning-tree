@@ -62,6 +62,11 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			putErr: errFake, wantState: publication.StatePreparing, wantErr: true,
 			wantNotices: []string{failedNotice("Go")},
 		},
+		{
+			name:   "取り次ぎ役が鍵が合わないと断れば、準備中のままエラーを返し、鍵を作り直すよう知らせる",
+			states: []request.State{request.StateDone}, putErr: errUnauthorized, wantState: publication.StatePreparing,
+			wantErr: true, wantNotices: []string{unauthorizedNotice("Go")},
+		},
 	}
 
 	for _, tt := range tests {

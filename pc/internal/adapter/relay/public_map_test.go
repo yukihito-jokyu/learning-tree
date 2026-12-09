@@ -51,10 +51,10 @@ func TestPublicMapClient_Answers(t *testing.T) {
 			wantErr: errPublicMapFailed,
 		},
 		{
-			name:    "401 は失敗",
+			name:    "401 は鍵が合わない（配備の命令で作り直すまで通らない）",
 			status:  http.StatusUnauthorized,
 			answer:  `{"code":"UNAUTHORIZED"}`,
-			wantErr: errPublicMapFailed,
+			wantErr: usecase.ErrPublicMapUnauthorized,
 		},
 	}
 
