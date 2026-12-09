@@ -388,7 +388,7 @@ sequenceDiagram
 | 通信経路 | HTTPS（POST /pub/maps/{slug}）。合言葉を本文で送るためPOSTにする。 公開ページの住所公開の住所で受ける（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。 |
 | 入力と制約 | 合言葉の要るプロジェクトは合言葉を送る。 |
 | 出力 | マップの情報とYouTubeの動画のIDと画像のハッシュを返す。画像は「公開ページの画像を取る」で取る。 |
-| エラーと終了値 | NOT_FOUND、PASSPHRASE_REQUIRED、WRONG_PASSPHRASE、RATE_LIMITED。次は作業役の案（人の確認待ち、#89）。状態の番号はPASSPHRASE_REQUIRED 401、WRONG_PASSPHRASE 403、RATE_LIMITED 429、NOT_FOUND 404にする。5回目の間違いの答えは、確認条件「合言葉の要る公開ページがある」の「5回目から15分の間は正しくてもRATE_LIMITED」に合わせてRATE_LIMITEDにする。slugの形が違えばNOT_FOUNDにする。要求の本文が1KiBを超える・JSONでない・未知のキーがある・合言葉が64文字を超えるときは、slugの有無の後に400のINVALID_INPUT（fieldは不合格の項目のパス）を返し、間違いに数えない。置いた公開の情報を読めないとき・Durable Objectに届かないときは400のFAILEDを返す。見る人の住所はCF-Connecting-IPから取り、無いとき（手元で動かすとき）は空の文字列のハッシュを1つの住所として数える。 |
+| エラーと終了値 | NOT_FOUND、PASSPHRASE_REQUIRED、WRONG_PASSPHRASE、RATE_LIMITED。次は作業役の案（人の確認待ち、#89）。状態の番号はPASSPHRASE_REQUIRED 401、WRONG_PASSPHRASE 403、RATE_LIMITED 429、NOT_FOUND 404にする。5回目の間違いの答えは、確認条件「合言葉の要る公開ページがある」の「5回目から15分の間は正しくてもRATE_LIMITED」に合わせてRATE_LIMITEDにする。slugの形が違えばNOT_FOUNDにする。要求の本文が1KiBを超える・JSONでない・未知のキーがある・合言葉が64文字を超えるときは、slugの有無の後に400のINVALID_INPUT（fieldは不合格の項目のパス）を返し、間違いに数えない。置いた公開の情報を読めないとき・Durable Objectに届かないとき・応答が1MiBを超えるときは400のFAILEDを返す（「公開ページの画像を取る」も、読めないとき・届かないときは同じFAILEDにする）。見る人の住所はCF-Connecting-IPから取り、無いとき（手元で動かすとき）は空の文字列のハッシュを1つの住所として数える。 |
 | 最大サイズ | 応答は1MiB以下である。 |
 | 検査順 | slugの有無、合言葉の要否、見る人の住所の止める期限（表relay_passphrase_attemptsのlocked_until）、合言葉の照合、の順とする。5回目の間違いで今+900000ミリ秒まで止める（判断「合言葉はPCアプリが自動で作る」）。 |
 | 再送・重複 | 読取りだけである。 |
