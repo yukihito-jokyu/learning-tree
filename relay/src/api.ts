@@ -7,12 +7,12 @@ const maxPairBytes = 1024;
 // 1通は1MiB以下（設計書「スマホの操作を取り次ぐ」の最大サイズ）
 const maxOpBytes = 1_048_576;
 // スマホアプリの取り決めの版（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。今は1）。PC の hello の版（hub.ts）とは
-// 上げる時が違う（PC は同じ版だけ、スマホは1つ前まで受ける）ので分ける（作業役の案（人の確認待ち、#262））
+// 上げる時が違う（PC は同じ版だけ、スマホは1つ前まで受ける）ので分ける（人が決めた（2026-12-10、PR #266 の質問で答えた））
 const phoneProtocolVersion = 1;
 const versionPattern = /^(0|[1-9][0-9]{0,8})$/u;
 
 // 見出し LT-Protocol の値が、受けられる版（今の版と1つ前）か。見出しの無い要求は、版を付ける前のアプリ（版0）として扱う
-// （作業役の案（人の確認待ち、#262））。形の違う値は受けない
+// （人が決めた（2026-12-10、PR #266 の質問で答えた））。形の違う値は受けない
 function acceptsPhoneProtocol(value: string | null): boolean {
   if (value !== null && !versionPattern.test(value)) {
     return false;
@@ -96,7 +96,7 @@ async function handlePush(request: Request, env: Env): Promise<Response> {
   return errorResponse("NOT_FOUND");
 }
 
-// 版は、スマホの窓口の全てで鍵や本文より先に見る（作業役の案（人の確認待ち、#262））
+// 版は、スマホの窓口の全てで鍵や本文より先に見る（人が決めた（2026-12-10、PR #266 の質問で答えた））
 export function handleApi(request: Request, env: Env): Response | Promise<Response> {
   if (!acceptsPhoneProtocol(request.headers.get("LT-Protocol"))) {
     return errorResponse("APP_UPDATE_REQUIRED");

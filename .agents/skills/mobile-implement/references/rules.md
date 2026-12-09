@@ -156,7 +156,7 @@ func toAppError(ctx context.Context, err error) error {
 - #75 で、直下の `task build:android PUBLIC_HOST=<公開の住所>`（配備の命令の `--public-host` と同じ値）を `mobile/build/android/Taskfile.yml` の Go のビルドの `-ldflags` に渡す形にした。住所が無いか形が違えば APK を作らずに止まる（人が決めた（2026-12-09、PR #254 の質問で答えた））
 - `relayBase` が空のまま動いたら、つなぐ前に `ErrRelayUnavailable` を返す
 - 鍵は `Authorization: Bearer <device_token>` で送る
-- 全ての要求に、取り決めの版を見出し `LT-Protocol: <版>`（今は1）で付ける。`do` の1か所で付ける（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。作業役の案（人の確認待ち、#262））
+- 全ての要求に、取り決めの版を見出し `LT-Protocol: <版>`（今は1）で付ける。`do` の1か所で付ける（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。人が決めた（2026-12-10、PR #266 の質問で答えた））
 - 1通の大きさの上限（`/api/pair` 1KiB、`/api/push` 4KiB、`/api/op` 1MiB）は定数にし、送る前に確かめる
 
 ### 5.2 JSON の名前
@@ -178,7 +178,7 @@ func toAppError(ctx context.Context, err error) error {
 | 409（上の2つ以外。PC の境界が断った） | `&usecase.RejectedError{Code, Detail}` | `usecase/port.go` |
 | 503 `PC_OFFLINE` | `ErrPCOffline` | `usecase/port.go` |
 | 504 `RESULT_UNKNOWN` | `ErrResultUnknown` | `usecase/port.go` |
-| 426 `APP_UPDATE_REQUIRED`（取り次ぎ役がこのアプリの取り決めの版を受けない。作業役の案（人の確認待ち、#262）） | `ErrAppUpdateRequired` | `usecase/port.go` |
+| 426 `APP_UPDATE_REQUIRED`（取り次ぎ役がこのアプリの取り決めの版を受けない。人が決めた（2026-12-10、PR #266 の質問で答えた）） | `ErrAppUpdateRequired` | `usecase/port.go` |
 | 答えが JSON でない・つながらない | `ErrRelayUnavailable` | `usecase/port.go` |
 
 - 通信の結果のエラーは、どの集約のルールでもないので `usecase/port.go` に置く（pc rules 3.1 の「usecase で独自のエラーを作らない」の例外は、この表のものだけ）
