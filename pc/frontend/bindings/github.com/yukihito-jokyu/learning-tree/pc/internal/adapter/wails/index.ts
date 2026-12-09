@@ -6,6 +6,7 @@ import * as AppSettingService from "./appsettingservice.js";
 import * as CollapsedBranchService from "./collapsedbranchservice.js";
 import * as PairingCodeService from "./pairingcodeservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as PublicationService from "./publicationservice.js";
 import * as QueueControlService from "./queuecontrolservice.js";
 import * as RelayConnectionService from "./relayconnectionservice.js";
 import * as RequestLogService from "./requestlogservice.js";
@@ -21,6 +22,7 @@ export {
     CollapsedBranchService,
     PairingCodeService,
     ProjectService,
+    PublicationService,
     QueueControlService,
     RelayConnectionService,
     RequestLogService,
@@ -78,6 +80,9 @@ export type {
     PreviewDeleteVideoResponse,
     ProjectListResponse,
     ProjectResponse,
+    PublicationResponse,
+    PublishPublicationRequest,
+    PublishPublicationResponse,
     QueueControlResponse,
     ReconnectAgentConnectionRequest,
     RelayConnectionResponse,
