@@ -344,6 +344,17 @@ func (w *PublicationWorker) hideUnreflected(
 		return 0, fmt.Errorf("list unlisted youtube uploads: %w", err)
 	}
 
+	// 前の反映で入れた非公開にする依頼が待ちか失敗のまま残っていれば、その動画には重ねない
+	open, err := w.records.Requests.ListOpenByVideos(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("list open requests: %w", err)
+	}
+
+	unlisted = slices.DeleteFunc(unlisted, func(u *youtubeupload.YouTubeUpload) bool {
+		return slices.ContainsFunc(entries, func(e mapEntry) bool { return e.youtubeVideoID == u.ID() }) ||
+			slices.ContainsFunc(open, func(r *request.Request) bool { return hides(r, u) })
+	})
+
 	position, err := w.records.Hides.MaxQueuePosition(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("max queue position: %w", err)
@@ -352,10 +363,6 @@ func (w *PublicationWorker) hideUnreflected(
 	count := 0
 
 	for _, u := range unlisted {
-		if slices.ContainsFunc(entries, func(e mapEntry) bool { return e.youtubeVideoID == u.ID() }) {
-			continue
-		}
-
 		position++
 
 		r, err := request.NewYouTubeUpdate(request.YouTubeUpdate{

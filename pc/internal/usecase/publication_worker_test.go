@@ -154,12 +154,18 @@ func TestPublicationWorker_AdvanceAllHides(t *testing.T) {
 	tests := []struct {
 		name  string
 		state publication.State
+		// failedHide は、前の反映で removed00001 に入れた非公開にする依頼が失敗のまま残っているか
+		failedHide bool
 		// wantHidden は、非公開にする依頼を入れた YouTube の動画の ID（入れた順）
 		wantHidden []youtubeupload.ID
 	}{
 		{
 			name: "反映では、外れた動画と前のアップロードの限定公開のものだけを非公開にする", state: publication.StateUpdating,
 			wantHidden: []youtubeupload.ID{"removed00001", "uploadedold1"},
+		},
+		{
+			name: "前の反映の非公開にする依頼が失敗のまま残っていれば、その動画には重ねない", state: publication.StateUpdating,
+			failedHide: true, wantHidden: []youtubeupload.ID{"uploadedold1"},
 		},
 		{name: "初めての公開では非公開にしない", state: publication.StatePreparing},
 	}
@@ -170,6 +176,17 @@ func TestPublicationWorker_AdvanceAllHides(t *testing.T) {
 
 			f := newPublishFixture()
 			hides := f.prepareReflect(tt.state)
+
+			if tt.failedHide {
+				failed := request.Reconstruct(request.Record{
+					ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.ready.ID(),
+					Kind: request.KindYouTubeUpdate, State: request.StateFailed,
+					YouTubeChange: request.YouTubeChange{
+						YouTubeVideoID: "removed00001", Privacy: youtubeupload.PrivacyPrivate,
+					},
+				})
+				f.requests.requests = append(f.requests.requests, runRequest{request: failed})
+			}
 
 			w := newTestPublicationWorker(f, &fakePublicMapClient{}, newImagesOf(f.project, f.videos.videos))
 			w.records.Hides = hides
