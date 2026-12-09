@@ -24,8 +24,10 @@ relay/
     pc.ts                      /pc/ の窓口（PC）
     pub.ts                     /pub/ の窓口（公開ページ）
     hub.ts                     PcRelay（Durable Object）。保管を渡すのはここだけ
+    op-waits.ts                op を PC へ送って op_result を待つ処理（OpWaits）。hub.ts から使う
     store/<表>.ts               表ごとの読み書きの関数（4.2）。呼ぶのは hub.ts だけ
-    migrations.ts              表を作る SQL の並び（データだけ）
+    store/pairing.ts・publish.ts   表をまたぐ処理（つなぐ・公開の情報を置く）。呼ぶのは hub.ts だけ
+    migrations.ts              表を作る SQL の並びと、それを順に流す migrate
     http.ts                    JSON の答え・エラーの答え・本文の読み取り
     auth.ts                    鍵の確かめ
     log.ts                     ログ（console を使うのはここだけ）
@@ -43,8 +45,10 @@ relay/
 
 - `index.ts` → `route.ts`・`http.ts`・`api.ts`・`pc.ts`・`pub.ts`、`api.ts`・`pc.ts`・`pub.ts` → `hub.ts`・`http.ts`・`auth.ts`・`log.ts`・`schemas/` の一方向。逆向きの import をしない
 - `route.ts` は何も import しない（Workers に依らない純粋な関数にし、Workers の外でもテストできるようにする）
-- `hub.ts` は `store/`・`migrations.ts`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
-- `store/` は何も import しない（`SqlStorage` は Workers の型）
+- `hub.ts` は `store/`・`migrations.ts`・`op-waits.ts`・`schemas/`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
+- `op-waits.ts` は `log.ts` と、`hub.ts`・`schemas/` の型だけを import する
+- `store/<表>.ts` は何も import しない（`SqlStorage` は Workers の型）。表をまたぐ `store/pairing.ts`・`store/publish.ts` は、ほかの `store/` と、`hub.ts`・`schemas/` の型だけを import する
+- 1.1 の op-waits.ts・store/publish.ts・migrations.ts の migrate は、hub.ts を oxlint の max-lines と max-dependencies に収めるために #78 で外へ出した（人が決めた（2026-12-09、PR #260 の質問で答えた））
 - `ctx.storage` を触るのは `hub.ts` の中だけ。表の読み書きは `store/` の関数に `ctx.storage.sql` を渡して行う。窓口は Durable Object のメソッドを呼ぶ
 - import は循環させない（lint で止まる）
 

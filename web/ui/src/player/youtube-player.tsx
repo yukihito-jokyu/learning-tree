@@ -13,7 +13,7 @@ type YouTubePlayerProps = {
 // （https://developers.google.com/youtube/iframe_api_reference）の形にする。YouTube は埋め込みに送り元の Referer を求める
 // （https://developers.google.com/youtube/terms/required-minimum-functionality）ので、送り元のオリジンを送る。
 // スマホアプリは画面のオリジンから youtube.com を直に開く。Android の WebView で再生できるかは端末で確かめていない
-// （PC は 127.0.0.1 で配る埋め込みのページから開く。作業役の案（人の確認待ち、#78））
+// （PC は 127.0.0.1 で配る埋め込みのページから開く。人が決めた（2026-12-09、PR #260 の質問で答えた））
 // sandbox は PC の埋め込みの枠と同じ許可にする。枠の中は youtube.com のオリジンなので、allow-same-origin を付けても画面には触れない。
 // 全画面と、YouTube で開くための別の窓だけを足し、画面全体の移動は許さない
 const sandbox = "allow-scripts allow-same-origin allow-presentation allow-popups";

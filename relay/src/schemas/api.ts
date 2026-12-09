@@ -25,7 +25,7 @@ export const pairRequestSchema = z.strictObject({
 export type PairRequest = z.infer<typeof pairRequestSchema>;
 
 // スマホの操作の op（設計書「スマホの操作を取り次ぐ」の要求の項目 op）。取り次ぎ役は設計書の全ての op を受けて PC へ渡し、
-// まだ作っていない op は PC が INVALID_INPUT（field=op）で断る（作業役の案（人の確認待ち、#78））
+// まだ作っていない op は PC が INVALID_INPUT（field=op）で断る（人が決めた（2026-12-09、PR #260 の質問で答えた））
 export const opNames = [
   "list_projects",
   "list_videos",
