@@ -173,6 +173,9 @@ describe("issue_code", () => {
       id: issueId,
       code: "INVALID_INPUT",
     });
+    // 返した後も接続を閉じない（空白入りの ping に Durable Object が pong を返す）
+    opened.ws.send('{ "type": "ping" }');
+    expect(await opened.received.next()).toBe('{"type":"pong"}');
     expect(await pairingCodeRows()).toStrictEqual(before);
     opened.ws.close(1000, "done");
   });
