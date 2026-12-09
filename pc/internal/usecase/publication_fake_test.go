@@ -245,6 +245,7 @@ type fakePublicMapClient struct {
 	entered, release chan struct{}
 	blocked          bool
 	deleteStale      int    // DeleteMap が先にこの回数だけ ErrPublicMapStale を返す
+	putStale         int    // PutMap が先にこの回数だけ ErrPublicMapStale を返す
 	onDelete         func() // 設定すると DeleteMap が消した後に呼ぶ（消している間に記録が変わるのを見るため）
 }
 
@@ -282,6 +283,12 @@ func (c *fakePublicMapClient) PutMap(
 
 	if c.putErr != nil {
 		return c.putErr
+	}
+
+	if c.putStale > 0 {
+		c.putStale--
+
+		return ErrPublicMapStale
 	}
 
 	c.maps = append(c.maps, m)
@@ -331,6 +338,16 @@ func (w *fakePublicationWaker) Advance() {
 type fakePublicationNotifier struct {
 	mu      sync.Mutex
 	changed []string
+	notices []string // Notice の文
+	causes  []error  // Notice のもとになった誤り
+}
+
+func (n *fakePublicationNotifier) Notice(_ context.Context, message string, cause error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.notices = append(n.notices, message)
+	n.causes = append(n.causes, cause)
 }
 
 func (n *fakePublicationNotifier) PublicationChanged(_ context.Context, projectID string) {

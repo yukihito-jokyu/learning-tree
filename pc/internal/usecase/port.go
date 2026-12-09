@@ -903,6 +903,9 @@ type PublicationWaker interface {
 // PublicationNotifier は、プロジェクトの公開が変わったことを画面へ知らせる（publication_changed）。
 type PublicationNotifier interface {
 	PublicationChanged(ctx context.Context, projectID string)
+	// Notice は、学習者に伝える1文を知らせる（公開の処理役が進めなかった理由など）。cause は知らせのもとになった誤りで、
+	// 実装はこれを記録に残す（ログを出すのは adapter/wails だけのため）。無ければ nil。
+	Notice(ctx context.Context, message string, cause error)
 }
 
 // YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。

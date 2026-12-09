@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,9 +21,13 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 		name      string
 		states    []request.State // run の依頼の状態
 		putErr    error
+		putStale  int // 取り次ぎ役が PUT に STALE を返す回数
 		wantState publication.State
 		wantMaps  int
 		wantErr   bool
+		// wantDeleted は DeleteMap に渡した revision、wantNotices は学習者に知らせた文
+		wantDeleted []int64
+		wantNotices []string
 	}{
 		{
 			name: "依頼が全て完了したら公開の情報を置いて公開中にする", states: []request.State{request.StateDone},
@@ -35,12 +41,25 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			states: []request.State{request.StateDone, request.StateFailed}, wantState: publication.StatePreparing,
 		},
 		{
-			name: "取り次ぎ役により新しい公開の情報があれば準備中のまま待つ", states: []request.State{request.StateDone},
-			putErr: ErrPublicMapStale, wantState: publication.StatePreparing,
+			name:   "取り次ぎ役により新しい公開の情報があれば、知らせてから最大の版で消し、置き直して公開中にする",
+			states: []request.State{request.StateDone}, putStale: 1, wantState: publication.StatePublished, wantMaps: 1,
+			wantDeleted: []int64{maxPublicMapRevision}, wantNotices: []string{staleNotice("Go")},
 		},
 		{
-			name: "公開の情報を置けなければ準備中のままエラーを返す", states: []request.State{request.StateDone},
+			name: "消して置き直しても STALE なら、準備中のままエラーを返す",
+			states: []request.State{
+				request.StateDone,
+			},
+			putErr:      ErrPublicMapStale,
+			wantState:   publication.StatePreparing,
+			wantErr:     true,
+			wantDeleted: []int64{maxPublicMapRevision},
+			wantNotices: []string{staleNotice("Go"), failedNotice("Go")},
+		},
+		{
+			name: "公開の情報を置けなければ準備中のままエラーを返し、知らせる", states: []request.State{request.StateDone},
 			putErr: errFake, wantState: publication.StatePreparing, wantErr: true,
+			wantNotices: []string{failedNotice("Go")},
 		},
 	}
 
@@ -52,7 +71,7 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
 			f.addRunRequests("run-1", tt.states)
 
-			maps := &fakePublicMapClient{putErr: tt.putErr}
+			maps := &fakePublicMapClient{putErr: tt.putErr, putStale: tt.putStale}
 			w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
 
 			err := w.AdvanceAll(t.Context())
@@ -74,7 +93,54 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			if tt.wantMaps > 0 {
 				checkReflected(t, maps, pub, f)
 			}
+
+			checkWorkerNotices(t, maps, f.notifier, tt.wantDeleted, tt.wantNotices)
 		})
+	}
+}
+
+// TestPublicationWorker_AdvanceAllNotice は、置けないことが続いても同じ文は1度だけ知らせ、置けたら次の失敗をまた知らせることを
+// 確かめる（処理役の誤りを学習者と開発者に残す。PR #253 の見直しの指摘）。
+func TestPublicationWorker_AdvanceAllNotice(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
+
+	maps := &fakePublicMapClient{putErr: errFake}
+	w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
+
+	for range 2 {
+		if err := w.AdvanceAll(t.Context()); err == nil {
+			t.Fatal("AdvanceAll error = nil, want 置けなかった誤り")
+		}
+	}
+
+	if !slices.Equal(f.notifier.notices, []string{failedNotice("Go")}) || !errors.Is(f.notifier.causes[0], errFake) {
+		t.Fatalf("知らせ = %q・%v, want 1度だけ・もとの誤りを付ける", f.notifier.notices, f.notifier.causes)
+	}
+
+	// 置けたら公開中になり、次の公開で置けなければもう一度知らせる
+	maps.mu.Lock()
+	maps.putErr = nil
+	maps.mu.Unlock()
+
+	if err := w.AdvanceAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-2")}
+
+	maps.mu.Lock()
+	maps.putErr = errFake
+	maps.mu.Unlock()
+
+	if err := w.AdvanceAll(t.Context()); err == nil {
+		t.Fatal("AdvanceAll error = nil, want 置けなかった誤り")
+	}
+
+	if len(f.notifier.notices) != 2 {
+		t.Errorf("知らせ = %q, want 置けた後の失敗でもう一度", f.notifier.notices)
 	}
 }
 
@@ -123,5 +189,20 @@ func checkReflected(t *testing.T, maps *fakePublicMapClient, pub *publication.Pu
 	if pub.MapRevision() != 1 || !pub.LastReflectedAt().Equal(publishNow) || maps.images == 0 {
 		t.Errorf("版 = %d・反映した時刻 = %v・画像 %d 枚, want 1・%v・1枚以上",
 			pub.MapRevision(), pub.LastReflectedAt(), maps.images, publishNow)
+	}
+}
+
+// checkWorkerNotices は、DeleteMap に渡した revision と、学習者に知らせた文を確かめる。
+func checkWorkerNotices(
+	t *testing.T,
+	maps *fakePublicMapClient,
+	notifier *fakePublicationNotifier,
+	wantDeleted []int64,
+	wantNotices []string,
+) {
+	t.Helper()
+
+	if !slices.Equal(maps.deleted, wantDeleted) || !slices.Equal(notifier.notices, wantNotices) {
+		t.Errorf("消した版 = %v・知らせ = %q, want %v・%q", maps.deleted, notifier.notices, wantDeleted, wantNotices)
 	}
 }
