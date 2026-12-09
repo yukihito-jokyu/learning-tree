@@ -26,13 +26,13 @@ function getImage(slug: string, hash: string, query = ""): Promise<Response> {
   return exports.default.fetch(`${base}/pub/images/${slug}/${hash}${query}`);
 }
 
-// slug に、始まりの画面の画像が startHash の動画1本のマップを、誰でも見られる形で置く
-async function putMap(slug: string, startHash: string, revision = 1): Promise<void> {
+// slug に、始まりの画面の画像が startHash、切り出し点の画像が cutHash の動画1本のマップを、誰でも見られる形で置く
+async function putMap(slug: string, startHash: string, cutHash: string | null = null): Promise<void> {
   const response = await exports.default.fetch(`${base}/pc/maps/${slug}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${pcKey}` },
     body: JSON.stringify({
-      revision,
+      revision: 1,
       viewer: "link",
       passphrase: null,
       map: {
@@ -47,7 +47,7 @@ async function putMap(slug: string, startHash: string, revision = 1): Promise<vo
             duration_ms: 60_000,
             youtube_video_id: "abcdefghijk",
             start_image_hash: startHash,
-            cut_image_hash: null,
+            cut_image_hash: cutHash,
           },
         ],
       },
@@ -81,6 +81,15 @@ describe("GET /pub/images/{slug}/{image_hash}", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     expect(await response.json()).toStrictEqual({ code: "NOT_FOUND" });
+  });
+
+  it("切り出し点の画像（cut_image_hash）としてだけ指す画像も返す", async () => {
+    const start = await putImage("ieeeeeeeeee1", new Uint8Array([1, 1, 1]));
+    const cut = await putImage("ieeeeeeeeee1", new Uint8Array([2, 2, 2]));
+    await putMap("ieeeeeeeeee1", start, cut);
+    const response = await getImage("ieeeeeeeeee1", cut);
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toStrictEqual(new Uint8Array([2, 2, 2]));
   });
 
   it("画像は置いたが今のマップが指していなければ NOT_FOUND を返す（確認条件 C042）", async () => {

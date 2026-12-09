@@ -135,6 +135,24 @@ describe("POST /pub/maps/{slug} の境目", () => {
     expect(await countAttempts(slug)).toBe(0);
   });
 
+  it("照合の間に見る人を link に変えたら、間違えていても数えずに今のマップを返す", async () => {
+    const slug = newSlug();
+    await putMap(slug, "passphrase");
+    const clientKey = await sha256Hex("192.0.2.12");
+    const recorded = await runInDurableObject(env.RELAY.getByName(env.PC_ID), (instance) => {
+      instance.putMap(slug, { revision: 2, viewer: "link", passphrase: null, map }, Date.now());
+      return instance.recordPassphraseAttempt({
+        slug,
+        clientKey,
+        passphraseJson: JSON.stringify(passphrase),
+        matched: false,
+        now: Date.now(),
+      });
+    });
+    expect(recorded).toStrictEqual({ ok: true, value: { mapJson: JSON.stringify(map) } });
+    expect(await countAttempts(slug)).toBe(0);
+  });
+
   it("照合の間に合言葉を作り直したら、古い合言葉では通さず、間違いにも数えない", async () => {
     const slug = newSlug();
     await putMap(slug, "passphrase");

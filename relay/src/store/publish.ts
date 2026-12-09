@@ -189,6 +189,7 @@ function countWrong(
 
 // 照合の結果を記録する。照合（PBKDF2）の間に公開をやめたり合言葉を作り直したり、別の要求が止めたりしたかもしれないので、
 // 公開の情報と止めているかを読み直してから数える。公開をやめていれば NOT_FOUND で何も書かない（行を残さない）。
+// 見る人を link に変えていれば、合言葉は要らないので何も書かずに今のマップを返す。
 // 合言葉を作り直していれば、古い合言葉では通さず数えもせずに WRONG_PASSPHRASE を返す（作業役の案（人の確認待ち、#89））。
 // 正しければ行を消し、今のマップを返す
 export function recordPassphraseAttemptInTransaction(
@@ -197,8 +198,11 @@ export function recordPassphraseAttemptInTransaction(
 ): PassphraseVerdict {
   const { slug, clientKey, now } = input;
   const map = findPublicMap(sql, slug);
-  if (map?.viewer !== "passphrase") {
+  if (map === undefined) {
     return { matched: false, code: "NOT_FOUND" };
+  }
+  if (map.viewer === "link") {
+    return { matched: true, mapJson: map.map_json };
   }
   if (map.passphrase_json !== input.passphraseJson) {
     return { matched: false, code: "WRONG_PASSPHRASE" };
