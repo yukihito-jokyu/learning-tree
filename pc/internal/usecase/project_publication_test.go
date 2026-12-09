@@ -1,58 +1,43 @@
 package usecase
 
 import (
-	"slices"
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
-// TestProjectUsecase_DeletePublication は、プロジェクトの削除の公開の状態の検査と、公開中なら取り次ぎ役の公開の情報を
-// 先に消すこと（本体の設計書の「プロジェクトを削除する」の許可状態）を確かめる。
+// TestProjectUsecase_DeletePublication は、プロジェクトの削除の公開の状態の検査と、公開中なら行を消さずに削除中にし、公開を
+// やめているにして、限定公開の全てのアップロードを非公開にする依頼を入れることを確かめる（本体の設計書の「プロジェクトを削除する」の
+// 許可状態。動画を非公開にし終えてから行を消すことは人が決めた（2026-12-09、#259 の質問で答えた））。
 func TestProjectUsecase_DeletePublication(t *testing.T) {
 	t.Parallel()
 
-	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-
 	tests := []struct {
-		name        string
-		state       publication.State // 空なら公開の設定が無い
-		mapErr      error
-		noRelay     bool // 取り次ぎ役をまだ配備していない
-		deleteStale int  // 取り次ぎ役が削除に STALE を返す回数
-		bump        bool // 公開の情報を消している間に、ほかの流れが公開の情報の版を進める
-		wantDeleted []int64
-		wantRowGone bool
-		wantErr     error
+		name  string
+		state publication.State // 空なら公開の設定が無い
+		// wantDeleting は削除中にしたか（false なら行をすぐ消す）
+		wantDeleting bool
+		// wantHidden は、新しく入れた非公開にする依頼の YouTube の動画の ID（入れた順）
+		wantHidden []youtubeupload.ID
+		// badPath は、行の folder_path をこのプロジェクトのフォルダの形でなくするか
+		badPath bool
+		wantErr error
 	}{
-		{name: "公開の設定が無ければ消す", wantRowGone: true},
-		{name: "公開していなければ取り次ぎ役を呼ばずに消す", state: publication.StateUnpublished, wantRowGone: true},
+		{name: "公開の設定が無ければすぐ消す"},
+		{name: "公開していなければすぐ消す", state: publication.StateUnpublished},
 		{
-			name: "公開中なら次の版で公開の情報を消してから消す", state: publication.StatePublished,
-			wantDeleted: []int64{4}, wantRowGone: true,
+			name:  "公開中なら削除中にし、行を残して、限定公開の全てのアップロードを非公開にする依頼を入れる",
+			state: publication.StatePublished, wantDeleting: true,
+			wantHidden: []youtubeupload.ID{"gone00000001", "uploaded0001"},
 		},
 		{
-			name: "公開の情報を消せなければ ErrRelayFailed を返し、何も消さない", state: publication.StatePublished,
-			mapErr: errFake, wantErr: ErrRelayFailed,
-		},
-		{
-			name: "削除に STALE が返れば、取り次ぎ役の今の版（9）で消し直してから消す", state: publication.StatePublished,
-			deleteStale: 1, wantDeleted: []int64{4, 9}, wantRowGone: true,
-		},
-		{
-			name: "消し直しても STALE なら ErrRelayFailed を返し、何も消さない", state: publication.StatePublished,
-			deleteStale: 2, wantDeleted: []int64{4, 9}, wantErr: ErrRelayFailed,
-		},
-		{
-			name:  "消している間に公開の情報の版が変われば StateConflictError を返し、行を消さない",
-			state: publication.StatePublished, bump: true, wantDeleted: []int64{4},
-			wantErr: &StateConflictError{CurrentState: "published"},
-		},
-		{
-			name: "取り次ぎ役の資格情報が無ければ ErrRelayFailed を返し、何も消さない", state: publication.StatePublished,
-			noRelay: true, wantErr: ErrRelayFailed,
+			name:  "公開中でもフォルダの形が違えば、削除中にせず ErrInvalidPath を返す",
+			state: publication.StatePublished, badPath: true, wantErr: folderdeletion.ErrInvalidPath,
 		},
 		{
 			name: "準備中なら StateConflictError を返す", state: publication.StatePreparing,
@@ -63,7 +48,7 @@ func TestProjectUsecase_DeletePublication(t *testing.T) {
 			wantErr: &StateConflictError{CurrentState: "updating"},
 		},
 		{
-			name: "公開をやめているなら StateConflictError を返す", state: publication.StateStopping,
+			name: "公開をやめている（削除中を含む）なら StateConflictError を返す", state: publication.StateStopping,
 			wantErr: &StateConflictError{CurrentState: "stopping"},
 		},
 	}
@@ -72,64 +57,157 @@ func TestProjectUsecase_DeletePublication(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			id := project.NewID()
-			projects := &fakeProjectRepository{projects: []*project.Project{reconstructProject(id, "線形代数", base, base)}}
-			maps := &fakePublicMapClient{err: tt.mapErr, deleteStale: tt.deleteStale, staleAt: 9}
-			uc, pubs := newDeleteUsecase(id, projects, tt.state, maps, tt.noRelay)
+			f, failedCreate := newDeletePublicationFixture(tt.state, tt.badPath)
+			before := len(f.requests.requests)
+			uc, projects := newDeleteUsecase(f)
 
-			if tt.bump {
-				maps.onDelete = func() { pubs.pubs[0] = publishedAt(id, 5) }
-			}
-
-			err := uc.Delete(t.Context(), DeleteProjectInput{ProjectID: id.String()})
+			out, err := uc.Delete(t.Context(), DeleteProjectInput{ProjectID: f.project.ID().String()})
 
 			checkStateErr(t, err, tt.wantErr)
 
-			if !slices.Equal(maps.deleted, tt.wantDeleted) {
-				t.Errorf("DeleteMap の revision = %v, want %v", maps.deleted, tt.wantDeleted)
+			if tt.wantErr != nil {
+				checkKept(t, projects)
+				checkNotStopped(t, f, tt.state, before, failedCreate)
+
+				return
 			}
 
-			if gone := len(projects.projects) == 0; gone != tt.wantRowGone {
-				t.Errorf("行が消えた = %v, want %v", gone, tt.wantRowGone)
+			if out.Deleting != tt.wantDeleting {
+				t.Errorf("削除中 = %v, want %v", out.Deleting, tt.wantDeleting)
 			}
+
+			if !tt.wantDeleting {
+				checkGone(t, projects)
+
+				return
+			}
+
+			checkDeleting(t, f, projects, failedCreate)
+			checkUnpublishHides(t, f, f.publications.find(f.project.ID()).RunID(), before, tt.wantHidden)
+			checkUnpublishWoken(t, f)
 		})
 	}
 }
 
-// publishedAt は、プロジェクト id の、版 revision の公開中の公開を作る。
-func publishedAt(id project.ID, revision int64) *publication.Publication {
-	return publication.Reconstruct(publication.Record{
-		ProjectID: id, State: publication.StatePublished, Scope: publication.ScopeAll, Viewer: publication.ViewerLink,
-		Slug: "abcdefghijkl", MapRevision: revision,
-	})
+// checkKept は、断ったときにプロジェクトの行を残し、削除中にもしていないことを確かめる。
+func checkKept(t *testing.T, projects *fakeProjectRepository) {
+	t.Helper()
+
+	if len(projects.projects) != 1 || projects.projects[0].Deleting() {
+		t.Errorf("プロジェクト = %v, want 断ったら何も変えない", projects.projects)
+	}
 }
 
-// newDeleteUsecase は、プロジェクト id の公開を state で置いた（空なら置かない）ProjectUsecase と公開の記録を作る。
-// noRelay なら取り次ぎ役の資格情報を置かない。
-func newDeleteUsecase(
-	id project.ID, projects *fakeProjectRepository, state publication.State, maps *fakePublicMapClient, noRelay bool,
-) (*ProjectUsecase, *fakePublicationRepository) {
-	pubs := &fakePublicationRepository{}
+// newDeletePublicationFixture は、公開の状態が state（空なら公開の設定が無い）で、前の公開で失敗したまま残った上げる依頼と、
+// 作成に失敗した依頼があるプロジェクトの記録を作り、作成に失敗した依頼を返す。badPath なら、行の folder_path をこのプロジェクトの
+// フォルダの形でなくする。
+func newDeletePublicationFixture(state publication.State, badPath bool) (*publishFixture, *request.Request) {
+	f := newPublishFixture()
+	f.addGoneAndHiddenUploads()
+
 	if state != "" {
-		pubs.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
-			ProjectID: id, State: state, Scope: publication.ScopeAll, Viewer: publication.ViewerLink,
-			Slug: "abcdefghijkl", MapRevision: 3,
-		})}
+		f.publications.pubs = []*publication.Publication{withPublicationState(f, state, "run-1")}
 	}
 
-	relay := &fakeRelayCredentials{current: testRelayCredential}
-	if noRelay {
-		relay.current = nil
+	f.addRunRequests("run-1", []request.State{request.StateFailed})
+
+	failedCreate := f.addCreate(request.StateFailed)
+
+	if badPath {
+		f.project = withFolderPath(f.project, "/r/not-the-id")
 	}
 
-	return NewProjectUsecase(
+	return f, failedCreate
+}
+
+// checkNotStopped は、断ったときに、公開の状態も依頼も変えていないことを確かめる。
+func checkNotStopped(
+	t *testing.T,
+	f *publishFixture,
+	state publication.State,
+	before int,
+	failedCreate *request.Request,
+) {
+	t.Helper()
+
+	if pub := f.publications.find(f.project.ID()); pub.State() != state || pub.RunID() != "run-1" {
+		t.Errorf("公開 = 状態 %s・run %q, want 断ったら %s・run-1 のまま", pub.State(), pub.RunID(), state)
+	}
+
+	if len(f.requests.requests) != before || failedCreate.State() != request.StateFailed {
+		t.Errorf("依頼 = %d 件（作成の失敗 %s）, want 断ったら %d 件・failed のまま", len(f.requests.requests),
+			failedCreate.State(), before)
+	}
+}
+
+// checkGone は、すぐ行を消したことを確かめる。
+func checkGone(t *testing.T, projects *fakeProjectRepository) {
+	t.Helper()
+
+	if len(projects.projects) != 0 {
+		t.Errorf("行が残った = %v, want すぐ消す", projects.projects)
+	}
+}
+
+// checkDeleting は、行を残して削除中にし、公開を新しい run で公開をやめているにして、前の失敗の依頼（作成の失敗も）を
+// 取り消したことを確かめる。
+func checkDeleting(t *testing.T, f *publishFixture, projects *fakeProjectRepository, failedCreate *request.Request) {
+	t.Helper()
+
+	if len(projects.projects) != 1 || !projects.projects[0].Deleting() {
+		t.Fatalf("プロジェクト = %v, want 行を残して削除中にする", projects.projects)
+	}
+
+	pub := f.publications.find(f.project.ID())
+	if pub.State() != publication.StateStopping || pub.RunID() == "run-1" || pub.RunID() == "" {
+		t.Errorf("公開 = 状態 %s・run %q, want stopping・新しい run", pub.State(), pub.RunID())
+	}
+
+	canceled := 0
+
+	for _, rr := range f.requests.requests {
+		if rr.request.State() == request.StateCanceled {
+			canceled++
+		}
+	}
+
+	if canceled != 2 || failedCreate.State() != request.StateCanceled {
+		t.Errorf("取り消した依頼 = %d（作成の失敗 %s）, want 2・canceled", canceled, failedCreate.State())
+	}
+}
+
+// addCreate は、状態が state の元の動画の作成の依頼を run の外に足す。
+func (f *publishFixture) addCreate(state request.State) *request.Request {
+	r := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.ready.ID(), Kind: request.KindRootCreate,
+		State: state,
+	})
+	f.requests.requests = append(f.requests.requests, runRequest{request: r})
+
+	return r
+}
+
+// newDeleteUsecase は、f の記録を使う ProjectUsecase と、そのプロジェクトの記録を作る。取り次ぎ役は渡さない（削除は取り次ぎ役を
+// 呼ばず、公開の情報は公開の処理役が消す）。
+func newDeleteUsecase(f *publishFixture) (*ProjectUsecase, *fakeProjectRepository) {
+	projects := &fakeProjectRepository{projects: []*project.Project{f.project}}
+
+	uc := NewProjectUsecase(
 		ProjectRecords{
 			Projects:        projects,
 			FolderDeletions: &fakeFolderDeletionRepository{},
+			Videos:          f.videos,
 			Requests:        &fakeRequestRepository{},
-			Publications:    pubs,
+			Publications:    f.publications,
+			PublishRequests: f.requests,
+			Uploads:         f.uploads,
 		},
-		ProjectClients{Folders: &fakeFolderClient{}, Relay: ProjectRelay{Maps: maps, Credentials: relay}},
+		ProjectClients{
+			Folders: &fakeFolderClient{}, Queue: f.queue, Publisher: f.publisher, Notifier: f.notifier,
+		},
 		fakeTxManager{},
-	), pubs
+	)
+	uc.now = func() time.Time { return publishNow }
+
+	return uc, projects
 }

@@ -452,6 +452,10 @@ func prepare(
 			Videos:       videoRepo,
 			Uploads:      youtubeUploadRepo,
 			Hides:        requestRepo,
+			// 削除中のプロジェクトの動画を非公開にし終えたら、行を消してフォルダを消す
+			FolderDeletions: folderDeletionRepo,
+			Folders:         folders,
+			RequestStates:   requestRepo,
 		},
 		publicMaps,
 		sqlite.NewTxManager(db),
@@ -512,13 +516,18 @@ func prepare(
 			Videos:          videoRepo,
 			Requests:        requestRepo,
 			Publications:    publicationRepo,
+			PublishRequests: requestRepo,
+			Uploads:         youtubeUploadRepo,
 		},
 		usecase.ProjectClients{
 			Folders:  folders,
 			TTS:      tts,
 			Voicevox: voicevoxClient,
-			// 公開中のプロジェクトを削除するときに、取り次ぎ役の公開の情報を消す
-			Relay: usecase.ProjectRelay{Maps: publicMaps.Maps, Credentials: credentials, Turn: publicMaps.Turn},
+			// 公開中のプロジェクトを削除中にするときに、公開の処理役・30日後の掃除と順番を合わせ、作成の処理役と公開の処理役を起こす
+			Relay:     usecase.ProjectRelay{Turn: publicMaps.Turn},
+			Queue:     queueLater,
+			Publisher: publisher,
+			Notifier:  notifier,
 		},
 		sqlite.NewTxManager(db),
 	)

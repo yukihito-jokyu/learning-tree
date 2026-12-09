@@ -21,7 +21,7 @@ type PublicMapClients struct {
 	Maps        PublicMapClient
 	Credentials PublicMapCredentials
 	Images      ImageClient
-	// Turn は、取り次ぎ役の公開の情報を置く・消す順番。公開の処理役・30日後の掃除・プロジェクトの削除で同じものを使う
+	// Turn は、取り次ぎ役の公開の情報を置く・消す順番。公開の処理役・30日後の掃除・プロジェクトの削除（削除中にする）で同じものを使う
 	Turn *PublicMapTurn
 }
 
@@ -100,7 +100,7 @@ func putPublicMap(ctx context.Context, clients PublicMapClients, in publicMapInp
 }
 
 // deletePublicMap は、取り次ぎ役から pub の公開の情報と画像を消し、消した revision を返す（公開の設計の「公開の情報を置く・消す」の
-// DELETE。公開をやめる処理役とプロジェクトの削除が使う）。revision は次に置く版にし、置いてある公開の情報より古い削除として断られない
+// DELETE。公開をやめる処理役が使い、削除中のプロジェクトもここで消す）。revision は次に置く版にし、置いてある公開の情報より古い削除として断られない
 // ようにする。それでも STALE なら（置けた答えが届かずに記録の版が遅れたときなど）、取り次ぎ役が答えた今の版で消し直す（人が決めた
 // （2026-12-09、PR #253 の質問で答えた））。資格情報が無ければ relaycredential.ErrNotFound で包んで返す。
 func deletePublicMap(

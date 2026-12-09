@@ -89,7 +89,8 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 			revision,
 			created_at,
 			updated_at,
-			opened_at
+			opened_at,
+			deleting_at
 		FROM projects
 		WHERE id = ?
 	`
@@ -139,13 +140,26 @@ func (r *ProjectRepository) Update(ctx context.Context, p *project.Project) erro
 	return nil
 }
 
-// UpdateOpenedAt は、ID のプロジェクトの最後に開いた時刻だけを書き換える。行が無ければ project.ErrNotFound を返す。
+// UpdateDeletingAt は、ID のプロジェクトの削除中にした時刻（p.DeletingAt()）だけを書き換える。行が無ければ project.ErrNotFound を返す。
+func (r *ProjectRepository) UpdateDeletingAt(ctx context.Context, p *project.Project) error {
+	const q = `
+		UPDATE projects
+		SET
+			deleting_at = ?
+		WHERE id = ?
+	`
+
+	return execRows(ctx, r.db, q, project.ErrNotFound, p.DeletingAt().UnixMilli(), p.ID().String())
+}
+
+// UpdateOpenedAt は、ID のプロジェクトの最後に開いた時刻だけを書き換える。行が無いか削除中なら project.ErrNotFound を返す（削除中は開けない）。
 func (r *ProjectRepository) UpdateOpenedAt(ctx context.Context, id project.ID, openedAt time.Time) error {
 	const q = `
 		UPDATE projects
 		SET
 			opened_at = ?
 		WHERE id = ?
+			AND deleting_at IS NULL
 	`
 
 	res, err := conn(ctx, r.db).ExecContext(ctx, q, openedAt.UnixMilli(), id.String())
@@ -165,7 +179,7 @@ func (r *ProjectRepository) UpdateOpenedAt(ctx context.Context, id project.ID, o
 	return nil
 }
 
-// List はすべてのプロジェクトを、最近開いた順（同じ時刻なら id の順）に返す。
+// List は削除中でないすべてのプロジェクトを、最近開いた順（同じ時刻なら id の順）に返す。
 func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error) {
 	const q = `
 		SELECT
@@ -179,8 +193,10 @@ func (r *ProjectRepository) List(ctx context.Context) ([]*project.Project, error
 			revision,
 			created_at,
 			updated_at,
-			opened_at
+			opened_at,
+			deleting_at
 		FROM projects
+		WHERE deleting_at IS NULL
 		ORDER BY
 			opened_at DESC,
 			id
@@ -245,6 +261,7 @@ func scanProject(row scanner) (*project.Project, error) {
 		id, name, description, folderPath, voice string
 		defaultRoot, defaultDerive               sql.Null[string]
 		revision, createdAt, updatedAt, openedAt int64
+		deletingAt                               sql.Null[int64]
 	)
 
 	err := row.Scan(
@@ -259,9 +276,15 @@ func scanProject(row scanner) (*project.Project, error) {
 		&createdAt,
 		&updatedAt,
 		&openedAt,
+		&deletingAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan project: %w", err)
+	}
+
+	var deleting time.Time
+	if deletingAt.Valid {
+		deleting = time.UnixMilli(deletingAt.V).UTC()
 	}
 
 	return project.Reconstruct(project.Record{
@@ -276,6 +299,7 @@ func scanProject(row scanner) (*project.Project, error) {
 		CreatedAt:               time.UnixMilli(createdAt).UTC(),
 		UpdatedAt:               time.UnixMilli(updatedAt).UTC(),
 		OpenedAt:                time.UnixMilli(openedAt).UTC(),
+		DeletingAt:              deleting,
 	}), nil
 }
 

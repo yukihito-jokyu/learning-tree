@@ -209,6 +209,14 @@ export interface DeleteProjectRequest {
 }
 
 /**
+ * DeleteProjectResponse は、プロジェクトを削除した結果。Deleting は、公開中だったので YouTube の動画を非公開にし終えるまで
+ * 削除中にしたか（false なら消し終えた。人が決めた（2026-12-09、#259 の質問で答えた）削除中の状態を、画面の知らせの文に使う）。
+ */
+export interface DeleteProjectResponse {
+    "deleting": boolean;
+}
+
+/**
  * DeleteTemplateRequest はテンプレートを削除するときの入力（設計書の「テンプレートを削除する」）。
  */
 export interface DeleteTemplateRequest {

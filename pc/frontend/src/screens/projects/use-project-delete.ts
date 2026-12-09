@@ -19,7 +19,7 @@ const focusFirstButton = (node: HTMLDivElement | null) => {
   node?.closest("dialog")?.querySelector("button")?.focus();
 };
 
-// 削除の確かめの判断。先に一緒に消える本数を数え、「削除する」で同じ ID のプロジェクトを削除し、消せたら知らせて onDeleted を呼ぶ。
+// 削除の確かめの判断。先に一緒に消える本数を数え、「削除する」で同じ ID のプロジェクトを削除し、消せたか削除中にしたら知らせて onDeleted を呼ぶ。
 // 失敗は閉じずに Banner で出す。依頼があって断られたら、もう一度押しても同じなので「削除する」を押せなくし、フォーカスを「やめる」へ移す
 export function useProjectDelete(project: ProjectResponse, onDeleted: () => void) {
   const preview = useQuery(projectDeletePreviewQueryOptions(project.id));
@@ -32,8 +32,15 @@ export function useProjectDelete(project: ProjectResponse, onDeleted: () => void
     mutation.mutate(
       { projectId: project.id },
       {
-        onSuccess: () => {
-          showToast({ message: `「${project.name}」を削除しました` });
+        // 公開中だったときは、YouTube の動画を非公開にし終えるまで削除中にして一覧から隠す（ui.md の「プロジェクト一覧・
+        // プロジェクトを作る」。人が決めた（2026-12-09、#259 の質問で答えた））ので、まだ消えていないことを知らせる
+        onSuccess: (response) => {
+          showToast({
+            message:
+              response?.deleting === true
+                ? `「${project.name}」を削除しています。YouTube の動画を非公開にし終えたら消えます`
+                : `「${project.name}」を削除しました`,
+          });
           onDeleted();
         },
       },

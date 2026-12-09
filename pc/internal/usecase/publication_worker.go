@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -34,6 +35,11 @@ type PublicationWorkerRecords struct {
 	Uploads      YouTubeUploadRepository
 	// Hides は、反映で外れた動画と上げ直した動画の前のアップロードを非公開にする依頼を入れるのに使う
 	Hides RequestEnqueueRepository
+	// FolderDeletions と Folders は、削除中のプロジェクトの動画を非公開にし終えたときに、行を消してフォルダを消すのに使う
+	FolderDeletions FolderDeletionRepository
+	Folders         FolderClient
+	// RequestStates は、削除中のプロジェクトの行を消す前に、進行中の依頼が無いかを見るのに使う
+	RequestStates RequestStateRepository
 }
 
 // PublicationWorker は、準備中か反映中の公開の処理を、run の依頼が全て完了した後に進める処理役（公開の設計の
@@ -230,7 +236,11 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 		return err
 	}
 
-	finished, created := false, 0
+	var (
+		finished bool
+		created  int
+		deletion *folderdeletion.FolderDeletion
+	)
 
 	err = w.tx.Do(ctx, func(ctx context.Context) error {
 		current, ok, findErr := w.stillStopping(ctx, pub)
@@ -244,7 +254,7 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 			return findErr
 		}
 
-		finished, findErr = w.finishStopping(ctx, current, revision)
+		deletion, finished, findErr = w.finishStopping(ctx, current, revision)
 
 		return findErr
 	})
@@ -261,17 +271,33 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 		w.notifier.PublicationChanged(ctx, pub.ProjectID().String())
 	}
 
+	if deletion != nil {
+		// 行の削除は確定している。フォルダを消せなかったときは folder_deletions の行が残り、次の起動で消し直す
+		// （回復「プロジェクトの削除で、記録を消した後、フォルダを消す前に止まった」）
+		folders, deletions := w.records.Folders, w.records.FolderDeletions
+		_ = removeFolder(ctx, folders, deletions, deletion) //nolint:errcheck // 失敗は次の起動で消し直すため
+	}
+
 	return nil
 }
 
 // enqueueMissingHides は、1つのトランザクションで、公開をやめている pub の run に非公開にする依頼の無い限定公開のアップロードに
 // 依頼を足し、足したら作成キューを起こす。
+// 削除中のプロジェクトで run に取り消しの依頼があれば、先に新しい run で作り直す（rerunDeleting）。作り直したら、今の run で
+// もう一度見るよう自分を起こす。
 func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *publication.Publication) error {
-	var created int
+	var (
+		created int
+		rerun   bool
+	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
 		current, ok, err := w.stillStopping(ctx, pub)
 		if err != nil || !ok {
+			return err
+		}
+
+		if rerun, err = w.rerunDeleting(ctx, current); err != nil {
 			return err
 		}
 
@@ -283,12 +309,54 @@ func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *public
 		return err
 	}
 
-	if created > 0 {
+	if created > 0 || rerun {
 		w.notifier.QueueChanged(ctx, "")
 		w.queue.Wake()
 	}
 
+	if rerun {
+		w.Advance()
+	}
+
 	return nil
+}
+
+// rerunDeleting は、トランザクションの中で、公開をやめている pub のプロジェクトが削除中で、run に取り消しの依頼があれば、
+// 「公開をやめる」をもう一度押したときと同じく、新しい run を付けて前の run の依頼を片付け（stopRequests）、作り直したかを返す。
+// 削除中のプロジェクトは一覧から隠れて「公開をやめる」を押せないので、取り消しで止まらないよう処理役が作り直す（人が決めた（2026-12-10、PR #264 の質問で答えた））。
+// 失敗の依頼は作り直さず、作成キューの「もう一度」を待つ（人が決めた（2026-12-09、#259 の質問で答えた））。
+func (w *PublicationWorker) rerunDeleting(ctx context.Context, pub *publication.Publication) (bool, error) {
+	p, err := w.records.Projects.FindByID(ctx, pub.ProjectID())
+	if err != nil {
+		return false, fmt.Errorf("find project: %w", err)
+	}
+
+	if !p.Deleting() {
+		return false, nil
+	}
+
+	inRun, err := w.records.Requests.ListByRun(ctx, pub.RunID())
+	if err != nil {
+		return false, fmt.Errorf("list requests of run: %w", err)
+	}
+
+	if !slices.ContainsFunc(inRun, func(r *request.Request) bool { return r.State() == request.StateCanceled }) {
+		return false, nil
+	}
+
+	if err = pub.Unpublish(); err != nil {
+		return false, fmt.Errorf("unpublish: %w", err)
+	}
+
+	if err = w.records.Publications.Update(ctx, pub); err != nil {
+		return false, fmt.Errorf("save publication: %w", err)
+	}
+
+	if _, err = stopRequests(ctx, w.records.Requests, pub, w.now()); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 // stopHideRecords は、enqueueStopHides が読み書きする処理役の記録。
@@ -311,27 +379,59 @@ func (w *PublicationWorker) stillStopping(
 
 // finishStopping は、トランザクションの中で、公開をやめている pub の run の依頼が全て完了していれば、公開の情報を revision で
 // 消したことを記録して公開していないにし、最後に反映した動画の一覧を消す。やめ終えたかを返す。
+// プロジェクトが削除中なら、公開していないにせずに、同じトランザクションでプロジェクトの行を消してフォルダを後で消すフォルダに入れ
+// （公開の行は参照の制約で一緒に消える）、コミットの後に消すフォルダを返す。進行中の依頼があれば消さずに待つ（deleteIdleProject）。非公開にし終えてから行を消すことは人が決めた
+// （2026-12-09、#259 の質問で答えた）。この処理役が消すことは人が決めた（2026-12-10、PR #264 の質問で答えた）。
 func (w *PublicationWorker) finishStopping(
 	ctx context.Context, pub *publication.Publication, revision int64,
-) (bool, error) {
+) (*folderdeletion.FolderDeletion, bool, error) {
 	done, err := w.runDone(ctx, pub.RunID())
 	if err != nil || !done {
-		return false, err
+		return nil, false, err
+	}
+
+	p, err := w.records.Projects.FindByID(ctx, pub.ProjectID())
+	if err != nil {
+		return nil, false, fmt.Errorf("find project: %w", err)
+	}
+
+	if p.Deleting() {
+		return w.deleteIdleProject(ctx, p)
 	}
 
 	if err = pub.FinishUnpublish(pub.RunID(), max(revision, pub.MapRevision())); err != nil {
-		return false, fmt.Errorf("finish unpublish: %w", err)
+		return nil, false, fmt.Errorf("finish unpublish: %w", err)
 	}
 
 	if err = w.records.Publications.Update(ctx, pub); err != nil {
-		return false, fmt.Errorf("save publication: %w", err)
+		return nil, false, fmt.Errorf("save publication: %w", err)
 	}
 
 	if err = w.records.Publications.ReplacePublishedVideos(ctx, pub.ProjectID(), nil); err != nil {
-		return false, fmt.Errorf("clear published videos: %w", err)
+		return nil, false, fmt.Errorf("clear published videos: %w", err)
 	}
 
-	return true, nil
+	return nil, true, nil
+}
+
+// deleteIdleProject は、トランザクションの中で、削除中のプロジェクト p に待ち・作成中・取り消し中の依頼が無ければ、行を消して
+// フォルダを後で消すフォルダに入れ、消すフォルダと消したかを返す。進行中の依頼があれば、消える行やフォルダに書かれないよう、
+// 消さずに次に起こされるのを待つ（人が決めた（2026-12-10、PR #264 の質問で答えた））。
+func (w *PublicationWorker) deleteIdleProject(
+	ctx context.Context, p *project.Project,
+) (*folderdeletion.FolderDeletion, bool, error) {
+	states, err := w.records.RequestStates.ListStatesByProject(ctx, p.ID())
+	if err != nil {
+		return nil, false, fmt.Errorf("list request states: %w", err)
+	}
+
+	if slices.ContainsFunc(states, func(s request.State) bool { return s.IsActive() }) {
+		return nil, false, nil
+	}
+
+	deletion, err := deleteProjectRows(ctx, w.records.Projects, w.records.FolderDeletions, p, w.now())
+
+	return deletion, err == nil, err
 }
 
 // report は、公開を進めた結果を残す。進められなければ、その理由を、置けたときから後でまだ知らせていなければ知らせる。

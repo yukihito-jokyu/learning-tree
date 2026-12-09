@@ -38,8 +38,6 @@ var ErrCycle = errors.New("usecase: cycle")
 var (
 	// ErrYouTubeNotConnected は、YouTube のアカウントの許可が無いことを表す（YOUTUBE_NOT_CONNECTED）。
 	ErrYouTubeNotConnected = errors.New("usecase: youtube not connected")
-	// ErrRelayFailed は、取り次ぎ役の公開の情報を消せなかったか、結果が分からないことを表す（RELAY_FAILED）。
-	ErrRelayFailed = errors.New("usecase: relay failed")
 	// ErrPublicMapStale は、取り次ぎ役により新しい revision の公開の情報があり、置いた情報が無視されたことを表す
 	// （公開の設計の「公開の情報を置く・消す」の stale）。PublicMapClient は、今の revision を持つ *PublicMapStaleError で返す。
 	ErrPublicMapStale = errors.New("usecase: public map stale")
@@ -290,7 +288,6 @@ var errorCodes = []struct {
 	{err: publication.ErrInvalidRootVideoIDs, code: "PUBLICATION_INVALID_ROOT_VIDEO_IDS"},
 	{err: publication.ErrNotFound, code: "PUBLICATION_NOT_FOUND"},
 	{err: ErrYouTubeNotConnected, code: "YOUTUBE_NOT_CONNECTED"},
-	{err: ErrRelayFailed, code: "RELAY_FAILED"},
 	{err: youtubeaccount.ErrClientMissing, code: "CLIENT_MISSING"},
 	{err: youtubeaccount.ErrScopeMissing, code: "YOUTUBE_SCOPE_MISSING"},
 	{err: youtubeaccount.ErrInvalidRefreshToken, code: "YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN"},

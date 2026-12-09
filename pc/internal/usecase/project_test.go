@@ -919,7 +919,7 @@ func TestProjectUsecase_Delete(t *testing.T) {
 			)
 			uc.now = func() time.Time { return now }
 
-			err := uc.Delete(t.Context(), tt.input)
+			_, err := uc.Delete(t.Context(), tt.input)
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
 			}

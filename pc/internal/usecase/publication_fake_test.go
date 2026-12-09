@@ -294,6 +294,53 @@ func (r *fakePublishRequests) ListOpenYouTubeByProject(
 	return open, nil
 }
 
+// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
+func (r *fakePublishRequests) ListStatesByProject(_ context.Context, projectID project.ID) ([]request.State, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var states []request.State
+
+	for _, rr := range r.requests {
+		if rr.request.ProjectID() == projectID && !slices.Contains(states, rr.request.State()) {
+			states = append(states, rr.request.State())
+		}
+	}
+
+	slices.Sort(states)
+
+	return states, nil
+}
+
+// ListFailedByProject は、プロジェクトの全ての種類の失敗の依頼を、待ちの並びの順で返す。
+func (r *fakePublishRequests) ListFailedByProject(_ context.Context, projectID project.ID) ([]*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var failed []*request.Request
+
+	for _, rr := range r.requests {
+		if rr.request.State() == request.StateFailed && rr.request.ProjectID() == projectID {
+			failed = append(failed, rr.request)
+		}
+	}
+
+	slices.SortFunc(
+		failed,
+		func(a, b *request.Request) int { return cmp.Compare(a.QueuePosition(), b.QueuePosition()) },
+	)
+
+	return failed, nil
+}
+
 // ListByRun は、run の依頼を、待ちの並びの順で返す。
 func (r *fakePublishRequests) ListByRun(_ context.Context, run publication.RunID) ([]*request.Request, error) {
 	r.mu.Lock()

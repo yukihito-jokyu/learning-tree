@@ -79,6 +79,12 @@ type DeleteProjectRequest struct {
 	ProjectID string `json:"projectId"`
 }
 
+// DeleteProjectResponse は、プロジェクトを削除した結果。Deleting は、公開中だったので YouTube の動画を非公開にし終えるまで
+// 削除中にしたか（false なら消し終えた。人が決めた（2026-12-09、#259 の質問で答えた）削除中の状態を、画面の知らせの文に使う）。
+type DeleteProjectResponse struct {
+	Deleting bool `json:"deleting"`
+}
+
 // ProjectResponse は画面に返すプロジェクトの一覧の1件（設計書の「記録を読み取る」の op=projects の、表示に要る列）。
 // 一覧の画面から直すので、直すときに送る版（revision）と、直すモーダルの初めの値の既定のテンプレートも入れる。
 // DefaultRootTemplateID と DefaultDeriveTemplateID は、選んでいなければ null。

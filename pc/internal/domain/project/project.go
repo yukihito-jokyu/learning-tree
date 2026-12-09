@@ -28,6 +28,8 @@ type Project struct {
 	createdAt   time.Time
 	updatedAt   time.Time
 	openedAt    time.Time
+	// deletingAt は削除中にした時刻。ゼロは削除中でない
+	deletingAt time.Time
 }
 
 // Record は、保存したプロジェクトの1行の値。Reconstruct に渡す。
@@ -44,6 +46,8 @@ type Record struct {
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	OpenedAt                time.Time
+	// DeletingAt は削除中にした時刻（projects.deleting_at）。ゼロは削除中でない
+	DeletingAt time.Time
 }
 
 // Content は、利用者が作る・直すのモーダルで書くプロジェクトの中身。
@@ -93,8 +97,28 @@ func Reconstruct(r Record) *Project {
 		createdAt:   r.CreatedAt,
 		updatedAt:   r.UpdatedAt,
 		openedAt:    r.OpenedAt,
+		deletingAt:  r.DeletingAt,
 	}
 }
+
+// StartDeleting は、公開中のプロジェクトを削除するときに now で削除中にする。削除中のプロジェクトは一覧から隠し、YouTube の
+// 動画を非公開にし終えてから行を消す（本体の設計書の「プロジェクトを削除する」。人が決めた（2026-12-09、#259 の質問で答えた））。
+// 名前や内容を直したのではないので、版と最後に変えた時刻は変えない。もう削除中なら ErrInvalidTransition を返す。
+func (p *Project) StartDeleting(now time.Time) error {
+	if p.Deleting() {
+		return ErrInvalidTransition
+	}
+
+	p.deletingAt = now
+
+	return nil
+}
+
+// Deleting は削除中かを返す。
+func (p *Project) Deleting() bool { return !p.deletingAt.IsZero() }
+
+// DeletingAt は削除中にした時刻を返す。削除中でなければゼロ。
+func (p *Project) DeletingAt() time.Time { return p.deletingAt }
 
 // Update は名前・説明・既定のテンプレートを直す。New と同じ規則で検証し、通ったら最後に変えた時刻を now にして版を1つ進める。
 // 検証に落ちたときは何も変えない。

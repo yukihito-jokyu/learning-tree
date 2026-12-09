@@ -329,6 +329,23 @@ func (r *fakeProjectRepository) Delete(_ context.Context, id project.ID) error {
 	return nil
 }
 
+// UpdateDeletingAt は、持っているプロジェクトの削除中の印を p のものにする。無ければ project.ErrNotFound を返す。
+func (r *fakeProjectRepository) UpdateDeletingAt(_ context.Context, p *project.Project) error {
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, saved := range r.projects {
+		if saved.ID() == p.ID() {
+			r.projects[i] = reconstructCopy(p)
+
+			return nil
+		}
+	}
+
+	return project.ErrNotFound
+}
+
 func (r *fakeProjectRepository) ListNamesByDefaultTemplate(_ context.Context, id template.ID) ([]string, error) {
 	if r.err != nil {
 		return nil, r.err
@@ -382,6 +399,7 @@ func reconstructCopy(p *project.Project) *project.Project {
 		CreatedAt:               p.CreatedAt(),
 		UpdatedAt:               p.UpdatedAt(),
 		OpenedAt:                p.OpenedAt(),
+		DeletingAt:              p.DeletingAt(),
 	})
 }
 

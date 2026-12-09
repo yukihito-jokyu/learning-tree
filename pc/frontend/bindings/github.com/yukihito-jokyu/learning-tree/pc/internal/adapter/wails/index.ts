@@ -58,6 +58,7 @@ export type {
     CreateTemplateRequest,
     CreateTemplateResponse,
     DeleteProjectRequest,
+    DeleteProjectResponse,
     DeleteTemplateRequest,
     DeleteVideoRequest,
     DeleteVideoResponse,
