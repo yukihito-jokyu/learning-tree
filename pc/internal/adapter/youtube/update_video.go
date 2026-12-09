@@ -42,9 +42,9 @@ var (
 
 // UpdateVideo は、videos.list で今の snippet か status を読み、変える項目だけを置き換えて videos.update で送る（設計書の
 // 「YouTubeに上げる・YouTubeの設定を変える」の4）。公開の設定を変えるときは status を、題を変えるときは snippet を送り、両方なら
-// part=snippet,status で一度に送る。status を送るときは selfDeclaredMadeForKids=false を必ず送る。変えた後の公開の設定を返す
-// （status を送らなかったときは空）。動画が無ければ usecase.ErrYouTubeVideoNotFound、videos.update を送った後に答えが届かなければ
-// usecase.ErrYouTubeResultUnknown を返す。
+// part=snippet,status で一度に送る。status を送るときは selfDeclaredMadeForKids=false を必ず送り、公開の予約（publishAt）は
+// 消す。変えた後の公開の設定を返す（status を送らなかったときは空）。動画が無ければ usecase.ErrYouTubeVideoNotFound、
+// videos.update を送った後に答えが届かなければ usecase.ErrYouTubeResultUnknown を返す。
 func (c *Client) UpdateVideo(
 	ctx context.Context,
 	accessToken string,
@@ -178,7 +178,11 @@ func changedVideo(current videoResource, change usecase.YouTubeVideoChange) ([]b
 	}
 
 	if change.Privacy != "" {
+		// 公開の予約（publishAt）は送らずに消す。送るのは unlisted か private だけで、予約が残ると非公開にしても予約の時刻に
+		// 公開されるため
 		status := writable(current.Status, readOnlyStatus)
+		delete(status, "publishAt")
+
 		if out.Status, err = withField(status, "privacyStatus", change.Privacy); err != nil {
 			return nil, err
 		}
