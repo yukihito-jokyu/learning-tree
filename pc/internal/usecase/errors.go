@@ -120,6 +120,9 @@ var (
 	// ErrYouTubeVideoNotFound は、設定を変える YouTube の動画が見つからないことを表す（公開の設計の「YouTubeの設定を変える」の
 	// NOT_FOUND。YouTubeUpdateClient が返す）。
 	ErrYouTubeVideoNotFound = errors.New("usecase: youtube video not found")
+	// ErrYouTubeNotOwner は、つないだアカウントが設定を変える YouTube の動画の持ち主でないことを表す（videos.update の 403
+	// forbidden。別のアカウントで上げた限定公開の動画。YouTubeUpdateClient が返す）。
+	ErrYouTubeNotOwner = errors.New("usecase: youtube not owner")
 	// ErrFileMissing は、読もうとしたファイルが無いことを表す（YouTube に上げる MP4 が消されていれば描き直す）。
 	ErrFileMissing = errors.New("usecase: file missing")
 )

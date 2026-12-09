@@ -224,11 +224,18 @@ func withField(part map[string]json.RawMessage, name string, value any) (map[str
 }
 
 // updateError は、videos.list と videos.update の 2xx でない答えを、設計書の「YouTubeの設定を変える」の区別に変える。
-// 404 は動画が無い（NOT_FOUND）、ほかは apiError と同じ（401 は許可の失効、quotaExceeded は上限、invalidTitle は題の誤り）。
+// 404 は動画が無い（NOT_FOUND）、videos.update の 403 forbidden は持ち主でない（公式の errors の資料の「The request isn't
+// properly authorized to update this video.」）、ほかは apiError と同じ（401 は許可の失効、quotaExceeded は上限、invalidTitle は
+// 題の誤り）。
 func updateError(name string, res *http.Response) error {
 	if res.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("%s: status 404: %w", name, usecase.ErrYouTubeVideoNotFound)
 	}
 
-	return apiError(name, res)
+	reason := apiReason(io.LimitReader(res.Body, maxResponseSize))
+	if name == "videos.update" && res.StatusCode == http.StatusForbidden && reason == "forbidden" {
+		return fmt.Errorf("%s: status 403 (forbidden): %w", name, usecase.ErrYouTubeNotOwner)
+	}
+
+	return reasonError(name, res.StatusCode, reason)
 }

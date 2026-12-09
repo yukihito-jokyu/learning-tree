@@ -181,6 +181,34 @@ func TestClient_UpdateVideo(t *testing.T) {
 			wantErr: usecase.ErrYouTubeInvalidMetadata,
 		},
 		{
+			name: "videos.update が 403 forbidden（持ち主でない）なら ErrYouTubeNotOwner",
+			videos: &fakeVideos{
+				listStatus: http.StatusOK, listBody: listedVideo, updateStatus: http.StatusForbidden,
+				updateBody: `{"error":{"errors":[{"reason":"forbidden"}]}}`,
+			},
+			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},
+			wantQueries: []string{"GET status dQw4w9WgXcQ", "PUT status"},
+			wantStatus: map[string]any{
+				"privacyStatus": "private", "embeddable": true,
+				"selfDeclaredMadeForKids": false,
+			},
+			wantErr: usecase.ErrYouTubeNotOwner,
+		},
+		{
+			name: "videos.update のほかの 403 は持ち主でないとしない",
+			videos: &fakeVideos{
+				listStatus: http.StatusOK, listBody: listedVideo, updateStatus: http.StatusForbidden,
+				updateBody: `{"error":{"errors":[{"reason":"forbiddenPrivacySetting"}]}}`,
+			},
+			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},
+			wantQueries: []string{"GET status dQw4w9WgXcQ", "PUT status"},
+			wantStatus: map[string]any{
+				"privacyStatus": "private", "embeddable": true,
+				"selfDeclaredMadeForKids": false,
+			},
+			wantReason: "videos.update: status 403 (forbiddenPrivacySetting)",
+		},
+		{
 			name:        "videos.update を送った後に答えが届かなければ ErrYouTubeResultUnknown",
 			videos:      &fakeVideos{listStatus: http.StatusOK, listBody: listedVideo, dropUpdate: true},
 			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},

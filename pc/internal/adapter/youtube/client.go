@@ -191,21 +191,25 @@ func send(hc *http.Client, req *http.Request, name string) (*http.Response, erro
 // 401 は許可の失効、403 の quotaExceeded と 400 の uploadLimitExceeded は1日の上限、400 の invalidTitle と invalidDescription は
 // 題か説明文の誤り、404 は送信先の場所の失効、ほかは *usecase.YouTubeError にする。
 func apiError(name string, res *http.Response) error {
-	reason := apiReason(io.LimitReader(res.Body, maxResponseSize))
-	detail := fmt.Sprintf("%s: status %d", name, res.StatusCode)
+	return reasonError(name, res.StatusCode, apiReason(io.LimitReader(res.Body, maxResponseSize)))
+}
+
+// reasonError は、apiError の区別を、答えの status と、本文から取り出した reason で行う。
+func reasonError(name string, status int, reason string) error {
+	detail := fmt.Sprintf("%s: status %d", name, status)
 
 	if reason != "" {
 		detail += " (" + reason + ")"
 	}
 
 	switch {
-	case res.StatusCode == http.StatusUnauthorized:
+	case status == http.StatusUnauthorized:
 		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeAuthRequired)
 	case reason == "quotaExceeded" || reason == "uploadLimitExceeded":
 		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeQuotaExceeded)
 	case reason == "invalidTitle" || reason == "invalidDescription":
 		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeInvalidMetadata)
-	case res.StatusCode == http.StatusNotFound:
+	case status == http.StatusNotFound:
 		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeUploadExpired)
 	}
 

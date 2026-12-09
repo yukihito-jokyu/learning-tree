@@ -16,6 +16,7 @@ const (
 	summaryYouTubeUpdateUnknown = "送った後にYouTubeの答えが届かなかった。もう一度試すと同じ値を送り直す"
 	summaryYouTubeVideoNotFound = "YouTubeに動画が見つからない。YouTubeで消されたか、別のアカウントの動画かもしれない"
 	summaryYouTubeUploadMissing = "YouTubeに上げた動画の記録が無いため、設定を変えられない"
+	summaryYouTubeNotOwner      = "つないだYouTubeのアカウントが、この動画の持ち主でない。別のアカウントで上げた動画かもしれない"
 )
 
 // youtubeUpdateFailures は、YouTube の設定を変えられなかった理由と、失敗の要約の対応。表に無い誤りは「YouTubeに送れない」にする。
@@ -26,13 +27,15 @@ var youtubeUpdateFailures = []struct {
 	{err: ErrYouTubeAuthRequired, summary: summaryYouTubeAuth},
 	{err: ErrYouTubeQuotaExceeded, summary: summaryYouTubeQuota},
 	{err: ErrYouTubeVideoNotFound, summary: summaryYouTubeVideoNotFound},
+	{err: ErrYouTubeNotOwner, summary: summaryYouTubeNotOwner},
 	{err: ErrYouTubeInvalidMetadata, summary: summaryYouTubeMetadata},
 	{err: ErrYouTubeResultUnknown, summary: summaryYouTubeUpdateUnknown},
 }
 
 // runYouTubeUpdate は、YouTube に上げた動画の公開の設定か題を変える（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の4。
 // 作成の AI を通さない）。検査は許可の有無、動画の ID の記録の順にする（「YouTubeの設定を変える」の検査順）。対象の動画の行が
-// 削除済みか消えていても送る。非公開にする依頼で YouTube に動画が無ければ、隠す動画が無いので完了にし、記録は変えない。
+// 削除済みか消えていても送る。非公開にする依頼で YouTube に動画が無いか、つないだアカウントが持ち主でなければ、隠す動画が
+// 無いか隠せないので完了にし、記録は変えない。
 func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) outcome {
 	token, o := w.youtubeAccessToken(ctx)
 	if o != nil {
@@ -52,11 +55,12 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 	privacy, err := w.clients.YouTubeUpdate.UpdateVideo(ctx, token, YouTubeVideoChange{
 		ID: change.YouTubeVideoID.String(), Privacy: string(change.Privacy), Title: change.Title,
 	})
-	if errors.Is(err, ErrYouTubeVideoNotFound) && change.Hides() {
-		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn,
-			"YouTubeに動画が見つからないため、非公開にする動画は無い: "+change.YouTubeVideoID.String())
+	if change.Hides() {
+		if message, ok := hideSkipped(err); ok {
+			w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, message+change.YouTubeVideoID.String())
 
-		return outcome{kind: outcomeDone}
+			return outcome{kind: outcomeDone}
+		}
 	}
 
 	if err != nil {
@@ -73,6 +77,18 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 	}
 
 	return outcome{kind: outcomeDone, privacy: parsed}
+}
+
+// hideSkipped は、非公開にする依頼の誤り err が、隠さずに完了にしてよいもの（動画が無い、持ち主でない）なら、ログの文を返す。
+func hideSkipped(err error) (string, bool) {
+	switch {
+	case errors.Is(err, ErrYouTubeVideoNotFound):
+		return "YouTubeに動画が見つからないため、非公開にする動画は無い: ", true
+	case errors.Is(err, ErrYouTubeNotOwner):
+		return "つないだアカウントが持ち主でないため、非公開にできない: ", true
+	}
+
+	return "", false
 }
 
 // youtubeUpdateFailed は、YouTube の設定を変えられなかったときの結果を決め、理由をログに残す。
