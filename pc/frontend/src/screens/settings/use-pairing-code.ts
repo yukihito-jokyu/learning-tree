@@ -1,3 +1,4 @@
+import { showToast } from "@learning-tree/ui/components/toast";
 import { useState, useSyncExternalStore } from "react";
 import { getClock, subscribeClock, subscribeNothing } from "../../clock";
 import { errorMessage } from "../../error-messages";
@@ -51,8 +52,13 @@ export function usePairingCode() {
     mutation.mutate();
   };
 
+  // 作り直せたら、デザインの「コードを作り直しました」を出す（似た数字に替わっても作り直せたと分かるように）
   const recreate = () => {
-    mutation.mutate();
+    mutation.mutate(undefined, {
+      onSuccess: () => {
+        showToast({ message: "コードを作り直しました" });
+      },
+    });
   };
 
   const close = () => {
