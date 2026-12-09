@@ -211,6 +211,55 @@ func TestPublicationUsecase_PublishRerun(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_PublishInProgressSettings は、準備中に範囲・見られる人・合言葉を変えて送ると、取り消した依頼が
+// あっても始め直さずに STATE_CONFLICT で断り、記録も依頼も変えないことを確かめる（入力を黙って捨てない。PR #253 の見直しの指摘）。
+func TestPublicationUsecase_PublishInProgressSettings(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   PublishPublicationInput
+	}{
+		{name: "範囲を変える", in: PublishPublicationInput{Scope: "selected", Viewer: "link"}},
+		{name: "見られる人を変える", in: PublishPublicationInput{Scope: "all", Viewer: "passphrase"}},
+		{name: "合言葉を作り直す", in: PublishPublicationInput{Scope: "all", Viewer: "link", RenewPassphrase: true}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newPublishFixture()
+			f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
+			canceled := request.Reconstruct(request.Record{
+				ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.ready.ID(), Kind: request.KindYouTubeUpload,
+				State: request.StateCanceled,
+			})
+			f.requests.requests = []runRequest{{request: canceled, run: "run-1"}}
+
+			in := tt.in
+			in.ProjectID = f.project.ID().String()
+
+			if in.Scope == "selected" {
+				in.RootVideoIDs = []string{f.ready.ID().String()}
+			}
+
+			_, err := f.usecase().Publish(t.Context(), in)
+
+			checkStateErr(t, err, &StateConflictError{CurrentState: "preparing"})
+
+			pub := f.publications.find(f.project.ID())
+			if pub.RunID() != "run-1" || pub.Scope() != publication.ScopeAll {
+				t.Errorf("公開 = run %s・範囲 %s, want run-1・all のまま", pub.RunID(), pub.Scope())
+			}
+
+			if len(f.requests.requests) != 1 {
+				t.Errorf("依頼 = %d本, want 1本のまま", len(f.requests.requests))
+			}
+		})
+	}
+}
+
 func inProgress(id project.ID, run publication.RunID) *publication.Publication {
 	return publication.Reconstruct(publication.Record{
 		ProjectID: id, State: publication.StatePreparing, Scope: publication.ScopeAll,

@@ -213,6 +213,11 @@ func (uc *PublicationUsecase) start(
 	}
 
 	if pub.InProgress() {
+		// 準備中・反映中に範囲・見られる人・合言葉を変える入力は、始め直さずに断る（黙って捨てない）
+		if !pub.SameSettings(in) {
+			return startedPublication{}, &StateConflictError{CurrentState: string(pub.State())}
+		}
+
 		return startedPublication{pub: pub}, uc.rerun(ctx, pub)
 	}
 

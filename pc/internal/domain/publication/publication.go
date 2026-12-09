@@ -215,6 +215,22 @@ func (p *Publication) Rerun() error {
 	return nil
 }
 
+// SameSettings は、in が今の範囲・選んだ元の動画（順は見ない）・見られる人を変えず、合言葉の作り直しも頼まないかを返す。
+// 準備中・反映中に送られた入力が設定を変えるなら、呼び手は始め直さずに断る（入力を黙って捨てないため。作業役の案（人の確認待ち、#86））。
+func (p *Publication) SameSettings(in Start) bool {
+	if in.Scope != p.scope || in.Viewer != p.viewer || in.NewPassphrase {
+		return false
+	}
+
+	if in.Scope != ScopeSelected {
+		return true
+	}
+
+	return len(in.Roots) == len(p.roots) && !slices.ContainsFunc(in.Roots, func(id video.ID) bool {
+		return !slices.Contains(p.roots, id)
+	})
+}
+
 // Reflect は、run の公開の情報を mapRevision で置けたことを記録し、遷移「preparing → published（公開の情報を置けた）」か
 // 「updating → published（公開の情報を置けた）」で公開中にする。run_id を外す。run が今の run_id でないか、準備中か反映中で
 // なければ ErrInvalidTransition を返す（設計書の並行制御「公開の処理の各段階は、run_idが今のrun_idと等しいときだけ進める」）。

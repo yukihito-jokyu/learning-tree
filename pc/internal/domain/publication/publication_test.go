@@ -367,6 +367,65 @@ func TestPublication_Targets(t *testing.T) {
 	}
 }
 
+// TestPublication_SameSettings は、準備中・反映中に送られた入力が、今の範囲・見られる人・合言葉を変えるかを確かめる
+// （変えるなら公開の処理を始め直さずに断る。PR #253 の見直しの指摘）。
+func TestPublication_SameSettings(t *testing.T) {
+	t.Parallel()
+
+	root, other := video.NewID(), video.NewID()
+	selected := publication.Reconstruct(publication.Record{
+		ProjectID: project.NewID(), State: publication.StatePreparing, Scope: publication.ScopeSelected,
+		Roots: []video.ID{root, other}, Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-1",
+	})
+
+	tests := []struct {
+		name string
+		in   publication.Start
+		want bool
+	}{
+		{
+			name: "同じ範囲（順が違う）と見られる人なら同じ",
+			in: publication.Start{
+				Scope: publication.ScopeSelected, Roots: []video.ID{other, root}, Viewer: publication.ViewerLink,
+			},
+			want: true,
+		},
+		{
+			name: "範囲をすべてに変えれば違う",
+			in:   publication.Start{Scope: publication.ScopeAll, Viewer: publication.ViewerLink},
+		},
+		{
+			name: "選んだ元の動画を減らせば違う",
+			in: publication.Start{
+				Scope: publication.ScopeSelected, Roots: []video.ID{root}, Viewer: publication.ViewerLink,
+			},
+		},
+		{
+			name: "見られる人を変えれば違う",
+			in: publication.Start{
+				Scope: publication.ScopeSelected, Roots: []video.ID{root, other}, Viewer: publication.ViewerPassphrase,
+			},
+		},
+		{
+			name: "合言葉の作り直しを頼めば違う",
+			in: publication.Start{
+				Scope: publication.ScopeSelected, Roots: []video.ID{root, other}, Viewer: publication.ViewerLink,
+				NewPassphrase: true,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := selected.SameSettings(tt.in); got != tt.want {
+				t.Errorf("SameSettings() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func reflect(t *testing.T, p *publication.Publication) {
 	t.Helper()
 
