@@ -906,7 +906,7 @@ sequenceDiagram
 | 切断後の扱い | 画面を開き直したら全てを読み直す。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。<br>[PCの中核：作成キューと処理役](common.md#M003) — 依頼の受付・並べ替え・取り消し・もう一度、キューの運転、実行枠の確保と解放、依頼の種類ごとの実行の振り分けを担当する。 |
-| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・agent・state・messageのうち、その知らせに要るものだけ。agentはconnection_changedのときのclaude_codeかcodex。取り次ぎ役とのつながりの変化もconnection_changedで知らせ、agentを入れずにstateだけを入れる（人が決めた（2026-12-09、PR #244 の質問で答えた））。 |
+| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。 スマホをつないで、PCのdevicesに行を新しく加えたときはdevice_pairedを送り、dataにdevice_idとnameを入れる。画面は「スマホをつなぐ」の窓を開いていれば「<name>とつながりました」に変える（作業役の案（人の確認待ち、#75））。noticeは窓の覆いの下になり見えないため、名前を足した。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・agent・state・messageのうち、その知らせに要るものだけ。agentはconnection_changedのときのclaude_codeかcodex。取り次ぎ役とのつながりの変化もconnection_changedで知らせ、agentを入れずにstateだけを入れる（人が決めた（2026-12-09、PR #244 の質問で答えた））。 |
 | 要求の欠落と未知項目 | 未知のeventは画面が無視して記録に残す。 |
 | 応答の種類と項目 | 名前: delivered<br>意味と条件: 画面へ送った。受け取りの確認は無い。<br>項目: なし |
 | 応答と状態の対応 | なし |
@@ -1234,7 +1234,7 @@ sequenceDiagram
 | 呼出し先 | 取り次ぎ役（PCのDurable Object） |
 | 通信経路 | WSS（https://<取り次ぎ役の住所>/pc/connect）。住所は学習者の独自のドメインの下に置き（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）、Durable Objectsの休止できるWebSocket（ctx.acceptWebSocket）で保つ。 取り次ぎ役の住所は公開の住所である（「住所と経路で静的ファイルと窓口に振り分ける」）。 |
 | 入力と制約 | 接続のときにAuthorizationでPCの鍵（配備の命令が作り、OSの資格情報の保管に入れたもの。判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）を送り、最初の1通にtype=helloを送る。その後は双方向にtype付きのJSONを送る。 |
-| 出力 | hello_okで、取り次ぎ役が知っているスマホの一覧を返す。PCはdevicesと突き合わせ、未送信の外す記録と知らせを送る。 スマホの表（relay_devices）を作る「コードでスマホをつなぐ」（#75）までは、取り次ぎ役は空の一覧を返し、PCは一覧を読まない（人が決めた（2026-12-09、PR #244 の質問で答えた））。 |
+| 出力 | hello_okで、取り次ぎ役が知っているスマホの一覧を返す。PCはdevicesと突き合わせ、未送信の外す記録と知らせを送る。 スマホの表（relay_devices）を作る「コードでスマホをつなぐ」（#75）までは、取り次ぎ役は空の一覧を返し、PCは一覧を読まない（人が決めた（2026-12-09、PR #244 の質問で答えた））。 #75 から、取り次ぎ役はこのPCのrelay_devicesの全ての行を返し、PCはdevicesに無いpairedのスマホの行を加える。PCでrevokedの行は、一覧でpairedでも戻さない（revoke_deviceの送り直しは「スマホを外す・名前を変える（PCから）」の#76で作る）（作業役の案（人の確認待ち、#75））。 |
 | エラーと終了値 | 鍵の誤りはWebSocketにする前にHTTPの401とUNAUTHORIZEDで断る。pc_idの不一致はUNAUTHORIZED、版の違いはVERSION_MISMATCHをrejectedで返してから接続を閉じる。新しい接続のhelloが通ったら、前の接続を1012（replaced）で閉じる。ログには1通のtype・id・codeだけを残し、鍵・トークン・本文を残さない。終了値は非該当である。 helloより前のほかの1通と形の違うhello（pc_idがUUIDでないものを含む）は1008で閉じ、rejectedを返した後も1008で閉じる。ただし空白のない{"type":"ping"}だけは、helloの前でも自動の応答がpongを返し、接続を閉じない（自動の応答はDurable Objectを起こさずに答えるので、helloを受けたかを見られないため）。1MiBを超える1通は1009で閉じ、1MiBちょうどは受ける。鍵が合ってもWebSocketを求めない要求は400のINVALID_INPUT（field=upgrade）で断る（人が決めた（2026-12-09、PR #244 の質問で答えた））。PCは、401とrejectedのUNAUTHORIZEDを理由unauthorized、VERSION_MISMATCHを理由version_mismatch、1012で閉じられたことを理由replacedとして分ける（人が決めた（2026-12-09、PR #244 の質問で答えた））。 |
 | 最大サイズ | 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
 | 検査順 | PCの鍵（SHA-256をWorkersの秘密の値と定数時間で比べる。WebSocketにする前に見る）、helloの形、pc_idが秘密の値のpc_idと一致するか、protocol_versionの一致、の順とする。 |
@@ -1421,7 +1421,7 @@ sequenceDiagram
 | 出力 | スマホの鍵を1度だけ返す。 |
 | エラーと終了値 | INVALID_INPUT（400）、CODE_INVALID（409）、DEVICE_LIMIT（409）。間違えたコードの数え方は「スマホとPCをつなぐ・外す」のとおりで、5回でそのコードを無効にする。 |
 | 最大サイズ | 1KiB以下。 |
-| 検査順 | JSONの形、コードが6けたの数字か、コードの有無と状態、今が期限より前か、pairedのスマホが5台より少ないか、の順とする。間違えたらfailed_attemptsを1増やし、5回でコードを遷移「active → invalid（期限が来た、作り直した、または間違いが5回になっ…）」で無効にする（公開の設計の判断「合言葉はPCアプリが自動で作る」）。 |
+| 検査順 | JSONの形、コードが6けたの数字か、コードの有無と状態、今が期限より前か、pairedのスマホが5台より少ないか、の順とする。間違えたらfailed_attemptsを1増やし、5回でコードを遷移「active → invalid（期限が来た、作り直した、または間違いが5回になっ…）」で無効にする（公開の設計の判断「合言葉はPCアプリが自動で作る」）。 主キーは(code, pc_id)なので、違う数字はどの行にも当たらない。そこで、送られたコードがこのPCのactiveで期限前のコードでない（無い・used・invalid）ときは、このPCのactiveで期限前の行のfailed_attemptsを1増やす。activeで期限切れのコードは、その行をinvalidにしてCODE_INVALIDを返し、間違いには数えない。INVALID_INPUTとDEVICE_LIMITは記録を変えない（作業役の案（人の確認待ち、#75））。 |
 | 再送・重複 | 使用済みのコードの再送はCODE_INVALIDになる。 |
 | 切断後の扱い | 鍵を受け取れなかったら回復「コードでつなぐ答えをスマホが受け取れなかった」に従う。 |
 | 共通の状態 | [つなぎ込みのコードの状態](common.md#ST006) — active: 有効。期限の前で、まだ使われていない / used: 使用済み。1台のスマホがつないだ / invalid: 無効。期限が来たか、作り直した |

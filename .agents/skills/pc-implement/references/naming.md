@@ -149,6 +149,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | YouTube のアカウント（設計書の os_credentials の `youtube_client` と `youtube`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `youtube_account` | pc |
 | 取り次ぎ役への接続の資格情報（設計書の os_credentials の `relay` と `relay_next`。人が決めた（2026-12-09、PR #241 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `relay_credential` | pc |
 | 取り次ぎ役が作ったつなぎ込みのコード（設計書の「つなぎ込みのコードを作る」の issued。コードと期限は取り次ぎ役の表 relay_pairing_codes が持ち、PC は示すために受けるだけ。人が決めた（2026-12-09、PR #251 の質問で答えた）） | なし（PC は保存しない） | `pairing_code` | pc |
+| つないだスマホ（設計書の devices） | `devices` | `device` | pc |
+| このスマホのつなぎ込み（設計書の phone_storage。`device_id`・`device_token`・`push_token`。mobile rules 2 の `device`） | なし（端末の暗号化した保管 `learning-tree.device`） | `device` | mobile |
 
 ### 2.2 機能
 
@@ -250,6 +252,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 動画を書き出す（PowerPoint を足した後。#62 で一覧の文をデザインの BandMapD.dc.html に合わせた。人が決めた（2026-12-08、PR #214 の質問で、#217 で変わると示して答えた）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoExportDialog`） | `screens/project/` | なし（帯の上の行の「…」の「MP4・PowerPointを書き出す」。完了の動画だけに出す） |
 | 手直し（PCアプリ）（ui.md の「手直し（PCアプリ）」。デザインに手直しの画面と項目が無いので、ほかの「…」の操作と同じモーダルにし、メニューの文は「手直しする」にした。人が決めた（2026-12-08、PR #220 の質問で答えた）） | pc | なし（`/projects/$projectId` の上のモーダル。`VideoFixDialog`） | `screens/project/` | なし（帯の上の行の「…」の「手直しする」。完了の動画だけに出す） |
 | 設定 › 声（voice/ui.md の「設定 › 声（PCアプリ）」） | pc | `/settings/voice` | `screens/settings/`（設定の画面と区画の部品を共有する） | なし（`/settings` の「既定の値」の「声を作る・選ぶ」） |
+| スマホアプリ 設定（ui.md の「スマホアプリ キューと設定」のうち「PC」の区画。#75 では最上位の画面がこれだけなので TabBar を置かず、`/` は `/settings` へ移す。作業役の案（人の確認待ち、#75）） | mobile | `/settings` | `screens/settings/` | なし |
 
 ### 2.4 取り次ぎ役との1通
 
@@ -261,6 +264,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `ping`・`pong` | pc → relay → pc | `pcMessageSchema`（自動の応答に当たらない `ping`）・`pingText`・`pongText` | `pingText` | なし |
 | `issue_code` | pc → relay | `issueCodeSchema`・`IssueCode`（`schemas/pc.ts`）・`issueCodeIdSchema`（形の違う1通から id だけを読む。人が決めた（2026-12-09、PR #251 の質問で答えた）） | `issueCode`（adapter/relay。人が決めた（2026-12-09、PR #251 の質問で答えた）） | なし |
 | `issue_code_result` | relay → pc | なし（`hub.ts` の `issueCode`・`rejectIssueCode` が組む。人が決めた（2026-12-09、PR #251 の質問で答えた）） | `message`（adapter/relay。`id`・`code`・`expires_at` を読む） | なし |
+| `POST /api/pair` | mobile → relay | `handleApi`・`handlePair`・`maxPairBytes`（`api.ts`）・`pairRequestSchema`・`PairRequest`・`pairingCodePattern`・`maxDeviceNameLength`（`schemas/api.ts`）・`PcRelay.pair`・`PairResult`・`HubResult` | `relay.Client.Pair`・`pairRequest`・`pairResponse`・`pairEndpoint`（mobile の adapter/relay） | なし |
+| `paired` | relay → pc | なし（`hub.ts` の `pair` が確定の後に `sendPaired` で送る） | `message`（adapter/relay。`device_id`・`name` を読む。`typePaired`） | なし |
+| `hello_ok` の `devices` | relay → pc | なし（`hub.ts` が `listDevice` から組む） | `knownDevice`・`syncInputs`（adapter/relay。作業役の案（人の確認待ち、#75）） | なし |
 
 ### 2.5 知らせ
 
@@ -272,6 +278,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `connection_changed`（取り次ぎ役。知らせ方は人が決めた（2026-12-09、PR #244 の質問で答えた）） | `state`（`agent` は入れない） | `["relay-connection"]` |
 | `publication_changed` | `project_id` | `["publication"]` |
 | `notice` | `message` | なし（文を右の領域の上に出す。`notices.ts`） |
+| `device_paired`（PC の devices に行を新しく加えた。設計書の5つの外。作業役の案（人の確認待ち、#75）） | `device_id`・`name` | なし（開いている「スマホをつなぐ」の窓を「<name>とつながりました」に変える。`paired-devices.ts`） |
 
 ### 2.6 エラーのコード
 
@@ -355,6 +362,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `YOUTUBE_NO_CHANNEL` | 設計書の同じ境界の failed のうち、許可したアカウントに YouTube のチャンネルが無いとき（`usecase.ErrYouTubeNoChannel`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | このアカウントには YouTube のチャンネルがありません。 |
 | `RELAY_OFFLINE` | 設計書の「つなぎ込みのコードを作る」の offline（`usecase.ErrRelayOffline`。PC が取り次ぎ役とつながっていないので送らない。エラーの名前は人が決めた（2026-12-09、PR #251 の質問で答えた）） | 取り次ぎ役とつながっていないので、コードを作れません。 |
 | `DEVICE_LIMIT` | 同じ境界の device_limit（`usecase.ErrDeviceLimit`。取り次ぎ役が返すのは #75 から。エラーの名前は人が決めた（2026-12-09、PR #251 の質問で答えた）） | つなげるスマホは5台までです。 |
+| `CODE_INVALID` | 設計書の「コードでスマホをつなぐ」の code_invalid（mobile の `device.ErrCodeInvalid`） | コードが違うか期限が切れています。 |
+| `DEVICE_INVALID_CODE` | mobile の `device.ErrInvalidCode`（6けたの数字でないので取り次ぎ役へ送らない。作業役の案（人の確認待ち、#75）） | 6けたの数字を入れてください。 |
+| `RELAY_UNAVAILABLE` | mobile の `usecase.ErrRelayUnavailable`（mobile rules 5.3。答えが JSON でない・つながらない） | 取り次ぎ役が答えません。しばらくしてからもう一度試してください。 |
 | `RESULT_UNKNOWN`（つなぎ込みのコード） | 「スマホの操作を取り次ぐ」の答えが届かないときと同じコード（`usecase.ErrRelayNoAnswer`。送ってから15秒までに答えが無いか、送れないか、待つ間に接続が切れた。`ErrRelayNoAnswer` を `RESULT_UNKNOWN` にすることは人が決めた（2026-12-09、PR #251 の質問で答えた）） | 取り次ぎ役からコードが届きませんでした。 |
 | `INVALID_INPUT`（つなぎ込みのコード） | 取り次ぎ役の `issue_code_result` の `INVALID_INPUT`（`usecase.ErrRelayInvalidInput`。形の違う `issue_code` に返すことは人が決めた（2026-12-09、PR #251 の質問で答えた）。1.4 の「取り次ぎ役の窓口のコードは設計書のまま」に倣ってそのまま画面に返すことと、エラーの名前と文は人が決めた（2026-12-09、PR #251 の質問で答えた）） | このアプリの版では、取り次ぎ役がコードを作れません。 |
 | `YOUTUBE_FAILED` | 設計書の同じ境界の failed（`*usecase.YouTubeError`。`reason` に理由を付け、鍵と答えの本文は入れない。人が決めた（2026-12-09、PR #240 の質問で答えた）） | YouTube につなげませんでした。 |
@@ -632,6 +642,13 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `PairingCodeField`・`PairingCodeDialog`・`usePairingCode`・`PairingCodeView`・`minutesLeft`・`formatPairingCode`・`useCreatePairingCodeMutation`・`pairingCodeMessages`・「端末を追加する」・「スマホをつなぐ」・「コードを作り直す」 | pc の画面。設定の「端末を追加する」と「スマホをつなぐ」の窓、その判断、エラーの文 | 「端末を追加する」「スマホをつなぐ」「コードを作り直す」はデザインの Settings.dc.html のまま。ほかは人が決めた（2026-12-09、PR #251 の質問で答えた） |
 | `migrations.ts`（`migrations`）・`migrate`・表 `meta`（`k`・`v`）・`store/pairing-codes.ts`（`findPairingCode`・`insertPairingCode`・`updatePairingCode`・`deletePairingCode`）・`randomPairingCode`・`PcRelay.issueCode`・`PcRelay.rejectIssueCode` | relay の、表の版と、つなぎ込みのコードの保存と作成と断り | 表 `meta` と `k='schema'` は data.md の relay_devices の移行手順のまま。`store` の関数は relay-implement の rules 4.2、`migrations` は rules 4.4 の形。ほかの名前は人が決めた（2026-12-09、PR #251 の質問で答えた）。`meta` の列を `k`・`v` にすることは人が決めた（2026-12-09、PR #251 の質問で答えた） |
 | `auth.ts`（`authorizePc`）・`log.ts`（`logEvent`）・`pc.ts`（`handlePc`）・`schemas/pc.ts` | relay の、PC の鍵の確かめ、ログ、`/pc/` の窓口、1通の形 | relay-implement の rules 3・6・7・9 の名前 |
+| `device.Device`・`Record`・`ID`・`ParseID`・`State`（`StatePaired`・`StateRevoked`）・`New`・`Reconstruct`・`UnpairForNewRelay`・`ErrInvalidDeviceID`・`ErrInvalidName`・`ErrInvalidPairedAt`・`ErrInvalidRevokedAt`・`ErrInvalidTransition`・`ErrNotFound` | pc の domain の、つないだスマホ（表 devices）と、新しい取り次ぎ役を配備したときに外す操作 | 状態の名前は設計書のまま。ほかは作業役の案（人の確認待ち、#75） |
+| `DeviceUsecase`（`Pair`・`Sync`・`UnpairAll`）・`PairDeviceInput`・`SyncDevicesInput`・`RelayDeviceInput`・`DeviceUnpairOutput`・`DeviceRepository`（`Add`・`ListPaired`・`Update`）・`DeviceNotifier`（`DevicePaired`・`Notice`）・`RelayCredentialOutput.PCIDChanged`・adapter/relay の `deviceRecorder`・`NewClient(httpClient, devices)`・`unpairDevices`・`printUnpaired` | pc の usecase と port の、取り次ぎ役が知らせたスマホを記録する処理、配備の命令で外す処理 | 作業役の案（人の確認待ち、#75） |
+| `paired-devices.ts`（`addPairedDevice`・`subscribePairedDevices`・`getPairedDevice`・`PairedDevice`）・`PairingCodeView` の `paired`・`pairedCloseRef` | pc の画面の、device_paired を受けて窓を「<name>とつながりました」に変える部品 | 文はデザインの Settings.dc.html の pairDone のまま。ほかは作業役の案（人の確認待ち、#75） |
+| `store/devices.ts`（`DeviceRow`・`listDevice`・`insertDevice`）・`store/pairing-codes.ts` の `updatePairingCodeState`・`updatePairingCodeFailedAttempts`・`pairInTransaction`・`newDeviceToken`・`pairedDeviceCount`・`maxPairedDevices`・`maxFailedAttempts`・`deviceTokenBytes`・`jsonResponse`・`fieldOf`・`readJson`・表 `relay_devices`（版2） | relay の、スマホの表と、コードでつなぐ処理 | 表の名前と版2は設計書のまま（人が決めた（2026-12-09、PR #251 の質問で答えた））。`jsonResponse`・`fieldOf`・`readJson` は PR #253 と同じ文面。ほかは作業役の案（人の確認待ち、#75） |
+| mobile の `device.Device`・`New`・`Reconstruct`・`ID`・`Token`・`PushToken`・`Code`・`ParseCode`・`ErrInvalidCode`・`ErrInvalidDeviceID`・`ErrInvalidDeviceToken`・`ErrNotPaired`・`ErrCodeInvalid`・`ErrDeviceLimit`・`DeviceUsecase`（`Get`・`Pair`）・`PairDeviceInput`・`DeviceOutput`・`DeviceStore`（`Load`・`Save`）・`RelayClient`（`Pair`）・`ErrInvalidInput`・`ErrRelayUnavailable` | mobile の domain と usecase の、このスマホのつなぎ込み | エラーの名前は mobile rules 2・5.3 の形。ほかは作業役の案（人の確認待ち、#75） |
+| mobile の adapter/keystore の `Store`・`New`・`storedDevice`・`keyDevice`、adapter/wails の `DeviceService`（`Get`・`Pair`）・`PairDeviceRequest`・`DeviceResponse`、main の `relayBase`・`deviceName`・`relayTimeout`、Taskfile の `PUBLIC_HOST`・`RELAY_LDFLAGS` | mobile の鍵の保管、画面から呼ぶ操作、取り次ぎ役の住所の埋め込み | `relayBase` と `learning-tree.device` は設計書のまま。ほかは作業役の案（人の確認待ち、#75） |
+| `SettingsScreen`・`PcSection`・`DevicePairForm`・`DevicePairedNote`・`useDevicePairing`・`isPairingCode`・`deviceKeys`（`["device"]`）・`deviceQueryOptions`・`usePairDeviceMutation`・「PCとつながりました」 | mobile の画面の設定の「PC」の区画 | 区画の文はデザインの PhoneRequest2.dc.html のまま（PC の名前は除いた）。ほかは作業役の案（人の確認待ち、#75） |
 
 ### 2.20 YouTube に上げる・埋め込んで再生する
 

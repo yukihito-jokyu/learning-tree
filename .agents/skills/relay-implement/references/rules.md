@@ -308,12 +308,16 @@ export class PcRelay extends DurableObject<Env> {
 // schemas/api.ts
 import { z } from "zod";
 
-const pairingCodePattern = /^\d{6}$/;
-const maxDeviceNameLength = 100;
+// 設計書の検査順は「JSON の形」→「コードが6けたの数字か」なので、6けたは窓口で形の後に見る（#75 で設計書に合わせた）
+export const pairingCodePattern = /^[0-9]{6}$/u;
+const maxDeviceNameLength = 40;
 
-export const pairRequestSchema = z.object({
-  code: z.string().regex(pairingCodePattern),
-  name: z.string().trim().min(1).max(maxDeviceNameLength),
+export const pairRequestSchema = z.strictObject({
+  code: z.string(),
+  device_name: z
+    .string()
+    .min(1)
+    .refine((value) => Array.from(value).length <= maxDeviceNameLength),
 });
 
 export type PairRequest = z.infer<typeof pairRequestSchema>;
@@ -459,13 +463,13 @@ describe("POST /api/pair", () => {
   it.each([
     {
       name: "コードが6けたでない",
-      body: { code: "12345", name: "スマホ" },
+      body: { code: "12345", device_name: "スマホ" },
       wantStatus: 400,
       wantBody: { code: "INVALID_INPUT", field: "code" },
     },
     {
       name: "コードが無い",
-      body: { code: "000000", name: "スマホ" },
+      body: { code: "000000", device_name: "スマホ" },
       wantStatus: 409,
       wantBody: { code: "CODE_INVALID" },
     },
