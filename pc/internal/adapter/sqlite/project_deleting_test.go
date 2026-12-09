@@ -62,7 +62,7 @@ func TestProjectRepository_UpdateDeletingAt(t *testing.T) {
 
 // TestProjectRepository_DeletingStillDefault は、削除中のプロジェクトの既定のテンプレートを消そうとすると、外部キーを有効にした
 // 記録で、プロジェクトの名前を挙げて TEMPLATE_IS_DEFAULT で断ることを確かめる（projects の既定のテンプレートの列は
-// ON DELETE RESTRICT なので、行が消えるまでは数えないと削除が参照の制約で落ちる。作業役の案（人の確認待ち、#259））。
+// ON DELETE RESTRICT なので、行が消えるまでは数えないと削除が参照の制約で落ちる。人が決めた（2026-12-10、PR #264 の質問で答えた））。
 func TestProjectRepository_DeletingStillDefault(t *testing.T) {
 	t.Parallel()
 

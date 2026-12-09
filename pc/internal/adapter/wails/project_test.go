@@ -20,7 +20,7 @@ func (f fakeProjectUsecase) Delete(context.Context, usecase.DeleteProjectInput) 
 }
 
 // TestProjectService_Delete は、プロジェクトの削除の答えが、削除中にしたかを画面に deleting で渡すことを確かめる
-// （本体の設計書の「プロジェクトを削除する」の出力。作業役の案（人の確認待ち、#259））。
+// （本体の設計書の「プロジェクトを削除する」の出力。人が決めた（2026-12-10、PR #264 の質問で答えた））。
 func TestProjectService_Delete(t *testing.T) {
 	t.Parallel()
 

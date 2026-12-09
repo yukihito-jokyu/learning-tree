@@ -323,7 +323,7 @@ func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *public
 
 // rerunDeleting は、トランザクションの中で、公開をやめている pub のプロジェクトが削除中で、run に取り消しの依頼があれば、
 // 「公開をやめる」をもう一度押したときと同じく、新しい run を付けて前の run の依頼を片付け（stopRequests）、作り直したかを返す。
-// 削除中のプロジェクトは一覧から隠れて「公開をやめる」を押せないので、取り消しで止まらないよう処理役が作り直す（作業役の案（人の確認待ち、#259））。
+// 削除中のプロジェクトは一覧から隠れて「公開をやめる」を押せないので、取り消しで止まらないよう処理役が作り直す（人が決めた（2026-12-10、PR #264 の質問で答えた））。
 // 失敗の依頼は作り直さず、作成キューの「もう一度」を待つ（人が決めた（2026-12-09、#259 の質問で答えた））。
 func (w *PublicationWorker) rerunDeleting(ctx context.Context, pub *publication.Publication) (bool, error) {
 	p, err := w.records.Projects.FindByID(ctx, pub.ProjectID())
@@ -381,7 +381,7 @@ func (w *PublicationWorker) stillStopping(
 // 消したことを記録して公開していないにし、最後に反映した動画の一覧を消す。やめ終えたかを返す。
 // プロジェクトが削除中なら、公開していないにせずに、同じトランザクションでプロジェクトの行を消してフォルダを後で消すフォルダに入れ
 // （公開の行は参照の制約で一緒に消える）、コミットの後に消すフォルダを返す。進行中の依頼があれば消さずに待つ（deleteIdleProject）。非公開にし終えてから行を消すことは人が決めた
-// （2026-12-09、#259 の質問で答えた）。この処理役が消すことは作業役の案（人の確認待ち、#259）。
+// （2026-12-09、#259 の質問で答えた）。この処理役が消すことは人が決めた（2026-12-10、PR #264 の質問で答えた）。
 func (w *PublicationWorker) finishStopping(
 	ctx context.Context, pub *publication.Publication, revision int64,
 ) (*folderdeletion.FolderDeletion, bool, error) {
@@ -416,7 +416,7 @@ func (w *PublicationWorker) finishStopping(
 
 // deleteIdleProject は、トランザクションの中で、削除中のプロジェクト p に待ち・作成中・取り消し中の依頼が無ければ、行を消して
 // フォルダを後で消すフォルダに入れ、消すフォルダと消したかを返す。進行中の依頼があれば、消える行やフォルダに書かれないよう、
-// 消さずに次に起こされるのを待つ（作業役の案（人の確認待ち、#259））。
+// 消さずに次に起こされるのを待つ（人が決めた（2026-12-10、PR #264 の質問で答えた））。
 func (w *PublicationWorker) deleteIdleProject(
 	ctx context.Context, p *project.Project,
 ) (*folderdeletion.FolderDeletion, bool, error) {

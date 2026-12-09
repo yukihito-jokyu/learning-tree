@@ -111,7 +111,7 @@ func (uc *PublicationUsecase) stop(ctx context.Context, id project.ID) (*publica
 //     （並行制御「publicationsの状態とrun_id、published…」）。
 //   - 取り消し中の依頼はそのままにする（止まるのを待つ）。
 //
-// 公開の処理役も、削除中のプロジェクトの run に取り消しの依頼があるとき、同じ規則で新しい run に作り直す（作業役の案（人の確認待ち、#259））。
+// 公開の処理役も、削除中のプロジェクトの run に取り消しの依頼があるとき、同じ規則で新しい run に作り直す（人が決めた（2026-12-10、PR #264 の質問で答えた））。
 func stopRequests(
 	ctx context.Context, requests PublishRequestRepository, pub *publication.Publication, now time.Time,
 ) (int, error) {
