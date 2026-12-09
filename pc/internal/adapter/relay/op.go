@@ -20,7 +20,7 @@ const (
 	typeOp       = "op"
 	typeOpResult = "op_result"
 
-	// op_result の outcome。「スマホの操作を取り次ぐ」の応答の名前のうち PC が決めるもの（作業役の案（人の確認待ち、#78））。
+	// op_result の outcome。「スマホの操作を取り次ぐ」の応答の名前のうち PC が決めるもの（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 	outcomeSuccess      = "success"
 	outcomeRejected     = "rejected"
 	outcomeUnauthorized = "unauthorized"
@@ -28,7 +28,8 @@ const (
 	// opPageSize は、取り次ぎを通す一覧の1回の件数（設計書の「記録を読み取る」の最大サイズ。1通を1MiB以下に保つ）。
 	opPageSize = 100
 
-	// opCodeInvalidInput は、op の中身の形の誤り。opCodeInternal は、境界の表にない誤り（画面の fallbackInternal と同じ）。
+	// opCodeInvalidInput は、op の中身の形の誤り。opCodeInternal は、境界の表にない誤り（画面の fallbackInternal と同じ。
+	// 表にない誤りを INTERNAL で返すのは作業役の案（人の確認待ち、#78））。
 	opCodeInvalidInput = "INVALID_INPUT"
 	opCodeInternal     = "INTERNAL"
 )
@@ -74,7 +75,7 @@ func (e *fieldError) Error() string { return "relay: invalid op field " + e.fiel
 type opHandler func(ctx context.Context, ops Ops, payload json.RawMessage) (any, error)
 
 // opHandlers は、op ごとの答え方（設計書の「スマホの操作を取り次ぐ」の op。名前は naming.md 1.7）。
-// 表に無い op（設計書にあってまだ作っていないものを含む）は INVALID_INPUT（field=op）で断る（作業役の案（人の確認待ち、#78））。
+// 表に無い op（設計書にあってまだ作っていないものを含む）は INVALID_INPUT（field=op）で断る（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 var opHandlers = map[string]opHandler{
 	"list_projects": listProjects,
 	"list_videos":   listVideos,
@@ -110,7 +111,10 @@ func (c *Client) serveOp(ctx context.Context, s *session, raw []byte) {
 // answerOp は、op_result の type と id を除いた中身を作る。
 func (c *Client) answerOp(ctx context.Context, m opMessage) map[string]any {
 	if err := c.ops.Devices.Authorize(ctx, usecase.AuthorizeDeviceInput{DeviceID: m.DeviceID}); err != nil {
-		if errors.Is(err, device.ErrNotFound) {
+		// スマホに鍵を消させる unauthorized は、PC で外したスマホだけに返す。行が無いスマホ（PC が記録できなかったスマホ）は
+		// rejected の DEVICE_NOT_FOUND にする（unauthorized は人が決めた（2026-12-09、PR #260 の質問で答えた）。
+		// 行が無いときの扱いは作業役の案（人の確認待ち、#78））
+		if errors.Is(err, device.ErrRevoked) {
 			return map[string]any{keyOutcome: outcomeUnauthorized}
 		}
 
@@ -142,7 +146,39 @@ func rejectedAnswer(err error) map[string]any {
 
 	info, _ := usecase.DescribeError(err, opCodeInternal)
 
-	return map[string]any{keyOutcome: outcomeRejected, "code": info.Code, "detail": nil}
+	return map[string]any{keyOutcome: outcomeRejected, "code": info.Code, "detail": detailOf(info)}
+}
+
+// detailOf は、境界のコードの補足（画面の AppError と同じ項目）を、設計書の detail に snake_case で入れる。補足が無ければ nil
+// （#77 の取り消しやもう一度試すで、STATE_CONFLICT の今の状態をスマホへ渡すため。人が決めた（2026-12-09、PR #260 の質問で答えた））。
+// STATE_CONFLICT の current_state は、画面と同じく今の状態が無くても null で入れる。
+func detailOf(info usecase.ErrorInfo) map[string]any {
+	detail := map[string]any{}
+	if info.Code == "STATE_CONFLICT" {
+		detail["current_state"] = info.CurrentState
+	}
+
+	if info.Reason != "" {
+		detail["reason"] = info.Reason
+	}
+
+	if len(info.Names) > 0 {
+		detail["names"] = info.Names
+	}
+
+	if len(info.ProjectNames) > 0 {
+		detail["project_names"] = info.ProjectNames
+	}
+
+	if info.Seconds != nil {
+		detail["seconds"] = *info.Seconds
+	}
+
+	if len(detail) == 0 {
+		return nil
+	}
+
+	return detail
 }
 
 // listPage は、一覧の1回分と続きの位置（設計書の「記録を読み取る」の next_cursor。続きが無ければ null）。
@@ -215,11 +251,13 @@ func readCursor(fields map[string]json.RawMessage) (int, error) {
 	return n, nil
 }
 
-// projectItem は、list_projects の1件（スマホのプロジェクトの一覧に要る列。作業役の案（人の確認待ち、#78））。
+// projectItem は、list_projects の1件（スマホのプロジェクトの一覧に要る列。人が決めた（2026-12-09、PR #260 の質問で答えた））。
 type projectItem struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	VideoCount  int    `json:"video_count"`
+	Making      bool   `json:"making"`
 }
 
 // listProjects は、プロジェクトを最近開いた順に返す（設計書の「記録を読み取る」の op=projects）。payload は cursor だけ。
@@ -239,16 +277,42 @@ func listProjects(ctx context.Context, ops Ops, payload json.RawMessage) (any, e
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
 
-	items := make([]projectItem, 0, len(out.Items))
-	for _, p := range out.Items {
-		items = append(items, projectItem{ID: p.ID, Name: p.Name, Description: p.Description})
+	page := pageOf(out.Items, cursor)
+
+	items := make([]projectItem, 0, len(page.Items))
+	for _, p := range page.Items {
+		item, err := newProjectItem(ctx, ops, p)
+		if err != nil {
+			return nil, err
+		}
+
+		items = append(items, item)
 	}
 
-	return pageOf(items, cursor), nil
+	return listPage[projectItem]{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+// newProjectItem は、プロジェクトの1件に、デザインの「動画 N本」と「作成中」の札に要る数を足す。video_count は削除していない
+// 動画の本数、making は作成中の動画が1本でもあるか（失敗した作成中は「作成中」にしない）。数と札は人が決めた（2026-12-09、
+// PR #260 の質問で答えた）。数え方は作業役の案（人の確認待ち、#78）。
+func newProjectItem(ctx context.Context, ops Ops, p usecase.ProjectOutput) (projectItem, error) {
+	videos, err := ops.Videos.List(ctx, usecase.ListVideoInput{ProjectID: p.ID})
+	if err != nil {
+		return projectItem{}, fmt.Errorf("list videos of %s: %w", p.ID, err)
+	}
+
+	item := projectItem{ID: p.ID, Name: p.Name, Description: p.Description, VideoCount: len(videos.Items)}
+	for _, v := range videos.Items {
+		if v.State == "making" && !v.Failed {
+			item.Making = true
+		}
+	}
+
+	return item, nil
 }
 
 // videoItem は、list_videos の1件（設計書の「記録を読み取る」の op=map の項目のうち、スマホの動画の一覧と動画の画面に要るもの。
-// youtube_video_id は、今の内容の版が YouTube に限定公開で上がっていれば、その動画の ID。作業役の案（人の確認待ち、#78））。
+// youtube_video_id は、今の内容の版が YouTube に限定公開で上がっていれば、その動画の ID。人が決めた（2026-12-09、PR #260 の質問で答えた））。
 type videoItem struct {
 	ID             string  `json:"id"`
 	Title          string  `json:"title"`

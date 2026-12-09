@@ -21,9 +21,10 @@ const (
 	testOpDeviceID = "11111111-1111-4111-8111-111111111111"
 )
 
-// twoProjects は、testProjects(2) の list_projects の result。
-const twoProjects = `{"items":[{"id":"p000","name":"名前0","description":""},` +
-	`{"id":"p001","name":"名前1","description":""}],"next_cursor":null}`
+// twoProjects は、testProjects(2) の list_projects の result。p000 は testVideos（失敗した作成中は作成中に数えない）、
+// p001 は作成中の動画が1本。
+const twoProjects = `{"items":[{"id":"p000","name":"名前0","description":"","video_count":4,"making":false},` +
+	`{"id":"p001","name":"名前1","description":"","video_count":1,"making":true}],"next_cursor":null}`
 
 // pagedAnswer は、一覧の op_result のうち、TestClient_OpPaging が見る項目。
 type pagedAnswer struct {
@@ -54,18 +55,21 @@ func (f fakeProjectLister) List(context.Context) (*usecase.ProjectListOutput, er
 	return &usecase.ProjectListOutput{Items: f.items}, nil
 }
 
-// fakeVideoLister は、動画の一覧の差し替え。project_id が projectID のときだけ items を返し、ほかは project.ErrNotFound。
+// fakeVideoLister は、動画の一覧の差し替え。プロジェクトごとの動画を返す。project_id が none なら project.ErrNotFound、
+// conflict なら今の状態 running の StateConflictError、ほかの知らないプロジェクトは動画が無い。
 type fakeVideoLister struct {
-	projectID string
-	items     []usecase.VideoOutput
+	byProject map[string][]usecase.VideoOutput
 }
 
 func (f fakeVideoLister) List(_ context.Context, in usecase.ListVideoInput) (*usecase.VideoListOutput, error) {
-	if in.ProjectID != f.projectID {
+	switch in.ProjectID {
+	case "none":
 		return nil, fmt.Errorf("find project: %w", project.ErrNotFound)
+	case "conflict":
+		return nil, &usecase.StateConflictError{CurrentState: "running"}
+	default:
+		return &usecase.VideoListOutput{Items: f.byProject[in.ProjectID]}, nil
 	}
-
-	return &usecase.VideoListOutput{Items: f.items}, nil
 }
 
 // 作った順に、元の動画 r1、r1 の派生 c1、元の動画 r2、c1 の派生 g1 を並べる。
@@ -127,18 +131,26 @@ func TestClient_Op(t *testing.T) {
 				`],"next_cursor":null}}`,
 		},
 		{
-			name:         "PC で paired でないスマホには unauthorized を返す",
-			authorizeErr: device.ErrNotFound,
+			name:         "PC で外したスマホには unauthorized を返す",
+			authorizeErr: device.ErrRevoked,
 			op:           "list_projects",
 			payload:      `{}`,
 			want:         `{"type":"op_result","id":"` + testOpID + `","outcome":"unauthorized"}`,
 		},
 		{
 			name:         "スマホの鍵（PC）は op の形より先に見る",
-			authorizeErr: device.ErrNotFound,
+			authorizeErr: device.ErrRevoked,
 			op:           "drop_all",
 			payload:      `{"x":1}`,
 			want:         `{"type":"op_result","id":"` + testOpID + `","outcome":"unauthorized"}`,
+		},
+		{
+			name:         "PC に記録が無いスマホは鍵を消させず、DEVICE_NOT_FOUND で断る",
+			authorizeErr: device.ErrNotFound,
+			op:           "list_projects",
+			payload:      `{}`,
+			want: `{"type":"op_result","id":"` + testOpID + `","outcome":"rejected",` +
+				`"code":"DEVICE_NOT_FOUND","detail":null}`,
 		},
 		{
 			name:    "未知のキーは、そのキーを field にして INVALID_INPUT",
@@ -177,6 +189,12 @@ func TestClient_Op(t *testing.T) {
 			want:    rejected("PROJECT_NOT_FOUND", `null`),
 		},
 		{
+			name:    "境界のエラーの補足（今の状態）を detail に入れる",
+			op:      "list_videos",
+			payload: `{"project_id":"conflict"}`,
+			want:    rejected("STATE_CONFLICT", `{"current_state":"running"}`),
+		},
+		{
 			name:    "まだ作っていない op は INVALID_INPUT（field=op）",
 			op:      "create_request",
 			payload: `{}`,
@@ -191,7 +209,11 @@ func TestClient_Op(t *testing.T) {
 			ops := Ops{
 				Devices:  fakeDeviceAuthorizer{err: tt.authorizeErr},
 				Projects: fakeProjectLister{items: testProjects(2)},
-				Videos:   fakeVideoLister{projectID: "pj", items: testVideos},
+				Videos: fakeVideoLister{byProject: map[string][]usecase.VideoOutput{
+					"pj":   testVideos,
+					"p000": testVideos,
+					"p001": {{ID: "m1", Title: "作成中", State: "making"}},
+				}},
 			}
 
 			got := sendOp(t, ops, opMessageText(tt.op, tt.payload))
@@ -221,7 +243,11 @@ func TestClient_OpPaging(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ops := Ops{Devices: fakeDeviceAuthorizer{}, Projects: fakeProjectLister{items: testProjects(tt.count)}}
+			ops := Ops{
+				Devices:  fakeDeviceAuthorizer{},
+				Projects: fakeProjectLister{items: testProjects(tt.count)},
+				Videos:   fakeVideoLister{},
+			}
 			got := sendOp(t, ops, opMessageText("list_projects", `{"cursor":`+tt.cursor+`}`))
 
 			var answer pagedAnswer

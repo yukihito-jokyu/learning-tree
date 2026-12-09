@@ -10,7 +10,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 )
 
-// fakeDeviceRepository は、つないだスマホの記録を id ごとに持つ。addErr・findErr・listErr・updateErr を設定すると、
+// fakeDeviceRepository は、つないだスマホの記録を id ごとに持つ。addErr・findErr・listErr・updateErr・lastSeenErr を設定すると、
 // そのメソッドがそれを返す。Update は渡された値の写しを置き、渡した集約を後から変えても記録は変わらない。
 type fakeDeviceRepository struct {
 	mu        sync.Mutex
@@ -19,6 +19,8 @@ type fakeDeviceRepository struct {
 	findErr   error
 	listErr   error
 	updateErr error
+	// lastSeenErr を設定すると、UpdateLastSeen がそれを返す
+	lastSeenErr error
 }
 
 func newFakeDeviceRepository(devices ...*device.Device) *fakeDeviceRepository {
@@ -77,6 +79,23 @@ func (r *fakeDeviceRepository) Update(_ context.Context, d *device.Device) error
 
 	if r.updateErr != nil {
 		return r.updateErr
+	}
+
+	if _, ok := r.devices[d.ID()]; !ok {
+		return device.ErrNotFound
+	}
+
+	r.devices[d.ID()] = copyDevice(d)
+
+	return nil
+}
+
+func (r *fakeDeviceRepository) UpdateLastSeen(_ context.Context, d *device.Device) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.lastSeenErr != nil {
+		return r.lastSeenErr
 	}
 
 	if _, ok := r.devices[d.ID()]; !ok {

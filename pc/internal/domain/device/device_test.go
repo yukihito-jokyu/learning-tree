@@ -323,3 +323,57 @@ func TestDevice_Rename(t *testing.T) {
 		})
 	}
 }
+
+// スマホの操作を受けたときに、最後に操作を受けた時刻（last_seen_at）を書く（人が決めた（2026-12-09、PR #260 の質問で答えた））。
+func TestDevice_ReceiveOperation(t *testing.T) {
+	t.Parallel()
+
+	pairedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := pairedAt.Add(time.Hour)
+
+	tests := []struct {
+		name    string
+		state   device.State
+		now     time.Time
+		wantErr error
+	}{
+		{name: "つないでいるスマホの操作を受けた", state: device.StatePaired, now: now},
+		{name: "時刻が上限ちょうど", state: device.StatePaired, now: maxTime},
+		{
+			name:    "時刻が上限 + 1",
+			state:   device.StatePaired,
+			now:     maxTime.Add(time.Millisecond),
+			wantErr: device.ErrInvalidLastSeenAt,
+		},
+		{
+			name:    "時刻が下限 - 1",
+			state:   device.StatePaired,
+			now:     time.UnixMilli(0).UTC(),
+			wantErr: device.ErrInvalidLastSeenAt,
+		},
+		{name: "外したスマホの操作は受けない", state: device.StateRevoked, now: now, wantErr: device.ErrInvalidTransition},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := device.Reconstruct(device.Record{ID: testID, Name: "Pixel", State: tt.state, PairedAt: pairedAt})
+
+			err := d.ReceiveOperation(tt.now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			// 誤りのときは変えない
+			want := tt.now
+			if tt.wantErr != nil {
+				want = time.Time{}
+			}
+
+			if !d.LastSeenAt().Equal(want) || d.State() != tt.state {
+				t.Errorf("got = %+v", *d)
+			}
+		})
+	}
+}

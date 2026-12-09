@@ -1016,6 +1016,8 @@ type DeviceRepository interface {
 	ListRevoked(ctx context.Context) ([]*device.Device, error)
 	// Update は d の名前・状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
 	Update(ctx context.Context, d *device.Device) error
+	// UpdateLastSeen は d の最後に操作を受けた時刻だけを書き換える。行が無ければ device.ErrNotFound を返す。
+	UpdateLastSeen(ctx context.Context, d *device.Device) error
 }
 
 // DeviceRelayClient は、外したスマホを取り次ぎ役でも外させる（常時の接続の revoke_device と device_revoked。

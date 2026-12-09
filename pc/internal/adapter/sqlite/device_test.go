@@ -123,6 +123,62 @@ func TestDeviceRepository_ListPairedAndUpdate(t *testing.T) {
 	}
 }
 
+// Find は外した行も id で返し、UpdateLastSeen は最後に操作を受けた時刻だけを書くことを確かめる。
+func TestDeviceRepository_FindAndUpdateLastSeen(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	repo := NewDeviceRepository(db)
+	addDevice(t, repo, deviceID1, now)
+
+	d, err := repo.Find(t.Context(), deviceID1)
+	if err != nil {
+		t.Fatalf("Find() error = %v", err)
+	}
+
+	if err = d.ReceiveOperation(now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = repo.UpdateLastSeen(t.Context(), d); err != nil {
+		t.Fatalf("UpdateLastSeen() error = %v", err)
+	}
+
+	got, err := repo.Find(t.Context(), deviceID1)
+	if err != nil {
+		t.Fatalf("Find() error = %v", err)
+	}
+
+	if !got.LastSeenAt().Equal(now.Add(time.Minute)) || got.State() != device.StatePaired || got.Name() != "端末1" {
+		t.Errorf("書いた後の行 = %+v", *got)
+	}
+
+	if err := got.UnpairForNewRelay(now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.Update(t.Context(), got); err != nil {
+		t.Fatal(err)
+	}
+
+	if revoked, err := repo.Find(t.Context(), deviceID1); err != nil || revoked.State() != device.StateRevoked {
+		t.Errorf("外した行の Find() = %v, %v", revoked, err)
+	}
+
+	if _, err := repo.Find(t.Context(), deviceID2); !errors.Is(err, device.ErrNotFound) {
+		t.Errorf("無い行の Find() error = %v, want ErrNotFound", err)
+	}
+
+	missing := device.Reconstruct(device.Record{ID: deviceID2, State: device.StatePaired, LastSeenAt: now})
+	if err := repo.UpdateLastSeen(t.Context(), missing); !errors.Is(err, device.ErrNotFound) {
+		t.Errorf("無い行の UpdateLastSeen() error = %v, want ErrNotFound", err)
+	}
+}
+
 // addDevice は、id のスマホを「端末<id の頭の1文字>」の名前で加える。
 func addDevice(t *testing.T, repo *DeviceRepository, id string, now time.Time) {
 	t.Helper()
