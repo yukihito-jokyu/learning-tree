@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -31,7 +32,7 @@ const fakeNode = `#!/bin/sh
 shift
 echo "wrangler $*" >> "$FAKE_LOG"
 case "$1" in
-whoami) exit "${FAKE_WHOAMI_EXIT:-0}" ;;
+whoami) printf '%s\n' "$FAKE_WHOAMI_OUT"; exit "${FAKE_WHOAMI_EXIT:-0}" ;;
 auth) printf '%s' "$FAKE_TOKEN"; exit "${FAKE_TOKEN_EXIT:-0}" ;;
 deploy)
   prev=""
@@ -61,8 +62,24 @@ func TestClient_CheckLogin(t *testing.T) {
 		{name: "whoami が 0 で終われば、ログインしている"},
 		{
 			name:    "whoami が 0 以外で終われば WRANGLER_LOGIN",
-			env:     []string{"FAKE_WHOAMI_EXIT=1"},
+			env:     []string{"FAKE_WHOAMI_EXIT=1", `FAKE_WHOAMI_OUT={"loggedIn":false}`},
 			wantErr: usecase.ErrWranglerLogin,
+		},
+		{
+			name: "通信の失敗で 0 以外なら WRANGLER_LOGIN にしない",
+			env: []string{
+				"FAKE_WHOAMI_EXIT=1",
+				"FAKE_WHOAMI_OUT=A fetch request failed, likely due to a connectivity issue.",
+			},
+			wantErr: errWranglerFailed,
+		},
+		{
+			name: "鍵が通らずに 0 以外なら WRANGLER_LOGIN にしない",
+			env: []string{
+				"FAKE_WHOAMI_EXIT=1",
+				"FAKE_WHOAMI_OUT=A request to the Cloudflare API (/user/tokens/verify) failed.",
+			},
+			wantErr: errWranglerFailed,
 		},
 	}
 	for _, tt := range tests {
@@ -150,7 +167,18 @@ func TestClient_HasZone(t *testing.T) {
 			wantNames: []string{"study.yukihi.tokyo"},
 			wantErr:   errZoneLookup,
 		},
-		{name: "鍵を出せなければ WRANGLER_LOGIN", tokenExit: "1", wantErr: usecase.ErrWranglerLogin},
+		{
+			name:      "ログインしていなくて鍵を出せなければ WRANGLER_LOGIN",
+			authJSON:  "Not logged in. Please run `wrangler login` to authenticate.",
+			tokenExit: "1",
+			wantErr:   usecase.ErrWranglerLogin,
+		},
+		{
+			name:      "ほかの理由で鍵を出せなければ WRANGLER_LOGIN にしない",
+			authJSON:  "A fetch request failed, likely due to a connectivity issue.",
+			tokenExit: "1",
+			wantErr:   errWranglerFailed,
+		},
 		{name: "鍵の形が違えば誤り", authJSON: `{"type":"oauth"}`, wantErr: errAuthToken},
 	}
 	for _, tt := range tests {
@@ -225,6 +253,7 @@ func TestClient_Deploy(t *testing.T) {
 
 			c, log := newFakeClient(t, tt.env, nil)
 			tt.input.Host = mustHost(t, "study.yukihi.tokyo")
+			leaveTempFiles(t, c.dir)
 
 			got, err := c.Deploy(t.Context(), tt.input)
 			if tt.wantErr != nil {
@@ -245,6 +274,33 @@ func TestClient_Deploy(t *testing.T) {
 			checkNoTempLeft(t, c.dir)
 			checkConfig(t, c.dir)
 		})
+	}
+}
+
+// TestClient_HasZone_NoRedirect は、Cloudflare の API が転送を返しても、鍵を転送先に送らずに誤りにすることを確かめる。
+func TestClient_HasZone_NoRedirect(t *testing.T) {
+	t.Parallel()
+
+	var leaked atomic.Bool
+
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked.Store(true) }))
+	t.Cleanup(target.Close)
+
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/zones", http.StatusFound)
+	}))
+	t.Cleanup(redirect.Close)
+
+	env := []string{`FAKE_TOKEN={"type":"api_key","key":"k","email":"e@example.com"}`}
+	c, _ := newFakeClient(t, env, &http.Client{})
+	c.apiBase = redirect.URL
+
+	if _, err := c.HasZone(t.Context(), mustHost(t, "study.yukihi.tokyo")); !errors.Is(err, errZoneLookup) {
+		t.Fatalf("err = %v, want %v", err, errZoneLookup)
+	}
+
+	if leaked.Load() {
+		t.Error("the redirect target received the request")
 	}
 }
 
@@ -393,6 +449,21 @@ func readLog(t *testing.T, log string) string {
 	}
 
 	return string(data)
+}
+
+// leaveTempFiles は、前の配備が途中で止まって残した、秘密の値と出力の一時のファイルを置く。
+func leaveTempFiles(t *testing.T, dir string) {
+	t.Helper()
+
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"secrets-1.json", "output-1.ndjson"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // checkNoTempLeft は、秘密の値と出力の一時のファイルが deploy に残っていないことを確かめる。

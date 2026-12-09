@@ -18,6 +18,12 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
+// secretsPattern と outputPattern は、配備の間だけ deploy に置く、秘密の値と wrangler の出力の一時のファイルの名前。
+const (
+	secretsPattern = "secrets-*.json"
+	outputPattern  = "output-*.ndjson"
+)
+
 // Deploy は、同梱したものと設定を deploy に書き、wrangler deploy で配備する。秘密の値は deploy の中の一時のファイル（0600）で
 // --secrets-file に渡し、終わったら消す。版の ID は WRANGLER_OUTPUT_FILE_PATH の deploy の行から読む。
 func (c *Client) Deploy(ctx context.Context, d usecase.WranglerDeployment) (string, error) {
@@ -35,7 +41,7 @@ func (c *Client) Deploy(ctx context.Context, d usecase.WranglerDeployment) (stri
 	}
 
 	if len(d.Secrets) > 0 {
-		secrets, err := c.writeTemp("secrets-*.json", d.Secrets)
+		secrets, err := c.writeTemp(secretsPattern, d.Secrets)
 		if err != nil {
 			return "", err
 		}
@@ -46,7 +52,7 @@ func (c *Client) Deploy(ctx context.Context, d usecase.WranglerDeployment) (stri
 		args = append(args, "--secrets-file", secrets)
 	}
 
-	output, err := c.writeTemp("output-*.ndjson", nil)
+	output, err := c.writeTemp(outputPattern, nil)
 	if err != nil {
 		return "", err
 	}
@@ -75,6 +81,10 @@ func (c *Client) prepare(host relaycredential.Host) error {
 		if err := os.RemoveAll(filepath.Join(c.dir, name)); err != nil {
 			return fmt.Errorf("remove %s: %w", name, err)
 		}
+	}
+
+	if err := c.removeLeftovers(); err != nil {
+		return err
 	}
 
 	err := fs.WalkDir(bundle, bundleRoot, func(p string, entry fs.DirEntry, err error) error {
@@ -110,6 +120,24 @@ func (c *Client) prepare(host relaycredential.Host) error {
 
 	if err := os.WriteFile(filepath.Join(c.dir, configName), data, filePerm); err != nil {
 		return fmt.Errorf("write %s: %w", configName, err)
+	}
+
+	return nil
+}
+
+// removeLeftovers は、前の配備が途中で止まって残した、秘密の値と出力の一時のファイルを消す。
+func (c *Client) removeLeftovers() error {
+	for _, pattern := range []string{secretsPattern, outputPattern} {
+		left, err := filepath.Glob(filepath.Join(c.dir, pattern))
+		if err != nil {
+			return fmt.Errorf("find %s: %w", pattern, err)
+		}
+
+		for _, f := range left {
+			if err := os.Remove(f); err != nil {
+				return fmt.Errorf("remove %s: %w", f, err)
+			}
+		}
 	}
 
 	return nil

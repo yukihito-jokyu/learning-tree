@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -69,9 +70,11 @@ var bundle embed.FS
 
 var (
 	errNodeNotFound = errors.New("wrangler: node not found in PATH")
-	errNoVersionID  = errors.New("wrangler: no version id in output")
-	errAuthToken    = errors.New("wrangler: unexpected auth token")
-	errZoneLookup   = errors.New("wrangler: zone lookup failed")
+	// errWranglerFailed は、wrangler がログインしていないこと以外の理由（通信の失敗・鍵が通らないなど）で止まったことを表す。
+	errWranglerFailed = errors.New("wrangler: command failed")
+	errNoVersionID    = errors.New("wrangler: no version id in output")
+	errAuthToken      = errors.New("wrangler: unexpected auth token")
+	errZoneLookup     = errors.New("wrangler: zone lookup failed")
 )
 
 var _ usecase.WranglerClient = (*Client)(nil)
@@ -88,7 +91,11 @@ type Client struct {
 // NewClient は Client を作る。dir は deploy のフォルダ、node は node の絶対パス（見つからなければ空）、
 // environ は wrangler と npm に渡す環境変数、apiBase は Cloudflare の API の根（https://api.cloudflare.com/client/v4）。
 func NewClient(dir, node string, environ []string, hc *http.Client, apiBase string) *Client {
-	return &Client{dir: dir, node: node, environ: environ, hc: hc, apiBase: apiBase}
+	// Cloudflare の API への鍵（X-Auth-Key など）を転送先へ送らないよう、転送を追わずに答えをそのまま受ける
+	noRedirect := *hc
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	return &Client{dir: dir, node: node, environ: environ, hc: &noRedirect, apiBase: apiBase}
 }
 
 // CheckLogin は wrangler whoami --json で、ログインしているかを確かめる。0以外で終われば usecase.ErrWranglerLogin を返す。
@@ -97,15 +104,21 @@ func (c *Client) CheckLogin(ctx context.Context) error {
 		return err
 	}
 
-	if _, err := c.run(ctx, nil, "whoami", "--json"); err != nil {
-		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			return usecase.ErrWranglerLogin
-		}
+	out, err := c.run(ctx, nil, "whoami", "--json")
+	if err == nil {
+		return nil
+	}
 
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		return err
 	}
 
-	return nil
+	// whoami は、ログインしていないときも通信に失敗したときも終了値1で終わる。ログインしていないときだけ {"loggedIn":false} を出す
+	if loggedOut(out) {
+		return usecase.ErrWranglerLogin
+	}
+
+	return fmt.Errorf("%w: whoami: %s", errWranglerFailed, lastLines(out, 1))
 }
 
 // install は、同梱の版の wrangler がまだ取り込まれていなければ、node と同じフォルダの npm で npm ci する。
@@ -180,6 +193,22 @@ func (c *Client) run(ctx context.Context, env []string, args ...string) ([]byte,
 	}
 
 	return out, nil
+}
+
+// loggedOut は、wrangler whoami --json の出力に {"loggedIn":false} の行があるかを返す。
+func loggedOut(out []byte) bool {
+	for line := range bytes.Lines(out) {
+		var v map[string]any
+		if json.Unmarshal(bytes.TrimSpace(line), &v) != nil {
+			continue
+		}
+
+		if loggedIn, ok := v["loggedIn"].(bool); ok && !loggedIn {
+			return true
+		}
+	}
+
+	return false
 }
 
 // lastLines は、出力の最後の n 行を返す。

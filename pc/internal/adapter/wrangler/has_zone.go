@@ -15,6 +15,9 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
+// notLoggedIn は、wrangler auth token がログインしていないときに出す文の頭。
+const notLoggedIn = "Not logged in."
+
 // authToken は、wrangler auth token --json の答え。
 type authToken struct {
 	kind  string
@@ -32,11 +35,16 @@ func (c *Client) HasZone(ctx context.Context, host relaycredential.Host) (bool, 
 
 	out, err := c.run(ctx, nil, "auth", "token", "--json")
 	if err != nil {
-		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+			return false, err
+		}
+
+		// ログインしていないときだけ「Not logged in.」で終わる。ほかの理由は誤りのまま返す（鍵は出力に出ない）
+		if bytes.Contains(out, []byte(notLoggedIn)) {
 			return false, usecase.ErrWranglerLogin
 		}
 
-		return false, err
+		return false, fmt.Errorf("%w: auth token: %s", errWranglerFailed, lastLines(out, 1))
 	}
 
 	token, err := parseAuthToken(out)
