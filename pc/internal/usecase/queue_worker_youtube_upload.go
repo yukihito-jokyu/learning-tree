@@ -65,8 +65,7 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 	folder := filepath.Join(p.FolderPath(), filepath.FromSlash(v.FolderName()))
 	file := request.FormatMP4.OutputPath(folder)
 
-	exported, o := w.exportForUpload(ctx, r, v, folder)
-	if o != nil {
+	if o = w.exportForUpload(ctx, r, v, folder); o != nil {
 		return *o
 	}
 
@@ -75,10 +74,11 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 		return *o
 	}
 
-	revision, _ := v.MP4Revision()
+	// 書き出した後は、MP4 の内容の版は今の内容の版と等しい
+	revision := v.ContentRevision()
 	meta := youtubeupload.NewMetadata(v.Title(), p.Name(), "", characters)
 
-	id, err := w.sendToYouTube(ctx, r, token, YouTubeUploadStart{File: file, Metadata: meta}, exported)
+	id, err := w.sendToYouTube(ctx, r, token, YouTubeUploadStart{File: file, Metadata: meta}, revision)
 	if err != nil {
 		return w.youtubeFailed(ctx, r, err)
 	}
@@ -124,17 +124,17 @@ func (*QueueWorker) credentialFailed(err error) *outcome {
 }
 
 // exportForUpload は、動画の最後に MP4 を書き出したときの内容の版が今の内容の版でなければ、先に MP4 を書き出す
-// （設計書の手順1）。動画のフォルダ folder の out/ に書き出し、書き出したかを返す。書き出せなければ失敗か取り消しの結果を返す。
+// （設計書の手順1）。動画のフォルダ folder の out/ に書き出す。書き出せなければ失敗か取り消しの結果を返す。
 func (w *QueueWorker) exportForUpload(
 	ctx context.Context, r *request.Request, v *video.Video, folder string,
-) (bool, *outcome) {
+) *outcome {
 	if revision, ok := v.MP4Revision(); ok && revision == v.ContentRevision() {
-		return false, nil
+		return nil
 	}
 
 	text, err := w.clients.Commands.RenderMP4(ctx, folder, request.FormatMP4.OutputPath(folder))
 	if o, stopped := stoppedOutcome(ctx); stopped {
-		return false, &o
+		return &o
 	}
 
 	if err != nil {
@@ -142,7 +142,7 @@ func (w *QueueWorker) exportForUpload(
 
 		o := failed("MP4を書き出せない: " + lastLine(err.Error()))
 
-		return false, &o
+		return &o
 	}
 
 	w.logQuietly(ctx, r.ID(), requestlog.LevelInfo, text)
@@ -151,10 +151,10 @@ func (w *QueueWorker) exportForUpload(
 	if err = w.markMP4Exported(context.WithoutCancel(ctx), v); err != nil {
 		o := failed("MP4を書き出したことを記録できない: " + lastLine(err.Error()))
 
-		return false, &o
+		return &o
 	}
 
-	return true, nil
+	return nil
 }
 
 // voiceCharacters は、プロジェクトの声が VOICEVOX の話者なら、説明文の表記に使うキャラクターの名前を返す
@@ -191,12 +191,13 @@ func (w *QueueWorker) voiceCharacters(ctx context.Context, p *project.Project) (
 }
 
 // sendToYouTube は、記録した送信先の場所があれば続きから送り、無いか失効していれば新しく送信を始めて、場所を記録してから本体を送る
-// （設計書の手順2）。この依頼で MP4 を書き出し直した（exported）ときは、前の場所は前の MP4 のものなので使わない。
+// （設計書の手順2）。記録した場所が、いま送る MP4 の内容の版 revision のものでなければ、前の MP4 の場所なので使わない
+// （書き出し直した後に続きから送ると、前の MP4 の動画を今の版として記録してしまう）。
 func (w *QueueWorker) sendToYouTube(
-	ctx context.Context, r *request.Request, token string, upload YouTubeUploadStart, exported bool,
+	ctx context.Context, r *request.Request, token string, upload YouTubeUploadStart, revision int64,
 ) (string, error) {
-	if url := r.Upload().URL; url != "" && !exported {
-		id, err := w.clients.YouTube.SendUpload(ctx, token, url, upload.File)
+	if saved := r.Upload(); saved.URL != "" && saved.Revision == revision {
+		id, err := w.clients.YouTube.SendUpload(ctx, token, saved.URL, upload.File)
 		if !errors.Is(err, ErrYouTubeUploadExpired) {
 			return id, err
 		}
@@ -209,7 +210,7 @@ func (w *QueueWorker) sendToYouTube(
 		return "", err
 	}
 
-	if err = r.KeepUploadURL(url); err != nil {
+	if err = r.KeepUploadURL(url, revision); err != nil {
 		return "", fmt.Errorf("keep upload url: %w", err)
 	}
 

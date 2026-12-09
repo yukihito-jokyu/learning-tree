@@ -620,8 +620,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `RelayConnectionField`・`relayConnectionDescription`・`relayConnectionKeys`（`["relay-connection"]`）・「スマホから頼む」・「取り次ぎ役」 | pc の画面。設定の「スマホから頼む」の区画と、理由ごとの説明、問い合わせのキー、区画と行の見出し | 区画の見出しはデザインの Settings.dc.html のまま。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `auth.ts`（`authorizePc`）・`log.ts`（`logEvent`）・`pc.ts`（`handlePc`）・`schemas/pc.ts` | relay の、PC の鍵の確かめ、ログ、`/pc/` の窓口、1通の形 | relay-implement の rules 3・6・7・9 の名前 |
 | `youtubeupload`（`YouTubeUpload`・`ID`・`ParseID`・`Privacy`・`Embeddable`・`Metadata`・`NewMetadata`）・`YouTubeUploadRepository`（`Create`・`ListCurrentByProject`） | YouTube に上げた動画の集約と、表 youtube_uploads の記録。今の内容の版の限定公開の行だけを埋め込む | 作業役の案（人の確認待ち、#64）。集約の名前は表の名前から 1 章の形で導いた |
-| `request.KindYouTubeUpload`（`youtube_upload`）・`NewYouTubeUpload`・`Upload`（`URL`・`YouTubeVideoID`）・`KeepUploadURL`・`CompleteYouTubeUpload` | YouTube に上げる依頼の種類と、送信先の場所を記録する操作と、上げ終えた操作 | 種類の値は設計書のまま。ほかは作業役の案（人の確認待ち、#64） |
+| `request.KindYouTubeUpload`（`youtube_upload`）・`NewYouTubeUpload`・`Upload`（`URL`・`Revision`・`YouTubeVideoID`）・`KeepUploadURL`・`CompleteYouTubeUpload`・`ErrInvalidUploadRevision` | YouTube に上げる依頼の種類と、送信先の場所を記録する操作と、上げ終えた操作 | 種類の値は設計書のまま。ほかは作業役の案（人の確認待ち、#64） |
 | `RequestParamsRepository`（`UpdateParams`）・`YouTubeCredentialFinder`・`YouTubeUploadClient`（`Refresh`・`StartUpload`・`SendUpload`）・`YouTubeUploadStart` | usecase の port。送信先の場所を本体を送る前に記録する、資格情報を読む、再開できる送信をする | 作業役の案（人の確認待ち、#64） |
-| `uploadUrl`（params_json）・`youTubeVideoId`（result_json） | YouTube に上げる依頼の JSON の項目 | 作業役の案（人の確認待ち、#64）。lint の tagliatelle が camelCase を求めるため |
+| `uploadUrl`・`uploadRevision`（params_json）・`youTubeVideoId`（result_json） | YouTube に上げる依頼の JSON の項目 | 作業役の案（人の確認待ち、#64）。lint の tagliatelle が camelCase を求めるため |
 | 「YouTubeに上げる」 | 作成キューの依頼の種類の札 | 作業役の案（人の確認待ち、#64） |
 | `EmbedPathPrefix`（`/embed/`）・`EmbedHandler`・`NewEmbedHandler`・`youtube-bridge.js`・`VideoResponse.EmbedURL`（`embedUrl`）・`VideoOutput.YouTubeVideoID`・`VideoRecords.YouTubeUploads`・`NewVideoService` の `embedRoot`・`frameOf` の `embedded` | 127.0.0.1 で配る YouTube の埋め込みだけのページと、それを開く再生の枠。知らせは HTML の動画と同じ `motion:*` を使う | `/embed/` は設計書のまま。ほかは作業役の案（人の確認待ち、#64） |

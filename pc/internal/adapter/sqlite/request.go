@@ -502,6 +502,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Outputs:     result.Outputs,
 			Upload: request.Upload{
 				URL:            params.UploadURL,
+				Revision:       params.UploadRevision,
 				YouTubeVideoID: youtubeupload.ID(result.YouTubeVideoID),
 			},
 			State:         request.State(state),
@@ -527,6 +528,8 @@ func nullIfEmpty(s string) sql.Null[string] {
 type requestParams struct {
 	Formats   []string `json:"formats,omitempty"`
 	UploadURL string   `json:"uploadUrl,omitempty"`
+	// UploadRevision は、送信先の場所に送っている MP4 の内容の版
+	UploadRevision int64 `json:"uploadRevision,omitempty"`
 }
 
 // requestResult は result_json の中身（設計書の requests.result_json の「出力の場所などの結果」）。書き出したファイルの場所と、
@@ -551,7 +554,7 @@ func (p requestParams) formats() []request.Format {
 
 // encodeParams は、依頼の種類ごとの引数を params_json の文字列にする。引数の無い依頼は '{}' にする。
 func encodeParams(req *request.Request) (string, error) {
-	p := requestParams{UploadURL: req.Upload().URL}
+	p := requestParams{UploadURL: req.Upload().URL, UploadRevision: req.Upload().Revision}
 	for _, f := range req.Formats() {
 		p.Formats = append(p.Formats, string(f))
 	}

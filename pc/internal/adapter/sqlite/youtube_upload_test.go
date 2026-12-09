@@ -136,7 +136,7 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 	checkExportRow(t, db, r.ID(), "{}", "{}")
 	startOrFatal(t, repo, r, now)
 
-	if err = r.KeepUploadURL("https://upload.example/session"); err != nil {
+	if err = r.KeepUploadURL("https://upload.example/session", 3); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,14 +160,15 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 		t.Fatalf("UpdateState() error = %v", err)
 	}
 
-	checkExportRow(t, db, r.ID(), `{"uploadUrl":"https://upload.example/session"}`, "{}")
+	checkExportRow(t, db, r.ID(), `{"uploadUrl":"https://upload.example/session","uploadRevision":3}`, "{}")
 
 	got, err := repo.FindByID(t.Context(), r.ID())
 	if err != nil {
 		t.Fatalf("FindByID() error = %v", err)
 	}
 
-	if got.Kind() != request.KindYouTubeUpload || got.Upload().URL != "https://upload.example/session" {
+	if got.Kind() != request.KindYouTubeUpload ||
+		got.Upload() != (request.Upload{URL: "https://upload.example/session", Revision: 3}) {
 		t.Fatalf("読んだ依頼 = %s %+v", got.Kind(), got.Upload())
 	}
 
@@ -181,7 +182,13 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 		t.Fatalf("UpdateState() error = %v", err)
 	}
 
-	checkExportRow(t, db, r.ID(), `{"uploadUrl":"https://upload.example/session"}`, `{"youTubeVideoId":"dQw4w9WgXcQ"}`)
+	checkExportRow(
+		t,
+		db,
+		r.ID(),
+		`{"uploadUrl":"https://upload.example/session","uploadRevision":3}`,
+		`{"youTubeVideoId":"dQw4w9WgXcQ"}`,
+	)
 
 	err = repo.UpdateParams(t.Context(), request.Reconstruct(request.Record{ID: request.NewID()}))
 	if !errors.Is(err, request.ErrNotFound) {

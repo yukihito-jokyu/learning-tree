@@ -283,7 +283,7 @@ erDiagram
 | agent | TEXT | true | NULL | CHECK(agent IS NULL OR agent IN ('claude_code','codex'))。root_create・derive_create・instruct_fixでは必須、ほかはNULL（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
 | model | TEXT | true | NULL | 作成のAIのモデル。作成のAIのconfigOptionsのモデルの項目の選択肢のvalueをそのまま持つ。NULLは「指定しない」（作成のAIの既定のモデル）。agentがある依頼だけに許す（CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))）。画面の表示名は今の一覧から引き、無ければ値をそのまま出す（判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」。人が決めた（2026-12-07、PR #196））。 | 参照先なし。 | 非該当 | — |
 | instruction | TEXT | true | NULL | 作成のAIに送る指示文の写し。作成のAIが要る依頼では必須。 | 参照先なし。 | 非該当 | — |
-| params_json | TEXT | false | '{}' | 種類ごとの引数（formats、youtube_video_id、送信先の場所など）のJSON。YouTubeに上げる依頼の送信先の場所のキーはuploadUrlとする（作業役の案（人の確認待ち、#64）。lintのtagliatelleがcamelCaseを求めるため）。 | 参照先なし。 | 非該当 | — |
+| params_json | TEXT | false | '{}' | 種類ごとの引数（formats、youtube_video_id、送信先の場所など）のJSON。YouTubeに上げる依頼の送信先の場所のキーはuploadUrl、その場所に送っているMP4の内容の版のキーはuploadRevisionとする（作業役の案（人の確認待ち、#64）。lintのtagliatelleがcamelCaseを求めるため）。 | 参照先なし。 | 非該当 | — |
 | result_json | TEXT | false | '{}' | 出力の場所などの結果のJSON。YouTubeに上げる依頼は、YouTubeが返した動画のIDをキーyouTubeVideoIdに持つ（作業役の案（人の確認待ち、#64））。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'waiting' | CHECK(state IN ('waiting','running','canceling','done','failed','canceled'))。 | 参照先なし。 | [作成の依頼の状態](common.md#ST001) — waiting: 待ち。作成キューで順番を待っている / running: 作成中。実行枠を持ち、処理役が実行している / canceling: 取り消し中。作成中の取り消しが決まり、実行の停止を待っている / done: 完了。結果を保存した / failed: 失敗。ログを見て、もう一度試すか取り消せる / canceled: 取り消し済み。キューから外れ、元に戻せない | — |
 | queue_position | INTEGER | false | なし | 待ちの並び。小さいほど先。もう一度試すと最大+1。 | 参照先なし。 | 非該当 | — |

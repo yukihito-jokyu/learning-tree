@@ -59,10 +59,19 @@ func TestRequest_KeepUploadURL(t *testing.T) {
 		kind    request.Kind
 		state   request.State
 		url     string
+		rev     int64
 		wantErr error
 	}{
-		{name: "作成中の上げる依頼は送信先の場所を持つ", kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL},
-		{name: "空の場所で失効を表す", kind: request.KindYouTubeUpload, state: request.StateRunning, url: ""},
+		{
+			name: "作成中の上げる依頼は送信先の場所と送る MP4 の版を持つ",
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL, rev: 3,
+		},
+		{name: "空の場所で失効を表し、版は 0 にする", kind: request.KindYouTubeUpload, state: request.StateRunning, url: "", rev: 3},
+		{
+			name: "版が1より小さければ ErrInvalidUploadRevision",
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL, rev: 0,
+			wantErr: request.ErrInvalidUploadRevision,
+		},
 		{
 			name:    "書き出しなら ErrInvalidKind",
 			kind:    request.KindExport,
@@ -84,21 +93,28 @@ func TestRequest_KeepUploadURL(t *testing.T) {
 			t.Parallel()
 
 			r := request.Reconstruct(request.Record{
-				ID: request.NewID(), Kind: tt.kind, State: tt.state, Upload: request.Upload{URL: "https://old"},
+				ID:     request.NewID(),
+				Kind:   tt.kind,
+				State:  tt.state,
+				Upload: request.Upload{URL: "https://old", Revision: 1},
 			})
 
-			err := r.KeepUploadURL(tt.url)
+			err := r.KeepUploadURL(tt.url, tt.rev)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("KeepUploadURL() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
-			want := tt.url
-			if tt.wantErr != nil {
-				want = "https://old"
+			want := request.Upload{URL: tt.url}
+			if tt.url != "" {
+				want.Revision = tt.rev
 			}
 
-			if r.Upload().URL != want {
-				t.Fatalf("Upload().URL = %q, want %q", r.Upload().URL, want)
+			if tt.wantErr != nil {
+				want = request.Upload{URL: "https://old", Revision: 1}
+			}
+
+			if r.Upload() != want {
+				t.Fatalf("Upload() = %+v, want %+v", r.Upload(), want)
 			}
 		})
 	}

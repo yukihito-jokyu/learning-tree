@@ -1228,6 +1228,7 @@ func (r *fakeRequestQueueRepository) UpdateParams(_ context.Context, req *reques
 
 		rec := recordOf(cur)
 		rec.Upload.URL = req.Upload().URL
+		rec.Upload.Revision = req.Upload().Revision
 		r.requests[i] = request.Reconstruct(rec)
 
 		return nil

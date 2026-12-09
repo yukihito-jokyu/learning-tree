@@ -11,6 +11,8 @@ import (
 type Upload struct {
 	// URL は、再開できる送信の送信先の場所（requests.params_json の upload_url）。始める前と、場所が失効した後は空。
 	URL string
+	// Revision は、送信先の場所に送っている MP4 の内容の版。URL が空なら 0。動画の MP4 がこの版でなくなったら、場所は使わない
+	Revision int64
 	// YouTubeVideoID は、YouTube が返した動画の ID（requests.result_json の youtube_video_id）。上げ終えるまで空。
 	YouTubeVideoID youtubeupload.ID
 }
@@ -52,9 +54,10 @@ func newReadyVideoRequest(kind Kind, v *video.Video, position int64, now time.Ti
 func (r *Request) Upload() Upload { return r.upload }
 
 // KeepUploadURL は、始めた再開できる送信の送信先の場所を持つ（設計書の手順2「送信先の場所をrequests.params_jsonに保存してから
-// 本体を送る」）。空の url は、場所が失効したので次は新しく始めることを表す。YouTube に上げる依頼でなければ ErrInvalidKind、
-// 作成中でなければ ErrInvalidTransition を返し、変えない。
-func (r *Request) KeepUploadURL(url string) error {
+// 本体を送る」）。revision は、その場所に送る MP4 の内容の版で、1以上でなければ ErrInvalidUploadRevision を返す。
+// 空の url は、場所が失効したので次は新しく始めることを表し、revision は見ずに 0 にする。YouTube に上げる依頼でなければ
+// ErrInvalidKind、作成中でなければ ErrInvalidTransition を返し、変えない。
+func (r *Request) KeepUploadURL(url string, revision int64) error {
 	if r.kind != KindYouTubeUpload {
 		return ErrInvalidKind
 	}
@@ -63,7 +66,14 @@ func (r *Request) KeepUploadURL(url string) error {
 		return ErrInvalidTransition
 	}
 
+	if url == "" {
+		revision = 0
+	} else if revision < 1 {
+		return ErrInvalidUploadRevision
+	}
+
 	r.upload.URL = url
+	r.upload.Revision = revision
 
 	return nil
 }
