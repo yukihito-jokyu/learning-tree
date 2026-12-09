@@ -51,18 +51,31 @@ function listProjects(query = ""): Promise<Response> {
   return exports.default.fetch(`${base}/pub/projects${query}`);
 }
 
-// 窓口を通さずに、誰でも見られる公開の情報を rows 行置く（PC から置くと時間がかかる数を置くため）
-function insertLinkRows(storage: DurableObjectStorage, name: string, rows: number): void {
+// 窓口を通さずに、表の行を全て消してから、誰でも見られる公開の情報を mapJsons の数だけ置く（PC から置くと時間がかかる数と、
+// PC からは置けない壊れた map_json を置くため）
+function replaceLinkRows(storage: DurableObjectStorage, mapJsons: readonly string[]): void {
   const q = `
     INSERT INTO relay_public_maps (slug, pc_id, revision, viewer, passphrase_json, map_json, updated_at)
     VALUES (?, ?, 1, 'link', NULL, ?, 0)
   `;
-  const mapJson = JSON.stringify({ name, videos: [] });
   storage.transactionSync(() => {
-    for (let index = 0; index < rows; index += 1) {
+    storage.sql.exec("DELETE FROM relay_public_maps");
+    for (const [index, mapJson] of mapJsons.entries()) {
       storage.sql.exec(q, `z${String(index).padStart(11, "0")}`, env.PC_ID, mapJson);
     }
   });
+}
+
+// 答えの全体が bytes バイトになる名前の並び。名前が「あ」100文字の行を並べ、最後の1行の名前の長さで合わせる
+function namesForBytes(bytes: number): string[] {
+  const names = Array.from({ length: 2990 }, () => "あ".repeat(100));
+  const rows = [...names, ""].map((name, index) => ({
+    name,
+    slug: `z${String(index).padStart(11, "0")}`,
+    video_count: 0,
+  }));
+  const withoutLast = new TextEncoder().encode(JSON.stringify({ projects: rows })).byteLength;
+  return [...names, "a".repeat(bytes - withoutLast)];
 }
 
 // テストは上から順に動き、同じファイルの中では表を共有する
@@ -123,15 +136,32 @@ describe("GET /pub/projects", () => {
     expect(await response.json()).toStrictEqual({ code: "METHOD_NOT_ALLOWED" });
   });
 
-  it("答えが1MiBを超えるなら FAILED を返す", async () => {
-    // 1行は名前の100文字（1文字3バイト）と slug などで約350バイトなので、3500行で1MiBを超える
-    const name = "あ".repeat(100);
-    const rows = 3500;
+  it.each([
+    { name: "答えがちょうど1MiBなら返す", bytes: maxListBytes, wantStatus: 200 },
+    { name: "答えが1MiBを1バイト超えるなら FAILED を返す", bytes: maxListBytes + 1, wantStatus: 400 },
+  ])("$name", async ({ bytes, wantStatus }) => {
+    const mapJsons = namesForBytes(bytes).map((name) => JSON.stringify({ name, videos: [] }));
     await runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) => {
-      insertLinkRows(state.storage, name, rows);
+      replaceLinkRows(state.storage, mapJsons);
     });
     const response = await listProjects();
-    expect(rows * new TextEncoder().encode(name).byteLength).toBeGreaterThan(maxListBytes);
+    expect(response.status).toBe(wantStatus);
+    const body = await response.text();
+    if (wantStatus === 200) {
+      expect(new TextEncoder().encode(body).byteLength).toBe(bytes);
+    } else {
+      expect(JSON.parse(body)).toStrictEqual({ code: "FAILED" });
+    }
+  });
+
+  it("公開の情報を読めなければ、Durable Object は FAILED を返し、窓口は FAILED を返す", async () => {
+    const stub = env.RELAY.getByName(env.PC_ID);
+    const result = await runInDurableObject(stub, (instance, state) => {
+      replaceLinkRows(state.storage, ["壊れた map_json"]);
+      return instance.listPublicProjects();
+    });
+    expect(result).toStrictEqual({ ok: false, code: "FAILED" });
+    const response = await listProjects();
     expect(response.status).toBe(400);
     expect(await response.json()).toStrictEqual({ code: "FAILED" });
   });
