@@ -15,8 +15,12 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-// otherID は、送った issue_code と違う id。
-const otherID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+const (
+	// otherID は、送った issue_code と違う id。
+	otherID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	// stalledMessageBytes は、読まない相手に送ると送り終わらない大きさ（OS の受け口の大きさを超える 64MiB）。
+	stalledMessageBytes = 64 << 20
+)
 
 func TestClient_IssueCode(t *testing.T) {
 	t.Parallel()
@@ -147,6 +151,49 @@ func TestClient_IssueCodeOffline(t *testing.T) {
 			t.Errorf("err = %v, want ErrRelayOffline", err)
 		}
 	})
+}
+
+func TestClient_IssueCodeWriteStalled(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), testDeadline)
+	defer cancel()
+
+	// 取り次ぎ役は hello_ok の後に何も読まないので、大きな1通を送り始めると、その送りが終わらず、次の送りも待たされる
+	cred := fakeRelay(t, func(ctx context.Context, conn *websocket.Conn) {
+		send(ctx, conn, `{"type":"hello_ok","devices":[]}`)
+		<-ctx.Done()
+	}, make(chan string, 16))
+
+	c := newTestClient()
+	c.pingInterval = testDeadline
+	c.answerTimeout = testWait
+
+	if _, err := c.Connect(ctx, cred); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	s := c.current()
+	if s == nil {
+		t.Fatal("つながっていない")
+	}
+
+	// 大きな1通の送りは、テストの終わりに ctx が終わって失敗する。その結果は見ない
+	stalled := make(chan error, 1)
+
+	go func() { stalled <- s.conn.Write(ctx, websocket.MessageBinary, make([]byte, stalledMessageBytes)) }()
+
+	start := time.Now()
+
+	_, err := c.IssueCode(ctx)
+	if !errors.Is(err, usecase.ErrRelayNoAnswer) {
+		t.Errorf("err = %v, want ErrRelayNoAnswer", err)
+	}
+
+	// 送る間も待つ上限に入るので、送れないまま待つ上限を大きく超えない
+	if elapsed := time.Since(start); elapsed > testDeadline/2 {
+		t.Errorf("elapsed = %v, want about %v", elapsed, testWait)
+	}
 }
 
 // issueCodeOnce は、issue_code に answer(id) を返す差し替えの取り次ぎ役につなぎ、IssueCode を1回呼んだ結果を返す。

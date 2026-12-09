@@ -69,8 +69,9 @@ func (c *Client) IssueCode(ctx context.Context) (*pairingcode.PairingCode, error
 	return code, nil
 }
 
-// request は、id の受け口を作ってから data を送り、同じ id の答えを timeout まで待つ。
+// request は、id の受け口を作ってから data を送り、同じ id の答えを待つ。送る間と待つ間を合わせて timeout で区切る。
 // 受け口は答えが来ても来なくても外す。接続が終わっていたか、送れなかったか、待ちきれなかったら usecase.ErrRelayNoAnswer を返す。
+// 呼んだ側の ctx が先に終わったら、その理由を返す。
 func (s *session) request(ctx context.Context, id string, data []byte, timeout time.Duration) (message, error) {
 	answer := make(chan message, 1)
 
@@ -86,13 +87,17 @@ func (s *session) request(ctx context.Context, id string, data []byte, timeout t
 
 	defer s.forget(id)
 
-	if err := s.conn.Write(ctx, websocket.MessageText, data); err != nil {
+	limited, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	if err := s.conn.Write(limited, websocket.MessageText, data); err != nil {
+		if ctx.Err() != nil {
+			return message{}, fmt.Errorf("write: %w", ctx.Err())
+		}
+
 		// 送れなければ答えも来ない。画面は「作り直す」を示す
 		return message{}, fmt.Errorf("write: %w: %w", usecase.ErrRelayNoAnswer, err)
 	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 
 	select {
 	case m, ok := <-answer:
@@ -102,10 +107,12 @@ func (s *session) request(ctx context.Context, id string, data []byte, timeout t
 
 		return m, nil
 
-	case <-timer.C:
+	case <-limited.Done():
+		if ctx.Err() != nil {
+			return message{}, fmt.Errorf("wait answer: %w", ctx.Err())
+		}
+
 		return message{}, usecase.ErrRelayNoAnswer
-	case <-ctx.Done():
-		return message{}, fmt.Errorf("wait answer: %w", ctx.Err())
 	}
 }
 
