@@ -29,11 +29,13 @@ export function errorMessage(error: unknown): ErrorText {
 }
 
 // 合言葉の入力欄の下に出す文（設計書「公開ページ（トップ・合言葉・動画とマップ）」の保存結果）。WRONG_PASSPHRASE は設計書の文、
-// RATE_LIMITED は作業役の案（人の確認待ち、#89）。PASSPHRASE_REQUIRED は欄を出すだけで文を出さない
+// RATE_LIMITED と INVALID_INPUT は作業役の案（人の確認待ち、#89）。PASSPHRASE_REQUIRED は欄を出すだけで文を出さない
 const passphraseMessages: Record<string, string> = {
   WRONG_PASSPHRASE: "合言葉が違います",
   RATE_LIMITED: "合言葉を5回間違えたため、しばらく見られません。15分ほどおいてから、もう一度お試しください。",
   PASSPHRASE_REQUIRED: "",
+  // 取り次ぎ役が合言葉の形で断った（64文字を超える）。欄にも上限を付けるので、ふつうは出ない
+  INVALID_INPUT: "合言葉は64文字までで入れてください。",
 };
 
 // 合言葉の入力を出す誤りなら、欄の下の文を返す（文の無いものは空）。それ以外は undefined

@@ -13,6 +13,9 @@ type PassphraseFormProps = {
 // 合言葉の入力（設計書「公開ページ（トップ・合言葉・動画とマップ）」の合言葉の入力）。デザインに画面が無いので、
 // 晴天の TextField と主ボタンを1枚の箱に置く（作業役の案（人の確認待ち、#89））。空なら送らない（入力検査）。
 // 合言葉は PC が作る英小文字と数字なので、貼り付けたときの前後の空白は除いて送る（作業役の案（人の確認待ち、#89））
+// 取り次ぎ役が受ける合言葉の上限（relay の schemas/pub.ts）。PC が作る合言葉は12文字
+const maxPassphraseLength = 64;
+
 export function PassphraseForm({ message, onSubmit }: PassphraseFormProps) {
   const [value, setValue] = useState("");
   const trimmed = value.trim();
@@ -36,6 +39,7 @@ export function PassphraseForm({ message, onSubmit }: PassphraseFormProps) {
           label="合言葉"
           name="passphrase"
           autoComplete="off"
+          maxLength={maxPassphraseLength}
           autoCapitalize="none"
           spellCheck={false}
           value={value}
