@@ -31,9 +31,10 @@ type RelayCredentialOutput struct {
 	FreshPCID bool
 	// RelayNextKept は、relay と同じ relay_next を配備の後に消せず、残ったか。次の配備は秘密の値を送り直す。
 	RelayNextKept bool
-	// PCIDChanged は、dry-run でなく、pc_id を今回新しく作ったか（FreshPCID）。新しい pc_id の取り次ぎ役は記録が空なので、
-	// 配備の命令は PC のスマホを全て外す（設計書の「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2）。relay_next に残っていた
-	// pc_id を使う配備（1回目の配備が失敗した後のやり直しなど）と --rekey は false。人が決めた（2026-12-09、PR #254 の質問で答えた）
+	// PCIDChanged は、dry-run でなく、配備した pc_id のスマホをまだ外していないか（「まだ外していない」印が今回の pc_id）。
+	// 新しい pc_id の取り次ぎ役は記録が空なので、配備の命令は PC のスマホを全て外し、FinishUnpair で印を消す（設計書の
+	// 「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2）。1回目の配備が失敗した後のやり直しでも true で、外した後の配備し直しと
+	// --rekey は false。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	PCIDChanged bool
 }
 
@@ -84,12 +85,13 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, fmt.Errorf("plan relay credential: %w", err)
 	}
 
-	// 秘密の値を送らないとき（relay をそのまま使い、relay_next が無いとき）は、変えるものが無いので relay_next を書かない。
-	// 書くと次の配備が relay_next を見て、送らなくてよい秘密の値を送り直すことになる（設計書の「2回目からは空」）
-	if !in.DryRun && sendSecrets {
-		if saveErr := uc.credentials.SaveRelayNext(ctx, cred); saveErr != nil {
-			return nil, fmt.Errorf("save relay_next: %w: %w", ErrKeyringFailed, saveErr)
-		}
+	if saveErr := uc.saveRelayNext(ctx, in, sendSecrets, cred); saveErr != nil {
+		return nil, saveErr
+	}
+
+	pending, err := uc.markUnpair(ctx, in, current, next, cred)
+	if err != nil {
+		return nil, err
 	}
 
 	var secrets map[string]string
@@ -110,8 +112,6 @@ func (uc *RelayCredentialUsecase) Deploy(
 		kept = uc.credentials.DeleteRelayNext(ctx) != nil
 	}
 
-	fresh, changed := newPCID(in, current, next, cred)
-
 	return &RelayCredentialOutput{
 		RelayNextKept: kept,
 		VersionID:     versionID,
@@ -119,9 +119,28 @@ func (uc *RelayCredentialUsecase) Deploy(
 		PCID:          cred.PCID(),
 		Secrets:       slices.Sorted(maps.Keys(secrets)),
 		DryRun:        in.DryRun,
-		FreshPCID:     fresh,
-		PCIDChanged:   changed,
+		FreshPCID:     !sameID(current, cred) && !sameID(next, cred),
+		PCIDChanged:   pending,
 	}, nil
+}
+
+// FinishUnpair は、pcID のスマホを外せたので「まだ外していない」印を消す（配備の命令がスマホを外した後に呼ぶ）。
+// 印が別の pc_id のもの（その後に別の住所へ配備した）なら残す。
+func (uc *RelayCredentialUsecase) FinishUnpair(ctx context.Context, pcID string) error {
+	mark, err := uc.credentials.FindUnpairMark(ctx)
+	if err != nil {
+		return fmt.Errorf("find unpair mark: %w: %w", ErrKeyringFailed, err)
+	}
+
+	if mark != pcID {
+		return nil
+	}
+
+	if err := uc.credentials.DeleteUnpairMark(ctx); err != nil {
+		return fmt.Errorf("delete unpair mark: %w: %w", ErrKeyringFailed, err)
+	}
+
+	return nil
 }
 
 // findCredentials は、資格情報の保管の relay と relay_next を読む。無い（ErrNotFound）ものは nil にし、初めての配備として扱う。
@@ -142,12 +161,54 @@ func (uc *RelayCredentialUsecase) findCredentials(
 	return current, next, nil
 }
 
-// newPCID は、配備した cred の pc_id を今回新しく作ったか（保管の relay とも relay_next とも違う）と、dry-run でなく新しく
-// 作ったか（配備の命令がスマホを外すか）を返す。
-func newPCID(in DeployRelayCredentialInput, current, next, cred *relaycredential.Credential) (bool, bool) {
-	fresh := !sameID(current, cred) && !sameID(next, cred)
+// saveRelayNext は、dry-run でなく秘密の値を送るときに、cred を relay_next に書く。秘密の値を送らないとき（relay を
+// そのまま使い、relay_next が無いとき）は、変えるものが無いので書かない。書くと次の配備が relay_next を見て、送らなくて
+// よい秘密の値を送り直すことになる（設計書の「2回目からは空」）
+func (uc *RelayCredentialUsecase) saveRelayNext(
+	ctx context.Context,
+	in DeployRelayCredentialInput,
+	sendSecrets bool,
+	cred *relaycredential.Credential,
+) error {
+	if in.DryRun || !sendSecrets {
+		return nil
+	}
 
-	return fresh, fresh && !in.DryRun
+	if err := uc.credentials.SaveRelayNext(ctx, cred); err != nil {
+		return fmt.Errorf("save relay_next: %w: %w", ErrKeyringFailed, err)
+	}
+
+	return nil
+}
+
+// markUnpair は、配備する cred の pc_id のスマホをまだ外していないかを返す（dry-run は資格情報の保管に書かないので false）。
+// pc_id を今回新しく作ったときは、配備の前に「まだ外していない」印を置く。印は配備が失敗しても残るので、やり直しの配備が
+// 成功したときにも外せる。印は FinishUnpair で消すので、外した後の配備し直しでは外さない。人が決めた（2026-12-09、
+// PR #254 の質問で答えた）。印が残ったままの --rekey は、その pc_id のスマホをまだ外していないので外し、印の置き場は
+// relay_next と並べて資格情報の保管にする（作業役の案（人の確認待ち、#75））
+func (uc *RelayCredentialUsecase) markUnpair(
+	ctx context.Context,
+	in DeployRelayCredentialInput,
+	current, next, cred *relaycredential.Credential,
+) (bool, error) {
+	if in.DryRun {
+		return false, nil
+	}
+
+	if !sameID(current, cred) && !sameID(next, cred) {
+		if err := uc.credentials.SaveUnpairMark(ctx, cred.PCID()); err != nil {
+			return false, fmt.Errorf("save unpair mark: %w: %w", ErrKeyringFailed, err)
+		}
+
+		return true, nil
+	}
+
+	mark, err := uc.credentials.FindUnpairMark(ctx)
+	if err != nil {
+		return false, fmt.Errorf("find unpair mark: %w: %w", ErrKeyringFailed, err)
+	}
+
+	return mark == cred.PCID(), nil
 }
 
 // sameID は、保管にあった資格情報 have が cred と同じ pc_id かを返す。have が無ければ false。

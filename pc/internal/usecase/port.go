@@ -951,6 +951,12 @@ type RelayCredentialStore interface {
 	SaveRelayNext(ctx context.Context, cred *relaycredential.Credential) error
 	// DeleteRelayNext は relay_next を消す。無くても成功とする。
 	DeleteRelayNext(ctx context.Context) error
+	// FindUnpairMark は、スマホをまだ外していない pc_id の印（relay_unpair）を読む。無ければ空の文字列を返す。
+	FindUnpairMark(ctx context.Context) (string, error)
+	// SaveUnpairMark は、pc_id のスマホをまだ外していない印を置き換える。
+	SaveUnpairMark(ctx context.Context, pcID string) error
+	// DeleteUnpairMark は印を消す。無くても成功とする。
+	DeleteUnpairMark(ctx context.Context) error
 }
 
 // RelayConnectionCredentials は、取り次ぎ役につなぐときに読む資格情報の保管（表 os_credentials）の relay と relay_next。

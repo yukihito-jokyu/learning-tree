@@ -151,6 +151,11 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 	if out.PCIDChanged {
 		count, unpairErr := unpairDevices(ctx, cfg.DatabasePath)
 		printUnpaired(count, unpairErr, stdout, stderr)
+
+		// 外せたときだけ「まだ外していない」印を消す。外せなければ印を残し、次の配備でもう一度外す
+		if unpairErr == nil {
+			printUnpairMarkKept(uc.FinishUnpair(ctx, out.PCID), stderr)
+		}
 	}
 
 	return exitDeployed

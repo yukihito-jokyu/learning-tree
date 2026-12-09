@@ -126,6 +126,17 @@ func reportDeployError(err error, host string, stderr io.Writer) int {
 	}
 }
 
+// printUnpairMarkKept は、スマホを外した後に「まだ外していない」印（資格情報の保管の relay_unpair）を消せなかったときに注意を出す。
+// 配備は済んでいるので終了値は変えない。印が残ると、次の同じ pc_id への配備でもう一度スマホを外す。
+func printUnpairMarkKept(err error, stderr io.Writer) {
+	if err == nil {
+		return
+	}
+
+	_, _ = fmt.Fprintf(stderr,
+		"注意: スマホを外したことを資格情報の保管に書けませんでした。次の配備で、つないだスマホをもう一度外します。\n%v\n", err)
+}
+
 // printUnpaired は、新しい pc_id の取り次ぎ役を配備した後に、スマホを外した台数とつなぎ直す案内を出す。外したスマホが無ければ
 // 何も出さない。外せなかったときは、配備は済んでいるので終了値を変えずに注意を出す（人が決めた（2026-12-09、PR #254 の質問で答えた））。
 func printUnpaired(count int, err error, stdout, stderr io.Writer) {

@@ -129,6 +129,37 @@ func TestPrintUnpaired(t *testing.T) {
 	}
 }
 
+// TestPrintUnpairMarkKept は、外したことの印を消せなかったときだけ注意を出すことを確かめる。
+func TestPrintUnpairMarkKept(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "消せたら何も出さない"},
+		{
+			name: "消せなければ、次の配備でもう一度外すと注意を出す",
+			err:  errors.New("keychain locked"),
+			want: "注意: スマホを外したことを資格情報の保管に書けませんでした。次の配備で、つないだスマホをもう一度外します。\nkeychain locked\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stderr bytes.Buffer
+			printUnpairMarkKept(tt.err, &stderr)
+
+			if stderr.String() != tt.want {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tt.want)
+			}
+		})
+	}
+}
+
 // seedDevices は、path に記録を作って移行し、devices の行を入れる。値が true のスマホは外しておく。
 func seedDevices(t *testing.T, path string, devices map[string]bool) {
 	t.Helper()

@@ -19,8 +19,17 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 	same := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
 	other := relaycredential.Reconstruct("https://old.yukihi.tokyo", "id-other", "key-other")
 
-	allSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy"}
-	// dry-run と、秘密の値を送らないときは relay_next を書かない
+	// 新しい pc_id は、配備の前に relay_next と「まだ外していない」印を書く
+	allSteps := []string{
+		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "save_unpair_mark", "deploy",
+	}
+	// pc_id を新しく作らないときは、印を読んで今回外すかを決める
+	rekeySteps := []string{
+		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "find_unpair_mark", "deploy",
+	}
+	// 秘密の値を送らないときは relay_next を書かない
+	keepSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "find_unpair_mark", "deploy"}
+	// dry-run は資格情報の保管に書かず、印も読まない
 	dryRunSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "deploy"}
 
 	tests := []struct {
@@ -47,7 +56,7 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 			relay:     same,
 			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
 			wantPCID:  "id-current",
-			wantCalls: dryRunSteps,
+			wantCalls: keepSteps,
 		},
 		{
 			name:        "relay が別の住所なら初めての配備として新しく作る",
@@ -62,7 +71,7 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 			input:       DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true},
 			wantPCID:    "id-current",
 			wantSecrets: []string{"PC_ID", "PC_KEY_SHA256"},
-			wantCalls:   allSteps,
+			wantCalls:   rekeySteps,
 		},
 		{
 			name:        "dry-run は資格情報の保管に書かず、版の ID は空",
@@ -244,8 +253,9 @@ func TestRelayCredentialUsecase_Deploy_StaleNext(t *testing.T) {
 	}
 
 	wantCalls := []string{
-		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy", "delete_relay_next",
-		"check_login", "has_zone", "find_relay", "find_relay_next", "deploy",
+		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "find_unpair_mark", "deploy",
+		"delete_relay_next",
+		"check_login", "has_zone", "find_relay", "find_relay_next", "find_unpair_mark", "deploy",
 	}
 	if !slices.Equal(calls, wantCalls) {
 		t.Errorf("calls = %v, want %v", calls, wantCalls)
@@ -273,8 +283,8 @@ func TestRelayCredentialUsecase_Deploy_DeleteNextFails(t *testing.T) {
 	}
 }
 
-// TestRelayCredentialUsecase_Deploy_PCIDChanged は、dry-run でなく、pc_id を今回新しく作ったときだけ PCIDChanged になることを
-// 確かめる。relay_next に残っていた pc_id を使う配備（1回目の配備が失敗した後のやり直し、relay_next へ移す前の配備し直し）は外さない。
+// TestRelayCredentialUsecase_Deploy_PCIDChanged は、dry-run でなく、配備した pc_id がスマホをまだ外していない pc_id の印と
+// 同じときだけ PCIDChanged になることを、1回の Deploy で確かめる（続けて配備する場合は TestRelayCredentialUsecase_Deploy_UnpairOnce）。
 func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 	t.Parallel()
 
@@ -293,13 +303,13 @@ func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 	}{
 		{name: "初めての配備", input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}, want: true},
 		{
-			name:     "1回目の配備が失敗した後のやり直しは、relay_next の pc_id を使うので外さない",
+			name:     "外す印の無い relay_next の pc_id を使う配備は外さない",
 			next:     failedFirst,
 			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
 			wantPCID: "id-first",
 		},
 		{
-			name:     "relay_next へ移す前に配備し直しても、relay_next の pc_id を使うので外さない",
+			name:     "外した後、relay_next へ移す前に配備し直しても外さない",
 			relay:    same,
 			next:     relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-next", "key-next"),
 			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
@@ -354,7 +364,7 @@ func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 }
 
 // TestRelayCredentialUsecase_Deploy_RetryAfterFailure は、初めての配備が失敗して relay_next が残った後のやり直しが、
-// relay_next の同じ pc_id を使い、pc_id を新しく作らないので PCIDChanged にならないことを、2回の Deploy で確かめる。
+// relay_next の同じ pc_id を使い、まだ外していない印が残るので PCIDChanged になることを、2回の Deploy で確かめる。
 func TestRelayCredentialUsecase_Deploy_RetryAfterFailure(t *testing.T) {
 	t.Parallel()
 
@@ -382,9 +392,133 @@ func TestRelayCredentialUsecase_Deploy_RetryAfterFailure(t *testing.T) {
 		t.Fatalf("2回目の Deploy: %v", err)
 	}
 
-	if out.PCID != firstPCID || out.FreshPCID || out.PCIDChanged {
-		t.Errorf("2回目 = pc_id %q FreshPCID %v PCIDChanged %v, want pc_id %q FreshPCID false PCIDChanged false",
+	if out.PCID != firstPCID || out.FreshPCID || !out.PCIDChanged {
+		t.Errorf("2回目 = pc_id %q FreshPCID %v PCIDChanged %v, want pc_id %q FreshPCID false PCIDChanged true",
 			out.PCID, out.FreshPCID, out.PCIDChanged, firstPCID)
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_UnpairOnce は、新しい pc_id の配備で「まだ外していない」印を置き、配備が成功したときに
+// 1回だけ PCIDChanged になることを、続けて配備して確かめる。印は FinishUnpair（スマホを外せた後）で消える。
+// 人が決めた（2026-12-09、PR #254 の質問で答えた）
+func TestRelayCredentialUsecase_Deploy_UnpairOnce(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		steps []unpairStep
+	}{
+		{name: "初めての配備で外し、外した後の配備し直しでは外さない", steps: []unpairStep{
+			{want: true, finish: true},
+			{want: false},
+		}},
+		{name: "1回目の配備が失敗した後のやり直しで外す", steps: []unpairStep{
+			{deployErr: &DeployError{Output: "boom"}},
+			{want: true, finish: true},
+			{want: false},
+		}},
+		{name: "Cloudflare に届く前に失敗した後のやり直しで外す", steps: []unpairStep{
+			{deployErr: errors.New("dial tcp: connection refused")},
+			{want: true, finish: true},
+		}},
+		{name: "外せなかったときは、relay_next へ移す前の配備し直しで外す", steps: []unpairStep{
+			{want: true},
+			{want: true, finish: true},
+			{want: false},
+		}},
+		{name: "外した後に relay_next を relay へ移してからの配備では外さない", steps: []unpairStep{
+			{want: true, finish: true},
+			{promote: true, want: false},
+		}},
+		{name: "外した後の --rekey では外さない", steps: []unpairStep{
+			{want: true, finish: true},
+			{promote: true, rekey: true, want: false},
+		}},
+		{name: "1回目の配備が失敗した後の --rekey は、まだ外していないので外す", steps: []unpairStep{
+			{deployErr: &DeployError{Output: "boom"}},
+			{rekey: true, want: true, finish: true},
+			{want: false},
+		}},
+		{name: "dry-run は印を置かず、外さない", steps: []unpairStep{
+			{dryRun: true, want: false},
+			{want: true, finish: true},
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			calls := []string{}
+			store := &fakeRelayCredentialStore{calls: &calls}
+			wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+			uc := NewRelayCredentialUsecase(store, wrangler)
+
+			for i, st := range tt.steps {
+				runUnpairStep(t, i, unpairEnv{uc: uc, store: store, wrangler: wrangler}, st)
+			}
+		})
+	}
+}
+
+// unpairStep は、TestRelayCredentialUsecase_Deploy_UnpairOnce の1回の配備。
+type unpairStep struct {
+	deployErr error // 設定すると、この配備が失敗する
+	rekey     bool
+	dryRun    bool
+	promote   bool // 配備の前に、PC アプリが relay_next を relay へ移す
+	want      bool // 成功した配備の PCIDChanged
+	finish    bool // 配備の後に FinishUnpair を呼ぶ（スマホを外せた）
+}
+
+// unpairEnv は、TestRelayCredentialUsecase_Deploy_UnpairOnce で続けて配備する usecase とフェイク。
+type unpairEnv struct {
+	uc       *RelayCredentialUsecase
+	store    *fakeRelayCredentialStore
+	wrangler *fakeWranglerClient
+}
+
+// runUnpairStep は、TestRelayCredentialUsecase_Deploy_UnpairOnce の1回の配備を流して確かめる。
+func runUnpairStep(t *testing.T, i int, env unpairEnv, st unpairStep) {
+	t.Helper()
+
+	uc, store, wrangler := env.uc, env.store, env.wrangler
+
+	deployErr, rekey, dryRun, promote, want, finish := st.deployErr, st.rekey, st.dryRun, st.promote, st.want, st.finish
+
+	if promote && store.next != nil {
+		store.relay, store.next = store.next, nil
+	}
+
+	wrangler.deployErr = deployErr
+	out, err := uc.Deploy(t.Context(), DeployRelayCredentialInput{
+		PublicHost: "study.yukihi.tokyo",
+		Rekey:      rekey,
+		DryRun:     dryRun,
+	})
+
+	if deployErr != nil {
+		if err == nil {
+			t.Fatalf("%d回目の err = nil, want error", i+1)
+		}
+
+		return
+	}
+
+	if err != nil {
+		t.Fatalf("%d回目: %v", i+1, err)
+	}
+
+	if out.PCIDChanged != want {
+		t.Errorf("%d回目の PCIDChanged = %v, want %v", i+1, out.PCIDChanged, want)
+	}
+
+	if !finish {
+		return
+	}
+
+	if err := uc.FinishUnpair(t.Context(), out.PCID); err != nil {
+		t.Fatalf("%d回目の FinishUnpair: %v", i+1, err)
 	}
 }
 
