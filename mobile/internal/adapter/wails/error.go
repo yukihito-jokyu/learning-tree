@@ -1,0 +1,45 @@
+package wails
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+
+	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
+	"github.com/yukihito-jokyu/learning-tree/mobile/internal/usecase"
+)
+
+const codeInternal = "INTERNAL"
+
+// errorMappings は、Go のエラーから画面に返すコードへの対応（mobile-implement の rules 4・5.3）。
+// コードの形の誤りは naming.md 1.4 の <集約>_INVALID_<項目> で DEVICE_INVALID_CODE（作業役の案（人の確認待ち、#75））、
+// 取り次ぎ役の答えは取り次ぎ役のコードのまま。
+var errorMappings = []struct {
+	err  error
+	code string
+}{
+	{err: device.ErrInvalidCode, code: "DEVICE_INVALID_CODE"},
+	{err: device.ErrCodeInvalid, code: "CODE_INVALID"},
+	{err: device.ErrDeviceLimit, code: "DEVICE_LIMIT"},
+	{err: usecase.ErrInvalidInput, code: "INVALID_INPUT"},
+	{err: usecase.ErrRelayUnavailable, code: "RELAY_UNAVAILABLE"},
+}
+
+// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。
+type AppError struct {
+	Code string `json:"code"`
+}
+
+func (e AppError) Error() string { return e.Code }
+
+func toAppError(ctx context.Context, err error) error {
+	for _, m := range errorMappings {
+		if errors.Is(err, m.err) {
+			return &AppError{Code: m.code}
+		}
+	}
+
+	slog.ErrorContext(ctx, "unexpected error", "error", err)
+
+	return &AppError{Code: codeInternal}
+}
