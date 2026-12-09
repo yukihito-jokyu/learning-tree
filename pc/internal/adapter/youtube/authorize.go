@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -165,22 +166,33 @@ func callbackHandler(state string, results chan<- callback) http.Handler {
 			got.code = q.Get("code")
 		}
 
-		deliver(results, got)
+		// 結果を渡すのは、ブラウザーへ文を書き切ってから。渡すと Authorize はすぐ返って受け口を閉じるので、
+		// 先に渡すと文が届く前に接続が切れることがある。文を見せられなくても、結果は渡す
+		defer deliver(results, got)
 
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-
-		page := pageDone
-		if got.failed != "" {
-			page = pageFailed
-
-			w.WriteHeader(http.StatusBadRequest)
-		}
-
-		// 文を見せられなくても、答えはもう受けている
-		if _, err := w.Write([]byte(page)); err != nil {
-			return
-		}
+		writePage(w, got.failed == "")
 	})
+}
+
+// writePage は、ブラウザーに見せる文を、長さを付けて書き、送り出すまで待つ。
+func writePage(w http.ResponseWriter, ok bool) {
+	page, status := pageDone, http.StatusOK
+	if !ok {
+		page, status = pageFailed, http.StatusBadRequest
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(page)))
+	w.Header().Set("Connection", "close")
+	w.WriteHeader(status)
+
+	if _, err := w.Write([]byte(page)); err != nil {
+		return
+	}
+
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		return
+	}
 }
 
 // deliver は、答えを1つだけ渡す。2つ目からは捨てる。
