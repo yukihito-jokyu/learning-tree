@@ -20,6 +20,23 @@ export const youTubeMessages: Record<string, { title: string; description: strin
     title: "このアカウントには YouTube のチャンネルがありません。",
     description: "YouTube でチャンネルを作ってから、もう一度つないでください。",
   },
+  YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN: {
+    title: "YouTube から受け取った許可を使えませんでした。",
+    description: "もう一度「つなぐ」を押し、ブラウザーで許可してください。",
+  },
+  YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID: {
+    title: "YouTube から受け取ったチャンネルを使えませんでした。",
+    description: "もう一度「つなぐ」を押し、ブラウザーで許可してください。",
+  },
+  YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE: {
+    title: "YouTube から受け取ったチャンネルを使えませんでした。",
+    description:
+      "チャンネルの名前が空でないか、100文字を超えていないかを YouTube で確かめて、もう一度つないでください。",
+  },
+  YOUTUBE_ACCOUNT_NOT_FOUND: {
+    title: "YouTube のアカウントがつながっていません。",
+    description: "「つなぐ」を押してつないでください。",
+  },
   YOUTUBE_FAILED: {
     title: "YouTube につなげませんでした。",
     description: "インターネットにつながっているかを確かめて、もう一度お試しください。",

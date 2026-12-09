@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Dialog } from "@learning-tree/ui/components/dialog";
 import { Skeleton } from "@learning-tree/ui/components/skeleton";
-import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { errorMessage } from "../../error-messages";
 import { youTubeAccountQueryOptions } from "../../queries/youtube-account";
 import { SettingsPanel } from "./settings-panel";
 import { useYouTubeAccount } from "./use-youtube-account";
 import { YouTubeAccountRow, YouTubeClientRow } from "./youtube-account-rows";
+import { YouTubeWaitingDialog } from "./youtube-waiting-dialog";
 
 // 設定の YouTube の区画（ui.md の「設定」の YouTubeのアカウント、設計書の「YouTubeのアカウントをつなぐ」）。
 // デザインに YouTube の区画は無いので、作成の AI の区画と同じ形（見出しごとに札・説明・ボタンを横に並べる）にし、
@@ -66,18 +66,7 @@ export function YouTubeAccountField() {
         公開と反映のときに、動画をあなたの YouTube のチャンネルへ限定公開で上げます。
       </p>
       {body()}
-      <Dialog open={waiting} title="ブラウザーで許可してください" onCancel={cancelConnect}>
-        <div className="flex flex-col gap-3">
-          <ol className="flex list-decimal flex-col gap-1.5 pl-5">
-            <li>開いたブラウザーで、Google のアカウントを選びます。</li>
-            <li>動画を上げる許可と、動画を管理する許可を、どちらも許可します。</li>
-          </ol>
-          <p className="flex items-center gap-2 text-label">
-            <LoaderCircleIcon className="size-4.5 motion-safe:animate-spin" />
-            ブラウザーからの答えを待っています。
-          </p>
-        </div>
-      </Dialog>
+      <YouTubeWaitingDialog open={waiting} onCancel={cancelConnect} />
       <Dialog
         open={confirmingDisconnect}
         title="YouTube のアカウントを外しますか"

@@ -19,6 +19,13 @@ export const revokeFailedBanner: YouTubeBanner = {
   description: "Google のアカウントの「サードパーティのアクセス」からも外してください。",
 };
 
+// 別のチャンネルにつなぎ直したが、前のチャンネルの許可を Google に取り消せなかったときの文
+export const previousRevokeFailedBanner: YouTubeBanner = {
+  kind: "warning",
+  title: "つなぎ直しました。前のアカウントの許可を Google から取り消せませんでした。",
+  description: "前の Google のアカウントの「サードパーティのアクセス」から外してください。",
+};
+
 // 設定の YouTube の区画の判断。OAuth クライアントの JSON を選んで保存する、ブラウザーで許可を待つ（やめるで取り消す）、
 // 確かめてから外す。誤りは区画の Banner に1つだけ出し、成功は Toast で知らせる。
 // 外した後は「外す」が無くなるので、フォーカスを「つなぐ」へ移す
@@ -65,6 +72,9 @@ export function useYouTubeAccount() {
     try {
       const account = await connectMutation.mutateAsync(controller.signal);
       showToast({ message: `「${account.channelTitle}」につなぎました` });
+      if (account.previousRevokeFailed) {
+        setBanner(previousRevokeFailedBanner);
+      }
     } catch (error) {
       // 学習者が「やめる」で取り消したときは、自分の操作なので誤りを出さない
       if (!controller.signal.aborted) {

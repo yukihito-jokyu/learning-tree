@@ -12,7 +12,7 @@ import {
   resetFakes,
   shownToasts,
 } from "./settings-fakes";
-import { revokeFailedBanner, useYouTubeAccount } from "./use-youtube-account";
+import { previousRevokeFailedBanner, revokeFailedBanner, useYouTubeAccount } from "./use-youtube-account";
 import type { YouTubeBanner } from "./use-youtube-account";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
@@ -56,7 +56,7 @@ function renderAccount() {
   return { hook };
 }
 
-const account = { clientSaved: true, connected: true, channelTitle: "学習チャンネル" };
+const account = { clientSaved: true, connected: true, channelTitle: "学習チャンネル", previousRevokeFailed: false };
 
 // 中核の誤りを区画の Banner に出した形
 function failed(title: string, description: string): YouTubeBanner {
@@ -132,6 +132,25 @@ describe("useYouTubeAccount のつなぐ", () => {
       wantCalls: [{ op: "Connect" }],
       wantToasts: ["「学習チャンネル」につなぎました"],
       wantBanner: null,
+    },
+    {
+      name: "別のチャンネルにつなぎ直して前の許可を取り消せなければ、つないだと知らせ、注意の帯を出す",
+      answer: { ...account, previousRevokeFailed: true },
+      cancel: false,
+      wantCalls: [{ op: "Connect" }],
+      wantToasts: ["「学習チャンネル」につなぎました"],
+      wantBanner: previousRevokeFailedBanner,
+    },
+    {
+      name: "チャンネルの名前を使えなければ YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE の文を出す",
+      answer: appError("YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE"),
+      cancel: false,
+      wantCalls: [{ op: "Connect" }],
+      wantToasts: [],
+      wantBanner: failed(
+        "YouTube から受け取ったチャンネルを使えませんでした。",
+        "チャンネルの名前が空でないか、100文字を超えていないかを YouTube で確かめて、もう一度つないでください。",
+      ),
     },
     {
       name: "拒否されたら YOUTUBE_DENIED の文を出す",
