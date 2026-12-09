@@ -13,6 +13,10 @@ const statusByCode = {
   CODE_INVALID: 409,
   // paired のスマホが5台ある（設計書「コードでスマホをつなぐ」の device_limit）
   DEVICE_LIMIT: 409,
+  // PC が取り次ぎ役とつながっていない（設計書「スマホの操作を取り次ぐ」の pc_offline）
+  PC_OFFLINE: 503,
+  // 15秒までに PC の答えが来なかった。PC で処理されたかは分からない（同じ節の unknown）
+  RESULT_UNKNOWN: 504,
 } as const;
 
 export type ErrorCode = keyof typeof statusByCode;
@@ -37,6 +41,12 @@ export function jsonResponse(body: unknown): Response {
 // エラーの答えは {"code": "<コード>"} に、設計書が決めた項目（field など）だけを足す
 export function errorResponse(code: ErrorCode, extra: Record<string, string | number> = {}): Response {
   return new Response(JSON.stringify({ code, ...extra }), { status: statusByCode[code], headers: responseHeaders });
+}
+
+// PC の境界が操作を断った答え（設計書「スマホの操作を取り次ぐ」の rejected）。code は PC のコードなので statusByCode を通さず、
+// PC の NOT_FOUND も INVALID_INPUT も 409 で code と detail を返す（作業役の案（人の確認待ち、#78））
+export function rejectedResponse(code: string, detail: Record<string, unknown> | null): Response {
+  return new Response(JSON.stringify({ code, detail }), { status: 409, headers: responseHeaders });
 }
 
 // 形の不合格で、最初の不合格の項目のパスを field にする

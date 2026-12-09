@@ -1,9 +1,11 @@
 import { deviceKeyHash, newDeviceToken } from "./auth";
-import { errorResponse, fieldOf, jsonResponse, readJson } from "./http";
-import { pairRequestSchema, pairingCodePattern } from "./schemas/api";
+import { errorResponse, fieldOf, jsonResponse, readJson, rejectedResponse } from "./http";
+import { opRequestSchema, pairRequestSchema, pairingCodePattern } from "./schemas/api";
 
 // 本文は1KiB以下（設計書「コードでスマホをつなぐ」の最大サイズ）
 const maxPairBytes = 1024;
+// 1通は1MiB以下（設計書「スマホの操作を取り次ぐ」の最大サイズ）
+const maxOpBytes = 1_048_576;
 
 // POST /api/pair。検査順は設計書のとおり、JSON の形、コードが6けたの数字か、の順に見て、
 // コードの有無と状態・期限・台数は Durable Object が見る
@@ -27,12 +29,54 @@ async function handlePair(request: Request, env: Env): Promise<Response> {
   return jsonResponse({ device_id: result.value.device_id, device_token: token });
 }
 
-// POST /api/op と PUT /api/push。検査順の1つ目のスマホの鍵だけを確かめ、鍵が無いか、この PC の paired のスマホの鍵で
-// なければ 401 の UNAUTHORIZED を返す（確認方法 C052）。鍵が合った後の取り次ぎ（#77・#78）と知らせの登録（#82）はまだ無いので、
-// 鍵が合えば無い窓口として NOT_FOUND を返す（人が決めた（2026-12-09、PR #254 の質問で答えた））
-async function handleDeviceEndpoint(request: Request, env: Env): Promise<Response> {
+// スマホの鍵（Authorization: Bearer <鍵>）が、この PC の paired のスマホのものなら、そのスマホの ID を返す。違えば null
+async function pairedDeviceId(request: Request, env: Env): Promise<string | null> {
   const hash = await deviceKeyHash(request);
-  if (hash === undefined || !(await env.RELAY.getByName(env.PC_ID).isPairedDevice(hash))) {
+  return hash === undefined ? null : env.RELAY.getByName(env.PC_ID).pairedDeviceId(hash);
+}
+
+// POST /api/op（設計書「スマホの操作を取り次ぐ」）。検査順は設計書のとおり、スマホの鍵、PC がつながっているか、op の形の順に見て、
+// PC へ渡す。鍵が無いか、この PC の paired のスマホの鍵でなければ 401 の UNAUTHORIZED（確認方法 C052）。
+// 本文は先に読むが、形の誤りは PC がつながっているかを見た後に返す
+async function handleOp(request: Request, env: Env): Promise<Response> {
+  const deviceId = await pairedDeviceId(request, env);
+  if (deviceId === null) {
+    return errorResponse("UNAUTHORIZED");
+  }
+  const hub = env.RELAY.getByName(env.PC_ID);
+  if (!(await hub.isPcConnected())) {
+    return errorResponse("PC_OFFLINE");
+  }
+  const read = await readJson(request, maxOpBytes);
+  const parsed = opRequestSchema.safeParse(read.tooLarge ? undefined : read.value);
+  if (!parsed.success) {
+    return errorResponse("INVALID_INPUT", { field: fieldOf(parsed.error) });
+  }
+  const result = await hub.sendOp({
+    deviceId,
+    op: parsed.data.op,
+    payload: parsed.data.payload,
+    clientRequestId: parsed.data.client_request_id ?? null,
+  });
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
+  const answer = result.value;
+  if (answer.outcome === "success") {
+    return jsonResponse({ result: answer.result });
+  }
+  if (answer.outcome === "rejected") {
+    return rejectedResponse(answer.code, answer.detail);
+  }
+  // PC の鍵の確かめ（検査順の4つ目）で、paired のスマホでなかった
+  return errorResponse("UNAUTHORIZED");
+}
+
+// PUT /api/push。検査順の1つ目のスマホの鍵だけを確かめ、鍵が無いか、この PC の paired のスマホの鍵でなければ 401 の
+// UNAUTHORIZED を返す。知らせの登録（#82）はまだ無いので、鍵が合えば無い窓口として NOT_FOUND を返す
+// （人が決めた（2026-12-09、PR #254 の質問で答えた））
+async function handlePush(request: Request, env: Env): Promise<Response> {
+  if ((await pairedDeviceId(request, env)) === null) {
     return errorResponse("UNAUTHORIZED");
   }
   return errorResponse("NOT_FOUND");
@@ -44,9 +88,11 @@ export function handleApi(request: Request, env: Env): Response | Promise<Respon
     case "POST /api/pair": {
       return handlePair(request, env);
     }
-    case "POST /api/op":
+    case "POST /api/op": {
+      return handleOp(request, env);
+    }
     case "PUT /api/push": {
-      return handleDeviceEndpoint(request, env);
+      return handlePush(request, env);
     }
     default: {
       return errorResponse("NOT_FOUND");

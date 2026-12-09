@@ -31,11 +31,11 @@ describe("スマホの鍵の確かめ（/api/op・/api/push）", () => {
     { name: "外した鍵の /api/op", method: "POST", path: "/api/op", key: revokedKey, wantStatus: 401 },
     { name: "鍵の無い /api/push", method: "PUT", path: "/api/push", key: undefined, wantStatus: 401 },
     {
-      name: "つないだ鍵の /api/op（取り次ぎはまだ無い）",
+      name: "つないだ鍵の /api/op（PC がつながっていない）",
       method: "POST",
       path: "/api/op",
       key: pairedKey,
-      wantStatus: 404,
+      wantStatus: 503,
     },
     {
       name: "つないだ鍵の /api/push（登録はまだ無い）",
@@ -48,6 +48,7 @@ describe("スマホの鍵の確かめ（/api/op・/api/push）", () => {
     const headers: Record<string, string> = key === undefined ? {} : { Authorization: `Bearer ${key}` };
     const response = await exports.default.fetch(`https://relay.test${path}`, { method, headers, body: "{}" });
     expect(response.status).toBe(wantStatus);
-    expect(await response.json()).toStrictEqual({ code: wantStatus === 401 ? "UNAUTHORIZED" : "NOT_FOUND" });
+    const wantCode = { 401: "UNAUTHORIZED", 404: "NOT_FOUND", 503: "PC_OFFLINE" }[wantStatus];
+    expect(await response.json()).toStrictEqual({ code: wantCode });
   });
 });

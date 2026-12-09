@@ -13,10 +13,11 @@ export function hasDeviceRoom(sql: SqlStorage, pcId: string): boolean {
   return listDevice(sql, pcId).filter((device) => device.state === "paired").length < maxPairedDevices;
 }
 
-// スマホの鍵のハッシュが、この PC の paired のスマホのものか（外した revoked の鍵は使えない）
-export function isPairedToken(sql: SqlStorage, pcId: string, tokenHash: string): boolean {
+// スマホの鍵のハッシュが、この PC の paired のスマホのものなら、そのスマホの ID を返す（外した revoked の鍵は使えない）。
+// 違えば null（RPC を越えるので undefined ではなく null にする）
+export function pairedDeviceId(sql: SqlStorage, pcId: string, tokenHash: string): string | null {
   const row = findDevice(sql, tokenHash);
-  return row?.pc_id === pcId && row.state === "paired";
+  return row?.pc_id === pcId && row.state === "paired" ? row.device_id : null;
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す
