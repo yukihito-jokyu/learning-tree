@@ -3086,12 +3086,14 @@ func (c *fakeWranglerClient) Deploy(_ context.Context, d WranglerDeployment) (st
 }
 
 // fakeRelayCredentials は、資格情報の保管の relay と relay_next。nil なら無い。err があれば読むときに返す。
-// PromoteRelayNext は、移した資格情報を promoted に残し、relay を置き換えて relay_next を消す。
+// PromoteRelayNext は、移そうとした資格情報を promoted に残し、relay を置き換えて relay_next を消す。
+// promoteErr があれば、どちらも変えずにそれを返す。
 type fakeRelayCredentials struct {
-	current  *relaycredential.Credential
-	next     *relaycredential.Credential
-	err      error
-	promoted []*relaycredential.Credential
+	current    *relaycredential.Credential
+	next       *relaycredential.Credential
+	err        error
+	promoteErr error
+	promoted   []*relaycredential.Credential
 }
 
 func (f *fakeRelayCredentials) FindRelay(context.Context) (*relaycredential.Credential, error) {
@@ -3120,6 +3122,10 @@ func (f *fakeRelayCredentials) FindRelayNext(context.Context) (*relaycredential.
 
 func (f *fakeRelayCredentials) PromoteRelayNext(_ context.Context, cred *relaycredential.Credential) error {
 	f.promoted = append(f.promoted, cred)
+	if f.promoteErr != nil {
+		return f.promoteErr
+	}
+
 	f.current = cred
 	f.next = nil
 

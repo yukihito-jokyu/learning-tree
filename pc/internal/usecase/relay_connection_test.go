@@ -23,7 +23,9 @@ func TestRelayConnectionUsecase_Run(t *testing.T) {
 		current *relaycredential.Credential
 		next    *relaycredential.Credential
 		readErr error
-		steps   []fakeRelayStep
+		// relay_next を relay へ移すときに返すエラー
+		promoteErr error
+		steps      []fakeRelayStep
 		// つないだ住所と鍵の順。最後の1つは steps を使い切って止めたときのもの
 		wantDialed   []string
 		wantDelays   []time.Duration
@@ -116,6 +118,24 @@ func TestRelayConnectionUsecase_Run(t *testing.T) {
 			wantPromoted: []*relaycredential.Credential{sameHostNext},
 		},
 		{
+			name:       "relay_next を relay へ移せなくても connected にし、次も relay・relay_next の順で試す",
+			current:    current,
+			next:       sameHostNext,
+			promoteErr: errors.New("keyring locked"),
+			steps: []fakeRelayStep{
+				{reason: relayconnection.ReasonUnauthorized},
+				{ended: relayconnection.ReasonFailed},
+				{reason: relayconnection.ReasonUnauthorized},
+			},
+			wantDialed: []string{
+				"https://a.example.com old", "https://a.example.com new",
+				"https://a.example.com old", "https://a.example.com new",
+			},
+			wantDelays:   []time.Duration{time.Second},
+			wantPromoted: []*relaycredential.Credential{sameHostNext},
+			wantStates:   []string{"connecting", "connected", "disconnected", "connecting", "disconnected"},
+		},
+		{
 			name:       "同じ住所の relay が届かないだけなら relay_next を試さない",
 			current:    current,
 			next:       sameHostNext,
@@ -152,7 +172,9 @@ func TestRelayConnectionUsecase_Run(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
-			creds := &fakeRelayCredentials{current: tt.current, next: tt.next, err: tt.readErr}
+			creds := &fakeRelayCredentials{
+				current: tt.current, next: tt.next, err: tt.readErr, promoteErr: tt.promoteErr,
+			}
 			client := &fakeRelayClient{steps: tt.steps, stop: cancel}
 			notifier := &fakeRelayNotifier{}
 			uc := NewRelayConnectionUsecase(creds, client, notifier)
