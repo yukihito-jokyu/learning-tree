@@ -7,6 +7,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -30,6 +31,17 @@ var ErrParentDeleted = errors.New("usecase: parent deleted")
 
 // ErrCycle は、派生の新しい切り出し元が、その派生自身か子孫であることを表す（設計書の「切り出し元を付け替える」の CYCLE）。
 var ErrCycle = errors.New("usecase: cycle")
+
+// 公開の処理の誤り（公開の設計の「公開する・反映する」と、本体の「プロジェクトを削除する」のエラーと終了値）。
+var (
+	// ErrYouTubeNotConnected は、YouTube のアカウントの許可が無いことを表す（YOUTUBE_NOT_CONNECTED）。
+	ErrYouTubeNotConnected = errors.New("usecase: youtube not connected")
+	// ErrRelayFailed は、取り次ぎ役の公開の情報を消せなかったか、結果が分からないことを表す（RELAY_FAILED）。
+	ErrRelayFailed = errors.New("usecase: relay failed")
+	// ErrPublicMapStale は、取り次ぎ役により新しい revision の公開の情報があり、置いた情報が無視されたことを表す
+	// （公開の設計の「公開の情報を置く・消す」の stale）。PublicMapClient がこれで包んで返す。
+	ErrPublicMapStale = errors.New("usecase: public map stale")
+)
 
 // codeTTSNotReady は、local-tts を使えない（展開していない・uv が無い・シェルが答えない）ときのコード。
 // 設計書の声の道具（「声の道具：この依頼の声と使える声を返す」など）の TTS_NOT_READY と同じ意味なので、名前をそのまま使う。
@@ -254,6 +266,12 @@ var errorCodes = []struct {
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 	{err: ErrParentDeleted, code: "PARENT_DELETED"},
 	{err: ErrCycle, code: "CYCLE"},
+	{err: publication.ErrInvalidScope, code: "PUBLICATION_INVALID_SCOPE"},
+	{err: publication.ErrInvalidViewer, code: "PUBLICATION_INVALID_VIEWER"},
+	{err: publication.ErrInvalidRootVideoIDs, code: "PUBLICATION_INVALID_ROOT_VIDEO_IDS"},
+	{err: publication.ErrNotFound, code: "PUBLICATION_NOT_FOUND"},
+	{err: ErrYouTubeNotConnected, code: "YOUTUBE_NOT_CONNECTED"},
+	{err: ErrRelayFailed, code: "RELAY_FAILED"},
 	{err: youtubeaccount.ErrClientMissing, code: "CLIENT_MISSING"},
 	{err: youtubeaccount.ErrScopeMissing, code: "YOUTUBE_SCOPE_MISSING"},
 	{err: youtubeaccount.ErrInvalidRefreshToken, code: "YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN"},

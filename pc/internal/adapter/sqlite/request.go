@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -20,6 +21,7 @@ import (
 var (
 	_ usecase.RequestRepository         = (*RequestRepository)(nil)
 	_ usecase.RequestDeletionRepository = (*RequestRepository)(nil)
+	_ usecase.PublishRequestRepository  = (*RequestRepository)(nil)
 )
 
 // RequestRepository は作成の依頼の記録の SQLite での実装。
@@ -35,68 +37,54 @@ func NewRequestRepository(db *sql.DB) *RequestRepository {
 // Create は依頼の行を1つ足す。結果・開始と終了の時刻など、待ちの間に持たない列は表の既定値にする。
 // 種類ごとの引数（書き出しの形式）は params_json に書く。
 func (r *RequestRepository) Create(ctx context.Context, req *request.Request) error {
-	params, err := encodeParams(req)
-	if err != nil {
-		return err
-	}
+	return r.insert(ctx, req, "")
+}
 
+// CreateInRun は、公開の処理 run の依頼（requests.publish_run_id）として、依頼の行を1つ足す。
+func (r *RequestRepository) CreateInRun(ctx context.Context, req *request.Request, run publication.RunID) error {
+	return r.insert(ctx, req, run)
+}
+
+// ListStatesByRun は、公開の処理 run の依頼の状態を、待ちの並びの順に返す（重ねない）。
+func (r *RequestRepository) ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error) {
 	const q = `
-		INSERT INTO requests (
-			id,
-			project_id,
-			video_id,
-			kind,
-			origin,
-			template_id,
-			agent,
-			model,
-			instruction,
-			params_json,
-			state,
+		SELECT state
+		FROM requests
+		WHERE publish_run_id = ?
+		ORDER BY
 			queue_position,
-			revision,
-			created_at
-		)
-		VALUES (
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?
-		)
+			id
 	`
 
-	_, err = conn(ctx, r.db).ExecContext(ctx, q,
-		req.ID().String(),
-		req.ProjectID().String(),
-		nullIfEmpty(req.VideoID().String()),
-		string(req.Kind()),
-		string(req.Origin()),
-		nullIfEmpty(req.TemplateID().String()),
-		nullIfEmpty(string(req.Agent())),
-		nullIfEmpty(req.Model()),
-		// 指示文は作成の AI が要る依頼だけが持ち、ほかの依頼（書き出し）は NULL にする（data.md の requests.instruction）
-		sql.Null[string]{V: req.Instruction(), Valid: req.NeedsAgent()},
-		params,
-		string(req.State()),
-		req.QueuePosition(),
-		req.Revision(),
-		req.CreatedAt().UnixMilli(),
-	)
+	states, err := selectTexts[request.State](ctx, r.db, q, run.String())
 	if err != nil {
-		return fmt.Errorf("insert request: %w", err)
+		return nil, fmt.Errorf("select request states of run: %w", err)
 	}
 
-	return nil
+	return states, nil
+}
+
+// AdoptOpenYouTubeUploads は、プロジェクトの YouTube に上げる依頼のうち、待ち・作成中・取り消し中・失敗のものを、公開の処理 run の
+// 依頼にし、その動画の ID を返す（公開の処理を始め直したとき、前の run の続きの依頼を新しい run で待つため）。
+func (r *RequestRepository) AdoptOpenYouTubeUploads(
+	ctx context.Context, projectID project.ID, run publication.RunID,
+) ([]video.ID, error) {
+	const q = `
+		UPDATE requests
+		SET
+			publish_run_id = ?
+		WHERE project_id = ?
+			AND kind = 'youtube_upload'
+			AND state IN ('waiting', 'running', 'canceling', 'failed')
+		RETURNING video_id
+	`
+
+	ids, err := selectTexts[video.ID](ctx, r.db, q, run.String(), projectID.String())
+	if err != nil {
+		return nil, fmt.Errorf("adopt open youtube uploads: %w", err)
+	}
+
+	return ids, nil
 }
 
 // MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
@@ -621,4 +609,73 @@ func encodeResult(req *request.Request) (string, error) {
 	}
 
 	return string(b), nil
+}
+
+// insert は依頼の行を1つ足す。run が空でなければ、公開の処理の依頼（publish_run_id）にする。
+func (r *RequestRepository) insert(ctx context.Context, req *request.Request, run publication.RunID) error {
+	params, err := encodeParams(req)
+	if err != nil {
+		return err
+	}
+
+	const q = `
+		INSERT INTO requests (
+			id,
+			project_id,
+			video_id,
+			kind,
+			origin,
+			template_id,
+			agent,
+			model,
+			instruction,
+			params_json,
+			state,
+			queue_position,
+			publish_run_id,
+			revision,
+			created_at
+		)
+		VALUES (
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?
+		)
+	`
+
+	_, err = conn(ctx, r.db).ExecContext(ctx, q,
+		req.ID().String(),
+		req.ProjectID().String(),
+		nullIfEmpty(req.VideoID().String()),
+		string(req.Kind()),
+		string(req.Origin()),
+		nullIfEmpty(req.TemplateID().String()),
+		nullIfEmpty(string(req.Agent())),
+		nullIfEmpty(req.Model()),
+		// 指示文は作成の AI が要る依頼だけが持ち、ほかの依頼（書き出し）は NULL にする（data.md の requests.instruction）
+		sql.Null[string]{V: req.Instruction(), Valid: req.NeedsAgent()},
+		params,
+		string(req.State()),
+		req.QueuePosition(),
+		nullIfEmpty(run.String()),
+		req.Revision(),
+		req.CreatedAt().UnixMilli(),
+	)
+	if err != nil {
+		return fmt.Errorf("insert request: %w", err)
+	}
+
+	return nil
 }

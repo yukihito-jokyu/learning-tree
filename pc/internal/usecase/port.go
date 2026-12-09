@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -819,6 +820,87 @@ type YouTubeVideoChange struct {
 	ID      string
 	Privacy string
 	Title   string
+}
+
+// PublicationRepository は、プロジェクトの公開の記録（公開の設計の publications・publication_roots・published_videos）。
+type PublicationRepository interface {
+	// FindByProject は、プロジェクトの公開を取る。無ければ publication.ErrNotFound を返す。
+	FindByProject(ctx context.Context, id project.ID) (*publication.Publication, error)
+	// List は、全てのプロジェクトの公開を返す。
+	List(ctx context.Context) ([]*publication.Publication, error)
+	// Create は、公開の行と範囲の元の動画を加える。
+	Create(ctx context.Context, p *publication.Publication) error
+	// Update は、保存した版が p.Revision() - 1 のときだけ書き換える。版が違えば ErrRevisionConflict を返す。
+	Update(ctx context.Context, p *publication.Publication) error
+	// ListPublishedVideos は、最後に反映した動画の一覧を返す。
+	ListPublishedVideos(ctx context.Context, id project.ID) ([]publication.PublishedVideo, error)
+	// ReplacePublishedVideos は、最後に反映した動画の一覧を videos に置き換える。
+	ReplacePublishedVideos(ctx context.Context, id project.ID, videos []publication.PublishedVideo) error
+}
+
+// PublishRequestRepository は、公開の処理の依頼（requests.publish_run_id）の記録。
+type PublishRequestRepository interface {
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	// CreateInRun は、公開の処理 run の依頼として、依頼の行を1つ足す。
+	CreateInRun(ctx context.Context, r *request.Request, run publication.RunID) error
+	// ListStatesByRun は、公開の処理 run の依頼の状態を返す。
+	ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error)
+	// AdoptOpenYouTubeUploads は、プロジェクトの YouTube に上げる依頼のうち、待ち・作成中・取り消し中・失敗のものを run の依頼にし、
+	// その動画の ID を返す。
+	AdoptOpenYouTubeUploads(ctx context.Context, projectID project.ID, run publication.RunID) ([]video.ID, error)
+}
+
+// PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。
+// Passphrase は見られる人が link なら nil。
+type PublicMap struct {
+	Revision   int64
+	Viewer     publication.Viewer
+	Passphrase *publication.Passphrase
+	Name       string
+	Videos     []PublicMapVideo
+}
+
+// PublicMapVideo は、公開の情報の動画1本。元の動画は ParentVideoID が空で、CutTimeMs と Term を持たない。
+// 画像のハッシュは、先に PutImage で置いた画像の SHA-256 の16進で、画像が無ければ空。
+type PublicMapVideo struct {
+	ID             video.ID
+	Title          string
+	ParentVideoID  video.ID
+	CutTimeMs      int64
+	Term           string
+	DurationMs     int64
+	YouTubeVideoID youtubeupload.ID
+	StartImageHash string
+	CutImageHash   string
+}
+
+// PublicMapClient は、取り次ぎ役に公開の情報と画像を置き、消す（公開の設計の「公開の情報を置く・消す」）。
+// cred は取り次ぎ役の住所と PC の鍵。より新しい revision があれば ErrPublicMapStale で包んで返す。
+type PublicMapClient interface {
+	// PutImage は、公開ページの画像（JPEG）を1枚置く。同じ画像の再送も成功にする。
+	PutImage(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, jpeg []byte) error
+	// PutMap は、公開の情報の全体を置き換える。
+	PutMap(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, m PublicMap) error
+	// DeleteMap は、公開の情報と画像を消す。無くても成功にする。
+	DeleteMap(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, revision int64) error
+}
+
+// PublicMapCredentials は、公開の情報を置くときと、公開ページの住所を作るときに読む資格情報の保管。
+type PublicMapCredentials interface {
+	// FindRelay は relay を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelay(ctx context.Context) (*relaycredential.Credential, error)
+}
+
+// PublicationWaker は、公開の処理役に、公開の処理を進めるよう頼む（公開の処理の依頼が終わったときなど）。処理役を直接持たずにこれで呼ぶ。
+type PublicationWaker interface {
+	// Advance は、公開の処理を後で進めるよう頼んで、すぐ戻る。
+	Advance()
+}
+
+// PublicationNotifier は、プロジェクトの公開が変わったことを画面へ知らせる（publication_changed）。
+type PublicationNotifier interface {
+	PublicationChanged(ctx context.Context, projectID string)
 }
 
 // YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。
