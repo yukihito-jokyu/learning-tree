@@ -265,7 +265,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `queue_changed` | `request_id` | `["request"]`・`["request-log"]` |
 | `map_changed` | `project_id` | `["video"]` |
 | `connection_changed` | `agent`・`state` | `["agent-connection"]` |
-| `connection_changed`（取り次ぎ役。作業役の案（人の確認待ち、#73）） | `state`（`agent` は入れない） | `["relay-connection"]` |
+| `connection_changed`（取り次ぎ役。知らせ方は人が決めた（2026-12-09、PR #244 の質問で答えた）） | `state`（`agent` は入れない） | `["relay-connection"]` |
 | `publication_changed` | `project_id` | `["publication"]` |
 | `notice` | `message` | なし（文を右の領域の上に出す。`notices.ts`） |
 
