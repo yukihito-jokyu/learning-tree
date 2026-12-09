@@ -19,8 +19,8 @@ const maxIterations = 100_000;
 // 文字数の上限（題 100・説明 1000。設計書の用語の文字数の上限）
 const maxTitleLength = 100;
 const maxTermLength = 1000;
-// YouTube の動画の ID は英数字と - _ の11文字
-const youtubeVideoIdPattern = /^[\w-]{11}$/u;
+// YouTube の動画の ID は英数字と - _ の1〜64文字（PC の youtubeupload.ParseID と同じ上限）
+const youtubeVideoIdPattern = /^[\w-]{1,64}$/u;
 
 const passphraseSchema = z.strictObject({
   salt: z.string().regex(saltPattern),
