@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -118,7 +119,7 @@ func (c *Client) CheckLogin(ctx context.Context) error {
 		return usecase.ErrWranglerLogin
 	}
 
-	return fmt.Errorf("%w: whoami: %s", errWranglerFailed, lastLines(out, 1))
+	return fmt.Errorf("%w: whoami: %s", errWranglerFailed, reason(out))
 }
 
 // install は、同梱の版の wrangler がまだ取り込まれていなければ、node と同じフォルダの npm で npm ci する。
@@ -209,6 +210,32 @@ func loggedOut(out []byte) bool {
 	}
 
 	return false
+}
+
+// ansiEscape は、wrangler が出力に付ける色の符号。
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// logsWritten は、wrangler 4.158.0 が誤りで止まったときに最後に出す、ログのファイルの場所の行に含まれる文。
+const logsWritten = "Logs were written to"
+
+// reason は、wrangler が止まった理由の1行を返す。色の符号を外し、[ERROR] の行があれば最初のものを、
+// 無ければログのファイルの場所の行を除いた最後の空でない行を返す。
+func reason(out []byte) string {
+	lines := strings.Split(ansiEscape.ReplaceAllString(string(out), ""), "\n")
+
+	for _, line := range lines {
+		if strings.Contains(line, "[ERROR]") {
+			return strings.TrimSpace(line)
+		}
+	}
+
+	for _, line := range slices.Backward(lines) {
+		if line = strings.TrimSpace(line); line != "" && !strings.Contains(line, logsWritten) {
+			return line
+		}
+	}
+
+	return ""
 }
 
 // lastLines は、出力の最後の n 行を返す。

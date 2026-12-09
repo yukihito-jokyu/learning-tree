@@ -204,6 +204,75 @@ func TestRelayCredentialUsecase_Deploy_Repeat(t *testing.T) {
 	}
 }
 
+// TestRelayCredentialUsecase_Deploy_StaleNext は、前の別の住所への配備が失敗して relay_next が残った状態から
+// 同じ住所へ配備すると、1回目は秘密の値を送って成功の後に relay_next を消し、2回目は送らず書かないことを確かめる
+// （人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。
+func TestRelayCredentialUsecase_Deploy_StaleNext(t *testing.T) {
+	t.Parallel()
+
+	current := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	other := relaycredential.Reconstruct("https://other.yukihi.tokyo", "id-other", "key-other")
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls, relay: current, next: other}
+	wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+	uc := NewRelayCredentialUsecase(store, wrangler)
+
+	in := DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}
+
+	for run := 1; run <= 2; run++ {
+		out, err := uc.Deploy(t.Context(), in)
+		if err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+
+		if out.PCID != "id-current" {
+			t.Errorf("run %d: pc_id = %q, want id-current", run, out.PCID)
+		}
+
+		if wantSent := run == 1; (len(wrangler.deployed[run-1].Secrets) > 0) != wantSent {
+			t.Errorf("run %d: secrets = %v, want sent=%v", run, wrangler.deployed[run-1].Secrets, wantSent)
+		}
+	}
+
+	if store.next != nil {
+		t.Errorf("relay_next = %+v, want deleted after the first deploy", store.next)
+	}
+
+	if store.deleted != 1 || len(store.saved) != 1 {
+		t.Errorf("deleted = %d, saved = %d, want 1 and 1", store.deleted, len(store.saved))
+	}
+
+	wantCalls := []string{
+		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy", "delete_relay_next",
+		"check_login", "has_zone", "find_relay", "find_relay_next", "deploy",
+	}
+	if !slices.Equal(calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", calls, wantCalls)
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_DeleteNextFails は、配備の後に relay_next を消せなくても配備は成功として返し、
+// 残ったことを出力で知らせることを確かめる（次の配備は秘密の値を送り直すので、つながりは切れない）。
+func TestRelayCredentialUsecase_Deploy_DeleteNextFails(t *testing.T) {
+	t.Parallel()
+
+	current := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls, relay: current, next: current, deleteErr: errors.New("locked")}
+	uc := NewRelayCredentialUsecase(store, &fakeWranglerClient{calls: &calls, versionID: "version-1"})
+
+	out, err := uc.Deploy(t.Context(), DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !out.RelayNextKept {
+		t.Error("RelayNextKept = false, want true")
+	}
+}
+
 // checkDeployFailedKeepsNext は、配備が失敗したときに relay_next が書かれたまま残ることを確かめる。
 func checkDeployFailedKeepsNext(t *testing.T, wantErr error, store *fakeRelayCredentialStore) {
 	t.Helper()

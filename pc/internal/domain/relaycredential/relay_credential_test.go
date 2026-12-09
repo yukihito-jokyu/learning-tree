@@ -185,6 +185,33 @@ func TestPlan_RandomFailed(t *testing.T) {
 	}
 }
 
+func TestCredential_Equal(t *testing.T) {
+	t.Parallel()
+
+	base := relaycredential.Reconstruct("https://a.example.com", "id", "key")
+
+	tests := []struct {
+		name  string
+		other *relaycredential.Credential
+		want  bool
+	}{
+		{name: "同じ値なら true", other: relaycredential.Reconstruct("https://a.example.com", "id", "key"), want: true},
+		{name: "鍵が違えば false", other: relaycredential.Reconstruct("https://a.example.com", "id", "other")},
+		{name: "pc_id が違えば false", other: relaycredential.Reconstruct("https://a.example.com", "other", "key")},
+		{name: "住所が違えば false", other: relaycredential.Reconstruct("https://b.example.com", "id", "key")},
+		{name: "nil なら false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := base.Equal(tt.other); got != tt.want {
+				t.Errorf("Equal = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func checkValue(t *testing.T, name, got, want string, pattern *regexp.Regexp) {
 	t.Helper()
 

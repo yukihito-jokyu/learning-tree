@@ -69,6 +69,34 @@ func TestCredentialStore_Relay(t *testing.T) {
 	}
 }
 
+// TestCredentialStore_DeleteRelayNext は、relay_next を消せて、無いときに消しても成功することを確かめる。
+func TestCredentialStore_DeleteRelayNext(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		stored string // 先に置く relay_next。空なら置かない
+	}{
+		{name: "置いてあれば消す", stored: `{"relay_url":"https://a.example.com","pc_id":"id","pc_key":"key"}`},
+		{name: "無くても成功とする"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mockMu.Lock()
+			defer mockMu.Unlock()
+
+			store := newSeededStore(t, "relay-delete-"+tt.name, accountRelayNext, tt.stored)
+			mustDo(t, store.DeleteRelayNext(t.Context()))
+
+			if _, err := store.FindRelayNext(t.Context()); !errors.Is(err, relaycredential.ErrNotFound) {
+				t.Errorf("FindRelayNext err = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
 // saveRelayNext は、cred が nil でなければ relay_next に書き、relay_next に書いても relay は変わらないことを確かめる。
 func saveRelayNext(t *testing.T, store *CredentialStore, cred *relaycredential.Credential) {
 	t.Helper()

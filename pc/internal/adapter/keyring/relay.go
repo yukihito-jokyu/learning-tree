@@ -3,6 +3,7 @@ package keyring
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	gokeyring "github.com/zalando/go-keyring"
 
@@ -42,6 +43,16 @@ func (s *CredentialStore) SaveRelayNext(_ context.Context, cred *relaycredential
 		keyPCID:     cred.PCID(),
 		keyPCKey:    cred.PCKey(),
 	})
+}
+
+// DeleteRelayNext は relay_next を消す。無くても成功とする。
+func (s *CredentialStore) DeleteRelayNext(_ context.Context) error {
+	err := gokeyring.Delete(s.service, accountRelayNext)
+	if err != nil && !errors.Is(err, gokeyring.ErrNotFound) {
+		return fmt.Errorf("delete %s: %w", accountRelayNext, err)
+	}
+
+	return nil
 }
 
 func (s *CredentialStore) readRelay(account string) (*relaycredential.Credential, error) {

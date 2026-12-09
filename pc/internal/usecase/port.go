@@ -754,6 +754,8 @@ type RelayCredentialStore interface {
 	FindRelayNext(ctx context.Context) (*relaycredential.Credential, error)
 	// SaveRelayNext は relay_next を置き換える。
 	SaveRelayNext(ctx context.Context, cred *relaycredential.Credential) error
+	// DeleteRelayNext は relay_next を消す。無くても成功とする。
+	DeleteRelayNext(ctx context.Context) error
 }
 
 // WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。

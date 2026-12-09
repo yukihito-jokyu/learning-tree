@@ -29,6 +29,8 @@ type RelayCredentialOutput struct {
 	Secrets   []string
 	DryRun    bool
 	FreshPCID bool
+	// RelayNextKept は、relay と同じ relay_next を配備の後に消せず、残ったか。次の配備は秘密の値を送り直す。
+	RelayNextKept bool
 }
 
 // RelayCredentialUsecase は、取り次ぎ役と画面を配備し、取り次ぎ役への接続の資格情報を relay_next に置く。
@@ -96,13 +98,22 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, fmt.Errorf("deploy: %w", err)
 	}
 
+	// 今回の資格情報が relay と同じなら、残っていた relay_next（前の別の住所への配備の失敗の残りなど）は要らないので消す。
+	// 配備の後に消す（前に消すと、今回の配備が失敗したとき、Worker に別の値が残っていても次の配備が送らなくなる）。
+	// 人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた）
+	kept := false
+	if !in.DryRun && next != nil && cred.Equal(current) {
+		kept = uc.credentials.DeleteRelayNext(ctx) != nil
+	}
+
 	return &RelayCredentialOutput{
-		VersionID: versionID,
-		PublicURL: host.URL(),
-		PCID:      cred.PCID(),
-		Secrets:   slices.Sorted(maps.Keys(secrets)),
-		DryRun:    in.DryRun,
-		FreshPCID: !sameID(current, cred) && !sameID(next, cred),
+		RelayNextKept: kept,
+		VersionID:     versionID,
+		PublicURL:     host.URL(),
+		PCID:          cred.PCID(),
+		Secrets:       slices.Sorted(maps.Keys(secrets)),
+		DryRun:        in.DryRun,
+		FreshPCID:     !sameID(current, cred) && !sameID(next, cred),
 	}, nil
 }
 

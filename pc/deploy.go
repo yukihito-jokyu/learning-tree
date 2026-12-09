@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -56,6 +57,10 @@ func printDeployed(out *usecase.RelayCredentialOutput, stdout io.Writer) {
 	}
 
 	_, _ = fmt.Fprintf(stdout, "public_url: %s\npc_id: %s\nsecrets: %s\n", out.PublicURL, pcID, names)
+
+	if out.RelayNextKept {
+		_, _ = fmt.Fprintln(stdout, "注意: 資格情報の保管の relay_next を消せませんでした。次の配備は秘密の値を送り直します。")
+	}
 }
 
 // parseDeployArgs は、配備の命令の引数を読む。知らない引数・余った引数・公開の住所が無いときは、使い方を出して false を返す。
@@ -94,6 +99,12 @@ func reportDeployError(err error, host string, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, format+"\n", a...)
 
 		return code
+	}
+
+	// Ctrl-C などで止めたときは、止めた時点によっては新しい版が上がっている
+	if errors.Is(err, context.Canceled) {
+		return write(exitDeployFailed,
+			"DEPLOY_FAILED: 配備を止めました。止めた時点によっては、Cloudflare が新しい版になっていることがあります。もう一度実行するとやり直せます。")
 	}
 
 	if deployErr, ok := errors.AsType[*usecase.DeployError](err); ok {

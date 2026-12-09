@@ -126,6 +126,11 @@ func (h Host) URL() string { return urlScheme + string(h) }
 // String は住所を返す。
 func (h Host) String() string { return string(h) }
 
+// Equal は、c と other が同じ接続先・pc_id・PC の鍵かを返す。other が nil なら false。
+func (c *Credential) Equal(other *Credential) bool {
+	return other != nil && *c == *other
+}
+
 // Matches は、この資格情報の取り次ぎ役の住所が host かを返す。
 func (c *Credential) Matches(host Host) bool { return c.relayURL == host.URL() }
 

@@ -3,6 +3,7 @@
 package wrangler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
@@ -26,14 +28,24 @@ mkdir -p node_modules/wrangler/bin
 : > node_modules/wrangler/bin/wrangler.js
 `
 
+// coloredError は、wrangler が色の符号を付けて出す ERROR の行（printf の %b で読む形）。
+const coloredError = `\033[31m✘ \033[41;31m[\033[41;97mERROR\033[41;31m]\033[0m \033[1mfetch failed\033[0m\n`
+
 // fakeNode は、node <wrangler の入口> <引数> の代わりに、引数を log に残し、FAKE_<命令> の振る舞いをする。
 // deploy では、秘密の値のファイルの中身と、書かれた設定を log に残す。
 const fakeNode = `#!/bin/sh
 shift
 echo "wrangler $*" >> "$FAKE_LOG"
 case "$1" in
-whoami) printf '%s\n' "$FAKE_WHOAMI_OUT"; exit "${FAKE_WHOAMI_EXIT:-0}" ;;
-auth) printf '%s' "$FAKE_TOKEN"; exit "${FAKE_TOKEN_EXIT:-0}" ;;
+whoami)
+  printf '%b\n' "$FAKE_WHOAMI_OUT"
+  # wrangler 4.158.0 は誤りで止まると、最後にログのファイルの場所の行を出す
+  [ "${FAKE_WHOAMI_EXIT:-0}" = 0 ] || printf '\360\237\252\265  Logs were written to "/tmp/wrangler.log"\n'
+  exit "${FAKE_WHOAMI_EXIT:-0}" ;;
+auth)
+  printf '%b' "$FAKE_TOKEN"
+  [ "${FAKE_TOKEN_EXIT:-0}" = 0 ] || printf '\n\360\237\252\265  Logs were written to "/tmp/wrangler.log"\n'
+  exit "${FAKE_TOKEN_EXIT:-0}" ;;
 deploy)
   prev=""
   for a in "$@"; do
@@ -44,6 +56,7 @@ deploy)
     prev="$a"
   done
   test -f worker/index.js && test -f assets/_headers && echo "bundle ok" >> "$FAKE_LOG"
+  if [ -n "$FAKE_DEPLOY_SLEEP" ]; then exec sleep 10; fi
   if [ -n "$FAKE_DEPLOY_FAIL" ]; then i=0; while [ $i -lt 30 ]; do echo "line $i"; i=$((i+1)); done; exit 1; fi
   echo '{"type":"wrangler-session","version":1}' >> "$WRANGLER_OUTPUT_FILE_PATH"
   echo '{"type":"deploy","version":1,"version_id":"v-123"}' >> "$WRANGLER_OUTPUT_FILE_PATH"
@@ -58,6 +71,7 @@ func TestClient_CheckLogin(t *testing.T) {
 		name    string
 		env     []string
 		wantErr error
+		wantMsg string // 誤りの文の終わり（理由の行）
 	}{
 		{name: "whoami が 0 で終われば、ログインしている"},
 		{
@@ -66,20 +80,31 @@ func TestClient_CheckLogin(t *testing.T) {
 			wantErr: usecase.ErrWranglerLogin,
 		},
 		{
-			name: "通信の失敗で 0 以外なら WRANGLER_LOGIN にしない",
+			name: "通信の失敗で 0 以外なら WRANGLER_LOGIN にせず、ERROR の行を理由に出す",
 			env: []string{
 				"FAKE_WHOAMI_EXIT=1",
-				"FAKE_WHOAMI_OUT=A fetch request failed, likely due to a connectivity issue.",
+				"FAKE_WHOAMI_OUT=" + coloredError,
 			},
 			wantErr: errWranglerFailed,
+			wantMsg: "whoami: ✘ [ERROR] fetch failed",
 		},
 		{
-			name: "鍵が通らずに 0 以外なら WRANGLER_LOGIN にしない",
+			name: "ERROR の行が無ければ、ログの場所の行の前の最後の行を理由に出す",
 			env: []string{
 				"FAKE_WHOAMI_EXIT=1",
-				"FAKE_WHOAMI_OUT=A request to the Cloudflare API (/user/tokens/verify) failed.",
+				"FAKE_WHOAMI_OUT=A request to the Cloudflare API (/user/tokens/verify) failed.\n",
 			},
 			wantErr: errWranglerFailed,
+			wantMsg: "whoami: A request to the Cloudflare API (/user/tokens/verify) failed.",
+		},
+		{
+			name: "期限切れで新しくできなければ DEPLOY_FAILED にし、理由を出す",
+			env: []string{
+				"FAKE_WHOAMI_EXIT=1",
+				"FAKE_WHOAMI_OUT=✘ [ERROR] Not logged in. Your auth token has expired and could not be refreshed.",
+			},
+			wantErr: errWranglerFailed,
+			wantMsg: "whoami: ✘ [ERROR] Not logged in. Your auth token has expired and could not be refreshed.",
 		},
 	}
 	for _, tt := range tests {
@@ -92,6 +117,8 @@ func TestClient_CheckLogin(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
+
+			checkReason(t, err, tt.wantMsg)
 
 			want := "npm ci --ignore-scripts --no-audit --no-fund\nwrangler whoami --json\n"
 			if got := readLog(t, log); got != want {
@@ -136,6 +163,7 @@ func TestClient_HasZone(t *testing.T) {
 		wantNames []string
 		want      bool
 		wantErr   error
+		wantMsg   string // 誤りの文の終わり（理由の行）
 	}{
 		{
 			name:      "上の住所のゾーンがあれば true",
@@ -174,10 +202,11 @@ func TestClient_HasZone(t *testing.T) {
 			wantErr:   usecase.ErrWranglerLogin,
 		},
 		{
-			name:      "ほかの理由で鍵を出せなければ WRANGLER_LOGIN にしない",
-			authJSON:  "A fetch request failed, likely due to a connectivity issue.",
+			name:      "ほかの理由で鍵を出せなければ WRANGLER_LOGIN にせず、ログの場所ではなく理由を出す",
+			authJSON:  "✘ [ERROR] A fetch request failed, likely due to a connectivity issue.",
 			tokenExit: "1",
 			wantErr:   errWranglerFailed,
+			wantMsg:   "auth token: ✘ [ERROR] A fetch request failed, likely due to a connectivity issue.",
 		},
 		{name: "鍵の形が違えば誤り", authJSON: `{"type":"oauth"}`, wantErr: errAuthToken},
 	}
@@ -194,6 +223,8 @@ func TestClient_HasZone(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
+
+			checkReason(t, err, tt.wantMsg)
 
 			checkNoToken(t, err)
 
@@ -275,6 +306,33 @@ func TestClient_Deploy(t *testing.T) {
 			checkConfig(t, c.dir)
 		})
 	}
+}
+
+// TestClient_Deploy_Canceled は、配備の途中で ctx が止まったら、wrangler の失敗（DeployError）ではなく
+// 止めたことを返すことを確かめる（Cloudflare が新しい版になったかは分からないため）。
+func TestClient_Deploy_Canceled(t *testing.T) {
+	t.Parallel()
+
+	c, _ := newFakeClient(t, []string{"FAKE_DEPLOY_SLEEP=1"}, nil)
+
+	// 取り込みを先に済ませ、止めるのを wrangler deploy の途中にする
+	if err := c.install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(time.Second, cancel)
+
+	_, err := c.Deploy(ctx, usecase.WranglerDeployment{Host: mustHost(t, "study.yukihi.tokyo")})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want %v", err, context.Canceled)
+	}
+
+	if _, ok := errors.AsType[*usecase.DeployError](err); ok {
+		t.Errorf("err = %v, want not a DeployError", err)
+	}
+
+	checkNoTempLeft(t, c.dir)
 }
 
 // TestClient_HasZone_NoRedirect は、Cloudflare の API が転送を返しても、鍵を転送先に送らずに誤りにすることを確かめる。
@@ -463,6 +521,15 @@ func leaveTempFiles(t *testing.T, dir string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// checkReason は、want が空でなければ、誤りの文が want（wrangler が止まった理由の行）で終わることを確かめる。
+func checkReason(t *testing.T, err error, want string) {
+	t.Helper()
+
+	if want != "" && !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("err = %q, want suffix %q", err, want)
 	}
 }
 

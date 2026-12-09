@@ -2990,6 +2990,9 @@ type fakeRelayCredentialStore struct {
 	readErr error                       // 設定すると FindRelay と FindRelayNext がこのエラーを返す
 	saveErr error
 	saved   []*relaycredential.Credential
+	// deleteErr を設定すると DeleteRelayNext がこのエラーを返す
+	deleteErr error
+	deleted   int
 }
 
 func (s *fakeRelayCredentialStore) FindRelay(_ context.Context) (*relaycredential.Credential, error) {
@@ -3012,6 +3015,18 @@ func (s *fakeRelayCredentialStore) SaveRelayNext(_ context.Context, cred *relayc
 
 	s.saved = append(s.saved, cred)
 	s.next = cred
+
+	return nil
+}
+
+func (s *fakeRelayCredentialStore) DeleteRelayNext(_ context.Context) error {
+	*s.calls = append(*s.calls, "delete_relay_next")
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+
+	s.deleted++
+	s.next = nil
 
 	return nil
 }

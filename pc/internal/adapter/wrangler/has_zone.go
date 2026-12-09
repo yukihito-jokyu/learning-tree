@@ -44,7 +44,7 @@ func (c *Client) HasZone(ctx context.Context, host relaycredential.Host) (bool, 
 			return false, usecase.ErrWranglerLogin
 		}
 
-		return false, fmt.Errorf("%w: auth token: %s", errWranglerFailed, lastLines(out, 1))
+		return false, fmt.Errorf("%w: auth token: %s", errWranglerFailed, reason(out))
 	}
 
 	token, err := parseAuthToken(out)

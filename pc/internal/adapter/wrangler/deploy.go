@@ -61,6 +61,11 @@ func (c *Client) Deploy(ctx context.Context, d usecase.WranglerDeployment) (stri
 
 	out, err := c.run(ctx, []string{"WRANGLER_OUTPUT_FILE_PATH=" + output}, args...)
 	if err != nil {
+		// 止められたときは、wrangler が版を上げ終えたかは分からないので、wrangler の失敗とは分ける
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", fmt.Errorf("deploy stopped: %w", ctxErr)
+		}
+
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", &usecase.DeployError{Output: lastLines(out, outputLines)}
 		}
