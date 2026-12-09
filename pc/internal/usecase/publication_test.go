@@ -462,6 +462,51 @@ func TestPublicationUsecase_List(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_ListStopStalled は、公開をやめている公開の run に、取り消しか失敗の依頼（非公開にする依頼か、移した
+// 上げる依頼）があるときだけ、公開をやめるのが止まっていると返すことを確かめる（「公開をやめる」でやり直せるときだけ出すため。
+// 人が決めた（2026-12-09、PR #257 の質問で答えた））。
+func TestPublicationUsecase_ListStopStalled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		state  publication.State
+		hide   request.State   // run-2 の非公開にする依頼の状態
+		upload []request.State // run-2 に移した上げる依頼の状態
+		want   bool
+	}{
+		{name: "非公開にする依頼が待ち", state: publication.StateStopping, hide: request.StateWaiting},
+		{name: "非公開にする依頼が完了", state: publication.StateStopping, hide: request.StateDone},
+		{name: "非公開にする依頼が失敗", state: publication.StateStopping, hide: request.StateFailed, want: true},
+		{name: "非公開にする依頼が取り消し", state: publication.StateStopping, hide: request.StateCanceled, want: true},
+		{
+			name: "移した上げる依頼が取り消し", state: publication.StateStopping, hide: request.StateWaiting,
+			upload: []request.State{request.StateCanceled}, want: true,
+		},
+		{name: "準備中なら止まっているとしない", state: publication.StatePreparing, hide: request.StateFailed},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newPublishFixture()
+			f.publications.pubs = []*publication.Publication{withPublicationState(f, tt.state, "run-2")}
+			f.addHide("run-2", "uploaded0001", tt.hide)
+			f.addRunRequests("run-2", tt.upload)
+
+			out, err := f.usecase().List(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if out.Items[0].StopStalled != tt.want {
+				t.Errorf("StopStalled = %v, want %v", out.Items[0].StopStalled, tt.want)
+			}
+		})
+	}
+}
+
 // TestPendingCount は、範囲に入る動画のうち、最後に反映した一覧に無いか、反映したときと内容の版か題が違う本数を数え、題は YouTube に
 // 送った形（「<」と「>」を全角にしたもの）で比べることを確かめる。
 func TestPendingCount(t *testing.T) {

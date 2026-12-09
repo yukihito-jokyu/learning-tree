@@ -424,6 +424,7 @@ export interface ProjectResponse {
  * PublicationResponse は、Web公開の管理に出すプロジェクトごとの公開。State は公開の状態（unpublished・preparing・published・
  * updating・stopping）。PageURL は公開リンクで、まだ公開していないか取り次ぎ役を配備していなければ空。LastReflectedAt は
  * 最後に反映した時刻（UTC ミリ秒）で、反映していなければ null。PendingCount はまだ載っていない本数。
+ * StopStalled は、公開をやめている run に取り消しか失敗の依頼があり、「公開をやめる」でやり直せるか。
  */
 export interface PublicationResponse {
     "projectId": string;
@@ -436,6 +437,7 @@ export interface PublicationResponse {
     "pageUrl": string;
     "lastReflectedAt": number | null;
     "pendingCount": number;
+    "stopStalled": boolean;
 }
 
 /**
@@ -745,6 +747,20 @@ export interface UnpairDeviceRequest {
 export interface UnpairDeviceResponse {
     "already": boolean;
     "relaySynced": boolean;
+}
+
+/**
+ * UnpublishPublicationRequest は、公開をやめるの入力（公開の設計の「公開をやめる」の project_id）。
+ */
+export interface UnpublishPublicationRequest {
+    "projectId": string;
+}
+
+/**
+ * UnpublishPublicationResponse は、公開をやめる処理を始めた結果（started の run_id）。
+ */
+export interface UnpublishPublicationResponse {
+    "runId": string;
 }
 
 /**

@@ -10,6 +10,7 @@ import (
 type publicationUsecase interface {
 	List(ctx context.Context) (*usecase.PublicationListOutput, error)
 	Publish(ctx context.Context, in usecase.PublishPublicationInput) (*usecase.PublishPublicationOutput, error)
+	Unpublish(ctx context.Context, in usecase.UnpublishPublicationInput) (*usecase.UnpublishPublicationOutput, error)
 }
 
 // PublicationService は、画面から呼ぶプロジェクトの公開の操作（公開の設計の画面「Web公開の管理」）。
@@ -42,6 +43,7 @@ func (s *PublicationService) List(ctx context.Context) ([]PublicationResponse, e
 			PageURL:         o.PageURL,
 			LastReflectedAt: millisOrNil(o.LastReflectedAt),
 			PendingCount:    o.PendingCount,
+			StopStalled:     o.StopStalled,
 		})
 	}
 
@@ -69,4 +71,16 @@ func (s *PublicationService) Publish(
 	}
 
 	return resp, nil
+}
+
+// Unpublish は、公開をやめる（公開の設計の「公開をやめる」）。画面で確かめてから呼ぶ。
+func (s *PublicationService) Unpublish(
+	ctx context.Context, req UnpublishPublicationRequest,
+) (*UnpublishPublicationResponse, error) {
+	out, err := s.uc.Unpublish(ctx, usecase.UnpublishPublicationInput{ProjectID: req.ProjectID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
+	}
+
+	return &UnpublishPublicationResponse{RunID: out.RunID}, nil
 }

@@ -814,6 +814,9 @@ type YouTubeUploadRepository interface {
 	// ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す
 	// （30日後の掃除で非公開にする動画を選ぶ）。
 	ListUnlistedByVideos(ctx context.Context, videoIDs []video.ID) ([]*youtubeupload.YouTubeUpload, error)
+	// ListUnlistedByProject は、プロジェクトの、限定公開のままの行（今の行でないものと、動画の行が消えたものを含む）を、YouTube の
+	// 動画の ID の順に返す（公開をやめるときに非公開にするアップロードを選ぶ）。
+	ListUnlistedByProject(ctx context.Context, projectID project.ID) ([]*youtubeupload.YouTubeUpload, error)
 }
 
 // YouTubeUpdateClient は、YouTube Data API の videos.list と videos.update で、上げた動画の公開の設定か題を変える
@@ -869,6 +872,14 @@ type PublishRequestRepository interface {
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える
 	// （範囲に戻した動画の、待ちか失敗の非公開にする依頼を取り消す）。版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
+	// ListOpenYouTubeByProject は、プロジェクトの YouTube に上げる依頼と YouTube の設定を変える依頼のうち、待ち・作成中・取り消し中・
+	// 失敗のものを、run に入っているかを問わず、待ちの並びの順で返す（公開をやめるときに、取り消す依頼と run に移す依頼を選ぶ）。
+	ListOpenYouTubeByProject(ctx context.Context, projectID project.ID) ([]*request.Request, error)
+	// ListByRun は、公開の処理 run の依頼を、状態を問わず待ちの並びの順で返す（公開をやめている run が、どのアップロードを
+	// 非公開にする依頼をもう持っているかを見る）。
+	ListByRun(ctx context.Context, run publication.RunID) ([]*request.Request, error)
+	// AdoptRequests は、ids の依頼を公開の処理 run の依頼にする（公開をやめるときに、続けて動く依頼を新しい run で待つ）。
+	AdoptRequests(ctx context.Context, run publication.RunID, ids []request.ID) error
 }
 
 // PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。

@@ -27,3 +27,10 @@ export function List(): $CancellablePromise<$models.PublicationResponse[] | null
 export function Publish(req: $models.PublishPublicationRequest): $CancellablePromise<$models.PublishPublicationResponse | null> {
     return $Call.ByID(2016343332, req);
 }
+
+/**
+ * Unpublish は、公開をやめる（公開の設計の「公開をやめる」）。画面で確かめてから呼ぶ。
+ */
+export function Unpublish(req: $models.UnpublishPublicationRequest): $CancellablePromise<$models.UnpublishPublicationResponse | null> {
+    return $Call.ByID(2737434989, req);
+}

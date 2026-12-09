@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -266,7 +267,93 @@ func (r *fakePublishRequests) ListOpenByVideos(_ context.Context, videoIDs []vid
 	return open, nil
 }
 
+// ListOpenYouTubeByProject は、プロジェクトの YouTube の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
+func (r *fakePublishRequests) ListOpenYouTubeByProject(
+	_ context.Context, projectID project.ID,
+) ([]*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var open []*request.Request
+
+	for _, rr := range r.requests {
+		s, kind := rr.request.State(), rr.request.Kind()
+		youtube := kind == request.KindYouTubeUpload || kind == request.KindYouTubeUpdate
+
+		if youtube && (s.IsActive() || s == request.StateFailed) && rr.request.ProjectID() == projectID {
+			open = append(open, rr.request)
+		}
+	}
+
+	slices.SortFunc(open, func(a, b *request.Request) int { return cmp.Compare(a.QueuePosition(), b.QueuePosition()) })
+
+	return open, nil
+}
+
+// ListByRun は、run の依頼を、待ちの並びの順で返す。
+func (r *fakePublishRequests) ListByRun(_ context.Context, run publication.RunID) ([]*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var reqs []*request.Request
+
+	for _, rr := range r.requests {
+		if rr.run == run {
+			reqs = append(reqs, rr.request)
+		}
+	}
+
+	slices.SortFunc(reqs, func(a, b *request.Request) int { return cmp.Compare(a.QueuePosition(), b.QueuePosition()) })
+
+	return reqs, nil
+}
+
+// AdoptRequests は、ids の依頼を run の依頼にする。
+func (r *fakePublishRequests) AdoptRequests(_ context.Context, run publication.RunID, ids []request.ID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, rr := range r.requests {
+		if slices.Contains(ids, rr.request.ID()) {
+			r.requests[i].run = run
+		}
+	}
+
+	return nil
+}
+
+// inRun は、run の依頼を返す（テストが結果を確かめるのに使う）。
+func (r *fakePublishRequests) inRun(run publication.RunID) []*request.Request {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var reqs []*request.Request
+
+	for _, rr := range r.requests {
+		if rr.run == run {
+			reqs = append(reqs, rr.request)
+		}
+	}
+
+	return reqs
+}
+
 // fakePublicMapClient は、取り次ぎ役の公開の情報のつなぎの手書きの差し替え。
+// errUnauthorized は、取り次ぎ役が PC の鍵が合わないと断った（401 の UNAUTHORIZED）ときに PublicMapClient が返す誤り。
+var errUnauthorized = fmt.Errorf("%w: status 401", ErrPublicMapUnauthorized)
+
 type fakePublicMapClient struct {
 	mu      sync.Mutex
 	images  int

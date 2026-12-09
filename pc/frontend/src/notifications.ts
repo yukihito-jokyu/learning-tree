@@ -5,9 +5,11 @@ import { addPairedDevice } from "./paired-devices";
 
 // 中核から画面への知らせ（設計書の「中核から画面への知らせ」）の名前と、受けたら取り直すキー。
 // キーは各集約の queries の all（[集約]）にそろえる。名前は中核の notifier.go と同じにする
-// queue_changed は、依頼の一覧（作成中の段階・最後の1行と上限の戻る時刻を含む）と、依頼のログと、キューの運転の状態を取り直す
+// queue_changed は、依頼の一覧（作成中の段階・最後の1行と上限の戻る時刻を含む）と、依頼のログと、キューの運転の状態と、公開の一覧を
+// 取り直す
 const refetchKeys: Record<string, readonly QueryKey[]> = {
-  queue_changed: [["request"], ["request-log"], ["queue-control"]],
+  // 公開をやめている run の依頼が取り消しか失敗になると「公開をやめる」を出すので、公開の一覧も取り直す
+  queue_changed: [["request"], ["request-log"], ["queue-control"], ["publication"]],
   map_changed: [["video"]],
   // 作成の AI と取り次ぎ役のどちらのつながりが変わっても、同じ名前で届く
   connection_changed: [["agent-connection"], ["relay-connection"]],

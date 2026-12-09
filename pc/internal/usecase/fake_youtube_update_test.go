@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -93,6 +94,31 @@ func (r *fakeYouTubeUploadRepository) ListUnlistedByVideos(
 
 	for _, u := range r.uploads {
 		if u.Privacy() == youtubeupload.PrivacyUnlisted && slices.Contains(videoIDs, u.VideoID()) {
+			out = append(out, u)
+		}
+	}
+
+	slices.SortFunc(out, func(a, b *youtubeupload.YouTubeUpload) int {
+		return strings.Compare(a.ID().String(), b.ID().String())
+	})
+
+	return out, nil
+}
+
+func (r *fakeYouTubeUploadRepository) ListUnlistedByProject(
+	_ context.Context, projectID project.ID,
+) ([]*youtubeupload.YouTubeUpload, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	out := []*youtubeupload.YouTubeUpload{}
+
+	for _, u := range r.uploads {
+		if u.Privacy() == youtubeupload.PrivacyUnlisted && u.ProjectID() == projectID {
 			out = append(out, u)
 		}
 	}

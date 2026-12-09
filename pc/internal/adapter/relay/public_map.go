@@ -121,7 +121,7 @@ func (c *PublicMapClient) DeleteMap(
 }
 
 // send は、PC の鍵を付けて1回送る。200 なら成功、409（STALE）なら取り次ぎ役の今の revision を持つ
-// *usecase.PublicMapStaleError、ほかは失敗にする。
+// *usecase.PublicMapStaleError、401（UNAUTHORIZED）なら usecase.ErrPublicMapUnauthorized、ほかは失敗にする。
 // 答えが届かなければ（結果が分からない）送れなかった誤りのまま返し、呼び手が同じ revision で送り直す。
 func (c *PublicMapClient) send(ctx context.Context, cred *relaycredential.Credential, out outgoing) error {
 	req, err := http.NewRequestWithContext(ctx, out.method, out.target, bytes.NewReader(out.body))
@@ -150,6 +150,8 @@ func (c *PublicMapClient) send(ctx context.Context, cred *relaycredential.Creden
 		return nil
 	case http.StatusConflict:
 		return staleError(answer)
+	case http.StatusUnauthorized:
+		return fmt.Errorf("%w: status %d: %s", usecase.ErrPublicMapUnauthorized, resp.StatusCode, answer)
 	default:
 		return fmt.Errorf("%w: status %d: %s", errPublicMapFailed, resp.StatusCode, answer)
 	}

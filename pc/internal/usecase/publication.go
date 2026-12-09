@@ -38,6 +38,7 @@ type PublishPublicationOutput struct {
 // PublicationOutput は、Web公開の管理に出すプロジェクトごとの公開（公開の設計の画面「Web公開の管理」の項目）。
 // PageURL は公開リンクで、取り次ぎ役をまだ配備していないか、まだ公開していなければ空。LastReflectedAt は反映していなければゼロ。
 // PendingCount は、範囲に入る完了の動画のうち、まだ載っていない（反映した後に足したか、中身か題を変えた）本数。
+// StopStalled は、公開をやめている run に取り消しか失敗の依頼があり、「公開をやめる」でやり直さないとやめ終えないか。
 type PublicationOutput struct {
 	ProjectID       string
 	ProjectName     string
@@ -49,6 +50,7 @@ type PublicationOutput struct {
 	PageURL         string
 	LastReflectedAt time.Time
 	PendingCount    int
+	StopStalled     bool
 }
 
 // PublicationListOutput は、全てのプロジェクトの公開の一覧。
@@ -76,7 +78,8 @@ type PublicationClients struct {
 	Notifier  PublicationNotifier
 }
 
-// PublicationUsecase は、プロジェクトの公開の操作（公開の設計の「公開する・反映する・公開をやめる」のうち、公開と反映）。
+// PublicationUsecase は、プロジェクトの公開の操作（公開の設計の「公開する・反映する・公開をやめる」）。公開をやめるは
+// publication_unpublish.go にある。
 type PublicationUsecase struct {
 	records PublicationRecords
 	clients PublicationClients
@@ -441,6 +444,11 @@ func (uc *PublicationUsecase) output(
 		return PublicationOutput{}, fmt.Errorf("list published videos: %w", err)
 	}
 
+	stalled, err := uc.stopStalled(ctx, pub)
+	if err != nil {
+		return PublicationOutput{}, err
+	}
+
 	roots := make([]string, 0, len(pub.Roots()))
 	for _, id := range pub.Roots() {
 		roots = append(roots, id.String())
@@ -459,6 +467,7 @@ func (uc *PublicationUsecase) output(
 		PageURL:         pageURL,
 		LastReflectedAt: pub.LastReflectedAt(),
 		PendingCount:    pendingCount(pub.Targets(videos), published),
+		StopStalled:     stalled,
 	}, nil
 }
 
@@ -586,4 +595,22 @@ func hides(r *request.Request, u *youtubeupload.YouTubeUpload) bool {
 	c := r.YouTubeChange()
 
 	return r.Kind() == request.KindYouTubeUpdate && c.YouTubeVideoID == u.ID() && c.Hides()
+}
+
+// stopStalled は、公開をやめている pub の run に、取り消しか失敗の依頼（非公開にする依頼か、移した上げる依頼）があるかを返す。
+// 取り消しは元に戻せず、run が全て完了にならないので、「公開をやめる」をもう一度押して作り直すまでやめ終えない（公開の設計の
+// 確かめ方 C054。画面はこのときだけ「公開をやめる」を出す。人が決めた（2026-12-09、PR #257 の質問で答えた））。
+func (uc *PublicationUsecase) stopStalled(ctx context.Context, pub *publication.Publication) (bool, error) {
+	if !pub.Stopping() {
+		return false, nil
+	}
+
+	inRun, err := uc.records.Requests.ListByRun(ctx, pub.RunID())
+	if err != nil {
+		return false, fmt.Errorf("list requests of run: %w", err)
+	}
+
+	return slices.ContainsFunc(inRun, func(r *request.Request) bool {
+		return r.State() == request.StateCanceled || r.State() == request.StateFailed
+	}), nil
 }

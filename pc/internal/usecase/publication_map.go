@@ -99,6 +99,33 @@ func putPublicMap(ctx context.Context, clients PublicMapClients, in publicMapInp
 	return m.Revision, nil
 }
 
+// deletePublicMap は、取り次ぎ役から pub の公開の情報と画像を消し、消した revision を返す（公開の設計の「公開の情報を置く・消す」の
+// DELETE。公開をやめる処理役とプロジェクトの削除が使う）。revision は次に置く版にし、置いてある公開の情報より古い削除として断られない
+// ようにする。それでも STALE なら（置けた答えが届かずに記録の版が遅れたときなど）、取り次ぎ役が答えた今の版で消し直す（人が決めた
+// （2026-12-09、PR #253 の質問で答えた））。資格情報が無ければ relaycredential.ErrNotFound で包んで返す。
+func deletePublicMap(
+	ctx context.Context, maps PublicMapClient, creds PublicMapCredentials, pub *publication.Publication,
+) (int64, error) {
+	cred, err := creds.FindRelay(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("find relay credential: %w", err)
+	}
+
+	revision := pub.NextMapRevision()
+	err = maps.DeleteMap(ctx, cred, pub.Slug(), revision)
+
+	if stale, ok := errors.AsType[*PublicMapStaleError](err); ok {
+		revision = stale.Revision
+		err = maps.DeleteMap(ctx, cred, pub.Slug(), revision)
+	}
+
+	if err != nil {
+		return 0, fmt.Errorf("delete public map: %w", err)
+	}
+
+	return revision, nil
+}
+
 // publicMapInput は、putPublicMap が置く公開の情報の元。videos はプロジェクトの削除していない動画、entries は載せる動画。
 type publicMapInput struct {
 	pub     *publication.Publication
