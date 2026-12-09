@@ -279,6 +279,7 @@ export class PcRelay extends DurableObject<Env> {
 - 受けた1通は `webSocketMessage(ws, message)` で受け、`schemas/pc.ts` の `pcMessageSchema`（`type` で分ける `z.discriminatedUnion`）で `safeParse` する
 - 形が合わない1通と未知の `type` は、設計書の「要求の欠落と未知項目」に従う（記録して無視する、または閉じる）
 - `hello` の前に来たほかの1通では接続を閉じる。`hello` を受けたかは `ws.serializeAttachment` に置く
+- 例外：空白のない `{"type":"ping"}` だけは、`hello` の前でも自動の応答（5.3）が `pong` を返し、接続を閉じない。自動の応答は Durable Object を起こさずに答えるので、`hello` を受けたかを見られないため（人が決めた（2026-12-09、PR #244 の質問で答えた））
 - 新しい接続の `hello` が通ったら、前の接続を `1012` で閉じる（設計書の決まり）。閉じる理由の番号は名前の付いた定数にする
 - 1通の大きさの上限（設計書は 1MiB）は定数にし、超えたら設計書の扱いに従う
 
@@ -424,8 +425,10 @@ export function logEvent(entry: LogEntry): void {
 ## 10 設定（`wrangler.jsonc`）と秘密の値
 
 - 秘密の値は `env` から読み、コードと `wrangler.jsonc` の `vars` に書かない
-- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。初めて使うときに `wrangler.jsonc` に `"secrets": { "required": ["PC_ID", "PC_KEY_SHA256", "FCM_SERVICE_ACCOUNT"] }` を足し、`pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
-- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。用意していない間は配備の命令が空の文字列を入れ、コードは空の文字列を「無い」として扱う
+- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `"secrets": { "required": [...] }` に、Worker が使う名前を入れる。今は `PC_ID` と `PC_KEY_SHA256` の2つ（#73）。直したら `pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
+- `required` にある値は、初めての配備で `--secrets-file` に無いと wrangler が配備を止める（2回目からは Worker にあるものを引き継ぐ）。配備の命令（pc の `relaycredential.Credential.Secrets()`）は `PC_ID` と `PC_KEY_SHA256` だけを送るので、`FCM_SERVICE_ACCOUNT` は `required` に入れない（人が決めた（2026-12-09、PR #244 の質問で答えた））
+- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。知らせを送る issue で、先に配備の命令が空の文字列を送るようにしてから `required` に足す。コードは空の文字列を「無い」として扱う（作業役の案（人の確認待ち、#73））
+- `required` を変えたら、pc の `adapter/wrangler` の `config()` の `secrets` も合わせる（`TestConfig_MatchesRelay` が突き合わせる）
 - 手元で動かすときの秘密の値は `relay/.dev.vars` に置く。初めて作るときに `.gitignore` に `.dev.vars` を足す
 - 住所（`routes`）は `wrangler.jsonc` に書かない。配備のときに入れる（`relay/AGENTS.md`）
 - `wrangler.jsonc` を直したら、必ず型を作り直す。`worker-configuration.d.ts` は手で直さない
@@ -487,11 +490,13 @@ describe("POST /api/pair", () => {
      plugins: [
        cloudflareTest({
          wrangler: { configPath: "./wrangler.jsonc" },
-         miniflare: { bindings: { PC_ID: "<テスト用の UUID>", PC_KEY_SHA256: "<テスト用の鍵の SHA-256>", FCM_SERVICE_ACCOUNT: "" } },
+         miniflare: { bindings: { PC_ID: "<テスト用の UUID>", PC_KEY_SHA256: "<テスト用の鍵の SHA-256>" } },
        }),
      ],
    });
    ```
+
+   `bindings` には、10 章の `required` にある秘密の値を入れる。`FCM_SERVICE_ACCOUNT` は `required` に足すときに `FCM_SERVICE_ACCOUNT: ""` を足す
 
 4. `relay/test/tsconfig.json` を作る
 
