@@ -47,3 +47,25 @@ export function deletePairingCode(sql: SqlStorage, deleteBefore: number): void {
   `;
   sql.exec(q, deleteBefore);
 }
+
+// 1つのコードの状態を変える（遷移「active → used」と、期限切れを受けたときの「active → invalid」）
+export function updatePairingCodeState(sql: SqlStorage, code: string, pcId: string, state: string): void {
+  const q = `
+    UPDATE relay_pairing_codes
+    SET state = ?
+    WHERE code = ? AND pc_id = ?
+  `;
+  sql.exec(q, state, code, pcId);
+}
+
+// PC の有効で期限前のコードの間違いの数を1増やし、上限に届いたら無効にする（遷移「active → invalid」の、間違いが5回になったとき）
+export function updatePairingCodeFailedAttempts(sql: SqlStorage, pcId: string, now: number, maxAttempts: number): void {
+  const q = `
+    UPDATE relay_pairing_codes
+    SET
+      failed_attempts = failed_attempts + 1,
+      state = CASE WHEN failed_attempts + 1 >= ? THEN 'invalid' ELSE state END
+    WHERE pc_id = ? AND state = 'active' AND expires_at > ?
+  `;
+  sql.exec(q, maxAttempts, pcId, now);
+}

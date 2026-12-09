@@ -9,6 +9,10 @@ const statusByCode = {
   METHOD_NOT_ALLOWED: 405,
   // より新しい revision がある（設計書「公開の情報を置く・消す」の stale）
   STALE: 409,
+  // コードが無い・期限切れ・使用済み・無効（設計書「コードでスマホをつなぐ」の code_invalid）
+  CODE_INVALID: 409,
+  // paired のスマホが5台ある（設計書「コードでスマホをつなぐ」の device_limit）
+  DEVICE_LIMIT: 409,
 } as const;
 
 export type ErrorCode = keyof typeof statusByCode;
