@@ -195,13 +195,23 @@ func (c *Client) keep(ctx context.Context, conn *websocket.Conn) relayconnection
 		case <-ctx.Done():
 			return relayconnection.ReasonNone
 		case err := <-readErr:
-			return closeReason(err)
+			return endReason(ctx, closeReason(err))
 		case <-ticker.C:
 			if !c.ping(ctx, conn, pongs, readErr) {
-				return relayconnection.ReasonFailed
+				return endReason(ctx, relayconnection.ReasonFailed)
 			}
 		}
 	}
+}
+
+// endReason は、止められて読みや ping が失敗したときに理由なしを返す。止めると読みも ctx で失敗し、
+// select がどちらを先に選ぶかで理由が変わらないようにする。
+func endReason(ctx context.Context, reason relayconnection.Reason) relayconnection.Reason {
+	if ctx.Err() != nil {
+		return relayconnection.ReasonNone
+	}
+
+	return reason
 }
 
 // ping は ping を送り、pong を待つ。pong が来たら true を返す。読みが先に終わったら、その誤りを readErr に戻して false を返す。
