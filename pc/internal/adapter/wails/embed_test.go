@@ -67,7 +67,9 @@ func assertEmbedPage(t *testing.T, rec *httptest.ResponseRecorder, wantPage bool
 		return
 	}
 
-	for _, want := range []string{`data-video-id="abc_DEF-123"`, youtubeIframeAPI} {
+	// CSP のハッシュは、<script> と <style> の中身そのものと合わなければ働かない
+	inline := []string{"<script>" + youtubeBridge + "</script>", "<style>" + embedStyle + "</style>"}
+	for _, want := range append(inline, `data-video-id="abc_DEF-123"`, `data-api="`+youtubeIframeAPI+`"`) {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)
 		}
@@ -75,5 +77,19 @@ func assertEmbedPage(t *testing.T, rec *httptest.ResponseRecorder, wantPage bool
 
 	if got := rec.Header().Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
 		t.Errorf("Referrer-Policy = %q", got)
+	}
+
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"default-src 'none'", "script-src " + cspHash(youtubeBridge) + " https://www.youtube.com",
+		"style-src " + cspHash(embedStyle), "frame-ancestors wails://localhost http://wails.localhost",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("Content-Security-Policy = %q, want %q を含む", csp, want)
+		}
+	}
+
+	if strings.Contains(csp, "sandbox") || strings.Contains(body, "onerror=") {
+		t.Errorf("CSP に sandbox があるか、inline の処理が残っている: %q", csp)
 	}
 }

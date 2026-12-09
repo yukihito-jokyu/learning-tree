@@ -1,7 +1,9 @@
 package wails
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"net/http"
 	"strings"
 	"time"
@@ -31,23 +33,34 @@ const (
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YouTube</title>
-<style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
-#player{width:100%;height:100%;border:0}
-</style>
+<style>` + embedStyle + `</style>
 </head>
 <body>
-<div id="player" data-video-id="`
+<div id="player" data-api="` + youtubeIframeAPI + `" data-video-id="`
 	embedPageTail = `"></div>
-<script>
-`
-	embedPageEnd = `
-</script>
-<script src="` + youtubeIframeAPI + `" onerror="onYouTubeIframeAPIFailed()"></script>
+<script>`
+	embedPageEnd = `</script>
 </body>
 </html>
 `
 )
+
+// embedStyle は、埋め込みのページの <style> の中身。CSP の style-src に、この中身のハッシュを入れる。
+const embedStyle = `
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+#player{width:100%;height:100%;border:0}
+`
+
+// embedCSP は、埋め込みのページの Content-Security-Policy。台本は書き込んだ台本（ハッシュ）と YouTube のものだけ、枠は YouTube の
+// 埋め込みだけ、このページを枠に入れてよいのは PC の画面のオリジン（macOS の wails://localhost と Windows の
+// http://wails.localhost）だけにする。sandbox の指示は入れない（YouTube が allow-same-origin を要るため）。
+// 作業役の案（人の確認待ち、#64）。macOS の WKWebView で YouTube が動くかは確かめていない。
+var embedCSP = "default-src 'none'; " +
+	"script-src " + cspHash(youtubeBridge) + " https://www.youtube.com https://s.ytimg.com; " +
+	"style-src " + cspHash(embedStyle) + "; " +
+	"frame-src https://www.youtube.com https://www.youtube-nocookie.com; " +
+	"frame-ancestors wails://localhost http://wails.localhost; " +
+	"base-uri 'none'; form-action 'none'"
 
 // EmbedHandler は、YouTube の動画を IFrame Player API で出すだけのページを配る（設計書の判断 D014 の、中核がこの PC の中だけで配る
 // 埋め込みだけのページ）。YouTube は wails:// の画面では Referer が無くエラー153になるので、127.0.0.1 の受け口で配り、
@@ -87,6 +100,7 @@ func (*EmbedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	w.Header().Set("Content-Security-Policy", embedCSP)
 
 	http.ServeContent(w, r, "", time.Time{}, strings.NewReader(embedPage(id)))
 }
@@ -99,4 +113,11 @@ func embedPage(id youtubeupload.ID) string {
 // embedURL は、埋め込みの根 root（http://127.0.0.1:<ポート>）の、YouTube の動画 id の埋め込みのページの住所を返す。
 func embedURL(root, id string) string {
 	return root + EmbedPathPrefix + id
+}
+
+// cspHash は、inline の中身 s の CSP のハッシュの値（'sha256-<base64>'）を返す。
+func cspHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }

@@ -118,18 +118,25 @@ function reloadOf(selection: Selection | null, opened: PlayTarget | undefined, m
   return { video: opened, startMs: Math.min(ms, opened.durationMs), load: selection.load + 1 };
 }
 
-// 開いている動画の ID と、iframe の key と住所と、YouTube の埋め込みか。key は読み込むたびに変え、iframe を作り直させる。
-// 住所は開いたときの値で決める（上げ終えて embedUrl が変わっても、読み込み直すまでは同じ枠のままにする）。
-// YouTube の埋め込みのページは中核が 127.0.0.1 で配る別のオリジンで、YouTube が allow-same-origin を要るので sandbox を付けない
+// 動画の HTML の枠の sandbox。台本だけを許し、別のオリジン（null）にする
+const htmlSandbox = "allow-scripts";
+// YouTube の埋め込みの枠の sandbox。埋め込みのページは中核が 127.0.0.1 で配る、画面とは別のオリジンなので、YouTube が要る
+// allow-same-origin を付けても画面には触れない。全画面と、YouTube で開くための別の窓だけを足し、画面全体の移動は許さない
+// （作業役の案（人の確認待ち、#64）。macOS の WKWebView で動くかは確かめていない）
+const embedSandbox = "allow-scripts allow-same-origin allow-presentation allow-popups";
+
+// 開いている動画の ID と、iframe の key と住所と sandbox と、YouTube の埋め込みか。key は読み込むたびに変え、iframe を
+// 作り直させる。住所は開いたときの値で決める（上げ終えて embedUrl が変わっても、読み込み直すまでは同じ枠のままにする）
 function frameOf(selection: Selection | null) {
   if (selection === null) {
-    return { videoId: undefined, frameKey: undefined, src: undefined, embedded: false };
+    return { videoId: undefined, frameKey: undefined, src: undefined, sandbox: htmlSandbox, embedded: false };
   }
   const { embedUrl } = selection.video;
   return {
     videoId: selection.video.id,
     frameKey: `${selection.video.id}-${selection.load}`,
     src: embedUrl ?? videoSrc(selection.video.id),
+    sandbox: embedUrl === null ? htmlSandbox : embedSandbox,
     embedded: embedUrl !== null,
   };
 }

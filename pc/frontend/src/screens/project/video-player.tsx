@@ -32,10 +32,10 @@ function failedHint(embedded: boolean): string {
 
 // 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を sandbox の iframe で別のオリジンにして開き、
 // 画面は中を直に読まずに、中核が差し込む motion-bridge.js と postMessage でやり取りする。YouTube に今の版が上がっている動画は、
-// 中核が 127.0.0.1 で配る埋め込みのページを開く（YouTube が要るので sandbox を付けない）。下に再生の操作と位置と種類の札を出す。
+// 中核が 127.0.0.1 で配る埋め込みのページを開く（sandbox は YouTube が要る許可だけを足す）。下に再生の操作と位置と種類の札を出す。
 // 判断は use-video-player.ts にあり、ここは見せるだけ
 export function VideoPlayer({ player, video }: VideoPlayerProps) {
-  const { frameKey, src, embedded, status, positionMs, playing, frameRef, onLoad, togglePlay } = player;
+  const { frameKey, src, sandbox, embedded, status, positionMs, playing, frameRef, onLoad, togglePlay } = player;
   return (
     <section
       aria-label="再生"
@@ -49,7 +49,7 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
             src={src}
             title={video === undefined ? "動画" : video.title}
             allow="autoplay; fullscreen"
-            sandbox={embedded ? undefined : "allow-scripts"}
+            sandbox={sandbox}
             className="size-full border-0"
             onLoad={onLoad}
           />

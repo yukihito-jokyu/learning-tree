@@ -129,9 +129,6 @@
     }
   });
 
-  // IFrame Player API を読めなかった（ネットにつながっていない）ときは、すぐに読み込めなかったと知らせる
-  Reflect.set(globalThis, "onYouTubeIframeAPIFailed", fail);
-
   const toggle = () => {
     if (player === null) {
       return;
@@ -162,4 +159,12 @@
   });
 
   send({ type: "motion:hello" });
+
+  // IFrame Player API の台本を読み込む。ページの CSP は書き込んだ台本の外の inline の処理を許さないので、ここで足す。
+  // 読めなかった（ネットにつながっていない）ときは、すぐに読み込めなかったと知らせる
+  const api = mount instanceof HTMLElement ? (mount.dataset.api ?? "") : "";
+  const loader = document.createElement("script");
+  loader.src = api;
+  loader.addEventListener("error", fail);
+  document.body.append(loader);
 })();

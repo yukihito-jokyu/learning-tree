@@ -44,17 +44,25 @@ function openReady(result: Player, video: PlayTarget, at: number) {
 }
 
 describe("useVideoPlayer の YouTube の埋め込み", () => {
-  const cases: Array<{ name: string; embed: string | null; wantSrc: string; wantEmbedded: boolean }> = [
+  const cases: Array<{
+    name: string;
+    embed: string | null;
+    wantSrc: string;
+    wantSandbox: string;
+    wantEmbedded: boolean;
+  }> = [
     {
-      name: "YouTube に今の版が上がっていれば埋め込みのページを開き、sandbox を付けない",
+      name: "YouTube に今の版が上がっていれば埋め込みのページを開き、sandbox は YouTube が要る許可だけを足す",
       embed: embedUrl,
       wantSrc: embedUrl,
+      wantSandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
       wantEmbedded: true,
     },
     {
-      name: "上がっていなければ動画の HTML を sandbox で開く",
+      name: "上がっていなければ動画の HTML を台本だけの sandbox で開く",
       embed: null,
       wantSrc: videoSrc(videoA),
+      wantSandbox: "allow-scripts",
       wantEmbedded: false,
     },
   ];
@@ -65,6 +73,7 @@ describe("useVideoPlayer の YouTube の埋め込み", () => {
       const fake = openReady(result, listed(firstRevision, tt.embed), startMs);
       expect(result.current.src).toBe(tt.wantSrc);
       expect(result.current.embedded).toBe(tt.wantEmbedded);
+      expect(result.current.sandbox).toBe(tt.wantSandbox);
 
       // 知らせのやりとりは HTML の動画と同じ
       act(() => {
