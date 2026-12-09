@@ -81,7 +81,7 @@ sequenceDiagram
 | --- | --- |
 | 呼出し元 | GitHub（pushとプルリクエスト） |
 | 呼出し先 | GitHub Actionsのci（検査の仕事と配備の仕事） |
-| 通信経路 | 検査は.github/workflows/ci.yml（developへのpushとプルリクエスト）、配備は.github/workflows/deploy-production.yml（mainへのpush）。どちらも検査の仕事に.github/workflows/reusable-check.ymlを呼び、ubuntu-24.04で動かす。配備の仕事はubuntu-24.04で環境production、relayでwrangler deploy --domain 公開の住所（relay/package.jsonの版のwrangler）を行う（作業役の案（人の確認待ち、#72））。 |
+| 通信経路 | 検査は.github/workflows/ci.yml（developへのpushとプルリクエスト）、配備は.github/workflows/deploy-production.yml（mainへのpush）。どちらも検査の仕事に.github/workflows/reusable-check.ymlを呼び、ubuntu-24.04で動かす。配備の仕事はubuntu-24.04で環境production、relayでwrangler deploy --domain 公開の住所（relay/package.jsonの版のwrangler）を行う（人が決めた（2026-12-09、PR #250 の質問で答えた））。 |
 | 入力と制約 | 枝（developかmain）と出来事（pushかプルリクエスト）を受ける。 |
 | 出力 | 検査の結果と、mainへのpushなら配備の結果をActionsの記録に残す。 |
 | エラーと終了値 | 検査の失敗、配備の失敗（APIトークンが無い・権限が足りない・住所の変数が無い）。 |
@@ -92,7 +92,7 @@ sequenceDiagram
 | 共通の状態 | なし |
 | 担当する責務 | [GitHub](common.md#M004) — リポジトリ（developとmain）と、GitHub Actionsの検査と配備を持つ。Cloudflareへの配備に要るAPIトークンとアカウントのIDを、リポジトリの秘密の値に持つ。<br>[Cloudflare](common.md#M002) — 学習者のアカウントの無料の枠で、ゾーン（DNS）、1つのWorker（learning-tree-relay）、その静的ファイル（公開ページ）、Durable Object（PcRelay、SQLite）、秘密の値を持つ。公開の住所をWorkerのcustom domainにする。 |
 | 要求の項目 | 項目パス: ref<br>型: string<br>必須: true<br>NULL可否: false<br>制約: refs/heads/developかrefs/heads/main。<br>項目パス: event_name<br>型: string<br>必須: true<br>NULL可否: false<br>制約: pushかpull_request。 |
-| 要求の欠落と未知項目 | ほかの枝と出来事では動かない。ただしdeploy-productionは手動の実行（workflow_dispatch）も受け、main以外の枝から起動したときは検査だけを行って配備しない（作業役の案（人の確認待ち、#72））。 |
+| 要求の欠落と未知項目 | ほかの枝と出来事では動かない。ただしdeploy-productionは手動の実行（workflow_dispatch）も受け、main以外の枝から起動したときは検査だけを行って配備しない（人が決めた（2026-12-09、PR #250 の質問で答えた））。 |
 | 応答の種類と項目 | 名前: checked<br>意味と条件: 検査だけを行った（developかプルリクエスト）。<br>項目: なし<br>名前: deployed<br>意味と条件: 検査が通り、mainのコードを配備した。<br>項目: なし<br>名前: failed<br>意味と条件: 検査か配備が失敗した。配備の仕事は検査が通らないと動かない。<br>項目: なし |
 | 応答と状態の対応 | なし |
 | 許可状態と権利と副作用 | CIは本書の状態を持たない。 |
