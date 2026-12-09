@@ -183,6 +183,8 @@ func TestClient_IssueCodeWriteStalled(t *testing.T) {
 
 	go func() { stalled <- s.conn.Write(ctx, websocket.MessageBinary, make([]byte, stalledMessageBytes)) }()
 
+	waitWriteLocked(ctx, t, s.conn)
+
 	start := time.Now()
 
 	_, err := c.IssueCode(ctx)
@@ -194,6 +196,29 @@ func TestClient_IssueCodeWriteStalled(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > testDeadline/2 {
 		t.Errorf("elapsed = %v, want about %v", elapsed, testWait)
 	}
+}
+
+// waitWriteLocked は、大きな1通の送りが書き込みの錠を握り、ほかの送りが待たされるようになるまで待つ。
+// 短い期限で小さな1通を送り、錠が取れずに期限が切れるまで繰り返す。錠を待つ間の期限切れでは接続は閉じない。
+func waitWriteLocked(ctx context.Context, t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+
+	for ctx.Err() == nil {
+		probe, cancel := context.WithTimeout(ctx, testWait)
+		err := conn.Write(probe, websocket.MessageText, []byte(`{"type":"probe"}`))
+
+		cancel()
+
+		if errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
+
+		if err != nil {
+			t.Fatalf("probe write: %v", err)
+		}
+	}
+
+	t.Fatal("大きな1通の送りが錠を握らない")
 }
 
 // issueCodeOnce は、issue_code に answer(id) を返す差し替えの取り次ぎ役につなぎ、IssueCode を1回呼んだ結果を返す。
