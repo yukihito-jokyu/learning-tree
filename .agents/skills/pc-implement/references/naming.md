@@ -596,8 +596,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `RelayCredentialStore`（`FindRelay`・`FindRelayNext`・`SaveRelayNext`） | usecase の port の、資格情報の保管の relay と relay_next。実装は adapter/keyring の `CredentialStore`（`relay.go`） | 作業役の案（人の確認待ち、#69） |
 | `WranglerClient`（`CheckLogin`・`HasZone`・`Deploy`）・`WranglerDeployment` | usecase の port の wrangler と、1回の配備の中身。実装は adapter/wrangler の `Client` | rules 3.2 の `<相手>Client`。作業役の案（人の確認待ち、#69） |
 | `DeployRelayCredentialInput`・`RelayCredentialOutput` | usecase の入力と出力（`PublicHost`・`Rekey`・`DryRun`、`VersionID`・`PublicURL`・`PCID`・`Secrets`・`DryRun`） | 1.3 の形と設計書の項目から導いた |
-| `ErrWranglerLogin`・`ErrDomainNotFound`・`ErrKeyringFailed`・`DeployError` | usecase の、配備の命令が止まった理由（設計書の `WRANGLER_LOGIN`・`DOMAIN_NOT_FOUND`・`KEYRING_FAILED`・`DEPLOY_FAILED`） | コードは設計書のまま。名前は 作業役の案（人の確認待ち、#69） |
+| `ErrWranglerLogin`・`ErrDomainNotFound`・`ErrKeyringFailed`・`DeployError` | usecase の、配備の命令が止まった理由（設計書の `WRANGLER_LOGIN`・`DOMAIN_NOT_FOUND`・`KEYRING_FAILED`・`DEPLOY_FAILED`） | コードは設計書のまま。名前は 人が決めた（2026-12-09、PR #241 の質問で答えた） |
 | `relay_url`・`pc_id`・`pc_key` | 資格情報の保管の JSON の項目 | 設計書のまま |
-| `adapter/wrangler`・`npm/`・`dist/`（`worker/index.js`・`assets/`）・`wrangler.json` | 配備の命令の wrangler のつなぎ、同梱する package.json と lock、同梱する取り次ぎ役と公開ページ、deploy に書く設定 | 作業役の案（人の確認待ち、#69） |
+| `adapter/wrangler`・`npm/`・`dist/`（`worker/index.js`・`assets/`）・`wrangler.json` | 配備の命令の wrangler のつなぎ、同梱する package.json と lock、同梱する取り次ぎ役と公開ページ、deploy に書く設定 | 人が決めた（2026-12-09、PR #241 の質問で答えた） |
 | `deploy`（`deployArg`）・`--public-host`・`--rekey`・`--dry-run` | 配備の命令の引数 | 設計書のまま |
-| `task build:deploy`・`build:deploy:bundle` | 同梱する取り次ぎ役のまとめた中身と公開ページを作る Task | 作業役の案（人の確認待ち、#69） |
+| `task build:deploy`・`build:deploy:bundle` | 同梱する取り次ぎ役のまとめた中身と公開ページを作る Task | 人が決めた（2026-12-09、PR #241 の質問で答えた） |
