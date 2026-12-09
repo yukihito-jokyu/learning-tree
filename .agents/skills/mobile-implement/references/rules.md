@@ -41,7 +41,7 @@ mobile/
 | Go のテスト | `cd mobile && go test ./...` |
 | bindings を作り直す | `cd mobile && wails3 generate bindings -ts` |
 | APK を作る（Android の SDK が要る。`nix develop` の中で） | 直下で `task build:android` |
-| APK を署名する専用の鍵を作る（初回と、鍵をなくしたときだけ。鍵とキーチェーンのパスワードが無いと `task build:android` は止まり、開発用の鍵では作らない。作業役の案（人の確認待ち、#85）） | 直下で `task keygen:android` |
+| APK を署名する専用の鍵を作る（初回と、鍵をなくしたときだけ。鍵とキーチェーンのパスワードが無いと `task build:android` は止まり、開発用の鍵では作らない。人が決めた（2026-12-09、PR #245 の質問で答えた）） | 直下で `task keygen:android` |
 | エミュレーターで動かす（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた）） | `cd mobile && wails3 task android:run` |
 
 ---
@@ -207,6 +207,7 @@ func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
 ### 7.1 触ってよいところ
 
 - `build/android/` の中身は Wails が作ったもの。触ってよいのは、`app/build.gradle`（`applicationId`・`minSdk`・依存）、`app/src/main/res/mipmap-*/`（アイコン）、知らせの受け取り（7.2）だけ
+- 署名の設定も触ってよい：`app/build.gradle` の `signingConfigs` と release の `signingConfig`（鍵が無いときは開発用の鍵に戻さない）と、`Taskfile.yml` の release の説明の文（人が決めた（2026-12-09、PR #245 の質問で答えた））
 - アイコンは `web/ui/src/icons/app-icon.svg` から書き出す（`mobile/AGENTS.md` の「アイコン」）
 
 ### 7.2 知らせの受け取り（FCM）
