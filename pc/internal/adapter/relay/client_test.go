@@ -246,7 +246,7 @@ func newTestClient() *Client {
 
 // newTestClientWith は、スマホの記録を devices に差し替えた Client を作る。
 func newTestClientWith(devices deviceRecorder) *Client {
-	c := NewClient(&http.Client{}, devices)
+	c := NewClient(&http.Client{}, devices, Ops{})
 	c.handshakeTimeout = testDeadline
 	c.pingInterval = testWait
 	c.pongTimeout = testWait

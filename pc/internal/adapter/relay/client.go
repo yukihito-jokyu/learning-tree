@@ -74,6 +74,8 @@ type deviceRecorder interface {
 type Client struct {
 	httpClient *http.Client
 	devices    deviceRecorder
+	// ops は、取り次ぎ役が渡すスマホの操作に答える usecase
+	ops Ops
 	// 待つ長さ。テストが短くするために差し替える
 	handshakeTimeout time.Duration
 	pingInterval     time.Duration
@@ -123,11 +125,12 @@ type knownDevice struct {
 }
 
 // NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。devices は、hello_ok の一覧と paired で
-// 届いたスマホを PC の記録に加える。
-func NewClient(httpClient *http.Client, devices deviceRecorder) *Client {
+// 届いたスマホを PC の記録に加える。ops は、取り次ぎ役が渡すスマホの操作に答える。
+func NewClient(httpClient *http.Client, devices deviceRecorder, ops Ops) *Client {
 	return &Client{
 		httpClient:       httpClient,
 		devices:          devices,
+		ops:              ops,
 		handshakeTimeout: handshakeTimeout,
 		pingInterval:     pingInterval,
 		pongTimeout:      pongTimeout,
@@ -311,7 +314,7 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 }
 
 // read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡し、
-// paired はつないだスマホを PC の記録に加える。ほかの type は、取り次ぐ issue で読むまで捨てる。
+// paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で答える。ほかの type は捨てる。
 func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
 		_, raw, err := s.conn.Read(ctx)
@@ -336,6 +339,9 @@ func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) er
 
 		case typePaired:
 			c.devices.Pair(ctx, usecase.PairDeviceInput{DeviceID: m.DeviceID, Name: m.Name})
+
+		case typeOp:
+			go c.serveOp(ctx, s, raw)
 		}
 	}
 }
