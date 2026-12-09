@@ -104,6 +104,21 @@ var (
 	ErrYouTubeNoChannel = errors.New("usecase: youtube no channel")
 )
 
+// YouTube に動画を上げるときの、送れなかった理由（公開の設計の「YouTubeに動画を上げる」の auth_error・quota_exceeded・unknown と、
+// 「直さないと通らない中身」と、404 の「送信先の場所の失効」）。YouTubeUploadClient がこれを返す。
+var (
+	// ErrYouTubeAuthRequired は、許可が失効したか取り消されたことを表す（AUTH_REQUIRED）。
+	ErrYouTubeAuthRequired = errors.New("usecase: youtube auth required")
+	// ErrYouTubeQuotaExceeded は、YouTube の1日の上限に当たったことを表す（QUOTA_EXCEEDED）。
+	ErrYouTubeQuotaExceeded = errors.New("usecase: youtube quota exceeded")
+	// ErrYouTubeInvalidMetadata は、YouTube が題か説明文を受けなかったことを表す（INVALID_METADATA）。
+	ErrYouTubeInvalidMetadata = errors.New("usecase: youtube invalid metadata")
+	// ErrYouTubeUploadExpired は、再開できる送信の送信先の場所が失効したことを表す（404。最初から送り直す）。
+	ErrYouTubeUploadExpired = errors.New("usecase: youtube upload expired")
+	// ErrYouTubeResultUnknown は、本体を送った後に答えが届かなかったことを表す（RESULT_UNKNOWN）。
+	ErrYouTubeResultUnknown = errors.New("usecase: youtube result unknown")
+)
+
 // YouTubeError は、Google の OAuth か YouTube Data API とのやりとりに失敗したことを表す（設計書の failed）。
 // Reason は失敗の理由で、鍵や応答の本文を入れない。
 type YouTubeError struct {

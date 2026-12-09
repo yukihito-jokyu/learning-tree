@@ -27,7 +27,10 @@ const (
 	waitLimit = 10 * time.Minute
 )
 
-var _ usecase.YouTubeClient = (*Client)(nil)
+var (
+	_ usecase.YouTubeClient       = (*Client)(nil)
+	_ usecase.YouTubeUploadClient = (*Client)(nil)
+)
 
 // Endpoints は、Google の窓口の住所。テストでは手元の受け口に差し替える。
 type Endpoints struct {
@@ -39,6 +42,8 @@ type Endpoints struct {
 	Revoke string
 	// API は、YouTube Data API の根。
 	API string
+	// Upload は、YouTube Data API の動画を送る窓口の根（再開できる送信の videos.insert）。
+	Upload string
 }
 
 // channelList は、channels.list の答えのうち読む項目。
@@ -72,6 +77,7 @@ func GoogleEndpoints() Endpoints {
 		Exchange: "https://oauth2.googleapis.com/token",
 		Revoke:   "https://oauth2.googleapis.com/revoke",
 		API:      "https://www.googleapis.com/youtube/v3",
+		Upload:   "https://www.googleapis.com/upload/youtube/v3",
 	}
 }
 
@@ -161,6 +167,80 @@ func (c *Client) do(req *http.Request, name string, out any) error {
 
 	if err := json.NewDecoder(body).Decode(out); err != nil {
 		return &usecase.YouTubeError{Reason: name + ": decode response"}
+	}
+
+	return nil
+}
+
+// send は要求を hc で送る。学習者が取り消したか PC アプリを止めたら usecase.ErrYouTubeCanceled を包んで、
+// 送れなかったら *usecase.YouTubeError を返す（どちらも答えは届いていない）。
+func send(hc *http.Client, req *http.Request, name string) (*http.Response, error) {
+	res, err := hc.Do(req)
+	if err != nil {
+		if req.Context().Err() != nil {
+			return nil, fmt.Errorf("%s: %w: %w", name, usecase.ErrYouTubeCanceled, req.Context().Err())
+		}
+
+		return nil, &usecase.YouTubeError{Reason: name + ": " + err.Error()}
+	}
+
+	return res, nil
+}
+
+// apiError は、YouTube Data API の 2xx でない答えを、設計書の「YouTubeに動画を上げる」の区別に変える。
+// 401 は許可の失効、403 の quotaExceeded と 400 の uploadLimitExceeded は1日の上限、400 の invalidTitle と invalidDescription は
+// 題か説明文の誤り、404 は送信先の場所の失効、ほかは *usecase.YouTubeError にする。
+func apiError(name string, res *http.Response) error {
+	reason := apiReason(io.LimitReader(res.Body, maxResponseSize))
+	detail := fmt.Sprintf("%s: status %d", name, res.StatusCode)
+
+	if reason != "" {
+		detail += " (" + reason + ")"
+	}
+
+	switch {
+	case res.StatusCode == http.StatusUnauthorized:
+		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeAuthRequired)
+	case reason == "quotaExceeded" || reason == "uploadLimitExceeded":
+		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeQuotaExceeded)
+	case reason == "invalidTitle" || reason == "invalidDescription":
+		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeInvalidMetadata)
+	case res.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("%s: %w", detail, usecase.ErrYouTubeUploadExpired)
+	}
+
+	return &usecase.YouTubeError{Reason: detail}
+}
+
+// apiErrorBody・apiErrorList・apiErrorItem は、YouTube Data API の誤りの答えの形。
+type apiErrorBody struct {
+	Error apiErrorList `json:"error"`
+}
+
+type apiErrorList struct {
+	Errors []apiErrorItem `json:"errors"`
+}
+
+type apiErrorItem struct {
+	Reason string `json:"reason"`
+}
+
+// apiReason は、YouTube Data API の誤りの答え（{"error": {"errors": [{"reason": …}]}}）から、最初の reason を取り出す。
+// 読めなければ空にする。
+func apiReason(body io.Reader) string {
+	var parsed apiErrorBody
+
+	if decode(body, &parsed) != nil || len(parsed.Error.Errors) == 0 {
+		return ""
+	}
+
+	return parsed.Error.Errors[0].Reason
+}
+
+// decode は、答えの本文の JSON を out に読む。
+func decode(body io.Reader, out any) error {
+	if err := json.NewDecoder(body).Decode(out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
 	}
 
 	return nil

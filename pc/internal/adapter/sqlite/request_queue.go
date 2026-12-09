@@ -10,7 +10,10 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-var _ usecase.RequestQueueRepository = (*RequestRepository)(nil)
+var (
+	_ usecase.RequestQueueRepository  = (*RequestRepository)(nil)
+	_ usecase.RequestParamsRepository = (*RequestRepository)(nil)
+)
 
 // ListByState は、state の依頼を待ちの並びの順で返す。
 func (r *RequestRepository) ListByState(ctx context.Context, state request.State) ([]*request.Request, error) {
@@ -124,6 +127,38 @@ func (r *RequestRepository) UpdateState(ctx context.Context, req *request.Reques
 
 	if n == 0 {
 		return usecase.ErrRevisionConflict
+	}
+
+	return nil
+}
+
+// UpdateParams は、依頼の種類ごとの引数（params_json）を書き換える。版は変えない（作成中の依頼の引数は処理役だけが書くため）。
+// 依頼が無ければ request.ErrNotFound を返す。
+func (r *RequestRepository) UpdateParams(ctx context.Context, req *request.Request) error {
+	const q = `
+		UPDATE requests
+		SET
+			params_json = ?
+		WHERE id = ?
+	`
+
+	params, err := encodeParams(req)
+	if err != nil {
+		return err
+	}
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, params, req.ID().String())
+	if err != nil {
+		return fmt.Errorf("update request params: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated requests: %w", err)
+	}
+
+	if n == 0 {
+		return request.ErrNotFound
 	}
 
 	return nil

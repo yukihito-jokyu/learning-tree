@@ -15,6 +15,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 const (
@@ -62,6 +63,10 @@ type QueueWorkerRecords struct {
 	QueueControl QueueControlRepository
 	Logs         RequestLogRepository
 	Fixes        VideoFixRepository
+	// Params は、YouTube に上げる依頼の送信先の場所を、本体を送る前に記録するのに使う
+	Params RequestParamsRepository
+	// YouTubeUploads は、上げ終えた動画を記録するのに使う
+	YouTubeUploads YouTubeUploadRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -75,6 +80,10 @@ type QueueWorkerClients struct {
 	Decks  MotionDeckClient
 	TTS    LocalTTSClient
 	Files  VideoFileClient
+	// YouTube と Credentials は YouTube に上げるのに、Voicevox は説明文の VOICEVOX の話者の表記を作るのに使う
+	YouTube     YouTubeUploadClient
+	Credentials YouTubeCredentialFinder
+	Voicevox    VoicevoxClient
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -122,6 +131,9 @@ type outcome struct {
 	resetAt    time.Time
 	outputs    []string
 	title      string
+	// youtubeVideoID と contentRevision は、YouTube に上げ終えた動画の ID と、上げた MP4 の内容の版
+	youtubeVideoID  youtubeupload.ID
+	contentRevision int64
 }
 
 type outcomeKind int
@@ -578,6 +590,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = w.runAgent(runCtx, ctx.Done(), r)
 	case request.KindExport:
 		o = w.runExport(runCtx, r)
+	case request.KindYouTubeUpload:
+		o = w.runYouTubeUpload(runCtx, r)
 	case request.KindApplyFix:
 		o = w.runApplyFix(runCtx, r)
 	case request.KindInstructFix:
@@ -891,10 +905,10 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	return nil
 }
 
-// wantImages は、動画の中身を作り終えたら（書き出しのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
+// wantImages は、動画の中身を作り終えたら（書き出しと YouTube に上げるのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
 // （人が決めた（2026-12-08、PR #221 の質問で答えた））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
 func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID string) {
-	if o.kind == outcomeDone && claimed.Kind() != request.KindExport {
+	if o.kind == outcomeDone && claimed.Kind() != request.KindExport && claimed.Kind() != request.KindYouTubeUpload {
 		w.clients.Images.WantImages(projectID)
 	}
 }
@@ -906,6 +920,8 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		switch r.Kind() {
 		case request.KindExport:
 			return w.settleExport(ctx, r, o, now)
+		case request.KindYouTubeUpload:
+			return w.settleYouTubeUpload(ctx, r, o, now)
 		case request.KindApplyFix, request.KindInstructFix:
 			return w.settleFixed(ctx, r, o, now)
 		case request.KindRootCreate, request.KindDeriveCreate:
@@ -961,6 +977,12 @@ func (w *QueueWorker) settleOrCancel(
 ) (outcome, string, error) {
 	if r.State() != request.StateCanceling {
 		return o, "", w.settle(ctx, r, o, now)
+	}
+
+	// 取り消しより先に YouTube に上げ終えていたら、取り消しを優先しつつ、上がった動画は記録する（公開の設計の
+	// 「YouTubeに動画を上げる」の canceling → canceled の success）
+	if err := w.recordYouTubeUpload(ctx, r, o, now); err != nil {
+		return o, "", err
 	}
 
 	folder, err := w.finishCancel(ctx, r, now)
