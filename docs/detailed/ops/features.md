@@ -101,7 +101,7 @@
 4. PCアプリはYouTubeへ動画を上げ、公開ページとスマホアプリはYouTubeの再生の枠を埋め込む。
 5. コードの配備は、初めてと鍵の作り直しを学習者のPCの配備の命令が、以後の更新をGitHub ActionsがmainへのmergeでCloudflareへ行う。
 6. 全体の配置と線の意味は「インフラ層の全体図」に示す。
-[github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。<br>[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
+[github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。<br>[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。署名の鍵とパスワードは「スマホアプリを専用の鍵で署名する」の手順で一度だけ作る。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
 なし
 
 #### インフラ層の全体を置く
@@ -475,7 +475,7 @@ mainのコードがCloudflareの新しい版になり、秘密の値は前のま
 3. gcloudでサービスアカウントfcm-senderを作り、役割roles/firebasecloudmessaging.adminだけを付ける。
 4. gcloud iam service-accounts keys create -の出力を、wrangler secret put FCM_SERVICE_ACCOUNTへ直接渡す。鍵をファイルに残さない。
 5. 取り次ぎ役は、鍵でRS256のJWTを作り、GoogleのOAuth 2.0でアクセストークンに換え、期限の5分前まで使い回してFCMへ送る（「GoogleのOAuthとFCMへの送信（取り次ぎ役から）」）。
-[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
+[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。署名の鍵とパスワードは「スマホアプリを専用の鍵で署名する」の手順で一度だけ作る。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
 なし
 
 #### Firebaseを用意してFCMの鍵を入れる
@@ -614,7 +614,7 @@ google-services.jsonがある（「Firebaseを用意してFCMの鍵を入れる�
 4. APKは専用の鍵で署名する（「スマホアプリを専用の鍵で署名する」）。同じ鍵で署名したAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）。
 5. iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成の結果を一覧で示す（学習者が決めた。無料のアカウントではFCMに要るAppleの知らせを使えない見込みのため）。
 6. スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（-ldflags "-X main.relayBase=https://公開の住所"）。住所を変えたら作り直して入れる。
-[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
+[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。署名の鍵とパスワードは「スマホアプリを専用の鍵で署名する」の手順で一度だけ作る。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
 なし
 
 #### スマホアプリを作って入れる
@@ -695,7 +695,7 @@ Google Play開発者サービスの無い端末ではFCMのトークンを取れ
 3. CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。
 4. スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。
 5. YouTubeの許可：PCの設定でYouTubeのアカウントを外す（本体の保管の更新用の鍵を消し、Googleの取り消しの窓口に送る。公開とYouTubeの詳細設計）。OAuthクライアントの秘密の値が漏れたときは、Google Cloudの管理画面でクライアントの秘密の値を作り直し、PCの設定でクライアントのJSONを選び直してから許可し直す。
-[github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。<br>[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
+[github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。<br>[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。署名の鍵とパスワードは「スマホアプリを専用の鍵で署名する」の手順で一度だけ作る。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
 なし
 
 #### 秘密の値を作り直す
@@ -786,7 +786,7 @@ APKを作るMacや開発の道具が変わっても同じ署名で上書きで�
 ```mermaid
 flowchart TD
   n0["開始: この MacにJDKのkeytoolとAndroidの開発の道具（apksigner・adb）がある。 / 切り替えのときは、学習者がスマホをPCアプリのコードでつなぎ直せる。"]
-  n1["初回だけ、task keygen:androidで、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る…"]
+  n1["初回だけ、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る。パスワードは…"]
   n2["build:androidの命令は、キーチェーンからパスワードを読み、ANDROID_KEYSTORE_FILEとパスワードの環境変数をその命令の中だけで渡して組み立てる。鍵のファイルかパスワ…"]
   n3["切り替えの一度だけ、開発用の鍵で署名した版をadb uninstallで消してから新しいAPKを入れ、スマホをPCアプリのコードでつなぎ直す（本体の手順）。PCの一覧から古いスマホを外す。"]
   n4["以後はinstall:androidの上書き（adb install -r）で入れる。"]
