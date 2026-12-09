@@ -220,7 +220,7 @@ export function formatTime(ms: number): string {
 
 - **ListRow**：アイコン（`foreground`、台に乗せない）・項目名（`text-body font-bold`）・補足（`text-caption text-muted-foreground`）・右端の `chev`。箱と影を付けず、`border-t border-border` で区切る。`min-h-14`。ホバーと押下で `bg-accent`。PC のパネルの中では `px-4.5`。行き先は `<a href>` か `<button type="button">` で包む
 - **Table**：`bg-card` の `rounded-lg` のパネルに入れる。見出しは `text-xs font-bold text-muted-foreground`。行は `h-13`、区切りは `border-border`。数字は右寄せ。名前のセルの太字は使う側が付ける（部品は1列目を太くしない。晴天の `.st-table` も1列目の太さを変えない）。ホバーの地は `tbody` の行にだけ付け、見出しの行には付けない。状態は Badge。スマホでは使わず ListRow にする
-- **TabBar**：地 `bg-card`、上端に `border-t border-border`、`z-10`。項目は3〜5個（例外：スマホの TabBar は #77 が入るまでプロジェクトと設定の2個。「頼む」「キュー」は #77・#79 で足す。人が決めた（2026-12-09、PR #260 の質問で答えた））、文字は `text-micro`。現在地はアイコンと文字を `text-link font-bold` にし、`aria-current="page"`。それ以外は `text-muted-foreground`。スマホだけ
+- **TabBar**：地 `bg-card`、上端に `border-t border-border`、`z-10`。項目は3〜5個（スマホの TabBar はプロジェクト・頼む・設定の3個で、「キュー」は #79 で足す。人が決めた（2026-12-09、PR #260 の質問で答えた））、文字は `text-micro`。現在地はアイコンと文字を `text-link font-bold` にし、`aria-current="page"`。それ以外は `text-muted-foreground`。スマホだけ
 - **Header**：地 `bg-card`、下端に `border-b border-border`、`h-13`、`z-10` で上部に固定。左に戻る、中央に画面名（`text-subheading`、長いと末尾を省略）、右に操作1つまで。最上位の画面では使わない
 
 ### 3.4 EmptyState と ErrorState

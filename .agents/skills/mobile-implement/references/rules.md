@@ -91,7 +91,7 @@ pc rules 3 と同じ。違うところは次のとおり。
 - `PCClient` のメソッドの名前は、`op` の値を PascalCase にしたもの（`list_projects` → `ListProjects`）。引数と戻り値の型は `port.go` に `<操作>Params`・`<操作>Result` として置く。フィールドは文字列・数値・`time.Time` だけで、`json` タグを付けない
 - 鍵は usecase が `DeviceStore.Load` で取り、`PCClient` のメソッドの第2引数（`*device.Device`）で渡す。画面には渡さない
 - `PCClient` のメソッドが `device.ErrUnauthorized` を返したら、`DeviceStore.Delete` を呼んでからそのエラーを返す
-- 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、usecase が `newRequestID func() string` のフィールド（コンストラクタで `uuid.New().String()` を返す関数）で作る。テストで差し替えるため
+- 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、画面が UUID（v4）を作り、サービスと usecase は受け取ったまま送る。答えが分からなかった（RESULT_UNKNOWN）ときの送り直しで同じ値を送り、PC に同じ依頼を返させるため（usecase で毎回作ると、送り直しが別の依頼になる）。画面は、送る中身が同じあいだは同じ値を使い、中身を変えるか届いたら作り直す（作業役の案（人の確認待ち、#77））
 
 ```go
 // PCClient は取り次ぎ役を通して PC の中核に操作を送る。
@@ -246,7 +246,7 @@ pc rules 10 と同じ。違うところは次のとおり。
 
 ## 9 テスト
 
-pc rules 9 と同じ。fake は `fakeDeviceStore`・`fakeRelayClient`・`fakePCClient` を `fake_test.go` に置き、`err` のフィールドで全メソッドがそのエラーを返せるようにする。`client_request_id` は `uc.newRequestID = func() string { return "…" }` で固定する。
+pc rules 9 と同じ。fake は `fakeDeviceStore`・`fakeRelayClient`・`fakePCClient` を `fake_test.go` に置き、`err` のフィールドで全メソッドがそのエラーを返せるようにする。`client_request_id` は入力で渡す（rules 3）。
 
 ケースに、`device.ErrUnauthorized` のときに `DeviceStore.Delete` が呼ばれたこと、を必ず入れる。
 
