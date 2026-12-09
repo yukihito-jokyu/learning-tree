@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- スマホの鍵を置く端末の暗号化した保管（EncryptedSharedPreferences の wails_secure）を、クラウドへのバックアップと
+     端末から端末への移し替えの両方から外す。保管の暗号の鍵は Android Keystore にあって移らないので、別の端末に移すと
+     保管を開けず、つなぎ直せなくなる（data.md の phone_storage。人が決めた（2026-12-09、PR #254 の質問で答えた））。
+     書き方は https://developer.android.com/identity/data/autobackup の「Control backup on Android 12 or higher」 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="wails_secure.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="wails_secure.xml" />
+    </device-transfer>
+</data-extraction-rules>

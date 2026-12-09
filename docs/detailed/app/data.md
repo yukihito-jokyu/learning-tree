@@ -1020,7 +1020,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | device_id | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたUUID。 | 参照先なし。 | 非該当 | — |
-| device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 保管の暗号の鍵はAndroid Keystoreにあってバックアップに入らず、バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるため、AndroidManifest.xmlのandroid:allowBackupをfalseにしてバックアップを止める（人が決めた（2026-12-09、PR #254 の質問で答えた））。 ただしtargetSdkが31以上（今は36）では、allowBackupで止まるのはクラウドへのバックアップだけで、端末から端末への移し替えは止まらない。移し替えも止めるにはdataExtractionRulesが要る（作業役の案（人の確認待ち、#75））。 | 参照先なし。 | 非該当 | — |
+| device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 保管の暗号の鍵はAndroid Keystoreにあってバックアップに入らず、バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるため、AndroidManifest.xmlのandroid:allowBackupをfalseにしてバックアップを止める（人が決めた（2026-12-09、PR #254 の質問で答えた））。 targetSdkが31以上（今は36）のアプリがAndroid 12以上で動くと、端末によってはallowBackupをfalseにしても端末から端末への移し替えは止まらない。そのため、dataExtractionRules（res/xml/data_extraction_rules.xml）で保管（sharedprefのwails_secure.xml）をcloud-backupとdevice-transferの両方から外す。Android 11以下ではallowBackupのfalseで両方が止まるので、fullBackupContentは置かない（人が決めた（2026-12-09、PR #254 の質問で答えた）。根拠はAndroidの資料「Back up user data with Auto Backup」）。 | 参照先なし。 | 非該当 | — |
 | push_token | TEXT | true | NULL | 「知らせの受け取りを登録する」で取り次ぎ役に置いたFCMのトークン。違うトークンが届いたら置き直す。 | 参照先なし。 | 非該当 | — |
 
 #### phone_storage

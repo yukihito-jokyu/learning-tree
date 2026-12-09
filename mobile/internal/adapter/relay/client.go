@@ -64,7 +64,7 @@ func (c *Client) do(ctx context.Context, ep endpoint, body, out any) error {
 		return fmt.Errorf("encode request: %w", err)
 	}
 
-	// 上限を超える1通は送らずに、形の誤り（INVALID_INPUT）として返す。作業役の案（人の確認待ち、#75）
+	// 上限を超える1通は送らずに、形の誤り（INVALID_INPUT）として返す。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	if len(payload) > ep.maxBytes {
 		return fmt.Errorf("%w: %d bytes: %w", errTooLarge, len(payload), usecase.ErrInvalidInput)
 	}

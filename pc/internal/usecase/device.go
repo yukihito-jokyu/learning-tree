@@ -8,7 +8,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 )
 
-// 記録できなかったときに学習者に見せる文（作業役の案（人の確認待ち、#75））。取り次ぎ役が持つ一覧は hello_ok で毎回届くので、
+// 記録できなかったときに学習者に見せる文（人が決めた（2026-12-09、PR #254 の質問で答えた））。取り次ぎ役が持つ一覧は hello_ok で毎回届くので、
 // アプリを起動し直して取り次ぎ役につなぐと、もう一度記録する。
 const (
 	noticeDeviceInvalid    = "取り次ぎ役から届いたスマホの名前か ID が正しくないので、このPCに記録しませんでした。"

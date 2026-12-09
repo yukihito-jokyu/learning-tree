@@ -4,7 +4,7 @@ import { z } from "zod";
 // PC へ渡す（人が決めた（2026-12-09、PR #254 の質問で答えた））。除く空白は PC の device.New の strings.TrimSpace と同じ
 // Go の unicode.IsSpace の文字（\t・\n・\v・\f・\r・U+0085 と、Unicode の Z の類）にする。JS の trim は U+0085 を除かず
 // U+FEFF を除くので使わない（違うと、取り次ぎ役が通した名前を PC が断る）
-// 文字は Unicode のコードポイントで数える（PC の device.New の utf8.RuneCountInString と同じ数え方。作業役の案（人の確認待ち、#75））
+// 文字は Unicode のコードポイントで数える（PC の device.New の utf8.RuneCountInString と同じ数え方。人が決めた（2026-12-09、PR #254 の質問で答えた））
 const maxDeviceNameLength = 40;
 const edgeSpaces = /^[\p{Z}\t\n\v\f\r\u0085]+|[\p{Z}\t\n\v\f\r\u0085]+$/gu;
 

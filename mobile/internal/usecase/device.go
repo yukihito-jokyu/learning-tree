@@ -14,7 +14,7 @@ type PairDeviceInput struct {
 }
 
 // DeviceOutput は、このスマホのつなぎ込みの状態。鍵は画面に渡さない。
-// 設計書に画面との境界の項目が無いので、つないであるかだけを返す。作業役の案（人の確認待ち、#75）
+// 設計書に画面との境界の項目が無いので、つないであるかだけを返す。人が決めた（2026-12-09、PR #254 の質問で答えた）
 type DeviceOutput struct {
 	Paired bool
 }

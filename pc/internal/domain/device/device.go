@@ -84,7 +84,7 @@ func Reconstruct(r Record) *Device {
 
 // UnpairForNewRelay は、取り次ぎ役の記録が空になった（初めての配備で pc_id が変わった）ために、スマホを外す
 // （設計書の「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2）。新しい取り次ぎ役はこのスマホを知らないので、
-// 外したことを送る相手が無く、relay_synced は1にする（作業役の案（人の確認待ち、#75））。
+// 外したことを送る相手が無く、relay_synced は1にする（人が決めた（2026-12-09、PR #254 の質問で答えた））。
 // 外した後は ErrInvalidTransition、now が下限から上限までになければ ErrInvalidRevokedAt を返す。
 func (d *Device) UnpairForNewRelay(now time.Time) error {
 	if d.state != StatePaired {

@@ -18,7 +18,7 @@ import (
 const (
 	// deviceName は、取り次ぎ役に送るスマホの名前（設計書の「コードでスマホをつなぐ」の device_name。Android では「Android（アプリ）」）。
 	deviceName = "Android（アプリ）"
-	// relayTimeout は、取り次ぎ役への1通を待つ長さ。答えが無いまま「つなぐ」が回り続けないようにする。作業役の案（人の確認待ち、#75）
+	// relayTimeout は、取り次ぎ役への1通を待つ長さ。答えが無いまま「つなぐ」が回り続けないようにする。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	relayTimeout = 15 * time.Second
 )
 

@@ -36,7 +36,7 @@ func (c *Client) Pair(ctx context.Context, code device.Code, deviceName string) 
 		return nil, fmt.Errorf("pair: %w", err)
 	}
 
-	// 答えの形が設計書と違うときは、取り次ぎ役が正しく答えなかったものとして扱う。作業役の案（人の確認待ち、#75）
+	// 答えの形が設計書と違うときは、取り次ぎ役が正しく答えなかったものとして扱う。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	d, err := device.New(res.DeviceID, res.DeviceToken)
 	if err != nil {
 		return nil, fmt.Errorf("pair: %w: %w", err, usecase.ErrRelayUnavailable)

@@ -8,7 +8,7 @@ import { usePairDeviceMutation } from "../../queries/device";
 const codePattern = /^[0-9]{6}$/u;
 // 欄の下に出すコードの誤り（設計書の C026）。中核も同じ規則で断る（DEVICE_INVALID_CODE）
 const codeFormatError = "6けたの数字を入れてください。";
-// 欄の下に出す中核のコード。CODE_INVALID も欄の誤りとして示す（ui.md の保存結果の文を欄の下に出す。作業役の案（人の確認待ち、#75））
+// 欄の下に出す中核のコード。CODE_INVALID も欄の誤りとして示す（ui.md の保存結果の文を欄の下に出す。人が決めた（2026-12-09、PR #254 の質問で答えた））
 const fieldErrorCodes = new Set(["DEVICE_INVALID_CODE", "CODE_INVALID"]);
 
 // 前後と間の空白を除いて、6けたの数字かを確かめる（中核の device.ParseCode と同じ規則）
@@ -19,7 +19,7 @@ export function isPairingCode(value: string): boolean {
 // 設定の「PC」の区画で、コードを入れて「つなぐ」を押したときの判断。
 // 6けたの数字でなければ中核へ送らずに欄の下に示し、欄へ移る。一度押した後は、入れ直すたびに示し直す（デザインの PhoneRequest2.dc.html）。
 // 取り次ぎ役がコードを断ったら欄の下に、ほかの失敗はフォームの上の Banner に示し、どちらも誤りを描いてから欄へ移る。
-// つなげたら Toast を出す（文はデザインの「自宅のPCとつながりました」から、スマホが知らない PC の名前を除いた。作業役の案（人の確認待ち、#75））
+// つなげたら Toast を出す（文はデザインの「自宅のPCとつながりました」から、スマホが知らない PC の名前を除いた。人が決めた（2026-12-09、PR #254 の質問で答えた））
 export function useDevicePairing() {
   const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
