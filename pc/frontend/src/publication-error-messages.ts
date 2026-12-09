@@ -21,8 +21,4 @@ export const publicationMessages: Record<string, { title: string; description: s
     title: "YouTube のアカウントがつながっていません。",
     description: "設定の YouTube でつないでから、もう一度公開してください。",
   },
-  RELAY_FAILED: {
-    title: "公開ページの情報を消せませんでした。",
-    description: "取り次ぎ役につながるかを設定で確かめてから、もう一度お試しください。",
-  },
 };
