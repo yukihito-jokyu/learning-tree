@@ -71,14 +71,24 @@ func deleteByID(ctx context.Context, db *sql.DB, q, id string, notFound error) e
 
 // deleteRows は、args で行を選んで消す DELETE の q を流す。消した行が無ければ notFound を返す。
 func deleteRows(ctx context.Context, db *sql.DB, q string, notFound error, args ...any) error {
+	return execRows(ctx, db, q, notFound, args...)
+}
+
+// updateRows は、args で行を選んで書き換える UPDATE の q を流す。書き換えた行が無ければ notFound を返す。
+func updateRows(ctx context.Context, db *sql.DB, q string, notFound error, args ...any) error {
+	return execRows(ctx, db, q, notFound, args...)
+}
+
+// execRows は、args で行を選ぶ DELETE か UPDATE の q を流す。変えた行が無ければ notFound を返す。
+func execRows(ctx context.Context, db *sql.DB, q string, notFound error, args ...any) error {
 	res, err := conn(ctx, db).ExecContext(ctx, q, args...)
 	if err != nil {
-		return fmt.Errorf("delete row: %w", err)
+		return fmt.Errorf("exec rows: %w", err)
 	}
 
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("count deleted rows: %w", err)
+		return fmt.Errorf("count changed rows: %w", err)
 	}
 
 	if n == 0 {

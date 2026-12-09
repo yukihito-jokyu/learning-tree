@@ -59,6 +59,24 @@ func (r *DeviceRepository) Add(ctx context.Context, d *device.Device) (bool, err
 	return n == 1, nil
 }
 
+// Find は id の行を返す（外した行も）。無ければ device.ErrNotFound を返す。
+func (r *DeviceRepository) Find(ctx context.Context, id device.ID) (*device.Device, error) {
+	const q = `
+		SELECT
+			id,
+			name,
+			state,
+			relay_synced,
+			paired_at,
+			revoked_at,
+			last_seen_at
+		FROM devices
+		WHERE id = ?
+	`
+
+	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanDevice, device.ErrNotFound)
+}
+
 // ListPaired は、つないでいる（paired の）行を id の順に返す。
 func (r *DeviceRepository) ListPaired(ctx context.Context) ([]*device.Device, error) {
 	const q = `
@@ -147,4 +165,16 @@ func boolToInt(b bool) int {
 	}
 
 	return 0
+}
+
+// UpdateLastSeen は d の最後に操作を受けた時刻だけを書き換える。行が無ければ device.ErrNotFound を返す。
+func (r *DeviceRepository) UpdateLastSeen(ctx context.Context, d *device.Device) error {
+	const q = `
+		UPDATE devices
+		SET
+			last_seen_at = ?
+		WHERE id = ?
+	`
+
+	return updateRows(ctx, r.db, q, device.ErrNotFound, nullMilli(d.LastSeenAt()), d.ID().String())
 }

@@ -997,10 +997,14 @@ type DeviceRepository interface {
 	// Add は d の行を加え、加えたら true を返す。同じ id の行がもうあれば（外した行も）変えずに false を返す
 	// （同じスマホを2回受けても1行にし、PC で外したスマホを取り次ぎ役の一覧で戻さないため）。
 	Add(ctx context.Context, d *device.Device) (bool, error)
+	// Find は id の行を返す（外した行も）。無ければ device.ErrNotFound を返す。
+	Find(ctx context.Context, id device.ID) (*device.Device, error)
 	// ListPaired は、つないでいる（paired の）行を id の順に返す。
 	ListPaired(ctx context.Context) ([]*device.Device, error)
 	// Update は d の状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
 	Update(ctx context.Context, d *device.Device) error
+	// UpdateLastSeen は d の最後に操作を受けた時刻だけを書き換える。行が無ければ device.ErrNotFound を返す。
+	UpdateLastSeen(ctx context.Context, d *device.Device) error
 }
 
 // DeviceNotifier は、スマホをつないだことと、記録できなかったことを画面へ知らせる。

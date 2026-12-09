@@ -15,6 +15,9 @@ type fakeDeviceRepository struct {
 	addErr    error
 	listErr   error
 	updateErr error
+	// findErr と lastSeenErr を設定すると、Find と UpdateLastSeen がそれを返す
+	findErr     error
+	lastSeenErr error
 }
 
 func newFakeDeviceRepository(devices ...*device.Device) *fakeDeviceRepository {
@@ -91,4 +94,31 @@ func (n *fakeDeviceNotifier) Notice(_ context.Context, message string, _ error) 
 	defer n.mu.Unlock()
 
 	n.notices = append(n.notices, message)
+}
+
+func (r *fakeDeviceRepository) Find(_ context.Context, id device.ID) (*device.Device, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+
+	d, ok := r.devices[id]
+	if !ok {
+		return nil, device.ErrNotFound
+	}
+
+	return d, nil
+}
+
+func (r *fakeDeviceRepository) UpdateLastSeen(_ context.Context, d *device.Device) error {
+	if r.lastSeenErr != nil {
+		return r.lastSeenErr
+	}
+
+	if _, ok := r.devices[d.ID()]; !ok {
+		return device.ErrNotFound
+	}
+
+	r.devices[d.ID()] = d
+
+	return nil
 }
