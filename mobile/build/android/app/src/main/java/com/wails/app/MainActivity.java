@@ -35,6 +35,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
@@ -89,6 +90,16 @@ public class MainActivity extends AppCompatActivity {
     // callback that asks the page to leave full screen. null when not in full screen.
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+    // Back while in full screen leaves full screen. Enabled only in full screen. Registered on the
+    // OnBackPressedDispatcher so it also runs on Android 16 with predictive back, where onBackPressed
+    // is no longer called (https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture,
+    // https://developer.android.com/about/versions/16/behavior-changes-16).
+    private final OnBackPressedCallback fullscreenBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            exitFullscreen();
+        }
+    };
     private File pendingCaptureFile;
     private boolean pendingCaptureIsVideo;
 
@@ -105,6 +116,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        getOnBackPressedDispatcher().addCallback(this, fullscreenBack);
 
         String devURL = WailsBridge.devServerURL(this);
         if (devURL != null) devServer = Uri.parse(devURL);
@@ -314,6 +326,18 @@ public class MainActivity extends AppCompatActivity {
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         controller.hide(WindowInsetsCompat.Type.systemBars());
+        fullscreenBack.setEnabled(true);
+    }
+
+    // Leaves full screen from the app side (the back button): removes the view first, then tells the
+    // page with CustomViewCallback.onCustomViewHidden, which is "Invoked when the host application
+    // dismisses the custom view" (https://developer.android.com/reference/android/webkit/WebChromeClient.CustomViewCallback).
+    private void exitFullscreen() {
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        hideFullscreen();
+        if (callback != null) {
+            callback.onCustomViewHidden();
+        }
     }
 
     // Removes the full screen view and shows the WebView and the system bars again.
@@ -325,6 +349,7 @@ public class MainActivity extends AppCompatActivity {
         container.removeView(fullscreenView);
         fullscreenView = null;
         fullscreenCallback = null;
+        fullscreenBack.setEnabled(false);
         webView.setVisibility(View.VISIBLE);
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
                 .show(WindowInsetsCompat.Type.systemBars());
@@ -995,9 +1020,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        // The back button leaves full screen first. WebView then calls onHideCustomView.
-        if (fullscreenCallback != null) {
-            fullscreenCallback.onCustomViewHidden();
+        // Before Android 16 this method still receives back first, so leave full screen here too
+        // (fullscreenBack handles it on Android 16 and later).
+        if (fullscreenView != null) {
+            exitFullscreen();
             return;
         }
         if (webView != null && webView.canGoBack()) {
