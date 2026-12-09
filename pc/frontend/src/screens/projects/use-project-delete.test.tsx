@@ -75,9 +75,17 @@ describe("useProjectDelete の削除", () => {
   }> = [
     {
       name: "消せたら知らせて onDeleted を呼ぶ",
-      answer: null,
+      answer: { deleting: false },
       wantDeleted: ["deleted"],
       wantToasts: ["「線形代数」を削除しました"],
+      wantBlocked: false,
+      wantBanner: null,
+    },
+    {
+      name: "公開中だったので削除中になったら、動画を非公開にしてから消えることを知らせて onDeleted を呼ぶ",
+      answer: { deleting: true },
+      wantDeleted: ["deleted"],
+      wantToasts: ["「線形代数」を削除しています。YouTube の動画を非公開にし終えたら消えます"],
       wantBlocked: false,
       wantBanner: null,
     },
