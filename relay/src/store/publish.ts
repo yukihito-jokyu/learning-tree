@@ -1,5 +1,6 @@
 import type { HubResult } from "../hub";
 import type { PublicMap, PutMapRequest } from "../schemas/pc-publish";
+import { deletePassphraseAttempt, findPassphraseAttempt, insertPassphraseAttempt } from "./passphrase-attempts";
 import { deletePublicImage, insertPublicImage, listPublicImage } from "./public-images";
 import type { PublicMapSummaryRow } from "./public-maps";
 import { deletePublicMap, findPublicMap, insertPublicMap } from "./public-maps";
@@ -11,6 +12,8 @@ import { deletePublicMap, findPublicMap, insertPublicMap } from "./public-maps";
 // hub.ts が public-maps.ts を直に import しないよう、ここから書き出す
 export type { PublicMapSummaryRow };
 export { listPublicMap } from "./public-maps";
+// 公開ページの画像を取る（設計書「公開ページの画像を取る」）も1文で足りるので、同じくここから書き出す
+export { findPublicImage } from "./public-images";
 
 export type PutMapInput = { slug: string; pcId: string; request: PutMapRequest; now: number };
 export type PutImageInput = { slug: string; imageHash: string; bytes: ArrayBuffer; now: number };
@@ -76,6 +79,7 @@ export function deleteMapInTransaction(
   }
   deletePublicMap(sql, slug);
   deletePublicImage(sql, slug);
+  deletePassphraseAttempt(sql, slug);
   return { ok: true, value: {} };
 }
 
@@ -88,4 +92,96 @@ export function putImage(sql: SqlStorage, image: PutImageInput): void {
     bytes: image.bytes,
     created_at: image.now,
   });
+}
+
+// 合言葉の塩・反復回数・ハッシュ（PC が置いた passphrase_json。16進の小文字）
+export type StoredPassphrase = { salt: string; iterations: number; hash: string };
+
+// 見る人に渡す公開の情報（設計書「マップの情報を取る」）。合言葉の要るものは、照合に使う値と、この住所を止めているかを添える
+export type ViewerMap =
+  | { viewer: "link"; mapJson: string }
+  | { viewer: "passphrase"; mapJson: string; passphrase: StoredPassphrase; locked: boolean };
+
+// 照合の後の答え。WRONG_PASSPHRASE は間違えた、RATE_LIMITED は止めている
+export type PassphraseVerdict = "matched" | "WRONG_PASSPHRASE" | "RATE_LIMITED";
+
+// 5回目の間違いで、今 + 900000 ミリ秒まで止める（設計書「マップの情報を取る」の検査順と表 relay_passphrase_attempts）
+const maxFailedCount = 5;
+const lockMs = 900_000;
+
+// 止める期限の中か。期限と等しい時刻は期限切れにする（relay の rules 4.1）
+function isLocked(lockedUntil: number | null, now: number): boolean {
+  return lockedUntil !== null && now < lockedUntil;
+}
+
+function parsePassphrase(json: string | null): StoredPassphrase | undefined {
+  if (json === null) {
+    return undefined;
+  }
+  const value: unknown = JSON.parse(json);
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "salt" in value &&
+    typeof value.salt === "string" &&
+    "iterations" in value &&
+    typeof value.iterations === "number" &&
+    "hash" in value &&
+    typeof value.hash === "string"
+  ) {
+    return { salt: value.salt, iterations: value.iterations, hash: value.hash };
+  }
+  return undefined;
+}
+
+// slug の公開の情報を見る人の向けに取る。無ければ undefined。合言葉の値が読めなければ例外にする（hub.ts が FAILED にする）
+export function findViewerMap(sql: SqlStorage, slug: string, clientKey: string, now: number): ViewerMap | undefined {
+  const row = findPublicMap(sql, slug);
+  if (row === undefined) {
+    return undefined;
+  }
+  if (row.viewer === "link") {
+    return { viewer: "link", mapJson: row.map_json };
+  }
+  const passphrase = parsePassphrase(row.passphrase_json);
+  if (passphrase === undefined) {
+    throw new Error("passphrase_json を読めない");
+  }
+  const attempt = findPassphraseAttempt(sql, slug, clientKey);
+  return {
+    viewer: "passphrase",
+    mapJson: row.map_json,
+    passphrase,
+    locked: isLocked(attempt?.locked_until ?? null, now),
+  };
+}
+
+export type PassphraseAttemptInput = { slug: string; clientKey: string; matched: boolean; now: number };
+
+// 照合の結果を記録する。照合の間に別の要求が止めたかもしれないので、止めているかを読み直してから数える。
+// 正しければ行を消し、間違いなら数え、5回目で止める。期限を過ぎた行は0から数え直す
+export function recordPassphraseAttemptInTransaction(
+  sql: SqlStorage,
+  input: PassphraseAttemptInput,
+): PassphraseVerdict {
+  const { slug, clientKey, now } = input;
+  const row = findPassphraseAttempt(sql, slug, clientKey);
+  if (isLocked(row?.locked_until ?? null, now)) {
+    return "RATE_LIMITED";
+  }
+  if (input.matched) {
+    deletePassphraseAttempt(sql, slug, clientKey);
+    return "matched";
+  }
+  const restart = row === undefined || row.locked_until !== null;
+  const failedCount = restart ? 1 : row.failed_count + 1;
+  const locked = failedCount >= maxFailedCount;
+  insertPassphraseAttempt(sql, {
+    slug,
+    client_key: clientKey,
+    failed_count: failedCount,
+    locked_until: locked ? now + lockMs : null,
+    updated_at: now,
+  });
+  return locked ? "RATE_LIMITED" : "WRONG_PASSPHRASE";
 }

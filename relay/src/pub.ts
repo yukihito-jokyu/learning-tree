@@ -1,9 +1,100 @@
-import type { HubResult, PublicMapSummaryRow } from "./hub";
-import { errorResponse, jsonResponse } from "./http";
+import { clientKey, passphraseMatches } from "./auth";
+import type { HubResult, PublicMapSummaryRow, ViewerMap } from "./hub";
+import { errorResponse, fieldOf, imageResponse, jsonResponse, readJson } from "./http";
 import { logEvent } from "./log";
+import { imageHashSchema, slugSchema } from "./schemas/pc-publish";
+import { mapRequestSchema } from "./schemas/pub";
 
 // 応答は1MiB以下（設計書「公開中のプロジェクトの一覧を取る」の最大サイズ）
 const maxListBytes = 1_048_576;
+
+// 要求の本文は合言葉だけなので 1KiB までにする（作業役の案（人の確認待ち、#89））
+const maxMapRequestBytes = 1024;
+
+const mapPattern = new URLPattern({ pathname: "/pub/maps/:slug" });
+const imagePattern = new URLPattern({ pathname: "/pub/images/:slug/:image_hash" });
+
+// マップの答え。置いた map_json は PC が1MiB以下の本文で置いたものの一部なので、答えも1MiBを超えない（設計書の最大サイズ）
+function mapResponse(map: ViewerMap): Response {
+  const value: unknown = JSON.parse(map.mapJson);
+  return jsonResponse({ map: value });
+}
+
+// 合言葉の要るプロジェクトの照合（設計書「マップの情報を取る」の検査順の、合言葉の要否・止める期限・照合）。
+// 合言葉はログに残さない
+async function verifyPassphrase(
+  env: Env,
+  input: {
+    slug: string;
+    key: string;
+    passphrase: string | null | undefined;
+    map: Extract<ViewerMap, { viewer: "passphrase" }>;
+  },
+): Promise<Response> {
+  const { passphrase, map } = input;
+  if (passphrase === undefined || passphrase === null || passphrase === "") {
+    return errorResponse("PASSPHRASE_REQUIRED");
+  }
+  if (map.locked) {
+    logEvent({ type: "get_map", code: "RATE_LIMITED" });
+    return errorResponse("RATE_LIMITED");
+  }
+  const matched = await passphraseMatches(passphrase, map.passphrase);
+  const verdict = await env.RELAY.getByName(env.PC_ID).recordPassphraseAttempt({
+    slug: input.slug,
+    clientKey: input.key,
+    matched,
+    now: Date.now(),
+  });
+  if (verdict !== "matched") {
+    logEvent({ type: "get_map", code: verdict });
+    return errorResponse(verdict);
+  }
+  return mapResponse(map);
+}
+
+// POST /pub/maps/{slug}。検査順は設計書のとおり、slug の有無、合言葉の要否、見る人の住所の止める期限、合言葉の照合の順にする。
+// slug の形が違えば NOT_FOUND、本文の形が違えば（未知のキーを含む）間違いに数えずに INVALID_INPUT を返す
+async function handleGetMap(request: Request, env: Env, rawSlug: string): Promise<Response> {
+  const slug = slugSchema.safeParse(rawSlug);
+  if (!slug.success) {
+    return errorResponse("NOT_FOUND");
+  }
+  const read = await readJson(request, maxMapRequestBytes);
+  const parsed = mapRequestSchema.safeParse(read.tooLarge ? undefined : read.value);
+  if (!parsed.success) {
+    return errorResponse("INVALID_INPUT", { field: fieldOf(parsed.error) });
+  }
+  const key = await clientKey(request);
+  let result: HubResult<ViewerMap>;
+  try {
+    result = await env.RELAY.getByName(env.PC_ID).findViewerMap(slug.data, key, Date.now());
+  } catch {
+    result = { ok: false, code: "FAILED" };
+  }
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
+  if (result.value.viewer === "link") {
+    return mapResponse(result.value);
+  }
+  return verifyPassphrase(env, { slug: slug.data, key, passphrase: parsed.data.passphrase, map: result.value });
+}
+
+// GET /pub/images/{slug}/{image_hash}。検査順は設計書のとおり、slug とハッシュの形、行の有無の順で、どちらも NOT_FOUND にする。
+// ハッシュはマップを受け取った人だけが知るので、合言葉の照合を繰り返さない
+async function handleGetImage(env: Env, rawSlug: string, rawHash: string): Promise<Response> {
+  const slug = slugSchema.safeParse(rawSlug);
+  const imageHash = imageHashSchema.safeParse(rawHash);
+  if (!slug.success || !imageHash.success) {
+    return errorResponse("NOT_FOUND");
+  }
+  const result = await env.RELAY.getByName(env.PC_ID).findImage(slug.data, imageHash.data);
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
+  return imageResponse(result.value);
+}
 
 // GET /pub/projects。入力は無く、クエリの文字列は無視する。読めないとき・Durable Object に届かないとき・上限を超えるときは FAILED
 async function handleListProjects(env: Env): Promise<Response> {
@@ -27,12 +118,19 @@ async function handleListProjects(env: Env): Promise<Response> {
 
 export function handlePub(request: Request, env: Env): Response | Promise<Response> {
   const { pathname } = new URL(request.url);
+  const map = mapPattern.exec({ pathname });
+  if (map !== null && request.method === "POST") {
+    return handleGetMap(request, env, map.pathname.groups.slug ?? "");
+  }
+  const image = imagePattern.exec({ pathname });
+  if (image !== null && request.method === "GET") {
+    return handleGetImage(env, image.pathname.groups.slug ?? "", image.pathname.groups.image_hash ?? "");
+  }
   switch (`${request.method} ${pathname}`) {
     case "GET /pub/projects": {
       return handleListProjects(env);
     }
     default: {
-      // マップと画像（POST /pub/maps/{slug}・GET /pub/images/{slug}/{image_hash}）は #89 で足す
       return errorResponse("NOT_FOUND");
     }
   }
