@@ -349,8 +349,8 @@ flowchart TD
 
 ### 処理の流れ
 
-1. developとmainへのpushと、その2つへのプルリクエストで、検査の仕事（macOS）を動かす：道具を入れ、task setup、画面を作り、task check（lint・型・試験）を通す。
-2. mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、prod-configで公開の住所の設定を作り、wrangler-actionでwrangler deployを行う。秘密の値は渡さない。
+1. developへのpushとプルリクエストではci、mainへのpushではdeploy-productionが、検査の仕事（Ubuntu）を動かす：Nixで道具を入れ、pnpmの部品を入れ、task check（整形・lint・型・試験、画面の作成を含む）を通す。検査の仕事は2つのワークフローが同じ再利用ワークフロー（reusable-check）を呼ぶ。配備をciに入れないのは、プルリクエストで動くワークフローに配備の秘密の値を持たせないためである（作業役の案（人の確認待ち、#72））。
+2. mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、変数LT_PUBLIC_HOSTが空なら配備せずに止め、relayの版のwranglerでwrangler deploy --domain 公開の住所を行う（relay/wrangler.jsoncに公開の住所をcustom domainとして足す。配備の命令が書く設定と同じroutesになる）。wrangler-actionは使ってよい外のアクションの表に無いため使わず、設定のファイルも作らない（作業役の案（人の確認待ち、#72））。秘密の値は渡さない。手動の実行（workflow_dispatch）でもmain以外の枝からは配備しない（作業役の案（人の確認待ち、#72））。
 3. 同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。
 4. 取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためである。
 5. 配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmainより古い取り次ぎ役に戻さないためである。
@@ -366,8 +366,8 @@ flowchart TD
 ```mermaid
 flowchart TD
   n0["開始: リポジトリの秘密の値CLOUDFLARE_API_TOKENとCLOUDFLARE_ACCOUNT_ID、変数LT_PUBLIC_HOSTがある（表github_settings）。 …"]
-  n1["developとmainへのpushと、その2つへのプルリクエストで、検査の仕事（macOS）を動かす：道具を入れ、task setup、画面を作り、task check（lint・型・試験）…"]
-  n2["mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、prod-configで公開の住所の設定を作り、wrangler…"]
+  n1["developへのpushとプルリクエストではci、mainへのpushではdeploy-productionが、検査の仕事（Ubuntu）を動かす：Nixで道具を入れ、pnpmの部品を入れ、task check…"]
+  n2["mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、変数LT_PUBLIC_HOSTが空なら配備せずに止め、relayの版のwrangler…"]
   n3["同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。"]
   n4["取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためであ…"]
   n5["配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmain…"]
@@ -397,7 +397,7 @@ developでは検査だけ、mainでは検査が通ったときだけ配備する
 sequenceDiagram
   participant Dev as 開発者
   participant GH as GitHub
-  participant Chk as 検査の仕事 macOS
+  participant Chk as 検査の仕事 Ubuntu
   participant Dep as 配備の仕事 Ubuntu
   participant CF as Cloudflare
   Dev->>GH: developへpush
@@ -406,7 +406,7 @@ sequenceDiagram
   Dev->>GH: mainへmerge
   GH->>Chk: task check
   alt 検査が通った
-    GH->>Dep: 公開ページとprod-config
+    GH->>Dep: 公開ページと公開の住所
     Dep->>CF: wrangler deploy コードだけ
     CF-->>Dep: 新しい版
   else 検査が失敗した
