@@ -268,6 +268,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `paired` | relay → pc | なし（`hub.ts` の `pair` が確定の後に `sendPaired` で送る） | `message`（adapter/relay。`device_id`・`name` を読む。`typePaired`） | なし |
 | `hello_ok` の `devices` | relay → pc | なし（`hub.ts` が `listDevice` から組む） | `knownDevice`・`syncInputs`（adapter/relay。人が決めた（2026-12-09、PR #254 の質問で答えた）） | なし |
 | `revoke_device`・`device_revoked` | pc → relay → pc | `revokeDeviceSchema`・`RevokeDevice`（`schemas/pc.ts`）・`revokeDevice`（`store/pairing.ts`。外して device_revoked の1通を返す）・`updateDevice`（`store/devices.ts`） | `revokeDevice`・`typeRevokeDevice`・`typeDeviceRevoked`・`Client.RevokeDevice`（adapter/relay） | 1通の名前は設計書のまま。ほかは人が決めた（2026-12-09、PR #258 の質問で答えた） |
+| `POST /api/op` | mobile → relay | `handleOp`・`maxOpBytes`・`pairedDeviceId`（`api.ts`）・`opNames`・`opRequestSchema`・`OpRequest`（`schemas/api.ts`）・`rejectedResponse`（`http.ts`）・`PcRelay.sendOp`・`PcRelay.isPcConnected`・`PcRelay.pairedDeviceId`・`opTimeoutMs` | `relay.Client.ListProjects`・`ListVideos`・`op`・`opRequest`・`opResponse`・`opEndpoint`・`maxOpBytes`（mobile の adapter/relay） | なし |
+| `op`・`op_result` | relay → pc → relay | `opResultSchema`（`schemas/pc.ts`）・`OpWaits`・`OpInput`・`OpAnswer`（`op-waits.ts`） | `relay.Client.serveOp`・`Ops`・`opMessage`・`opHandlers`・`answerOp`・`rejectedAnswer`（adapter/relay の `op.go`） | なし |
 
 ### 2.5 知らせ
 
@@ -698,3 +700,20 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `PublishRequestRepository`（`ListOpenYouTubeByProject`・`ListByRun`・`AdoptRequests`）・`YouTubeUploadRepository.ListUnlistedByProject`・`stopRequests`・`enqueueStopHides`・`stopHideRecords`・`PublicationWorker.advanceStopping`・`finishStopping`・`deletePublicMap`（usecase の関数）・`deleteFailedNotice`・sqlite の `selectRequests`・`selectUploads` | 公開をやめるときに片付ける YouTube の依頼と run の依頼を読む・移す記録、プロジェクトの限定公開のアップロード、前の run の依頼の片付け、非公開にする依頼を足す処理、処理役の公開をやめている間の進め方、公開の処理役とプロジェクトの削除が共に使う取り次ぎ役の公開の情報の削除、消せなかったときの知らせ、同じ列を読む SQL の共通の部分 | 人が決めた（2026-12-09、PR #257 の質問で答えた） |
 | `ErrPublicMapUnauthorized`・`unauthorizedNotice`・`PublicationWorker.enqueueMissingHides`・`stillStopping`・`adoptOutsideHides`・`outsideHide` | 取り次ぎ役が PC の鍵が合わないと断ったこととその知らせ、公開をやめている間に足りない非公開にする依頼を DELETE より先に足す処理、読み直してまだ同じ run で公開をやめているか、run の外の待ちか作成中の非公開にする依頼を run に移す処理とその判定 | PR #257 の見直しの直しで足した名前。人が決めた（2026-12-09、PR #257 の質問で答えた） |
 | `PublicationOutput.StopStalled`（`PublicationResponse.stopStalled`）・`PublicationUsecase.stopStalled`・`PublicationWorker.stopHideRecords` | 公開をやめている run に取り消しか失敗の依頼があり、「公開をやめる」でやり直さないとやめ終えないか、それを数える処理、処理役が非公開にする依頼を足すときの記録 | PR #257 の2回目の見直しの直しで足した名前。人が決めた（2026-12-09、PR #257 の質問で答えた） |
+
+### 2.22 スマホでプロジェクトと動画を見る
+
+全て作業役の案（人の確認待ち、#78）。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `store/pairing.ts` の `pairedDeviceId`・`PcRelay.pairedDeviceId`・`api.ts` の `pairedDeviceId`・`handleOp`・`handlePush` | relay の、スマホの鍵から paired の device_id を引く処理（PC へ送る `op` の `device_id` に使う）と、`/api/op`・`/api/push` の窓口。2.19 の人が決めた名前のうち `isPairedToken`・`PcRelay.isPairedDevice`・`handleDeviceEndpoint` をこれらに置き換えた。`/api/op` は鍵が合った後も検査を続けて PC へ渡し、`/api/push` は #82 まで NOT_FOUND のまま | relay rules 4.2 の形 |
+| `OpWaits`（`send`・`answer`・`endSocket`）・`op-waits.ts`・`migrations.ts` の `migrate`（hub.ts から移した）・`store/publish.ts`（`staleMapRevision`・`putMapInTransaction`・`deleteMapInTransaction`・`putImage`・`PutMapInput`・`PutImageInput`。hub.ts の公開の情報の処理を移した） | relay の、op を PC へ送って答えを待つ処理と、hub.ts を oxlint の max-lines 300・max-dependencies 10 に収めるために外へ出した処理 | `store/publish.ts` は `store/pairing.ts` の形（表をまたぐ処理） |
+| `PC_OFFLINE`（503）・`RESULT_UNKNOWN`（504）・`op_result` の `outcome`（`success`・`rejected`・`unauthorized`） | relay の答えのコードと、PC の答えの種類 | コードと応答の名前は設計書のまま。`outcome` の名前は設計書の応答名から |
+| pc の `DeviceUsecase.Authorize`・`AuthorizeDeviceInput`、adapter/relay の `deviceAuthorizer`・`projectLister`・`videoLister`・`listPage`・`pageOf`・`readPayload`・`readString`・`readCursor`・`projectItem`・`videoItem`・`listProjects`・`listVideos`・`treeOrder`・`newVideoItem`・`opPageSize`・`NewClient(httpClient, devices, ops)` | pc の、op の device_id がつないだスマホかの確かめと、list_projects・list_videos の答え | 1.3 の形と 1.7 の振り分け |
+| mobile の `device.ErrUnauthorized`・`usecase.ErrPCOffline`・`ErrResultUnknown`・`RejectedError`・`DeviceStore.Delete`・`PCClient`（`ListProjects`・`ListVideos`）・`ListProjectsParams`・`ListProjectsResult`・`ProjectSummary`・`ListVideosParams`・`ListVideosResult`・`VideoSummary`・`ProjectUsecase`（`List`）・`ProjectOutput`・`ProjectListOutput`・`VideoUsecase`（`List`）・`ListVideoInput`・`VideoOutput`・`VideoListOutput`・`forgetIfUnauthorized`・`readAllPages`、adapter/keystore の `Store.Delete` | mobile の domain と usecase の、PC の記録を読む処理。鍵を断られたらつなぎ込みを消す | mobile rules 2・5.3 と 1.3 の形 |
+| mobile の adapter/wails の `ProjectService`（`List`）・`ProjectResponse`・`ProjectListResponse`・`VideoService`（`List`）・`ListVideoRequest`・`VideoResponse`・`VideoListResponse`、main の `opTimeout`（20秒） | mobile の、画面から呼ぶ操作。PC への操作は取り次ぎ役の待ち（15秒）より長く待つ | 4.2 の形 |
+| `DEVICE_NOT_PAIRED`・`UNAUTHORIZED`・`PC_OFFLINE`・`RESULT_UNKNOWN` | mobile の画面に返すコード（`device.ErrNotPaired`・`device.ErrUnauthorized`・`usecase.ErrPCOffline`・`usecase.ErrResultUnknown`）。PC が断ったコードはそのまま返す | `DEVICE_NOT_PAIRED` は 1.4 の `<集約>_<理由>` の形。ほかは設計書のまま |
+| web/ui の `TabBar`・`TabBarItem`（`tab-bar.tsx`）・`Header`（`header.tsx`）・`YouTubePlayer`（`player/youtube-player.tsx`）・`CornerDownRightIcon`・`ListRow` の `aside` と省ける `icon` | 晴天の TabBar と Header、YouTube の再生の枠、派生の行の印 | 部品の名前は晴天の rules 3.3 のまま |
+| mobile の画面の `ProjectsScreen`・`ProjectScreen`・`VideoScreen`・`LoadError`・`opensSettings`・`RowLink`・`TabLink`・`videoMeta`・`projectKeys`（`["project"]`）・`projectListQueryOptions`・`videoKeys`（`["video"]`）・`videoListQueryOptions`、住所の `/projects`・`/projects/$projectId`・`/projects/$projectId/videos/$videoId` | mobile の画面のプロジェクトの一覧、プロジェクトの動画の一覧、動画の画面 | 「PCとつながっていません」はデザインの PhoneRequest2.dc.html のまま |
+

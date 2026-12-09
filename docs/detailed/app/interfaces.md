@@ -1282,7 +1282,7 @@ sequenceDiagram
 | 呼出し先 | 取り次ぎ役を通したPCの中核 |
 | 通信経路 | HTTPS（POST /api/op）をスマホから取り次ぎ役へ、取り次ぎ役からPCへは「取り次ぎ役との常時の接続（PC）」のtype=opとop_result。Authorizationでスマホの鍵を送る。 公開の住所の/api/で受ける（「住所と経路で静的ファイルと窓口に振り分ける」）。 |
 | 入力と制約 | opと中身を送る。作成のopではclient_request_idが要る。 |
-| 出力 | PCの答えをそのまま返す。 |
+| 出力 | PCの答えをそのまま返す。 成功は200で{result}、断りは409で{code, detail}の本文にする。取り次ぎ役からPCへは{type:"op", id, device_id, op, payload, client_request_id}を送り、PCは{type:"op_result", id, outcome, …}で答える。outcomeはsuccess（result）・rejected（codeとdetail）・unauthorized（スマホの鍵がpairedでない）の3つ。list_projectsの答えは{items:[{id, name, description}], next_cursor}で、最近開いた順。list_videosのpayloadは{project_id}で、答えは{items:[{id, title, state, parent_video_id, cut_time_ms, term, duration_ms, depth, failed, youtube_video_id}], next_cursor}で、親の下に派生が作った順に続く順（depthは元の動画を0とする）。どちらも1回に100件までで、続きはpayloadのcursorにnext_cursorを入れて読む。PCがまだ受けないop（#77・#79などで足す）は、PCがINVALID_INPUT（detailのfield=op）で断る。スマホはこの待ち（15秒）より長く20秒待つ（作業役の案（人の確認待ち、#78））。 |
 | エラーと終了値 | HTTPの状態値とともに返す：成功は200、INVALID_INPUTは400（{code, field}）、UNAUTHORIZEDは401、PCの境界が断ったときは409（rejectedのcodeとdetail）、PC_OFFLINEは503、RESULT_UNKNOWNは504。答えがJSONでないとき（Cloudflareの枠の切れなど）は、スマホは「取り次ぎ役が答えません。しばらくしてからもう一度試してください」と示す。 |
 | 最大サイズ | 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
 | 検査順 | スマホの鍵（取り次ぎ役）、PCがconnectedか、opの形、スマホの鍵（PC）、作成のAIの接続（create_request・retry_request・save_fix）、opごとのPCの境界の検査、の順とする。 |
