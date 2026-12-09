@@ -18,6 +18,7 @@ pc/
     adapter/relay/              取り次ぎ役への WebSocket
     adapter/youtube/            YouTube Data API
     adapter/keyring/            資格情報の保管（go-keyring）
+    adapter/wrangler/           配備の命令が使う wrangler（取り込みと配備）。dist/ は task build:deploy が作る
     adapter/folder/             OS のフォルダを調べる（既存か・書き込めるか）
     adapter/voicevox/           学習者が起動した VOICEVOX ENGINE への HTTP
     infra/                      設定・ログ・保存先
@@ -36,10 +37,10 @@ pc/
 - 子のプロセス（作成の AI・motion-deck・local-tts・FFmpeg）は adapter の中でだけ `exec.CommandContext` で起動する
 - 外への呼び出し（作成の AI・YouTube・取り次ぎ役）は、記録をコミットした後に行う
 
-## 作成の AI の接続の部品（adapter/acp/agents）
+## 作成の AI の接続の部品（adapter/acp/agents）と配備の命令の wrangler（adapter/wrangler/npm）
 
-- 直下の AGENTS.md の「部品は pnpm で入れる」の例外。接続の部品は、学習者の PC で node に付く npm の `npm ci` で取り込む（学習者の PC には pnpm が無い）。そのため `adapter/acp/agents` は pnpm の workspace の外に置き、`package.json` と npm の `package-lock.json` で版を固定する
-- 版はぴったり固定する。公開から7日未満の版を入れない決まりは pnpm の `minimumReleaseAge` が効かないので、lock を作る手順で守る。lock は `adapter/acp/agents` で `npm install --before=<7日前の日付>`（例：`--before=2026-11-29`）で作り、間接の部品も7日より前に公開された版にする
+- 直下の AGENTS.md の「部品は pnpm で入れる」の例外。配備の命令の wrangler も同じ形で取り込む（人が決めた（2026-12-09、#69 の質問で答えた））。接続の部品は、学習者の PC で node に付く npm の `npm ci` で取り込む（学習者の PC には pnpm が無い）。そのため `adapter/acp/agents` は pnpm の workspace の外に置き、`package.json` と npm の `package-lock.json` で版を固定する
+- 版はぴったり固定する。公開から7日未満の版を入れない決まりは pnpm の `minimumReleaseAge` が効かないので、lock を作る手順で守る。lock は `adapter/acp/agents`（wrangler は `adapter/wrangler/npm`。版は relay と同じにそろえる）で `npm install --before=<7日前の日付>`（例：`--before=2026-11-29`）で作り、間接の部品も7日より前に公開された版にする
 
 ## アプリの記録（SQLite）
 

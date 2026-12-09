@@ -39,7 +39,7 @@ description: 取り次ぎ役（relay/。Cloudflare Workers と Durable Objects�
 |---|---|
 | 初めてテストを書く（rules 11.2 の lint の上書き） | rules 11.2 の手順をそのとおり行う |
 | FCM を初めて書く（patterns 6） | Firebase の公式の資料で送り方を確かめ、根拠の URL を書く |
-| 配備の命令を作る（rules 13） | 依頼されたときだけ作る。実際の配備は lt-mode の「必ず止まって聞く」に当たる |
+| 配備の命令を直す（rules 13） | PC アプリの命令なので pc-implement で直す。実際の配備は lt-mode の「必ず止まって聞く」に当たる |
 | 経路・項目・コードが設計書にない | 既定値が無いので筋のよい案を選び、PC・スマホ・公開ページの側も同じ名前にする |
 | naming.md の規則で作れない名前 | 既定値が無いので naming.md に沿う筋のよい案を選ぶ |
 
