@@ -12,7 +12,8 @@
     "./components/*": "./src/components/*.tsx",
     "./icons/*": "./src/icons/*.tsx",
     "./icons/app-icon.svg": "./src/icons/app-icon.svg",
-    "./map/*": "./src/map/*.tsx"
+    "./map/*": "./src/map/*.tsx",
+    "./player/*": "./src/player/*.tsx"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
