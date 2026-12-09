@@ -41,11 +41,11 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose }: PairingCo
       <>
         <div className="flex flex-col items-center gap-1.5 rounded-lg bg-background p-4.5">
           <span className="text-title font-bold tracking-widest">{formatPairingCode(view.code)}</span>
-          <span className="text-label text-muted-foreground">あと{view.minutesLeft}分で切れます</span>
+          <span className="text-label text-muted-foreground">あと{view.minutesLeft}分で切れます。</span>
         </div>
         <p className="flex items-center gap-2 text-label text-muted-foreground">
           <LoaderCircleIcon className="size-4.5 motion-safe:animate-spin" />
-          スマホからの入力を待っています
+          スマホからの入力を待っています。
         </p>
       </>
     );
