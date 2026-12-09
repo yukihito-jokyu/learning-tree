@@ -83,12 +83,6 @@ func failedNotice(name string) string {
 	return fmt.Sprintf("「%s」の公開の情報を取り次ぎ役に置けませんでした。取り次ぎ役につながったら続けます。", name)
 }
 
-// staleNotice は、取り次ぎ役により新しい公開の情報があったときに学習者に知らせる文（設計書の「公開の情報を置く・消す」の stale の
-// 「原因をログに残す」）。消してから置き直す（作業役の案（人の確認待ち、#86））。
-func staleNotice(name string) string {
-	return fmt.Sprintf("「%s」の公開ページに、より新しい情報がありました。消してから置き直します。", name)
-}
-
 // Advance は、公開の処理を後で進めるよう頼んで、すぐ戻る。何度呼んでも、まだ見ていない頼みは1つにまとめる。
 func (w *PublicationWorker) Advance() {
 	select {
@@ -158,7 +152,7 @@ func (w *PublicationWorker) AdvanceAll(ctx context.Context) error {
 
 // advanceOne は、pub の run の依頼が全て完了していれば、載せる動画の画像と公開の情報を置き、置けたら1つのトランザクションで
 // 公開中にして最後に反映した動画の一覧を置き換える。完了していない依頼があれば何もしない（失敗はもう一度試す、取り消しは
-// もう一度「公開する」「反映する」を押すのを待つ）。取り次ぎ役により新しい公開の情報があれば（stale）、知らせてから消して置き直す。
+// もう一度「公開する」「反映する」を押すのを待つ）。取り次ぎ役により新しい公開の情報があれば（stale）、答えの今の版の次の版で置き直す。
 func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Publication) error {
 	done, err := w.runDone(ctx, pub.RunID())
 	if err != nil || !done {
@@ -171,12 +165,6 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 	}
 
 	revision, err := putPublicMap(ctx, w.clients, in)
-	if errors.Is(err, ErrPublicMapStale) {
-		w.notice(ctx, pub.ProjectID(), staleNotice(in.proj.Name()), err)
-
-		revision, err = w.replaceStale(ctx, in)
-	}
-
 	if err != nil {
 		return err
 	}
@@ -201,23 +189,6 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 	}
 
 	return nil
-}
-
-// replaceStale は、取り次ぎ役により新しい公開の情報があったときに、取り次ぎ役が受ける最大の版でそれを消してから、画像と公開の
-// 情報を置き直す。取り次ぎ役がより新しい版を持つのは、置けた答えが届かずに記録の版が遅れたときか、PC の記録を前の写しに戻した
-// ときで、そのままでは公開の処理が進まず、学習者が抜け出せないため（作業役の案（人の確認待ち、#86））。消した行は版を持たないので、
-// 置き直しは記録の次の版で受けられる。置き直す間は、公開ページが一時的に開けない。
-func (w *PublicationWorker) replaceStale(ctx context.Context, in publicMapInput) (int64, error) {
-	cred, err := w.clients.Credentials.FindRelay(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("find relay credential: %w", err)
-	}
-
-	if err = w.clients.Maps.DeleteMap(ctx, cred, in.pub.Slug(), maxPublicMapRevision); err != nil {
-		return 0, fmt.Errorf("delete stale public map: %w", err)
-	}
-
-	return putPublicMap(ctx, w.clients, in)
 }
 
 // report は、公開を進めた結果を残す。進められなければ、その理由を、置けたときから後でまだ知らせていなければ知らせる。

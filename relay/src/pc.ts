@@ -21,7 +21,10 @@ const imagePattern = new URLPattern({ pathname: "/pc/images/:slug/:image_hash" }
 
 function hubResponse<T>(result: HubResult<T>): Response {
   if (!result.ok) {
-    return errorResponse(result.code, result.field === undefined ? {} : { field: result.field });
+    return errorResponse(result.code, {
+      ...(result.field === undefined ? {} : { field: result.field }),
+      ...(result.revision === undefined ? {} : { revision: result.revision }),
+    });
   }
   return jsonResponse(result.value);
 }
@@ -65,8 +68,9 @@ async function handlePutMap(request: Request, env: Env, rawSlug: string): Promis
   const parsed = putMapRequestSchema.safeParse(body);
   if (!parsed.success) {
     // 項目が違っても、より新しい revision があれば STALE を先に返す（検査順）
-    if (await hub.isStale(slug.data, revision.data.revision)) {
-      return errorResponse("STALE");
+    const stale = await hub.staleRevision(slug.data, revision.data.revision);
+    if (stale !== undefined) {
+      return errorResponse("STALE", { revision: stale });
     }
     return errorResponse("FAILED", { field: fieldOf(parsed.error) });
   }

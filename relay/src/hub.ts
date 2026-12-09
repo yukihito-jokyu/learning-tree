@@ -35,7 +35,8 @@ const uint32Range = 0x1_00_00_00_00;
 const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
 
 // 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
-export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string };
+// STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
+export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
 // 接続ごとの値。休止で消えないように serializeAttachment に置く
 type Attachment = { hello: boolean };
@@ -169,10 +170,10 @@ export class PcRelay extends DurableObject<Env> {
     }
   }
 
-  // 置いてある公開の情報より古い revision か（設計書「公開の情報を置く・消す」の検査順の revision の大小）
-  isStale(slug: string, revision: number): boolean {
+  // 置いてある公開の情報より古い revision なら、置いてある revision を返す（設計書「公開の情報を置く・消す」の検査順の revision の大小）
+  staleRevision(slug: string, revision: number): number | undefined {
     const row = findPublicMap(this.ctx.storage.sql, slug);
-    return row !== undefined && row.revision > revision;
+    return row !== undefined && row.revision > revision ? row.revision : undefined;
   }
 
   // 公開の情報の全体を置き換える。同じ revision の再送は同じ結果にし、古い revision は STALE で無視する。
@@ -182,7 +183,7 @@ export class PcRelay extends DurableObject<Env> {
     return this.ctx.storage.transactionSync((): HubResult<{ revision: number }> => {
       const row = findPublicMap(sql, slug);
       if (row !== undefined && row.revision > input.revision) {
-        return { ok: false, code: "STALE" };
+        return { ok: false, code: "STALE", revision: row.revision };
       }
       const stored = new Set(listPublicImage(sql, slug));
       const wanted = imageHashesOf(input.map);
@@ -213,7 +214,7 @@ export class PcRelay extends DurableObject<Env> {
     return this.ctx.storage.transactionSync((): HubResult<Record<string, never>> => {
       const row = findPublicMap(sql, slug);
       if (row !== undefined && row.revision > revision) {
-        return { ok: false, code: "STALE" };
+        return { ok: false, code: "STALE", revision: row.revision };
       }
       deletePublicMap(sql, slug);
       deletePublicImage(sql, slug);

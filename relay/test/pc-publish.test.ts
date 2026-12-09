@@ -78,12 +78,12 @@ describe("PUT /pc/maps/{slug}", () => {
     expect([await first.json(), await second.json()]).toStrictEqual([{ revision: 1 }, { revision: 1 }]);
   });
 
-  it("置いてある revision より古ければ STALE で無視する", async () => {
+  it("置いてある revision より古ければ STALE で無視し、置いてある revision を返す", async () => {
     const slug = newSlug();
     expect((await putMap(slug, mapBody(2))).status).toBe(200);
     const response = await putMap(slug, mapBody(1));
     expect(response.status).toBe(409);
-    expect(await response.json()).toStrictEqual({ code: "STALE" });
+    expect(await response.json()).toStrictEqual({ code: "STALE", revision: 2 });
   });
 
   it.each([
@@ -162,7 +162,7 @@ describe("PUT /pc/maps/{slug}", () => {
     const slug = newSlug();
     expect((await putMap(slug, mapBody(3))).status).toBe(200);
     const response = await putMap(slug, { ...mapBody(2), extra: 1 });
-    expect(await response.json()).toStrictEqual({ code: "STALE" });
+    expect(await response.json()).toStrictEqual({ code: "STALE", revision: 3 });
   });
 
   it("合言葉の要る公開の情報を置ける", async () => {
@@ -231,7 +231,7 @@ describe("DELETE /pc/maps/{slug}", () => {
       want: { code: "FAILED", field: "revision" },
     },
     ...["", "0x10", "1e2", "%201", "01", "-1", "1.5", "99999999999999999999"].map((revision) => ({
-      name: `revision が十進の正の整数でない（${revision}）`,
+      name: `revision が十進の0以上の整数でない（${revision}）`,
       slug: "abcdefghijkl",
       revision,
       wantStatus: 400,
@@ -243,7 +243,7 @@ describe("DELETE /pc/maps/{slug}", () => {
     expect(await response.json()).toStrictEqual(want);
   });
 
-  it("取り次ぎ役が受ける最大の revision（2^53−1）で消せる", async () => {
+  it("受ける revision の上限（2^53−1）でも消せる", async () => {
     const slug = newSlug();
     expect((await putMap(slug, mapBody(1))).status).toBe(200);
     const response = await deleteMap(slug, String(Number.MAX_SAFE_INTEGER));
@@ -251,10 +251,10 @@ describe("DELETE /pc/maps/{slug}", () => {
     expect(await (await putMap(slug, mapBody(1))).json()).toStrictEqual({ revision: 1 });
   });
 
-  it("置いてある revision より古い削除は STALE で無視する", async () => {
+  it("置いてある revision より古い削除は STALE で無視し、置いてある revision を返す", async () => {
     const slug = newSlug();
     await putMap(slug, mapBody(5));
-    expect(await (await deleteMap(slug, "4")).json()).toStrictEqual({ code: "STALE" });
+    expect(await (await deleteMap(slug, "4")).json()).toStrictEqual({ code: "STALE", revision: 5 });
     expect((await putMap(slug, mapBody(5))).status).toBe(200);
   });
 });

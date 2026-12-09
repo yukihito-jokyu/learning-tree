@@ -19,15 +19,16 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		states    []request.State // run の依頼の状態
-		putErr    error
-		putStale  int // 取り次ぎ役が PUT に STALE を返す回数
-		wantState publication.State
-		wantMaps  int
-		wantErr   bool
-		// wantDeleted は DeleteMap に渡した revision、wantNotices は学習者に知らせた文
-		wantDeleted []int64
+		name     string
+		states   []request.State // run の依頼の状態
+		putErr   error
+		putStale int // 取り次ぎ役が PUT に STALE を返す回数（STALE の答えの今の版は 5）
+		// wantRevision は置けた公開の情報の版（0 なら 1）
+		wantRevision int64
+		wantState    publication.State
+		wantMaps     int
+		wantErr      bool
+		// wantNotices は学習者に知らせた文
 		wantNotices []string
 	}{
 		{
@@ -42,20 +43,19 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			states: []request.State{request.StateDone, request.StateFailed}, wantState: publication.StatePreparing,
 		},
 		{
-			name:   "取り次ぎ役により新しい公開の情報があれば、知らせてから最大の版で消し、置き直して公開中にする",
+			name:   "取り次ぎ役により新しい公開の情報があれば、答えの今の版の次の版で置き直して公開中にする",
 			states: []request.State{request.StateDone}, putStale: 1, wantState: publication.StatePublished, wantMaps: 1,
-			wantDeleted: []int64{maxPublicMapRevision}, wantNotices: []string{staleNotice("Go")},
+			wantRevision: 6,
 		},
 		{
-			name: "消して置き直しても STALE なら、準備中のままエラーを返す",
+			name: "置き直しても STALE なら、準備中のままエラーを返して知らせる",
 			states: []request.State{
 				request.StateDone,
 			},
-			putErr:      ErrPublicMapStale,
+			putStale:    2,
 			wantState:   publication.StatePreparing,
 			wantErr:     true,
-			wantDeleted: []int64{maxPublicMapRevision},
-			wantNotices: []string{staleNotice("Go"), failedNotice("Go")},
+			wantNotices: []string{failedNotice("Go")},
 		},
 		{
 			name: "公開の情報を置けなければ準備中のままエラーを返し、知らせる", states: []request.State{request.StateDone},
@@ -72,7 +72,7 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
 			f.addRunRequests("run-1", tt.states)
 
-			maps := &fakePublicMapClient{putErr: tt.putErr, putStale: tt.putStale}
+			maps := &fakePublicMapClient{putErr: tt.putErr, putStale: tt.putStale, staleAt: 5}
 			w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
 
 			err := w.AdvanceAll(t.Context())
@@ -92,10 +92,10 @@ func TestPublicationWorker_AdvanceAll(t *testing.T) {
 			}
 
 			if tt.wantMaps > 0 {
-				checkReflected(t, maps, pub, f)
+				checkReflected(t, maps, pub, f, max(tt.wantRevision, 1))
 			}
 
-			checkWorkerNotices(t, maps, f.notifier, tt.wantDeleted, tt.wantNotices)
+			checkWorkerNotices(t, maps, f.notifier, tt.wantNotices)
 		})
 	}
 }
@@ -222,33 +222,35 @@ func newImagesOf(p *project.Project, videos []*video.Video) *fakeImageClient {
 }
 
 // checkReflected は、限定公開で上げた動画だけを、次の版で、撮ってある画像のハッシュを付けて載せ、公開中にしたことを確かめる。
-func checkReflected(t *testing.T, maps *fakePublicMapClient, pub *publication.Publication, f *publishFixture) {
+func checkReflected(
+	t *testing.T, maps *fakePublicMapClient, pub *publication.Publication, f *publishFixture, revision int64,
+) {
 	t.Helper()
 
 	m := maps.maps[0]
-	if m.Revision != 1 || len(m.Videos) != 1 || m.Videos[0].ID != f.uploaded.ID() ||
+	if m.Revision != revision || len(m.Videos) != 1 || m.Videos[0].ID != f.uploaded.ID() ||
 		m.Videos[0].YouTubeVideoID != "uploaded0001" || m.Videos[0].StartImageHash == "" {
-		t.Errorf("公開の情報 = %+v, want 版 1 で上げた動画1本と始まりの画像", m)
+		t.Errorf("公開の情報 = %+v, want 版 %d で上げた動画1本と始まりの画像", m, revision)
 	}
 
-	if pub.MapRevision() != 1 || !pub.LastReflectedAt().Equal(publishNow) || maps.images == 0 {
-		t.Errorf("版 = %d・反映した時刻 = %v・画像 %d 枚, want 1・%v・1枚以上",
-			pub.MapRevision(), pub.LastReflectedAt(), maps.images, publishNow)
+	if pub.MapRevision() != revision || !pub.LastReflectedAt().Equal(publishNow) || maps.images == 0 {
+		t.Errorf("版 = %d・反映した時刻 = %v・画像 %d 枚, want %d・%v・1枚以上",
+			pub.MapRevision(), pub.LastReflectedAt(), maps.images, revision, publishNow)
 	}
 }
 
-// checkWorkerNotices は、DeleteMap に渡した revision と、学習者に知らせた文を確かめる。
+// checkWorkerNotices は、公開の情報を消していないことと、学習者に知らせた文を確かめる。
 func checkWorkerNotices(
 	t *testing.T,
 	maps *fakePublicMapClient,
 	notifier *fakePublicationNotifier,
-	wantDeleted []int64,
 	wantNotices []string,
 ) {
 	t.Helper()
 
-	if !slices.Equal(maps.deleted, wantDeleted) || !slices.Equal(notifier.notices, wantNotices) {
-		t.Errorf("消した版 = %v・知らせ = %q, want %v・%q", maps.deleted, notifier.notices, wantDeleted, wantNotices)
+	// STALE でも公開の情報を消さずに、次の版で置き直す
+	if len(maps.deleted) != 0 || !slices.Equal(notifier.notices, wantNotices) {
+		t.Errorf("消した版 = %v・知らせ = %q, want 消さない・%q", maps.deleted, notifier.notices, wantNotices)
 	}
 }
 

@@ -189,7 +189,7 @@ func (c *Cleanup) hideUploads(ctx context.Context, videos []*video.Video) (int, 
 // unpublish は、プロジェクト p が取り次ぎ役に公開の情報を置いていて（公開中か反映中）、最後に反映した一覧に removed の動画が
 // あれば、それらを外した公開の情報を、反映を待たずに revision を1増やして置き直し、最後に反映した一覧からも外す。
 // 残す動画の題と YouTube の動画は反映したときのまま、切り出し元・長さ・画像は今の記録から作る。削除済みの動画は載せない。
-// 取り次ぎ役により新しい公開の情報があれば（stale）、置き直さずに消してよい（新しい公開の情報は、消す動画を載せていない）。
+// 取り次ぎ役により新しい公開の情報があれば（stale）、答えの今の版の次の版で置き直す。
 func (c *Cleanup) unpublish(ctx context.Context, p *project.Project, removed []*video.Video) error {
 	pub, err := c.records.Publishing.Publications.FindByProject(ctx, p.ID())
 	if errors.Is(err, publication.ErrNotFound) {
@@ -223,10 +223,6 @@ func (c *Cleanup) unpublish(ctx context.Context, p *project.Project, removed []*
 	revision, err := putPublicMap(ctx, c.records.Publishing.Maps, publicMapInput{
 		pub: pub, proj: p, videos: videos, entries: keptEntries(kept, videos),
 	})
-	if errors.Is(err, ErrPublicMapStale) {
-		return nil
-	}
-
 	if err != nil {
 		return err
 	}

@@ -268,8 +268,9 @@ type fakePublicMapClient struct {
 	// entered と release を設定すると、1回目の PutMap は entered を閉じてから release を待つ（並んだ流れを止めて見るため）
 	entered, release chan struct{}
 	blocked          bool
-	deleteStale      int    // DeleteMap が先にこの回数だけ ErrPublicMapStale を返す
-	putStale         int    // PutMap が先にこの回数だけ ErrPublicMapStale を返す
+	deleteStale      int    // DeleteMap が先にこの回数だけ STALE を返す
+	putStale         int    // PutMap が先にこの回数だけ STALE を返す
+	staleAt          int64  // STALE の答えに入れる、取り次ぎ役の今の revision
 	onDelete         func() // 設定すると DeleteMap が消した後に呼ぶ（消している間に記録が変わるのを見るため）
 }
 
@@ -312,7 +313,7 @@ func (c *fakePublicMapClient) PutMap(
 	if c.putStale > 0 {
 		c.putStale--
 
-		return ErrPublicMapStale
+		return &PublicMapStaleError{Revision: c.staleAt}
 	}
 
 	c.maps = append(c.maps, m)
@@ -335,7 +336,7 @@ func (c *fakePublicMapClient) DeleteMap(
 	if c.deleteStale > 0 {
 		c.deleteStale--
 
-		return ErrPublicMapStale
+		return &PublicMapStaleError{Revision: c.staleAt}
 	}
 
 	if c.onDelete != nil {

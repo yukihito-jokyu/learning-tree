@@ -34,13 +34,15 @@ func TestPublicMapClient_Answers(t *testing.T) {
 		status  int
 		answer  string
 		wantErr error
+		// wantRevision は、STALE の答えから読んだ取り次ぎ役の今の revision
+		wantRevision int64
 	}{
 		{name: "200 は成功", status: http.StatusOK, answer: `{"revision":1}`},
 		{
-			name:    "409 の STALE は ErrPublicMapStale",
+			name:    "409 の STALE は、取り次ぎ役の今の revision を持つ ErrPublicMapStale",
 			status:  http.StatusConflict,
-			answer:  `{"code":"STALE"}`,
-			wantErr: usecase.ErrPublicMapStale,
+			answer:  `{"code":"STALE","revision":7}`,
+			wantErr: usecase.ErrPublicMapStale, wantRevision: 7,
 		},
 		{
 			name:    "400 の FAILED は失敗",
@@ -67,6 +69,11 @@ func TestPublicMapClient_Answers(t *testing.T) {
 			err := c.PutMap(t.Context(), cred, testSlug, usecase.PublicMap{Revision: 1, Viewer: publication.ViewerLink})
 			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil) != (err == nil) {
 				t.Errorf("PutMap error = %v, want %v", err, tt.wantErr)
+			}
+
+			stale, got := errors.AsType[*usecase.PublicMapStaleError](err)
+			if got != (tt.wantRevision != 0) || (got && stale.Revision != tt.wantRevision) {
+				t.Errorf("STALE の revision = %+v, want %d", stale, tt.wantRevision)
 			}
 		})
 	}

@@ -232,13 +232,20 @@ func TestCleanup_RunRepublish(t *testing.T) {
 		name      string
 		state     publication.State
 		putErr    error
+		putStale  int // 取り次ぎ役が PUT に STALE を返す回数（STALE の答えの今の版は 7）
 		wantMaps  int
 		wantErr   error
 		wantNotif int
+		// wantRevision は置き直した版
+		wantRevision int64
 	}{
 		{
 			name: "公開中なら消す動画を外して置き直す", state: publication.StatePublished,
-			wantMaps: 1, wantNotif: 1,
+			wantMaps: 1, wantNotif: 1, wantRevision: 3,
+		},
+		{
+			name: "STALE なら、答えの今の版の次の版で置き直す", state: publication.StatePublished,
+			putStale: 1, wantMaps: 1, wantNotif: 1, wantRevision: 8,
 		},
 		{
 			name: "公開していなければ置き直さない", state: publication.StateUnpublished,
@@ -255,7 +262,7 @@ func TestCleanup_RunRepublish(t *testing.T) {
 
 			tr := newCleanupTree(t, now)
 			pubs := republishedRecords(tr, tt.state, now)
-			maps := &fakePublicMapClient{putErr: tt.putErr}
+			maps := &fakePublicMapClient{putErr: tt.putErr, putStale: tt.putStale, staleAt: 7}
 			notifier := &fakePublicationNotifier{}
 			videos := &fakeVideoRepository{videos: tr.videos()}
 			c := NewCleanup(
@@ -295,7 +302,7 @@ func TestCleanup_RunRepublish(t *testing.T) {
 				return
 			}
 
-			checkRepublished(t, maps.maps[0], pubs, tr)
+			checkRepublished(t, maps.maps[0], pubs, tr, tt.wantRevision)
 		})
 	}
 }
@@ -314,18 +321,18 @@ func republishedRecords(tr cleanupTree, state publication.State, now time.Time) 
 	}
 }
 
-// checkRepublished は、置き直した公開の情報 m と記録が、版 3 で元の動画だけを載せていることを確かめる。
-func checkRepublished(t *testing.T, m PublicMap, pubs *fakePublicationRepository, tr cleanupTree) {
+// checkRepublished は、置き直した公開の情報 m と記録が、版 want で元の動画だけを載せていることを確かめる。
+func checkRepublished(t *testing.T, m PublicMap, pubs *fakePublicationRepository, tr cleanupTree, want int64) {
 	t.Helper()
 
-	if m.Revision != 3 || len(m.Videos) != 1 || m.Videos[0].ID != tr.root.ID() || m.Videos[0].Title != "第1回 io" {
-		t.Errorf("公開の情報 = %+v, want 版 3 で元の動画だけ", m)
+	if m.Revision != want || len(m.Videos) != 1 || m.Videos[0].ID != tr.root.ID() || m.Videos[0].Title != "第1回 io" {
+		t.Errorf("公開の情報 = %+v, want 版 %d で元の動画だけ", m, want)
 	}
 
 	kept := pubs.published[tr.project.ID()]
 	if revision := pubs.find(tr.project.ID()).MapRevision(); len(kept) != 1 || kept[0].VideoID != tr.root.ID() ||
-		revision != 3 {
-		t.Errorf("最後に反映した一覧 = %+v（版 %d）, want 元の動画だけ・版 3", kept, revision)
+		revision != want {
+		t.Errorf("最後に反映した一覧 = %+v（版 %d）, want 元の動画だけ・版 %d", kept, revision, want)
 	}
 }
 

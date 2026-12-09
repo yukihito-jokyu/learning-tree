@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"strconv"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
@@ -39,7 +40,7 @@ var (
 	// ErrRelayFailed は、取り次ぎ役の公開の情報を消せなかったか、結果が分からないことを表す（RELAY_FAILED）。
 	ErrRelayFailed = errors.New("usecase: relay failed")
 	// ErrPublicMapStale は、取り次ぎ役により新しい revision の公開の情報があり、置いた情報が無視されたことを表す
-	// （公開の設計の「公開の情報を置く・消す」の stale）。PublicMapClient がこれで包んで返す。
+	// （公開の設計の「公開の情報を置く・消す」の stale）。PublicMapClient は、今の revision を持つ *PublicMapStaleError で返す。
 	ErrPublicMapStale = errors.New("usecase: public map stale")
 )
 
@@ -187,6 +188,20 @@ type StateConflictError struct {
 }
 
 func (e *StateConflictError) Error() string { return "usecase: state conflict: " + e.CurrentState }
+
+// PublicMapStaleError は、取り次ぎ役により新しい revision の公開の情報があり、置いた・消した情報が無視されたことを表す
+// （公開の設計の「公開の情報を置く・消す」の stale）。Revision は、取り次ぎ役が答えた今の revision。errors.Is で
+// ErrPublicMapStale と比べられる。
+type PublicMapStaleError struct {
+	Revision int64
+}
+
+func (e *PublicMapStaleError) Error() string {
+	return ErrPublicMapStale.Error() + ": relay revision " + strconv.FormatInt(e.Revision, 10)
+}
+
+// Is は、target が ErrPublicMapStale なら true を返す。
+func (*PublicMapStaleError) Is(target error) bool { return target == ErrPublicMapStale }
 
 // ErrorInfo は、境界に返すエラーの中身。Reason は FOLDER_FAILED と YOUTUBE_FAILED、CurrentState は STATE_CONFLICT、
 // Names は MISSING_PLACEHOLDER と UNKNOWN_PLACEHOLDER、ProjectNames は TEMPLATE_IS_DEFAULT、

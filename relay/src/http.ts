@@ -31,7 +31,7 @@ export function jsonResponse(body: unknown): Response {
 }
 
 // エラーの答えは {"code": "<コード>"} に、設計書が決めた項目（field など）だけを足す
-export function errorResponse(code: ErrorCode, extra: Record<string, string> = {}): Response {
+export function errorResponse(code: ErrorCode, extra: Record<string, string | number> = {}): Response {
   return new Response(JSON.stringify({ code, ...extra }), { status: statusByCode[code], headers: responseHeaders });
 }
 

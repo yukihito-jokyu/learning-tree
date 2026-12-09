@@ -120,7 +120,8 @@ func (c *PublicMapClient) DeleteMap(
 	return c.send(ctx, cred, outgoing{method: http.MethodDelete, target: target})
 }
 
-// send は、PC の鍵を付けて1回送る。200 なら成功、409（STALE）なら usecase.ErrPublicMapStale、ほかは失敗にする。
+// send は、PC の鍵を付けて1回送る。200 なら成功、409（STALE）なら取り次ぎ役の今の revision を持つ
+// *usecase.PublicMapStaleError、ほかは失敗にする。
 // 答えが届かなければ（結果が分からない）送れなかった誤りのまま返し、呼び手が同じ revision で送り直す。
 func (c *PublicMapClient) send(ctx context.Context, cred *relaycredential.Credential, out outgoing) error {
 	req, err := http.NewRequestWithContext(ctx, out.method, out.target, bytes.NewReader(out.body))
@@ -148,7 +149,7 @@ func (c *PublicMapClient) send(ctx context.Context, cred *relaycredential.Creden
 	case http.StatusOK:
 		return nil
 	case http.StatusConflict:
-		return usecase.ErrPublicMapStale
+		return staleError(answer)
 	default:
 		return fmt.Errorf("%w: status %d: %s", errPublicMapFailed, resp.StatusCode, answer)
 	}
@@ -194,4 +195,18 @@ func nullIfEmpty(s string) *string {
 	}
 
 	return &s
+}
+
+// staleError は、STALE の答え answer から取り次ぎ役の今の revision を読む。読めなければ revision を持たない
+// usecase.ErrPublicMapStale を返す（呼び手は置き直す版を決められない）。
+func staleError(answer []byte) error {
+	var body struct {
+		Revision *int64 `json:"revision"`
+	}
+
+	if err := json.Unmarshal(answer, &body); err != nil || body.Revision == nil {
+		return usecase.ErrPublicMapStale
+	}
+
+	return &usecase.PublicMapStaleError{Revision: *body.Revision}
 }

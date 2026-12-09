@@ -38,12 +38,12 @@ func TestProjectUsecase_DeletePublication(t *testing.T) {
 			mapErr: errFake, wantErr: ErrRelayFailed,
 		},
 		{
-			name: "削除に STALE が返れば、取り次ぎ役が受ける最大の版で消し直してから消す", state: publication.StatePublished,
-			deleteStale: 1, wantDeleted: []int64{4, maxPublicMapRevision}, wantRowGone: true,
+			name: "削除に STALE が返れば、取り次ぎ役の今の版（9）で消し直してから消す", state: publication.StatePublished,
+			deleteStale: 1, wantDeleted: []int64{4, 9}, wantRowGone: true,
 		},
 		{
-			name: "最大の版でも STALE なら ErrRelayFailed を返し、何も消さない", state: publication.StatePublished,
-			deleteStale: 2, wantDeleted: []int64{4, maxPublicMapRevision}, wantErr: ErrRelayFailed,
+			name: "消し直しても STALE なら ErrRelayFailed を返し、何も消さない", state: publication.StatePublished,
+			deleteStale: 2, wantDeleted: []int64{4, 9}, wantErr: ErrRelayFailed,
 		},
 		{
 			name:  "消している間に公開の情報の版が変われば StateConflictError を返し、行を消さない",
@@ -74,7 +74,7 @@ func TestProjectUsecase_DeletePublication(t *testing.T) {
 
 			id := project.NewID()
 			projects := &fakeProjectRepository{projects: []*project.Project{reconstructProject(id, "線形代数", base, base)}}
-			maps := &fakePublicMapClient{err: tt.mapErr, deleteStale: tt.deleteStale}
+			maps := &fakePublicMapClient{err: tt.mapErr, deleteStale: tt.deleteStale, staleAt: 9}
 			uc, pubs := newDeleteUsecase(id, projects, tt.state, maps, tt.noRelay)
 
 			if tt.bump {

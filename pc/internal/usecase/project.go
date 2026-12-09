@@ -462,8 +462,7 @@ func (uc *ProjectUsecase) checkDeletable(ctx context.Context, id project.ID) (*p
 
 // deletePublicMap は、取り次ぎ役から pub の公開の情報と画像を消す。消せなかったか結果が分からなければ ErrRelayFailed を返す。
 // revision は次に置く版にし、置いてある公開の情報より古い削除として断られないようにする。それでも STALE なら（置けた答えが
-// 届かずに記録の版が遅れたときなど）、取り次ぎ役が受ける最大の版で消し直す。消した slug はもう使わないので、版を使い切ってよい
-// （作業役の案（人の確認待ち、#86））。
+// 届かずに記録の版が遅れたときなど）、取り次ぎ役が答えた今の版で消し直す（人が決めた（2026-12-09、PR #253 の質問で答えた））。
 func (uc *ProjectUsecase) deletePublicMap(ctx context.Context, pub *publication.Publication) error {
 	cred, err := uc.relay.Credentials.FindRelay(ctx)
 	if err != nil {
@@ -471,8 +470,9 @@ func (uc *ProjectUsecase) deletePublicMap(ctx context.Context, pub *publication.
 	}
 
 	err = uc.relay.Maps.DeleteMap(ctx, cred, pub.Slug(), pub.NextMapRevision())
-	if errors.Is(err, ErrPublicMapStale) {
-		err = uc.relay.Maps.DeleteMap(ctx, cred, pub.Slug(), maxPublicMapRevision)
+
+	if stale, ok := errors.AsType[*PublicMapStaleError](err); ok {
+		err = uc.relay.Maps.DeleteMap(ctx, cred, pub.Slug(), stale.Revision)
 	}
 
 	if err != nil {

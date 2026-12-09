@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -24,13 +25,9 @@ type PublicMapClients struct {
 	Turn *PublicMapTurn
 }
 
-// maxPublicMapRevision は、取り次ぎ役が数として正しく受ける最大の revision（JavaScript の Number.MAX_SAFE_INTEGER）。
-// プロジェクトの削除で取り次ぎ役が STALE を返したときに、この版で消し直す（作業役の案（人の確認待ち、#86））。
-const maxPublicMapRevision int64 = 1<<53 - 1
-
 // PublicMapTurn は、取り次ぎ役の公開の情報を置く・消す流れを1本ずつにする順番（PR #253 の見直しの指摘）。公開の処理役と
 // 30日後の掃除とプロジェクトの削除は別の流れで動くので、同じ次の revision を取り合って、取り次ぎ役と記録が食い違わないよう、
-// revision を読んでから記録をコミットするまでを、この順番の中で行う。アプリに1つだけ置く（作業役の案（人の確認待ち、#86））。
+// revision を読んでから記録をコミットするまでを、この順番の中で行う。アプリに1つだけ置く（人が決めた（2026-12-09、PR #253 の質問で答えた））。
 type PublicMapTurn struct {
 	mu sync.Mutex
 }
@@ -71,9 +68,9 @@ func putPublicMap(ctx context.Context, clients PublicMapClients, in publicMapInp
 	items := make([]PublicMapVideo, 0, len(in.entries))
 
 	for _, e := range in.entries {
-		item, err := images.mapVideo(ctx, e, paths[e.video.ID()])
-		if err != nil {
-			return 0, err
+		item, itemErr := images.mapVideo(ctx, e, paths[e.video.ID()])
+		if itemErr != nil {
+			return 0, itemErr
 		}
 
 		items = append(items, item)
@@ -84,7 +81,16 @@ func putPublicMap(ctx context.Context, clients PublicMapClients, in publicMapInp
 		m.Passphrase = &phrase
 	}
 
-	if err := clients.Maps.PutMap(ctx, cred, pub.Slug(), m); err != nil {
+	err = clients.Maps.PutMap(ctx, cred, pub.Slug(), m)
+
+	// 取り次ぎ役により新しい公開の情報があれば（置けた答えが届かずに記録の版が遅れたときなど）、答えの今の版の次の版で
+	// 1回だけ置き直す（人が決めた（2026-12-09、PR #253 の質問で答えた））
+	if stale, ok := errors.AsType[*PublicMapStaleError](err); ok {
+		m.Revision = stale.Revision + 1
+		err = clients.Maps.PutMap(ctx, cred, pub.Slug(), m)
+	}
+
+	if err != nil {
 		return 0, fmt.Errorf("put public map: %w", err)
 	}
 
