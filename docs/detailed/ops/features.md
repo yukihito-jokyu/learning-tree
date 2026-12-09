@@ -318,7 +318,7 @@ flowchart TD
 
 ### 異常・競合・中断
 
-住所のゾーンがアカウントに無いとDOMAIN_NOT_FOUNDで止まる。配備が失敗するとCloudflareは前の版のままで、relay_nextだけが残る（本体の回復に従う）。
+住所のゾーンがアカウントに無いと、配備の前にDOMAIN_NOT_FOUNDで止まり、何も変えない（人が決めた（2026-12-09、#69 の質問で答えた））。配備が失敗するとCloudflareは前の版のままで、relay_nextだけが残る（本体の回復に従う）。
 [配備の命令が、Cloudflareへの配備の後、relayへの入…](recovery.md#RC001) — PCアプリは、つなぐたびに保管を読み直し、relay_nextの住所がrelayと違えば先にrelay_nextでつなぎ、通ったらrelayへ移す（判断「配備の命令は、資格情報の保管にある接続先の住所が今回の公開の住所…」）。 / PCアプリが取り次ぎ役につながる。
 なし
 
