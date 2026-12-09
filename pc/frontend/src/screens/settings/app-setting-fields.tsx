@@ -9,10 +9,16 @@ import { SettingsLoadError } from "./settings-load-error";
 import { ProjectsRootField } from "./projects-root-field";
 import { ThemeField } from "./theme-field";
 
-// 設定の画面の区画を、デザインの Settings.dc.html の並び（作成の AI・既定の値・表示）で出す。
+type AppSettingFieldsProps = {
+  // 作成の AI の区画の次に置く区画（スマホから頼む）。アプリの設定とは別に読むので、読めないあいだも出す。
+  // 型は作成の AI の区画の中身と同じ（React の部品の中身）
+  afterAgents?: Parameters<typeof AgentConnectionsField>[0]["children"];
+};
+
+// 設定の画面の区画を、デザインの Settings.dc.html の並び（作成の AI・スマホから頼む・既定の値・表示）で出す。
 // 作業フォルダはデザインどおり作成の AI の区画の中に置く。アプリの設定（表 app_settings）が読めないあいだと
-// 読めなかったときも、作成の AI の接続は別に読むので区画を残し、読めなかったことはその下に1つだけ出す
-export function AppSettingFields() {
+// 読めなかったときも、作成の AI と取り次ぎ役の接続は別に読むので区画を残し、読めなかったことはその下に1つだけ出す
+export function AppSettingFields({ afterAgents }: AppSettingFieldsProps) {
   const { data, error, isPending, refetch } = useQuery(appSettingListQueryOptions());
 
   if (isPending) {
@@ -21,6 +27,7 @@ export function AppSettingFields() {
         <AgentConnectionsField>
           <Skeleton className="h-20 w-full rounded-md" />
         </AgentConnectionsField>
+        {afterAgents}
         <Skeleton className="h-28 w-full rounded-lg" />
       </>
     );
@@ -29,6 +36,7 @@ export function AppSettingFields() {
     return (
       <>
         <AgentConnectionsField />
+        {afterAgents}
         <SettingsLoadError
           error={error}
           onRetry={() => {
@@ -46,6 +54,7 @@ export function AppSettingFields() {
       <AgentConnectionsField>
         <ProjectsRootField projectsRoot={projectsRoot} />
       </AgentConnectionsField>
+      {afterAgents}
       <DefaultsField />
       <ThemeField theme={theme} />
     </>
