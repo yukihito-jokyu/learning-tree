@@ -292,9 +292,9 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 	}
 
 	// 前の run の続きの依頼は、載せる動画のものだけを新しい run に移す
-	adopted, err := uc.records.Requests.AdoptOpenYouTubeUploads(ctx, pub.ProjectID(), pub.RunID(), targetIDs)
+	adopted, err := uc.records.Requests.AdoptOpenYouTubeRequests(ctx, pub.ProjectID(), pub.RunID(), targetIDs)
 	if err != nil {
-		return 0, fmt.Errorf("adopt open youtube uploads: %w", err)
+		return 0, fmt.Errorf("adopt open youtube requests: %w", err)
 	}
 
 	plan, err := uc.youtubePlan(ctx, pub.ProjectID(), targetIDs)

@@ -208,7 +208,7 @@ func (r *fakePublishRequests) ListStatesByRun(_ context.Context, run publication
 	return states, nil
 }
 
-func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
+func (r *fakePublishRequests) AdoptOpenYouTubeRequests(
 	_ context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
 ) ([]video.ID, error) {
 	r.mu.Lock()
@@ -221,12 +221,13 @@ func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
 	var ids []video.ID
 
 	for i, rr := range r.requests {
-		open := rr.request.State().IsActive() || rr.request.State() == request.StateFailed
+		if rr.request.ProjectID() != projectID || !adoptable(rr) || !slices.Contains(videoIDs, rr.request.VideoID()) {
+			continue
+		}
 
-		target := slices.Contains(videoIDs, rr.request.VideoID())
-		if rr.request.ProjectID() == projectID && rr.request.Kind() == request.KindYouTubeUpload && open && target {
-			r.requests[i].run = run
+		r.requests[i].run = run
 
+		if !slices.Contains(ids, rr.request.VideoID()) {
 			ids = append(ids, rr.request.VideoID())
 		}
 	}
@@ -417,4 +418,13 @@ func checkStateErr(t *testing.T, err, want error) {
 	if !errors.Is(err, want) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
+}
+
+// adoptable は、rr が新しい run に移す依頼（待ち・作成中・取り消し中・失敗の、YouTube に上げる依頼か run の設定を変える依頼）かを返す。
+func adoptable(rr runRequest) bool {
+	open := rr.request.State().IsActive() || rr.request.State() == request.StateFailed
+	kind := rr.request.Kind() == request.KindYouTubeUpload ||
+		(rr.request.Kind() == request.KindYouTubeUpdate && rr.run != "")
+
+	return open && kind
 }

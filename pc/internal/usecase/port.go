@@ -846,9 +846,10 @@ type PublishRequestRepository interface {
 	CreateInRun(ctx context.Context, r *request.Request, run publication.RunID) error
 	// ListStatesByRun は、公開の処理 run の依頼の状態を返す。
 	ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error)
-	// AdoptOpenYouTubeUploads は、プロジェクトの videoIDs の動画の YouTube に上げる依頼のうち、待ち・作成中・取り消し中・失敗のものを
-	// run の依頼にし、その動画の ID を返す（載せる範囲の外の動画の依頼は移さない）。
-	AdoptOpenYouTubeUploads(
+	// AdoptOpenYouTubeRequests は、プロジェクトの videoIDs の動画の、YouTube に上げる依頼と run の YouTube の設定を変える依頼のうち、
+	// 待ち・作成中・取り消し中・失敗のものを run の依頼にし、その動画の ID を返す（載せる範囲の外の動画の依頼と、run の外の
+	// 非公開にする依頼は移さない）。
+	AdoptOpenYouTubeRequests(
 		ctx context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
 	) ([]video.ID, error)
 	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す

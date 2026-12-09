@@ -358,6 +358,43 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_PublishAdoptsUpdates は、前の run の失敗した設定を変える依頼を新しい run に移し、同じ動画に依頼を
+// 作り直さないことを確かめる（古い依頼を後から「もう一度」して新しい題を古い題で上書きしないため。見直しの指摘1）。
+func TestPublicationUsecase_PublishAdoptsUpdates(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	f.prepareUploaded(youtubeupload.PrivacyUnlisted, "A", "C", false)
+
+	old := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), Kind: request.KindYouTubeUpdate,
+		State: request.StateFailed, QueuePosition: 5,
+		YouTubeChange: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Title: "B"},
+	})
+	f.requests.requests = append(f.requests.requests, runRequest{request: old, run: "run-0"})
+
+	out, err := f.usecase().Publish(t.Context(), PublishPublicationInput{
+		ProjectID: f.project.ID().String(), Scope: "all", Viewer: "link",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var uploaded []runRequest
+
+	for _, rr := range f.requests.requests {
+		if rr.request.VideoID() == f.uploaded.ID() {
+			uploaded = append(uploaded, rr)
+		}
+	}
+
+	if len(uploaded) != 1 || uploaded[0].request.ID() != old.ID() || uploaded[0].run.String() != out.RunID ||
+		out.RequestCount != 1 {
+		t.Errorf("上げ済みの動画の依頼 = %+v（RequestCount %d）, want 前の依頼だけを run %s に移す・作るのは1本",
+			uploaded, out.RequestCount, out.RunID)
+	}
+}
+
 func inProgress(id project.ID, run publication.RunID) *publication.Publication {
 	return publication.Reconstruct(publication.Record{
 		ProjectID: id, State: publication.StatePreparing, Scope: publication.ScopeAll,

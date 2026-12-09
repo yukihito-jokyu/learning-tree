@@ -10,6 +10,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -163,12 +164,15 @@ func TestRequestRepository_PublishRun(t *testing.T) {
 		t.Fatalf("CreateInRun(outside) error = %v", err)
 	}
 
-	ids, err := repo.AdoptOpenYouTubeUploads(t.Context(), v.ProjectID(), "run-2", []video.ID{v.ID()})
+	// 前の run の設定を変える依頼も移し、run の外の非公開にする依頼は移さない（見直しの指摘1）
+	createYouTubeUpdates(t, repo, v, base)
+
+	ids, err := repo.AdoptOpenYouTubeRequests(t.Context(), v.ProjectID(), "run-2", []video.ID{v.ID()})
 	if err != nil || !slices.Equal(ids, []video.ID{v.ID()}) {
-		t.Fatalf("AdoptOpenYouTubeUploads() = %v, %v, want [%s]", ids, err, v.ID())
+		t.Fatalf("AdoptOpenYouTubeRequests() = %v, %v, want [%s]", ids, err, v.ID())
 	}
 
-	for run, want := range map[publication.RunID]int{"run-1": 1, "run-2": 1} {
+	for run, want := range map[publication.RunID]int{"run-1": 1, "run-2": 2} {
 		got, listErr := repo.ListStatesByRun(t.Context(), run)
 		if listErr != nil || len(got) != want {
 			t.Errorf("ListStatesByRun(%s) = %v, %v, want %d本", run, got, listErr, want)
@@ -219,4 +223,29 @@ func startedPublication(
 	}
 
 	return pub, plain
+}
+
+// createYouTubeUpdates は、動画 v に、run-1 の題を変える依頼と、run の外の非公開にする依頼を入れる。
+func createYouTubeUpdates(t *testing.T, repo *RequestRepository, v *video.Video, now time.Time) {
+	t.Helper()
+
+	retitle, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+		ProjectID: v.ProjectID(), VideoID: v.ID(), QueuePosition: 3,
+		Change: request.YouTubeChange{YouTubeVideoID: "abcdefghijk", Title: "題"},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hide, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+		ProjectID: v.ProjectID(), VideoID: v.ID(), QueuePosition: 4,
+		Change: request.YouTubeChange{YouTubeVideoID: "abcdefghijk", Privacy: youtubeupload.PrivacyPrivate},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = errors.Join(repo.CreateInRun(t.Context(), retitle, "run-1"), repo.Create(t.Context(), hide)); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
 }
