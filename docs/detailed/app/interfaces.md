@@ -746,19 +746,19 @@ sequenceDiagram
 | 呼出し先 | PCの中核：管理 |
 | 通信経路 | Wailsの結び付けた関数（画面のJavaScriptから中核のGoの関数を呼ぶ）。引数と戻り値はJSONに変換する。スマホからは「スマホの操作を取り次ぐ」のopで同じ関数を呼ぶ。 |
 | 入力と制約 | confirm=falseで本数を返し、trueで削除する。 |
-| 出力 | 削除したことを返す。 |
-| エラーと終了値 | NOT_FOUND、STATE_CONFLICT、RELAY_FAILED、SAVE_FAILED。関数の呼出しであり、終了値は非該当である。 |
+| 出力 | 削除したか、削除中にしたか（deleting）を返す（作業役の案（人の確認待ち、#259））。 |
+| エラーと終了値 | NOT_FOUND、STATE_CONFLICT、SAVE_FAILED。取り次ぎ役を呼ばないので、RELAY_FAILEDは返さない（作業役の案（人の確認待ち、#259））。関数の呼出しであり、終了値は非該当である。 |
 | 最大サイズ | アプリの中の呼出しで通信の上限はない。文字列の項目の上限は用語の文字数の上限（題100・説明1000・指示文4000文字）とする。 |
 | 検査順 | JSONの形、有無、進行中の依頼、公開の状態、の順とする。 |
-| 再送・重複 | 再送はnot_foundになる。 |
+| 再送・重複 | 再送はnot_foundになる。削除中の再送は、公開の状態がstoppingなのでconflictになる（作業役の案（人の確認待ち、#259））。 |
 | 切断後の扱い | 非該当。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。 |
 | 要求の項目 | 項目パス: project_id<br>型: string<br>必須: true<br>NULL可否: false<br>制約: UUID。<br>項目パス: confirm<br>型: boolean<br>必須: true<br>NULL可否: false<br>制約: falseは数えるだけ。 |
 | 要求の欠落と未知項目 | 未知のキーは無視せずINVALID_INPUT（field=そのキー）で拒否する。必須の欠落・null・型違いもINVALID_INPUTで拒否する。 |
-| 応答の種類と項目 | 名前: preview<br>意味と条件: 数えた。<br>項目: 項目パス: root_count<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 元の動画の本数。<br>項目パス: derived_count<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 派生の本数。<br>名前: success<br>意味と条件: 記録を消し、フォルダの削除を始めた。<br>項目: なし<br>名前: not_found<br>意味と条件: 対象が無いか削除済みで、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。<br>名前: conflict<br>意味と条件: 今の状態かrevisionが操作を許さず、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: STATE_CONFLICTかREVISION_CONFLICT。<br>項目パス: current_state<br>型: string<br>必須: true<br>NULL可否: true<br>制約: 今の状態の名前。対象が状態を持たないときはnull。<br>名前: relay_failed<br>意味と条件: 公開の情報を消せなかったか結果が分からず、記録を変えていない。もう一度削除すると同じDELETEを送る。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: RELAY_FAILED固定。<br>名前: failed<br>意味と条件: トランザクションのロールバックを確かめた。記録は呼出し前のままである。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: SAVE_FAILED固定。 |
+| 応答の種類と項目 | 名前: preview<br>意味と条件: 数えた。<br>項目: 項目パス: root_count<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 元の動画の本数。<br>項目パス: derived_count<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 派生の本数。<br>名前: success<br>意味と条件: 記録を消し、フォルダの削除を始めたか、公開中だったので削除中にした。<br>項目: 項目パス: deleting<br>型: boolean<br>必須: true<br>NULL可否: false<br>制約: trueは削除中にした（動画を非公開にし終えたら公開の処理役が行を消す）。falseは消した（作業役の案（人の確認待ち、#259））。<br>名前: not_found<br>意味と条件: 対象が無いか削除済みで、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: NOT_FOUND固定。<br>名前: conflict<br>意味と条件: 今の状態かrevisionが操作を許さず、記録を変えていない。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: STATE_CONFLICTかREVISION_CONFLICT。<br>項目パス: current_state<br>型: string<br>必須: true<br>NULL可否: true<br>制約: 今の状態の名前。対象が状態を持たないときはnull。<br>名前: failed<br>意味と条件: トランザクションのロールバックを確かめた。記録は呼出し前のままである。<br>項目: 項目パス: code<br>型: string<br>必須: true<br>NULL可否: false<br>制約: SAVE_FAILED固定。 |
 | 応答と状態の対応 | なし |
-| 許可状態と権利と副作用 | 待ち・作成中・取り消し中の依頼がある、または公開の状態がpreparing・updating・stoppingならSTATE_CONFLICTで断る。公開の状態がpublishedなら、先に公開の設計の「公開の情報を置く・消す」のDELETEで公開の情報を消し、消せたときだけ行を消す。YouTubeの動画は消さず、限定公開のまま残す（学習者が決めた）。 |
+| 許可状態と権利と副作用 | 待ち・作成中・取り消し中の依頼がある、または公開の状態がpreparing・updating・stoppingならSTATE_CONFLICTで断る。公開の状態がpublishedなら、限定公開のYouTubeの動画を非公開にする（動画は消さない）。動画を非公開にし終えてから行を消し、それまでは削除中（projects.deleting_at）として一覧から隠す。仕組みは公開の設計の「公開をやめる」をそのまま使い、失敗した非公開にする依頼は作成キューの「もう一度」でやり直す（人が決めた（2026-12-09、#259 の質問で答えた））。細目は次のとおりとする（作業役の案（人の確認待ち、#259））。<br>・1つのトランザクションで、削除中の印を付け、遷移「published → stopping（公開をやめる）」で新しいrun_idを付け、プロジェクトの失敗の依頼を種類を問わず取り消し（削除中に「もう一度」されて、消える行の上で動かないように）、限定公開の全てのアップロードを非公開にする依頼を入れる。取り次ぎ役は呼ばず、公開の情報は公開の処理役がDELETEで消す。<br>・公開の処理役は、今のrun_idの依頼が全てdoneで公開の情報を消せたら、遷移「stopping → unpublished」の代わりに、同じトランザクションでプロジェクトの行を消してフォルダをfolder_deletionsに入れ、コミットの後にフォルダを消す。<br>・削除中で今のrun_idに取り消しの依頼があれば、公開の処理役が「公開をやめる」と同じ規則で新しいrun_idに作り直す（削除中は一覧に出ず「公開をやめる」を押せないため）。<br>・取り次ぎ役の資格情報が無いときと、鍵が合わない（UNAUTHORIZED）ときは、「公開をやめる」と同じく知らせて削除中のまま待つ。<br>・削除中のプロジェクトは開けない（「表示の記録を保存する」のop=openはNOT_FOUND）。アプリを起動し直したら、公開の処理役がstoppingを見て続ける。<br>・公開していないか、公開の設定が無ければ、今までどおりすぐ行を消す。 |
 
 #### プロジェクトを削除する
 
@@ -773,14 +773,12 @@ sequenceDiagram
   A->>B: confirm=falseで本数を返し、trueで削除する。
   alt preview 数えた。
     B-->>A: preview
-  else success 記録を消し、フォルダの削除を始めた。
+  else success 記録を消し、フォルダの削除を始めたか、公開中だったので削除中にした。
     B-->>A: success
   else not_found 対象が無いか削除済みで、記録を変えていない。
     B-->>A: not_found
   else conflict 今の状態かrevisionが操作を許さず、記録を変えていない。
     B-->>A: conflict
-  else relay_failed 公開の情報を消せなかったか結果が分からず、記録を変えていない。もう一度削除すると同じDELETEを送る。
-    B-->>A: relay_failed
   else failed トランザクションのロールバックを確かめた。記録は呼出し前のままである。
     B-->>A: failed
   end
