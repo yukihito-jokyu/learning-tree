@@ -33,8 +33,8 @@ function parseMap(mapJson: string): unknown {
   }
 }
 
-function mapResponse(map: ViewerMap): Response {
-  const value = parseMap(map.mapJson);
+function mapResponse(mapJson: string): Response {
+  const value = parseMap(mapJson);
   if (value === undefined) {
     logEvent({ type: "get_map", code: "FAILED" });
     return errorResponse("FAILED");
@@ -71,6 +71,7 @@ async function verifyPassphrase(
     env.RELAY.getByName(env.PC_ID).recordPassphraseAttempt({
       slug: input.slug,
       clientKey: input.key,
+      passphraseJson: map.passphraseJson,
       matched,
       now: Date.now(),
     }),
@@ -79,7 +80,7 @@ async function verifyPassphrase(
     logEvent({ type: "get_map", code: recorded.code });
     return errorResponse(recorded.code);
   }
-  return mapResponse(map);
+  return mapResponse(recorded.value.mapJson);
 }
 
 // POST /pub/maps/{slug}。検査順は設計書のとおり、slug の有無、合言葉の要否、見る人の住所の止める期限、合言葉の照合の順にする。
@@ -101,7 +102,7 @@ async function handleGetMap(request: Request, env: Env, rawSlug: string): Promis
     return errorResponse("INVALID_INPUT", { field: fieldOf(parsed.error) });
   }
   if (result.value.viewer === "link") {
-    return mapResponse(result.value);
+    return mapResponse(result.value.mapJson);
   }
   return verifyPassphrase(env, { slug: slug.data, key, passphrase: parsed.data.passphrase, map: result.value });
 }

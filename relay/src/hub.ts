@@ -13,7 +13,7 @@ import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCod
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
   deleteMapInTransaction,
-  findPublicImage,
+  findViewerImage,
   findViewerMap,
   listPublicMap,
   recordPassphraseAttemptInTransaction,
@@ -274,22 +274,22 @@ export class PcRelay extends DurableObject<Env> {
     }
   }
 
-  // 合言葉の照合の結果を記録する（store/publish.ts の recordPassphraseAttemptInTransaction）。通すなら ok、間違いなら
-  // WRONG_PASSPHRASE、止めているなら RATE_LIMITED、記録できなければ FAILED を返す
-  recordPassphraseAttempt(input: PassphraseAttemptInput): HubResult<Record<string, never>> {
+  // 合言葉の照合の結果を記録する（store/publish.ts の recordPassphraseAttemptInTransaction）。通すなら今のマップ、間違いなら
+  // WRONG_PASSPHRASE、止めているなら RATE_LIMITED、公開をやめたなら NOT_FOUND、記録できなければ FAILED を返す
+  recordPassphraseAttempt(input: PassphraseAttemptInput): HubResult<{ mapJson: string }> {
     const { sql } = this.ctx.storage;
     try {
       const verdict = this.ctx.storage.transactionSync(() => recordPassphraseAttemptInTransaction(sql, input));
-      return verdict === "matched" ? { ok: true, value: {} } : { ok: false, code: verdict };
+      return verdict.matched ? { ok: true, value: { mapJson: verdict.mapJson } } : { ok: false, code: verdict.code };
     } catch {
       return { ok: false, code: "FAILED" };
     }
   }
 
-  // 公開ページの画像の本体（設計書「公開ページの画像を取る」）。無ければ NOT_FOUND、読めなければ FAILED
+  // 公開ページの画像の本体（設計書「公開ページの画像を取る」）。無いか今のマップが指さなければ NOT_FOUND、読めなければ FAILED
   findImage(slug: string, imageHash: string): HubResult<ArrayBuffer> {
     try {
-      const bytes = findPublicImage(this.ctx.storage.sql, slug, imageHash);
+      const bytes = findViewerImage(this.ctx.storage.sql, slug, imageHash);
       return bytes === undefined ? { ok: false, code: "NOT_FOUND" } : { ok: true, value: bytes };
     } catch {
       return { ok: false, code: "FAILED" };
