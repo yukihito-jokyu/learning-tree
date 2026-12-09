@@ -731,5 +731,5 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 名前 | 何か | 根拠 |
 |---|---|---|
 | 見出し `LT-Protocol`・`APP_UPDATE_REQUIRED`（426） | スマホの要求に付ける取り決めの版の見出しと、受けない版の答えのコード | 設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目のまま |
-| relay の `phoneProtocolVersion`・`acceptsPhoneProtocol`・`versionPattern`（`api.ts`） | スマホの取り決めの版（今は1）と、見出しの値が受けられる版（今の版と1つ前。見出しの無い要求は版0）かを見る純粋な関数 | PC の hello の版（`hub.ts`）と分けるので `phone` を付けた。形は 1.3 |
-| mobile の `protocolHeader`・`protocolVersion`・`codeUpdate`（`adapter/relay/client.go`）・`usecase.ErrAppUpdateRequired`、画面に返すコード `APP_UPDATE_REQUIRED` | スマホが付ける見出しと版、426 の答えを読む誤り | コードは設計書のまま。誤りの名前は `Err<コード>` の形（`ErrPCOffline` と同じ） |
+| relay の `phoneProtocolVersion`・`acceptsPhoneProtocol`・`versionPattern`（`api.ts`） | スマホの取り決めの版（今は1）と、見出しの値が受けられる版（今の版と1つ前。見出しの無い要求は版0）かを見る純粋な関数 | PC の hello の版（`hub.ts`）と分けるので `phone` を付けた。1.3 の表の動詞に当たらないので、真偽を返す関数は `accepts` で始めた |
+| mobile の `protocolHeader`・`protocolVersion`・`codeAppUpdateRequired`（`adapter/relay/client.go`）・`usecase.ErrAppUpdateRequired`、画面に返すコード `APP_UPDATE_REQUIRED` | スマホが付ける見出しと版、426 の答えを読む誤り | コードは設計書のまま。誤りとコードの定数の名前は、`ErrPCOffline`・`codePCOffline` と同じくコードを PascalCase にした形 |
