@@ -828,7 +828,7 @@ erDiagram
 | durable_objects | JSON | false | なし | {bindings: [{name: 'RELAY', class_name: 'PcRelay'}]}。 | 参照先なし。 | 非該当 | — |
 | migrations | JSON | false | なし | [{tag: 'v1', new_sqlite_classes: ['PcRelay']}]。表を変えるときは新しいtagを足し、消したり書き換えたりしない。 | 参照先なし。 | 非該当 | — |
 | observability | JSON | false | {enabled: true} | Workersのログを残す（追加の提案）。 | 参照先なし。 | 非該当 | — |
-| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256']}。Workerが使う秘密の値（表relay_secrets）の名前。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTはrequiredに入れない（requiredにある値を入れない配備をwranglerが止めるため）。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（人が決めた（2026-12-09、PR #244 の質問で答えた））。FCM_SERVICE_ACCOUNTは、知らせを送るissueで配備の命令が空の文字列を送るようにしてから足す（人が決めた（2026-12-09、PR #244 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256']}。Workerが使う秘密の値（表relay_secrets）の名前。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTはrequiredに入れない（requiredにある値を入れない配備をwranglerが止めるため）。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（人が決めた（2026-12-09、PR #244 の質問で答えた））。FCM_SERVICE_ACCOUNTは、知らせを送るissueで配備の命令が空の文字列を送るようにしてから足す（人が決めた（2026-12-09、PR #244 の質問で答えた））。配備の命令には秘密の値を送らない回（--secrets-fileを付けない回）があるので、その回でもFCM_SERVICE_ACCOUNTを送るようにしてから足す。そうしないと、もうあるWorkerには値が無く、inheritで引き継げずに配備が止まる（PR #244 の2回目の見直しの指摘で直した）。 | 参照先なし。 | 非該当 | — |
 
 #### relay_wrangler_config
 
