@@ -170,3 +170,29 @@ describe("GET /pc/connect", () => {
     ws.close(1000, "done");
   });
 });
+
+// 確認条件「配備の命令で取り次ぎ役を配備し、PCが接続している」の前半
+describe("GET /pc/connect で断ったとき", () => {
+  it.each([
+    { name: "鍵が無い", key: undefined, message: undefined },
+    { name: "鍵が違う", key: "1".repeat(64), message: undefined },
+    { name: "正しい鍵で pc_id が違う", key: pcKey, message: hello({ pc_id: otherPcId }) },
+  ])("$name 接続を断っても、hello_ok を受けた接続は続く", async ({ key, message }) => {
+    const first = await connect();
+    first.ws.send(hello());
+    await first.received.next();
+    if (message === undefined) {
+      const response = await exports.default.fetch(connectUrl, { headers: headers(key) });
+      expect(response.status).toBe(401);
+    } else {
+      const second = await connect();
+      second.ws.send(message);
+      expect(JSON.parse(await second.received.next())).toStrictEqual({ type: "rejected", code: "UNAUTHORIZED" });
+      expect(await second.received.closed).toBe(1008);
+    }
+    // 空白入りの ping は自動の応答に当たらず Durable Object が答えるので、Durable Object が接続を持ち続けていることを確かめられる
+    first.ws.send('{ "type": "ping" }');
+    expect(await first.received.next()).toBe('{"type":"pong"}');
+    first.ws.close(1000, "done");
+  });
+});
