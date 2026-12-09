@@ -194,8 +194,8 @@ tasks:
     preconditions:
       - sh: case {{shellQuote .ANDROID_KEYSTORE}} in /*) exit 0 ;; *) exit 1 ;; esac
         msg: ANDROID_KEYSTORE_FILE は / で始まるパスで渡す
-      - sh: case "${ANDROID_KEYCHAIN:-/}" in /*) exit 0 ;; *) exit 1 ;; esac
-        msg: ANDROID_KEYCHAIN は / で始まるパスで渡す
+      - sh: 'k="${ANDROID_KEYCHAIN:-}"; [ -z "$k" ] && exit 0; case "$k" in /*) ;; *) exit 1 ;; esac; case "$k" in *[!A-Za-z0-9._/-]*) exit 1 ;; esac; test -f "$k"'
+        msg: ANDROID_KEYCHAIN は、在るファイルを / で始まるパスで渡す（使える文字は英数字と . _ / -）
       - sh: test -f {{shellQuote .ANDROID_KEYSTORE}}
         msg: 署名の鍵（{{.ANDROID_KEYSTORE}}）が無い。初めてなら task keygen:android で作る。なくしたなら、作り直してスマホのアプリを入れ直す（docs/detailed/ops/features.md「スマホアプリを専用の鍵で署名する」）。開発用の鍵では作らない
       - sh: security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} ${ANDROID_KEYCHAIN:+"$ANDROID_KEYCHAIN"} >/dev/null 2>&1
@@ -203,7 +203,11 @@ tasks:
     cmds:
       - |
         set -eu
-        pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w ${ANDROID_KEYCHAIN:+"$ANDROID_KEYCHAIN"})"
+        # go-task のシェルは set -u のもとで未設定の変数の :+ を誤りにするので、一度 :- で受けてから引数を組む（#247）
+        keychain="${ANDROID_KEYCHAIN:-}"
+        set --
+        if [ -n "$keychain" ]; then set -- "$keychain"; fi
+        pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w "$@")"
         ANDROID_KEYSTORE_FILE={{shellQuote .ANDROID_KEYSTORE}} ANDROID_KEYSTORE_PASSWORD="$pass" ANDROID_KEY_ALIAS={{.ANDROID_KEY_ALIAS}} ANDROID_KEY_PASSWORD="$pass" \
           env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
 
