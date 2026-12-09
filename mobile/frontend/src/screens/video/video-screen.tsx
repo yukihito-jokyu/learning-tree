@@ -6,6 +6,7 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { YouTubePlayer } from "@learning-tree/ui/player/youtube-player";
 import { videoListQueryOptions } from "../../queries/video";
 import { LoadError } from "../app-shell/load-error";
+import { DeriveLink } from "./derive-link";
 import type { VideoBadge } from "../project/video-text";
 import { videoBadge, videoMeta } from "../project/video-text";
 
@@ -22,7 +23,8 @@ function unavailableText(badge: VideoBadge) {
 
 // スマホアプリの動画の画面（ui.md の「スマホアプリ プロジェクトと動画」の動画の画面の再生の枠）。プロジェクトの動画の一覧から読む。
 // YouTube に上がっていない動画は「PCで公開すると見られます」と示す（同じ節の表示状態）。
-// 「派生を頼む」は #77、「手直し」は #80 で、この画面に入口を足す（人が決めた（2026-12-09、PR #260 の質問で答えた））
+// 切り出せる（完了の）動画には「派生を頼む」を置き、頼む画面の派生へ移る（ui.md の同じ節の操作と可否）。「手直し」は #80 で
+// この画面に入口を足す（人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function VideoScreen() {
   const { projectId, videoId } = useParams({ from: "/projects/$projectId/videos/$videoId" });
   const navigate = useNavigate();
@@ -52,6 +54,7 @@ export function VideoScreen() {
           <YouTubePlayer videoId={video.youTubeVideoId} title={video.title} />
         )}
         {meta === "" ? null : <p className="text-label text-muted-foreground">{meta}</p>}
+        <DeriveLink projectId={projectId} video={video} />
       </>
     );
   };
