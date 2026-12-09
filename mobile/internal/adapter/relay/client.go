@@ -23,13 +23,13 @@ const (
 	protocolHeader  = "LT-Protocol"
 	protocolVersion = "1"
 
-	codeInvalidInput  = "INVALID_INPUT"
-	codeCodeInvalid   = "CODE_INVALID"
-	codeDeviceLimit   = "DEVICE_LIMIT"
-	codeUnauthorized  = "UNAUTHORIZED"
-	codePCOffline     = "PC_OFFLINE"
-	codeResultUnknown = "RESULT_UNKNOWN"
-	codeUpdate        = "APP_UPDATE_REQUIRED"
+	codeInvalidInput      = "INVALID_INPUT"
+	codeCodeInvalid       = "CODE_INVALID"
+	codeDeviceLimit       = "DEVICE_LIMIT"
+	codeUnauthorized      = "UNAUTHORIZED"
+	codePCOffline         = "PC_OFFLINE"
+	codeResultUnknown     = "RESULT_UNKNOWN"
+	codeAppUpdateRequired = "APP_UPDATE_REQUIRED"
 )
 
 var (
@@ -148,7 +148,7 @@ func responseError(ep endpoint, status int, data []byte) error {
 		return usecase.ErrPCOffline
 	case status == http.StatusGatewayTimeout && e.Code == codeResultUnknown:
 		return usecase.ErrResultUnknown
-	case status == http.StatusUpgradeRequired && e.Code == codeUpdate:
+	case status == http.StatusUpgradeRequired && e.Code == codeAppUpdateRequired:
 		return usecase.ErrAppUpdateRequired
 	default:
 		return fmt.Errorf("status %d: code %q: %w", status, e.Code, usecase.ErrRelayUnavailable)
