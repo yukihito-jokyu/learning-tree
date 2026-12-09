@@ -84,8 +84,8 @@ erDiagram
 | google_services_json | TEXT | false | なし | mobile/build/android/app/google-services.json。秘密ではないが、プロジェクトの識別を含む。 | 参照先なし。 | 非該当 | — |
 | min_sdk | INTEGER | false | 24 | FCMの条件のAndroid 7.0以上。 | 参照先なし。 | 非該当 | — |
 | fcm_service_account | TEXT | false | なし | fcm-sender@プロジェクト.iam.gserviceaccount.com。鍵はWorkerの秘密の値FCM_SERVICE_ACCOUNTにだけ置く。 | 参照先なし。 | 非該当 | — |
-| android_keystore_file | TEXT | false | ~/.android/learning-tree-release.jks | 専用の署名の鍵（PKCS12、RSA 4096ビット、有効期限10000日）。鍵の別名はlearning-tree。リポジトリに入れず、.gitignoreで*.jks・*.keystore・*.p12を外す（別名と.gitignoreは作業役の案（人の確認待ち、#85））。 | 参照先なし。 | 非該当 | — |
-| android_keystore_password | TEXT | false | なし | 署名の鍵のパスワード。macOSのキーチェーンの項目learning-tree-android-keystoreにだけ置く。PKCS12なので鍵のパスワードも同じ値にする。項目のアカウントはlearning-tree（作業役の案（人の確認待ち、#85））。 | 参照先なし。 | 非該当 | — |
+| android_keystore_file | TEXT | false | ~/.android/learning-tree-release.jks | 専用の署名の鍵（PKCS12、RSA 4096ビット、有効期限10000日）。鍵の別名はlearning-tree（人が決めた（2026-12-09、PR #245 の質問で答えた））。リポジトリに入れず、.gitignoreで*.jks・*.keystore・*.p12を外す（.gitignoreの書き方は作業役の案（人の確認待ち、#85））。 | 参照先なし。 | 非該当 | — |
+| android_keystore_password | TEXT | false | なし | 署名の鍵のパスワード。macOSのキーチェーンの項目learning-tree-android-keystoreにだけ置く。PKCS12なので鍵のパスワードも同じ値にする（人が決めた（2026-12-09、PR #245 の質問で答えた））。項目のアカウントはlearning-tree（作業役の案（人の確認待ち、#85））。 | 参照先なし。 | 非該当 | — |
 
 #### firebase_and_mobile_build
 
