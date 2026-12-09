@@ -36,13 +36,13 @@ export function PublishPanel({ publication }: PublishPanelOptions) {
           反映する
         </Button>
       )}
-      {publication.pageUrl === "" ? null : (
+      {panel.showLink ? (
         <PublishLink
           pageUrl={publication.pageUrl}
           onCopy={() => void panel.copyLink()}
           onOpen={() => void panel.openPage()}
         />
-      )}
+      ) : null}
       {passphrase === null ? null : (
         <PublishPassphrase
           passphrase={passphrase}

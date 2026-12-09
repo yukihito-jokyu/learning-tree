@@ -205,6 +205,20 @@ describe("usePublishPanel", () => {
     expect(result.current.status).toEqual(want);
   });
 
+  it.each([
+    { name: "公開していない（公開リンクは確かめの画面にだけ出す）", state: "unpublished", want: false },
+    { name: "準備中", state: "preparing", want: true },
+    { name: "公開中", state: "published", want: true },
+  ] as const)("欄の公開リンクは $name なら出す = $want", ({ state, want }) => {
+    const { result } = renderPanel(publication({ state, pageUrl: "https://study.example.com/p/abc" }));
+    expect(result.current.showLink).toBe(want);
+  });
+
+  it("公開リンクが無ければ欄に出さない", () => {
+    const { result } = renderPanel(publication({ state: "published" }));
+    expect(result.current.showLink).toBe(false);
+  });
+
   it("公開ページで見ると、公開リンクを外のブラウザーで開く", async () => {
     const { result } = renderPanel(publication({ state: "published", pageUrl: "https://study.example.com/p/abc" }));
     await run(() => result.current.openPage());

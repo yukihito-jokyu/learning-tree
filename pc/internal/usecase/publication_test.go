@@ -420,6 +420,35 @@ func TestPublicationUsecase_PublishAdoptsUpdates(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_List は、公開の設定がまだ無いプロジェクトにも、Web公開の管理を開いたときに公開の設定の行と slug を作り、
+// 公開する前から同じ公開リンクを返すことを確かめる（初めて公開する確かめの画面にリンクの行を出すため。見直しの指摘5）。
+func TestPublicationUsecase_List(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	uc := f.usecase()
+
+	first, err := uc.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pub := f.publications.find(f.project.ID())
+	if pub == nil || pub.State() != publication.StateUnpublished {
+		t.Fatalf("公開の設定 = %+v, want 公開していない行を作る", pub)
+	}
+
+	want := testRelayCredential.RelayURL() + pub.Slug().PagePath()
+	if len(first.Items) != 1 || first.Items[0].PageURL != want || first.Items[0].State != "unpublished" {
+		t.Fatalf("一覧 = %+v, want 公開していない・公開リンク %s", first.Items, want)
+	}
+
+	second, err := uc.List(t.Context())
+	if err != nil || second.Items[0].PageURL != want || len(f.publications.pubs) != 1 {
+		t.Errorf("2回目の一覧 = %+v, %v（行 %d）, want 同じ公開リンク・行は1つ", second, err, len(f.publications.pubs))
+	}
+}
+
 // TestPendingCount は、範囲に入る動画のうち、最後に反映した一覧に無いか、反映したときと内容の版か題が違う本数を数え、題は YouTube に
 // 送った形（「<」と「>」を全角にしたもの）で比べることを確かめる。
 func TestPendingCount(t *testing.T) {

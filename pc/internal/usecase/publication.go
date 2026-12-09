@@ -116,7 +116,12 @@ func (uc *PublicationUsecase) List(ctx context.Context) (*PublicationListOutput,
 	items := make([]PublicationOutput, 0, len(projects))
 
 	for _, proj := range projects {
-		item, err := uc.output(ctx, proj, byProject[proj.ID()], cred)
+		pub, err := uc.ensure(ctx, proj.ID(), byProject[proj.ID()])
+		if err != nil {
+			return nil, err
+		}
+
+		item, err := uc.output(ctx, proj, pub, cred)
 		if err != nil {
 			return nil, err
 		}
@@ -192,6 +197,31 @@ type startedPublication struct {
 	pub     *publication.Publication
 	created bool
 	plain   string
+}
+
+// ensure は、まだ公開の設定が無いプロジェクト id に、公開していない公開の設定の行を作って返す（slug をここで決め、初めて公開する
+// 前から確かめの画面に公開リンクを出すため。作業役の案（人の確認待ち、#86））。pub があればそのまま返す。同時に「公開する」が
+// 行を作っていて加えられなければ、その行を読み直す。
+func (uc *PublicationUsecase) ensure(
+	ctx context.Context, id project.ID, pub *publication.Publication,
+) (*publication.Publication, error) {
+	if pub != nil {
+		return pub, nil
+	}
+
+	pub = publication.New(id)
+
+	createErr := uc.records.Publications.Create(ctx, pub)
+	if createErr == nil {
+		return pub, nil
+	}
+
+	found, err := uc.records.Publications.FindByProject(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("create publication: %w", errors.Join(createErr, err))
+	}
+
+	return found, nil
 }
 
 // start は、プロジェクトの公開を読み（無ければ作り）、公開の処理を始める。

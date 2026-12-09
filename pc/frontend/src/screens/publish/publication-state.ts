@@ -13,8 +13,13 @@ export function publicationStatus(state: string): PublicationStatus {
   return statuses[state] ?? { label: state, badge: "default" };
 }
 
+// 欄に公開リンクを出すか。公開していないときは、まだ開けないので確かめの画面にだけ出す（作業役の案（人の確認待ち、#86））
+export function showsPageLink(state: string, pageUrl: string): boolean {
+  return pageUrl !== "" && state !== "unpublished";
+}
+
 // 選んだプロジェクトの欄と表の札。公開中で、まだ載っていない動画があれば「公開中 · 反映待ちあり」（warning）にする
-// （デザインの Publish.dc.html。ui.md の5つの文の「公開中」に、反映を待つ動画があることを添える。作業役の案（人の確認待ち、#86））
+// （デザインの Publish.dc.html。ui.md の5つの文の「公開中」に、反映を待つ動画があることを添える。人が決めた（2026-12-09、PR #253 の質問で答えた））
 export function publicationBadge(state: string, pendingCount: number): PublicationStatus {
   if (state === "published" && pendingCount > 0) {
     return { label: "公開中 · 反映待ちあり", badge: "warning" };

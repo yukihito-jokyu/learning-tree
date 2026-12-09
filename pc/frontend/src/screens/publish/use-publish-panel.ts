@@ -7,7 +7,7 @@ import { errorCode, errorCurrentState, errorMessage } from "../../error-messages
 import type { ErrorText } from "../../error-messages";
 import { usePublishPublicationMutation } from "../../queries/publication";
 import { videoListQueryOptions } from "../../queries/video";
-import { publicationBadge } from "./publication-state";
+import { publicationBadge, showsPageLink } from "./publication-state";
 
 // 送る前の検査（ui.md の「範囲が選んだ元の動画なら1つ以上選ぶ」）に落ちたときに、元の動画の一覧の下に出す文
 export const rootsRuleText = "載せる元の動画を1つ以上選んでください。";
@@ -172,6 +172,7 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
     renewPassphrase: () => send(true),
     passphrase,
     copyPassphrase: () => (passphrase === null ? Promise.resolve() : copy(passphrase, "合言葉をコピーしました")),
+    showLink: showsPageLink(publication.state, publication.pageUrl),
     copyLink: () => copy(publication.pageUrl, "リンクをコピーしました"),
     // 公開ページを外のブラウザーで開く（デザインの「公開ページで見る」）
     openPage: () => openPage(publication.pageUrl),
