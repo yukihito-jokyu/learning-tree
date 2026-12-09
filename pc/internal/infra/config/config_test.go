@@ -21,6 +21,7 @@ func TestNew(t *testing.T) {
 		TmpDir:       filepath.Join(dir, "tmp"),
 		AgentsDir:    filepath.Join(dir, "agents"),
 		RuntimeDir:   filepath.Join(dir, "runtime"),
+		DeployDir:    filepath.Join(dir, "deploy"),
 	}
 
 	if got != want {

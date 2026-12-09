@@ -1,0 +1,8 @@
+{
+  "name": "learning-tree-deploy",
+  "private": true,
+  "description": "配備の命令が使う wrangler。アプリが npm ci でデータのフォルダの deploy/ に取り込む",
+  "dependencies": {
+    "wrangler": "4.158.0"
+  }
+}

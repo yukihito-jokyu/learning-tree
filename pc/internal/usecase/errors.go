@@ -112,6 +112,23 @@ type YouTubeError struct {
 
 func (e *YouTubeError) Error() string { return "usecase: youtube failed: " + e.Reason }
 
+// 配備の命令（設計書の「取り次ぎ役と画面を配備する（配備の命令）」）が止まった理由。命令の行は、これで終了値を決める。
+var (
+	// ErrWranglerLogin は、wrangler にログインしていないことを表す（WRANGLER_LOGIN。何も変えていない）。
+	ErrWranglerLogin = errors.New("usecase: wrangler not logged in")
+	// ErrDomainNotFound は、公開の住所のゾーンが Cloudflare のアカウントに無いことを表す（DOMAIN_NOT_FOUND。何も変えていない）。
+	ErrDomainNotFound = errors.New("usecase: domain not found")
+	// ErrKeyringFailed は、配備の前に資格情報の保管を読めないか、relay_next を書けなかったことを表す（KEYRING_FAILED。Cloudflare は変えていない）。
+	ErrKeyringFailed = errors.New("usecase: keyring failed")
+)
+
+// DeployError は、wrangler の配備が失敗したことを表す（DEPLOY_FAILED）。Output は wrangler の出力の最後の20行で、秘密の値を入れない。
+type DeployError struct {
+	Output string
+}
+
+func (e *DeployError) Error() string { return "usecase: deploy failed: " + e.Output }
+
 // StateConflictError は、今の状態では操作できないことを表す。
 // CurrentState は対象の今の状態の名前。対象が状態を持たないとき（プロジェクトなど）は空にし、境界では null にする。
 type StateConflictError struct {

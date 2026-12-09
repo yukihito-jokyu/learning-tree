@@ -1,0 +1,354 @@
+package usecase
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
+)
+
+func TestRelayCredentialUsecase_Deploy(t *testing.T) {
+	t.Parallel()
+
+	errStore := errors.New("keyring broken")
+	errNetwork := errors.New("network down")
+	deployFailed := &DeployError{Output: "error: zone has a DNS record"}
+
+	same := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	other := relaycredential.Reconstruct("https://old.yukihi.tokyo", "id-other", "key-other")
+
+	allSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy"}
+	// dry-run と、秘密の値を送らないときは relay_next を書かない
+	dryRunSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "deploy"}
+
+	tests := []struct {
+		name        string
+		relay       *relaycredential.Credential
+		next        *relaycredential.Credential
+		readErr     error
+		saveErr     error
+		wrangler    fakeWranglerClient
+		input       DeployRelayCredentialInput
+		wantPCID    string // 空なら新しく作った値
+		wantSecrets []string
+		wantCalls   []string
+		wantErr     error
+	}{
+		{
+			name:        "初めての配備は新しく作って relay_next に書き、秘密の値と一緒に配備する",
+			input:       DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantSecrets: []string{"PC_ID", "PC_KEY_SHA256"},
+			wantCalls:   allSteps,
+		},
+		{
+			name:      "同じ住所の relay があれば使い続け、秘密の値を送らず relay_next も書かない",
+			relay:     same,
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantPCID:  "id-current",
+			wantCalls: dryRunSteps,
+		},
+		{
+			name:        "relay が別の住所なら初めての配備として新しく作る",
+			relay:       other,
+			input:       DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantSecrets: []string{"PC_ID", "PC_KEY_SHA256"},
+			wantCalls:   allSteps,
+		},
+		{
+			name:        "rekey なら pc_id のまま鍵を作り直し、秘密の値を送る",
+			relay:       same,
+			input:       DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true},
+			wantPCID:    "id-current",
+			wantSecrets: []string{"PC_ID", "PC_KEY_SHA256"},
+			wantCalls:   allSteps,
+		},
+		{
+			name:        "dry-run は資格情報の保管に書かず、版の ID は空",
+			input:       DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", DryRun: true},
+			wantSecrets: []string{"PC_ID", "PC_KEY_SHA256"},
+			wantCalls:   dryRunSteps,
+		},
+		{
+			name:      "住所の形が違えば、何も呼ばずに断る",
+			input:     DeployRelayCredentialInput{PublicHost: "https://study.yukihi.tokyo"},
+			wantCalls: []string{},
+			wantErr:   relaycredential.ErrInvalidPublicHost,
+		},
+		{
+			name:      "ログインしていなければ、ゾーンを調べずに止まる",
+			wrangler:  fakeWranglerClient{loginErr: ErrWranglerLogin},
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: []string{"check_login"},
+			wantErr:   ErrWranglerLogin,
+		},
+		{
+			name:      "ゾーンが無ければ、資格情報の保管を読まずに止まる",
+			wrangler:  fakeWranglerClient{noZone: true},
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: []string{"check_login", "has_zone"},
+			wantErr:   ErrDomainNotFound,
+		},
+		{
+			name:      "ゾーンを調べられなければ、その誤りを包んで止まる（DOMAIN_NOT_FOUND にしない）",
+			wrangler:  fakeWranglerClient{zoneErr: errNetwork},
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: []string{"check_login", "has_zone"},
+			wantErr:   errNetwork,
+		},
+		{
+			name:      "資格情報の保管を読めなければ KEYRING_FAILED で、配備しない",
+			readErr:   errStore,
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: []string{"check_login", "has_zone", "find_relay"},
+			wantErr:   ErrKeyringFailed,
+		},
+		{
+			name:      "relay_next を書けなければ KEYRING_FAILED で、配備しない",
+			saveErr:   errStore,
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: allSteps[:5],
+			wantErr:   ErrKeyringFailed,
+		},
+		{
+			name:      "配備が失敗したら DeployError を返し、relay_next は残る",
+			wrangler:  fakeWranglerClient{deployErr: deployFailed},
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: allSteps,
+			wantErr:   deployFailed,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			calls := []string{}
+			store := &fakeRelayCredentialStore{
+				calls: &calls, relay: tt.relay, next: tt.next, readErr: tt.readErr, saveErr: tt.saveErr,
+			}
+			wrangler := tt.wrangler
+			wrangler.calls = &calls
+			wrangler.versionID = "version-1"
+
+			uc := NewRelayCredentialUsecase(store, &wrangler)
+			uc.random = bytes.NewReader(bytes.Repeat([]byte{0x11}, 64))
+
+			got, err := uc.Deploy(t.Context(), tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if !slices.Equal(calls, tt.wantCalls) {
+				t.Errorf("calls = %v, want %v", calls, tt.wantCalls)
+			}
+
+			if tt.wantErr != nil {
+				checkDeployFailedKeepsNext(t, tt.wantErr, store)
+
+				return
+			}
+
+			checkDeployOutput(t, tt.input, got, tt.wantPCID, tt.wantSecrets)
+			checkDeployed(t, tt.input, got, store, wrangler.deployed)
+		})
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_Repeat は、同じ住所へ3回続けて配備したとき、秘密の値を送るのは初めての1回だけで、
+// 2回目と3回目は送らず relay_next も書かないことを確かめる（設計書の「2回目からは空」）。
+// 1回目と2回目の間に、PC アプリが新しい鍵でつながって relay_next を relay へ移す。
+func TestRelayCredentialUsecase_Deploy_Repeat(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls}
+	wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+	uc := NewRelayCredentialUsecase(store, wrangler)
+	uc.random = bytes.NewReader(bytes.Repeat([]byte{0x22}, 64))
+
+	in := DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}
+
+	var pcIDs []string
+
+	for run := 1; run <= 3; run++ {
+		out, err := uc.Deploy(t.Context(), in)
+		if err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+
+		pcIDs = append(pcIDs, out.PCID)
+
+		if run == 1 {
+			// PC アプリが relay_next でつながり、relay へ移して消す
+			store.relay, store.next = store.next, nil
+		}
+	}
+
+	for run, d := range wrangler.deployed {
+		if wantSecrets := run == 0; (len(d.Secrets) > 0) != wantSecrets {
+			t.Errorf("run %d: secrets = %v, want sent=%v", run+1, d.Secrets, wantSecrets)
+		}
+	}
+
+	if len(store.saved) != 1 {
+		t.Errorf("relay_next written %d times, want only the first run", len(store.saved))
+	}
+
+	if store.next != nil {
+		t.Errorf("relay_next = %+v, want none after the PC moved it", store.next)
+	}
+
+	if pcIDs[0] != pcIDs[1] || pcIDs[1] != pcIDs[2] {
+		t.Errorf("pc_id changed: %v", pcIDs)
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_StaleNext は、前の別の住所への配備が失敗して relay_next が残った状態から
+// 同じ住所へ配備すると、1回目は秘密の値を送って成功の後に relay_next を消し、2回目は送らず書かないことを確かめる
+// （人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。
+func TestRelayCredentialUsecase_Deploy_StaleNext(t *testing.T) {
+	t.Parallel()
+
+	current := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	other := relaycredential.Reconstruct("https://other.yukihi.tokyo", "id-other", "key-other")
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls, relay: current, next: other}
+	wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+	uc := NewRelayCredentialUsecase(store, wrangler)
+
+	in := DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}
+
+	for run := 1; run <= 2; run++ {
+		out, err := uc.Deploy(t.Context(), in)
+		if err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+
+		if out.PCID != "id-current" {
+			t.Errorf("run %d: pc_id = %q, want id-current", run, out.PCID)
+		}
+
+		if wantSent := run == 1; (len(wrangler.deployed[run-1].Secrets) > 0) != wantSent {
+			t.Errorf("run %d: secrets = %v, want sent=%v", run, wrangler.deployed[run-1].Secrets, wantSent)
+		}
+	}
+
+	if store.next != nil {
+		t.Errorf("relay_next = %+v, want deleted after the first deploy", store.next)
+	}
+
+	if store.deleted != 1 || len(store.saved) != 1 {
+		t.Errorf("deleted = %d, saved = %d, want 1 and 1", store.deleted, len(store.saved))
+	}
+
+	wantCalls := []string{
+		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy", "delete_relay_next",
+		"check_login", "has_zone", "find_relay", "find_relay_next", "deploy",
+	}
+	if !slices.Equal(calls, wantCalls) {
+		t.Errorf("calls = %v, want %v", calls, wantCalls)
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_DeleteNextFails は、配備の後に relay_next を消せなくても配備は成功として返し、
+// 残ったことを出力で知らせることを確かめる（次の配備は秘密の値を送り直すので、つながりは切れない）。
+func TestRelayCredentialUsecase_Deploy_DeleteNextFails(t *testing.T) {
+	t.Parallel()
+
+	current := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls, relay: current, next: current, deleteErr: errors.New("locked")}
+	uc := NewRelayCredentialUsecase(store, &fakeWranglerClient{calls: &calls, versionID: "version-1"})
+
+	out, err := uc.Deploy(t.Context(), DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !out.RelayNextKept {
+		t.Error("RelayNextKept = false, want true")
+	}
+}
+
+// checkDeployFailedKeepsNext は、配備が失敗したときに relay_next が書かれたまま残ることを確かめる。
+func checkDeployFailedKeepsNext(t *testing.T, wantErr error, store *fakeRelayCredentialStore) {
+	t.Helper()
+
+	if _, ok := errors.AsType[*DeployError](wantErr); ok && len(store.saved) != 1 {
+		t.Errorf("saved = %d, want relay_next to remain", len(store.saved))
+	}
+}
+
+func checkDeployOutput(
+	t *testing.T,
+	in DeployRelayCredentialInput,
+	got *RelayCredentialOutput,
+	wantPCID string,
+	wantSecrets []string,
+) {
+	t.Helper()
+
+	wantVersion := "version-1"
+	if in.DryRun {
+		wantVersion = ""
+	}
+
+	if got.VersionID != wantVersion || got.PublicURL != "https://study.yukihi.tokyo" || got.DryRun != in.DryRun {
+		t.Errorf("got %+v", *got)
+	}
+
+	if got.FreshPCID != (wantPCID == "") {
+		t.Errorf("FreshPCID = %v, want %v", got.FreshPCID, wantPCID == "")
+	}
+
+	if wantPCID != "" && got.PCID != wantPCID {
+		t.Errorf("PCID = %q, want %q", got.PCID, wantPCID)
+	}
+
+	if wantPCID == "" && (got.PCID == "id-current" || got.PCID == "id-other") {
+		t.Errorf("PCID = %q, want new one", got.PCID)
+	}
+
+	if !slices.Equal(got.Secrets, wantSecrets) && len(got.Secrets)+len(wantSecrets) > 0 {
+		t.Errorf("Secrets = %v, want %v", got.Secrets, wantSecrets)
+	}
+}
+
+// checkDeployed は、relay_next に書いたものと配備に渡した秘密の値が、返した pc_id と同じ資格情報のものかを確かめる。
+func checkDeployed(
+	t *testing.T, in DeployRelayCredentialInput, got *RelayCredentialOutput,
+	store *fakeRelayCredentialStore, deployed []WranglerDeployment,
+) {
+	t.Helper()
+
+	if len(deployed) != 1 || deployed[0].Host.String() != "study.yukihi.tokyo" || deployed[0].DryRun != in.DryRun {
+		t.Fatalf("deployed = %+v", deployed)
+	}
+
+	if len(got.Secrets) > 0 && deployed[0].Secrets["PC_ID"] != got.PCID {
+		t.Errorf("secret PC_ID = %q, want %q", deployed[0].Secrets["PC_ID"], got.PCID)
+	}
+
+	if len(got.Secrets) == 0 && len(deployed[0].Secrets) != 0 {
+		t.Errorf("secrets = %v, want none", deployed[0].Secrets)
+	}
+
+	if in.DryRun || len(got.Secrets) == 0 {
+		if len(store.saved) != 0 {
+			t.Errorf("saved = %d, want 0 on dry-run or when no secret is sent", len(store.saved))
+		}
+
+		return
+	}
+
+	if len(store.saved) != 1 || store.saved[0].PCID() != got.PCID {
+		t.Fatalf("saved = %v", store.saved)
+	}
+
+	if len(got.Secrets) > 0 && deployed[0].Secrets["PC_KEY_SHA256"] != store.saved[0].KeyHash() {
+		t.Errorf("secret PC_KEY_SHA256 does not match relay_next")
+	}
+}

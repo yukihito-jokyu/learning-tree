@@ -18,6 +18,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
@@ -2979,4 +2980,106 @@ func (c *fakeYouTubeClient) Revoke(ctx context.Context, refreshToken string) err
 	}
 
 	return c.revokeErr
+}
+
+// fakeRelayCredentialStore は資格情報の保管の relay と relay_next。読み書きした順を calls に残す（配備の手順の順を確かめる）。
+type fakeRelayCredentialStore struct {
+	calls   *[]string
+	relay   *relaycredential.Credential // nil なら無い
+	next    *relaycredential.Credential // nil なら無い
+	readErr error                       // 設定すると FindRelay と FindRelayNext がこのエラーを返す
+	saveErr error
+	saved   []*relaycredential.Credential
+	// deleteErr を設定すると DeleteRelayNext がこのエラーを返す
+	deleteErr error
+	deleted   int
+}
+
+func (s *fakeRelayCredentialStore) FindRelay(_ context.Context) (*relaycredential.Credential, error) {
+	*s.calls = append(*s.calls, "find_relay")
+
+	return s.find(s.relay)
+}
+
+func (s *fakeRelayCredentialStore) FindRelayNext(_ context.Context) (*relaycredential.Credential, error) {
+	*s.calls = append(*s.calls, "find_relay_next")
+
+	return s.find(s.next)
+}
+
+func (s *fakeRelayCredentialStore) SaveRelayNext(_ context.Context, cred *relaycredential.Credential) error {
+	*s.calls = append(*s.calls, "save_relay_next")
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.saved = append(s.saved, cred)
+	s.next = cred
+
+	return nil
+}
+
+func (s *fakeRelayCredentialStore) DeleteRelayNext(_ context.Context) error {
+	*s.calls = append(*s.calls, "delete_relay_next")
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+
+	s.deleted++
+	s.next = nil
+
+	return nil
+}
+
+func (s *fakeRelayCredentialStore) find(cred *relaycredential.Credential) (*relaycredential.Credential, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+
+	if cred == nil {
+		return nil, relaycredential.ErrNotFound
+	}
+
+	return cred, nil
+}
+
+// fakeWranglerClient は wrangler。呼んだ順を calls に残し、配備に渡した中身を deployed に残す。
+type fakeWranglerClient struct {
+	calls     *[]string
+	loginErr  error
+	noZone    bool
+	zoneErr   error
+	versionID string
+	deployErr error
+	deployed  []WranglerDeployment
+}
+
+func (c *fakeWranglerClient) CheckLogin(_ context.Context) error {
+	*c.calls = append(*c.calls, "check_login")
+
+	return c.loginErr
+}
+
+func (c *fakeWranglerClient) HasZone(_ context.Context, _ relaycredential.Host) (bool, error) {
+	*c.calls = append(*c.calls, "has_zone")
+	if c.zoneErr != nil {
+		return false, c.zoneErr
+	}
+
+	return !c.noZone, nil
+}
+
+func (c *fakeWranglerClient) Deploy(_ context.Context, d WranglerDeployment) (string, error) {
+	*c.calls = append(*c.calls, "deploy")
+	c.deployed = append(c.deployed, d)
+
+	if c.deployErr != nil {
+		return "", c.deployErr
+	}
+
+	if d.DryRun {
+		return "", nil
+	}
+
+	return c.versionID, nil
 }

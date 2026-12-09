@@ -821,9 +821,9 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | name | TEXT | false | 'learning-tree-relay' | Workerの名前。 | 参照先なし。 | 非該当 | — |
-| main | TEXT | false | 'src/index.ts' | 取り次ぎ役の入口。wranglerがまとめる。 | 参照先なし。 | 非該当 | — |
+| main | TEXT | false | 'worker/index.js' | 取り次ぎ役の入口。開発の手元で relay/ を wrangler deploy --dry-run --outdir でまとめた index.js をアプリに同梱し（task build:deploy）、no_bundle を true にしてまとめ直さずに上げる。学習者の PC に TypeScript の元を置かず、dry-run で確かめたものをそのまま上げるため（人が決めた（2026-12-09、PR #241 の質問で答えた）。元は 'src/index.ts' で wrangler がまとめる案）。 | 参照先なし。 | 非該当 | — |
 | compatibility_date | TEXT | false | 配備の命令の版に固定した日付 | 版を上げるときだけ変える。 | 参照先なし。 | 非該当 | — |
-| assets | JSON | false | なし | {directory: './assets', binding: 'ASSETS', run_worker_first: ['/api/*', '/pc/*', '/pub/*'], not_found_handling: 'single-page-application'}。./assetsは公開ページのビルドの出力（_headersを含む）。 | 参照先なし。 | 非該当 | — |
+| assets | JSON | false | なし | {directory: './assets', binding: 'ASSETS', run_worker_first: ['/api/*', '/pc/*', '/pub/*'], not_found_handling: 'single-page-application'}。./assetsは公開ページのビルドの出力（_headersを含む）。雛形は Go の中で組み、名前・compatibility_date・assets・durable_objects・migrations が relay/wrangler.jsonc と同じかをテストで突き合わせる（人が決めた（2026-12-09、PR #241 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | routes | JSON | false | なし | [{pattern: '公開の住所', custom_domain: true}]。配備の設定では、workers_devとpreview_urlsをfalseにする（版の住所からは住所の振り分けが働かず、全て404になるため）。routesから外した住所は、配備のときにwranglerがcustom domainから外す。 | 参照先なし。 | 非該当 | — |
 | durable_objects | JSON | false | なし | {bindings: [{name: 'RELAY', class_name: 'PcRelay'}]}。 | 参照先なし。 | 非該当 | — |
 | migrations | JSON | false | なし | [{tag: 'v1', new_sqlite_classes: ['PcRelay']}]。表を変えるときは新しいtagを足し、消したり書き換えたりしない。 | 参照先なし。 | 非該当 | — |
@@ -875,7 +875,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | PC_ID | TEXT | false | なし | 受け付けるPCのUUID。 | 参照先なし。 | 非該当 | — |
-| PC_KEY_SHA256 | TEXT | false | なし | PCの鍵のSHA-256の16進。鍵そのものは置かない。 | 参照先なし。 | 非該当 | — |
+| PC_KEY_SHA256 | TEXT | false | なし | PCの鍵のSHA-256の16進。鍵そのものは置かない。鍵の16進の文字列のバイト列のSHA-256とする（取り次ぎ役はAuthorizationの文字列を同じようにハッシュして比べる。人が決めた（2026-12-09、PR #241 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | FCM_SERVICE_ACCOUNT | TEXT | true | なし | 学習者のFirebaseのプロジェクトで作るサービスアカウントの鍵（JSON）。役割はFirebase Cloud Messagingの送信だけにする。無ければ知らせを送らない（「知らせを送る（PCから取り次ぎ役へ）」のfailed）。 | 参照先なし。 | 非該当 | — |
 
 #### relay_secrets
@@ -918,8 +918,8 @@ erDiagram
 
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| relay | JSON | true | NULL | {relay_url, pc_id, pc_key}。中核が取り次ぎ役への接続で使う。配備していなければ無い。前の版のapp_urlは読まずに捨てる。 | 参照先なし。 | 非該当 | — |
-| relay_next | JSON | true | NULL | relayと同じ形。配備の命令が配備の前に書き、PCアプリが新しい鍵でhello_okを受けたときにrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」）。 | 参照先なし。 | 非該当 | — |
+| relay | JSON | true | NULL | {relay_url, pc_id, pc_key}。中核が取り次ぎ役への接続で使う。配備していなければ無い。前の版のapp_urlは読まずに捨てる。relay_urlは https://公開の住所、pc_idはUUIDの版4、pc_keyは32バイトの暗号の乱数の小文字の16進（64文字）とする（人が決めた（2026-12-09、PR #241 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| relay_next | JSON | true | NULL | relayと同じ形。配備の命令が秘密の値を送るときに配備の前に書き、PCアプリが新しい鍵でhello_okを受けたときにrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」）。配備が成功し、今回の値がrelayと同じなら、配備の命令も消す（人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | youtube_client | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で学習者が選んだGoogle CloudのOAuthクライアント（デスクトップアプリ）の{client_id, client_secret}。アプリには同梱しない。 | 参照先なし。 | 非該当 | — |
 | youtube | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で得たYouTubeの更新用の鍵。 中身は{refresh_token, channel_id, channel_title}とし、チャンネルの名前は設定の画面に示すために、IDはつなぎ直しで別のチャンネルになったかを比べるために置く（人が決めた（2026-12-09、PR #240 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 
@@ -967,7 +967,7 @@ erDiagram
 | learning_tree_db | FILE | false | なし | learning-tree.db。SQLiteのアプリの記録（WALの形）。 | 参照先なし。 | 非該当 | — |
 | runtime | DIR | false | なし | runtime/motion-deck/<版>/とruntime/local-tts/<版>/。同梱のものを版ごとに展開する（判断「書き出しと声の作り直しは、作成のAIを通さず、motion-de…」）。今の版を展開できた後に、今の版でない版のフォルダを消す（人が決めた、2026-12-07、PR #205）。 | 参照先なし。 | 非該当 | — |
 | agents | DIR | false | なし | agents/。接続の部品のpackage.json・package-lock.jsonとnpm ciで取り込んだnode_modules（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
-| deploy | DIR | true | なし | deploy/。wranglerのpackage.json・package-lock.json・node_modulesと、取り次ぎ役のまとめた中身と設定（表relay_wrangler_config）。配備の命令を初めて使うときに作る。 | 参照先なし。 | 非該当 | — |
+| deploy | DIR | true | なし | deploy/。wranglerのpackage.json・package-lock.json・node_modulesと、取り次ぎ役のまとめた中身と設定（表relay_wrangler_config）。配備の命令を初めて使うときに作る。wrangler は作成の AI の接続の部品と同じく、版を固定した package.json と npm の package-lock.json をアプリに同梱し、初めて使うときに npm ci で取り込む（版は relay と同じ 4.158.0。人が決めた（2026-12-09、#69 の質問で答えた））。中身は worker/index.js・assets/・wrangler.json と、配備の間だけ置く秘密の値と wrangler の出力の一時のファイル（0600。終わったら消す。途中で止まって残ったものは次の配備の前に消す）（同梱の形は人が決めた（2026-12-09、PR #241 の質問で答えた）。一時のファイルの扱いはPR #241 の見直しの指摘で直した）。 | 参照先なし。 | 非該当 | — |
 | codex_home | DIR | false | なし | codex-home/。Codexの設定のフォルダで、auth.jsonだけを学習者の~/.codex/auth.jsonへのリンクにする（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
 | agent_home | DIR | false | なし | agent-home/。Codexの部品に渡す空のHOME。 | 参照先なし。 | 非該当 | — |
 | logs | DIR | false | なし | logs/app.log（10MiBで入れ替え、5つまで残す）と、logs/requests/<依頼のID>.log（依頼ごと）。依頼のログを残す期間は未決「品質の目標と確認方法をどう決めるか」で決める。 | 参照先なし。 | 非該当 | — |

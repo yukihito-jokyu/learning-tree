@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
@@ -743,4 +744,35 @@ type YouTubeGrant struct {
 	RefreshToken string
 	AccessToken  string
 	Scopes       []string
+}
+
+// RelayCredentialStore は、OS の資格情報の保管（表 os_credentials）の relay と relay_next。
+type RelayCredentialStore interface {
+	// FindRelay は relay を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelay(ctx context.Context) (*relaycredential.Credential, error)
+	// FindRelayNext は relay_next を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelayNext(ctx context.Context) (*relaycredential.Credential, error)
+	// SaveRelayNext は relay_next を置き換える。
+	SaveRelayNext(ctx context.Context, cred *relaycredential.Credential) error
+	// DeleteRelayNext は relay_next を消す。無くても成功とする。
+	DeleteRelayNext(ctx context.Context) error
+}
+
+// WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。
+type WranglerClient interface {
+	// CheckLogin は、wrangler にログインしているかを確かめる。していなければ ErrWranglerLogin を返す。
+	CheckLogin(ctx context.Context) error
+	// HasZone は、公開の住所を含むゾーンが、ログインしたアカウントにあるかを返す。
+	HasZone(ctx context.Context, host relaycredential.Host) (bool, error)
+	// Deploy は、取り次ぎ役のまとめた中身と公開ページを、host を custom domain にして1つの版として配備し、版の ID を返す。
+	// Secrets が空でなければ、同じ版に秘密の値として入れる。DryRun なら上げずに確かめ、版の ID は空を返す。
+	// wrangler の配備が失敗したら *DeployError を返す。
+	Deploy(ctx context.Context, d WranglerDeployment) (string, error)
+}
+
+// WranglerDeployment は、1回の配備の中身。
+type WranglerDeployment struct {
+	Host    relaycredential.Host
+	Secrets map[string]string
+	DryRun  bool
 }

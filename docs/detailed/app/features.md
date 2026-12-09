@@ -1833,15 +1833,15 @@ flowchart TD
 
 学習者のドメインのゾーンがCloudflareのアカウントにあり、ネームサーバーがCloudflareである（登録先はどこでもよい）。
 学習者がwrangler loginを済ませている。
-[取り次ぎ役と画面を配備する（配備の命令）](interfaces.md#IF042) — 公開の住所と、PCの鍵を作り直すかと、上げずに確かめるだけかを受ける。wranglerのログイン（wrangler login）は学習者が先に済ませる。 / 配備した版のID、スマホアプリと公開ページの住所、pc_idを表示し、終了値0で終わる。失敗は理由を表示し、0以外で終わる。 / wranglerにログインしていなければWRANGLER_LOGIN（終了値2）、住所のゾーンがアカウントに無ければDOMAIN_NOT_FOUND（終了値3。wranglerの配備の失敗の出力で知る。そのときrelay_nextは残る）、配備が失敗すればDEPLOY_FAILED（終了値4）、配備の前に資格情報の保管を読み書きできなければKEYRING_FAILED（終了値5）を表示する。 / 入力: public_host: string 必須 NULL不可, 小文字の英数字・ハイフン・ドットの住所。Cloudflareのアカウントにあるゾーンの中で、まだ使っていないもの。公開ページ・PC・スマホアプリの窓口をこの1つで受ける。 / rekey: boolean 任意 NULL不可, 既定はfalse。trueならPCの鍵を作り直す。 / dry_run: boolean 任意 NULL不可, 既定はfalse。trueならwrangler deploy --dry-runで試し、資格情報の保管を書かない。 / 応答: deployed: 配備した。資格情報の保管には新しい値がrelay_nextとして残り、PCアプリが次につないだときにrelayへ移す。 (version_id: string 必須 NULL不可, Workersの版のID。; public_url: string 必須 NULL不可, https://公開の住所。; pc_id: string 必須 NULL不可, UUID。) / wrangler_login: wranglerにログインしていない。何も変えていない。 (code: string 必須 NULL不可, WRANGLER_LOGIN固定。) / domain_not_found: ドメインがアカウントに無い。何も変えていない。 (code: string 必須 NULL不可, DOMAIN_NOT_FOUND固定。) / deploy_failed: 配備が失敗した。Cloudflareの版は前のままで、資格情報の保管にはrelay_nextだけが残る。 (code: string 必須 NULL不可, DEPLOY_FAILED固定。; message: string 必須 NULL不可, wranglerの出力の最後の20行。) / keyring_failed: 配備の前に資格情報の保管を読めないか、relay_nextを書けなかった。Cloudflareは変えていない。 (code: string 必須 NULL不可, KEYRING_FAILED固定。) / 最大サイズ: 非該当。
+[取り次ぎ役と画面を配備する（配備の命令）](interfaces.md#IF042) — 公開の住所と、PCの鍵を作り直すかと、上げずに確かめるだけかを受ける。wranglerのログイン（wrangler login）は学習者が先に済ませる。 / 配備した版のID、スマホアプリと公開ページの住所、pc_idを表示し、終了値0で終わる。失敗は理由を表示し、0以外で終わる。 / wranglerにログインしていなければWRANGLER_LOGIN（終了値2）、住所のゾーンがアカウントに無ければDOMAIN_NOT_FOUND（終了値3。配備の前に確かめ、何も変えない。人が決めた（2026-12-09、#69 の質問で答えた））、配備が失敗すればDEPLOY_FAILED（終了値4）、配備の前に資格情報の保管を読み書きできなければKEYRING_FAILED（終了値5）を表示する。 / 入力: public_host: string 必須 NULL不可, 小文字の英数字・ハイフン・ドットの住所。Cloudflareのアカウントにあるゾーンの中で、まだ使っていないもの。公開ページ・PC・スマホアプリの窓口をこの1つで受ける。 / rekey: boolean 任意 NULL不可, 既定はfalse。trueならPCの鍵を作り直す。 / dry_run: boolean 任意 NULL不可, 既定はfalse。trueならwrangler deploy --dry-runで試し、資格情報の保管を書かない。 / 応答: deployed: 配備した。資格情報の保管には新しい値がrelay_nextとして残り、PCアプリが次につないだときにrelayへ移す。 (version_id: string 必須 NULL不可, Workersの版のID。; public_url: string 必須 NULL不可, https://公開の住所。; pc_id: string 必須 NULL不可, UUID。) / wrangler_login: wranglerにログインしていない。何も変えていない。 (code: string 必須 NULL不可, WRANGLER_LOGIN固定。) / domain_not_found: ドメインがアカウントに無い。何も変えていない。 (code: string 必須 NULL不可, DOMAIN_NOT_FOUND固定。) / deploy_failed: 配備が失敗した。Cloudflareの版は前のままで、資格情報の保管にはrelay_nextだけが残る。 (code: string 必須 NULL不可, DEPLOY_FAILED固定。; message: string 必須 NULL不可, wranglerの出力の最後の20行。) / keyring_failed: 配備の前に資格情報の保管を読めないか、relay_nextを書けなかった。Cloudflareは変えていない。 (code: string 必須 NULL不可, KEYRING_FAILED固定。) / 最大サイズ: 非該当。
 
 ### 処理の流れ
 
 1. 住所の形、wranglerのログイン、住所のゾーンがアカウントにあるかを、この順に確かめる（「取り次ぎ役と画面を配備する（配備の命令）」）。
-2. 資格情報の保管にrelayがあり、その住所が今回の公開の住所と同じなら、そのpc_idとPCの鍵を使う。無いか、住所が違う（手元の試しの取り次ぎ役など）なら初めての配備として、PCの鍵を32バイトの暗号の乱数で、pc_idをUUIDの版4で作る。--rekeyならPCの鍵だけを作り直す。初めての配備では取り次ぎ役の記録が空になるため、PCのdevicesを全てrevokedにし、スマホをつなぎ直すよう示す。
-3. 新しい値をrelay_nextとして資格情報の保管に書く（表os_credentials）。
+2. 資格情報の保管にrelayがあり、その住所が今回の公開の住所と同じなら、そのpc_idとPCの鍵を使う。無いか、住所が違う（手元の試しの取り次ぎ役など）なら初めての配備として、PCの鍵を32バイトの暗号の乱数で、pc_idをUUIDの版4で作る。--rekeyならPCの鍵だけを作り直す。初めての配備では取り次ぎ役の記録が空になるため、PCのdevicesを全てrevokedにし、スマホをつなぎ直すよう示す（PCのdevicesの表を作るスマホとつなぐ issue（#74〜#76）で配備の命令に足す。人が決めた（2026-12-09、#69 の質問で答えた））。PCの鍵は32バイトの乱数の小文字の16進（64文字）とし、PC_KEY_SHA256はその文字列のSHA-256の16進とする（人が決めた（2026-12-09、PR #241 の質問で答えた））。
+3. 秘密の値を送るとき（初めての配備・--rekey・relay_nextが残っているとき）だけ、今回の値をrelay_nextとして資格情報の保管に書く（表os_credentials）。relayが同じ住所でrelay_nextが無ければ、送らず書かない（PR #241 の見直しの指摘で直した）。
 4. 表relay_wrangler_configの雛形に公開の住所を入れて設定を作り、wrangler deploy --secrets-fileで、まとめた取り次ぎ役と公開ページと秘密の値（表relay_secrets）を1つの版として配備する。秘密の値は初めての配備と--rekeyのときだけ渡す（Cloudflareは秘密の値を版をまたいで残す）。
-5. 配備が成功したら、版のIDと住所を表示する。relay_nextはrelayへ移さない。PCアプリが次につなぐとき、relay_nextの住所がrelayと違うか、relayの鍵がUNAUTHORIZEDになれば、relay_nextでつなぎ、hello_okを受けたらrelay_nextをrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」。新しい鍵で通ったことを確かめてから移すため。本物の配備で確かめた）。
+5. 配備が成功したら、版のIDと住所を表示する。relay_nextはrelayへ移さない。ただし今回の値がrelayと同じなら、relay_nextは要らないので配備の命令が消す（人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。PCアプリが次につなぐとき、relay_nextの住所がrelayと違うか、relayの鍵がUNAUTHORIZEDになれば、relay_nextでつなぎ、hello_okを受けたらrelay_nextをrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」。新しい鍵で通ったことを確かめてから移すため。本物の配備で確かめた）。
 6. 無料の枠の見積もり：Workersの要求は1日10万件まで。公開ページの静的ファイルはWorkerを通さずに配るので数えない（「住所と経路で静的ファイルと窓口に振り分ける」）。Durable Objectsへの要求も1日10万件までで、PCの生存確認は取り次ぎ役が起こさずに答える。スマホの操作と公開の窓口の要求を合わせても枠に収まる（追加の提案）。
 [relay_wrangler_config](data.md#T022) — 取り次ぎ役のWorkerの設定（wrangler.jsonc）である。配備の命令が雛形にドメインを入れて作る（「取り次ぎ役と画面を配備する（配備の命令）」）。項目ごとの値を列として示す。 / 配備の命令が配備のたびに作り直す。 / 削除しない。<br>[relay_secrets](data.md#T023) — 取り次ぎ役のWorkerの秘密の値である。配備の命令がwrangler deploy --secrets-fileで、コードと同じ版に入れる。 / PC_IDとPC_KEY_SHA256は初めての配備と--rekeyのときに配備の命令が入れる。FCM_SERVICE_ACCOUNTは学習者のFirebaseのプロジェクトを用意するときに入れる。入れない値は変わらない。 / 削除しない。<br>[os_credentials](data.md#T024) — このPCのOSの資格情報の保管（macOSはキーチェーン、Windowsは資格情報マネージャー）の項目である。サービスの名前はlearning-treeとし、アカウントの名前を列として示す。 / 1項目ずつ書き換える。 / YouTubeのアカウントを外したときにyoutubeを消す。<br>[app_data_folder](data.md#T025) — アプリのデータのフォルダ（判断「PCアプリはWailsのv3で画面と中核に分け、macOSとWi…」）の中身である。場所ごとに列として示す。 / 起動のときに無ければ作る。 / アプリを消すときに学習者がフォルダごと消す。
 なし
@@ -1857,7 +1857,7 @@ flowchart TD
   n0["開始: 学習者のドメインのゾーンがCloudflareのアカウントにあり、ネームサーバーがCloudflareである（登録先はどこでもよい）。 / 学習者がwrangler loginを済ませ…"]
   n1["住所の形、wranglerのログイン、住所のゾーンがアカウントにあるかを、この順に確かめる（「取り次ぎ役と画面を配備する（配備の命令）」）。"]
   n2["資格情報の保管にrelayがあり、その住所が今回の公開の住所と同じなら、そのpc_idとPCの鍵を使う。無いか、住所が違う（手元の試しの取り次ぎ役など）なら初めての配備として、PCの鍵を32バ…"]
-  n3["新しい値をrelay_nextとして資格情報の保管に書く（表os_credentials）。"]
+  n3["秘密の値を送るとき（初めての配備・--rekey・relay_nextが残っているとき）だけ、今回の値をrelay_nextとして資格情報の保管に書く（表os_credentials）。relayが同じ住所でrelay_nextが無…"]
   n4["表relay_wrangler_configの雛形に公開の住所を入れて設定を作り、wrangler deploy --secrets-fileで、まとめた取り次ぎ役と公開ページと秘密の値（表r…"]
   n5["配備が成功したら、版のIDと住所を表示する。relay_nextはrelayへ移さない。PCアプリが次につなぐとき、relay_nextの住所がrelayと違うか、relayの鍵がUNAUTH…"]
   n6["無料の枠の見積もり：Workersの要求は1日10万件まで。公開ページの静的ファイルはWorkerを通さずに配るので数えない（「住所と経路で静的ファイルと窓口に振り分ける」）。Durable …"]
@@ -1884,7 +1884,7 @@ flowchart TD
 ### 異常・競合・中断
 
 配備が失敗したら、Cloudflareは前の版のままで、relay_nextだけが残る。PCアプリはrelay_nextでつなげなければrelayのままつなぐ。前の版に戻すときはwrangler rollbackを使う（Durable Objectsの移行の前の版には戻せない）。
-[配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…](recovery.md#RC014) — 中核は、relay_nextの住所がrelayと違えば先にrelay_nextで、同じ住所ならrelayの鍵がUNAUTHORIZEDになったときにrelay_nextでつなぎ直す。hello_okを受けたら、relay_nextをrelayへ移して消す。 / PCの設定に取り次ぎ役との接続の状態を示す。どちらの鍵も通らなければ「取り次ぎ役の鍵が合いません。配備の命令を実行し直してください」と示す。
+[配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…](recovery.md#RC014) — 中核は、relay_nextの住所がrelayと違えば先にrelay_nextで、同じ住所ならrelayの鍵がUNAUTHORIZEDになったときにrelay_nextでつなぎ直す。hello_okを受けたら、relay_nextをrelayへ移して消す。relay_nextがrelayと同じ値なら、次の配備の命令が配備の成功の後に消す（人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。 / PCの設定に取り次ぎ役との接続の状態を示す。どちらの鍵も通らなければ「取り次ぎ役の鍵が合いません。配備の命令を実行し直してください」と示す。
 なし
 
 ### 確認方法

@@ -519,7 +519,7 @@ describe("POST /api/pair", () => {
 
 ## 13 配備の命令
 
-配備の命令（初めての配備と鍵の作り直し）は、運用の設計書 `docs/detailed/ops/` が正である。このスキルの手順では作らない。作るときは、置き場所（`relay/` の中）・言語・名前をユーザーに示して承認を得る。
+配備の命令（初めての配備と鍵の作り直し）は、運用の設計書 `docs/detailed/ops/` と本体の設計書の「取り次ぎ役と画面を配備する（配備の命令）」が正である。設計書どおり PC アプリの実行ファイルの命令（`learning-tree deploy`）とし、pc-implement の手順で `pc/deploy.go`・`pc/internal/adapter/wrangler` に作る。`relay/` には置かない（人が決めた（2026-12-09、#69 の質問で答えた））。PC のアプリは `relay/` を `task build:deploy` で `wrangler deploy --dry-run --outdir` でまとめたものを同梱する。`wrangler.jsonc` の値を変えたら `pc/internal/adapter/wrangler/deploy.go` の雛形も同じに直す。
 
 ---
 

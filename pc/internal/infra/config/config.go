@@ -16,6 +16,7 @@ const (
 	tmpDirName   = "tmp"
 	agentsDir    = "agents"
 	runtimeDir   = "runtime"
+	deployDir    = "deploy"
 
 	// defaultShell は、環境変数 SHELL が空のときに node を探すシェル（macOS の既定のシェル）。
 	defaultShell = "/bin/zsh"
@@ -39,6 +40,8 @@ type Config struct {
 	// RuntimeDir は、アプリに同梱した motion-deck と local-tts を、runtime/<名前>/<版>/ に展開して使う場所
 	// （設計書の表 app_data_folder の runtime）。
 	RuntimeDir string
+	// DeployDir は、配備の命令が wrangler を取り込み、取り次ぎ役と公開ページと設定を書いて配備に使う場所（表 app_data_folder の deploy）。
+	DeployDir string
 }
 
 // AgentEnv は、作成の AI の接続の部品を起動するのに要る、学習者の環境。
@@ -71,6 +74,7 @@ func New(dataDir string) Config {
 		TmpDir:       filepath.Join(dataDir, tmpDirName),
 		AgentsDir:    filepath.Join(dataDir, agentsDir),
 		RuntimeDir:   filepath.Join(dataDir, runtimeDir),
+		DeployDir:    filepath.Join(dataDir, deployDir),
 	}
 }
 
@@ -129,4 +133,9 @@ func (c Config) Prepare() error {
 	}
 
 	return nil
+}
+
+// Environ は、アプリが受け取った環境変数を返す。配備の命令は、ターミナルから受けたものをそのまま wrangler と npm に渡す。
+func Environ() []string {
+	return os.Environ()
 }

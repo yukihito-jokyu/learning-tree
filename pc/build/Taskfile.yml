@@ -86,6 +86,7 @@ tasks:
       - dist/**/*
     deps:
       - task: install:frontend:deps
+      - task: build:deploy
       - task: generate:bindings
         vars:
           BUILD_FLAGS:
@@ -98,6 +99,35 @@ tasks:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
+
+  build:deploy:
+    summary: 配備の命令が同梱する取り次ぎ役のまとめた中身と公開ページを作る（adapter/wrangler が embed する）
+    run: once
+    # pnpm install の後に動かす（公開ページのビルドと relay の wrangler を使うため）
+    deps:
+      - task: install:frontend:deps
+    # 元が変わっていなければ飛ばす（wails3 dev が Go の保存ごとに build を動かすため）
+    sources:
+      - ../web/public/src/**/*
+      - ../web/public/public/**/*
+      - ../web/public/index.html
+      - ../web/public/vite.config.ts
+      - ../web/ui/src/**/*
+      - ../relay/src/**/*
+      - ../relay/wrangler.jsonc
+      # 部品の版や型の設定を変えたときも作り直す
+      - ../web/public/package.json
+      - ../web/public/tsconfig*.json
+      - ../web/ui/package.json
+      - ../web/ui/tsconfig*.json
+      - ../relay/package.json
+      - ../relay/tsconfig*.json
+      - ../pnpm-lock.yaml
+    generates:
+      - internal/adapter/wrangler/dist/**/*
+    cmds:
+      - pnpm --filter @learning-tree/public build
+      - task --dir .. build:deploy:bundle
 
   frontend:run:
     summary: Run a frontend script with selected runner
