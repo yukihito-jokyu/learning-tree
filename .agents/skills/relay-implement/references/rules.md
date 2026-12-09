@@ -218,9 +218,10 @@ export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode
 ### 4.4 表を作る（`migrations.ts`）
 
 - 表を作る SQL は `migrations.ts` の `migrations` の並びに、1つに1文で足す。足した文は直さず、新しい文を最後に足す
-- `hub.ts` のコンストラクタが、`schema_migrations` の表で何番まで流したかを見て、残りを番号の順に `transactionSync` の中で流す。作れなければ、例外のまま起動を止める（設計書の「作れなければ要求を断る」）
+- 版は表 `meta`（`k = 'schema'`、列 `v` が当て終えた版）に持つ。設計書 data.md の relay_devices の移行手順が前から決めているとおり、Durable Object の起動のたびにコンストラクタの `blockConcurrencyWhile` の中で、足りない版だけを順に1つの `transactionSync` でまとめて当てる（`PRAGMA user_version` と `schema_migrations` は使わない）。作れなければ、例外のまま起動を止める（設計書の「作れなければ要求を断る」）。前のコードに戻して版が並びより新しいときは何もしない
 - 表と列の名前・制約は `docs/detailed/app/data.md` の `relay_` の表どおりにする。表には `STRICT` を付ける
 - 型の対応は pc と同じ：ID は `TEXT`、日時は `INTEGER`（UTC のミリ秒）、状態は `TEXT` と `CHECK (x IN (…))`
+- 版1は relay_pairing_codes、`meta` の列は `k`（`TEXT` の主キー）と `v`（`INTEGER`）にする（人が決めた（2026-12-09、PR #251 の質問で答えた））
 
 ```ts
 // migrations.ts
@@ -239,26 +240,30 @@ export const migrations: readonly string[] = [
 ```ts
 // hub.ts（migrate はクラスより前に置く）
 function migrate(storage: DurableObjectStorage): void {
-  storage.sql.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER NOT NULL PRIMARY KEY) STRICT");
-  const [latest] = storage.sql
-    .exec<{ version: number }>("SELECT coalesce(max(version), 0) AS version FROM schema_migrations")
-    .toArray();
-  for (const [index, statement] of migrations.entries()) {
-    const version = index + 1;
-    if (latest !== undefined && version <= latest.version) {
-      continue;
+  storage.transactionSync(() => {
+    storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT NOT NULL PRIMARY KEY, v INTEGER NOT NULL) STRICT");
+    const [row] = storage.sql.exec<{ v: number }>("SELECT v FROM meta WHERE k = 'schema'").toArray();
+    const current = row?.v ?? 0;
+    if (current >= migrations.length) {
+      return;
     }
-    storage.transactionSync(() => {
+    for (const statement of migrations.slice(current)) {
       storage.sql.exec(statement);
-      storage.sql.exec("INSERT INTO schema_migrations (version) VALUES (?)", version);
-    });
-  }
+    }
+    storage.sql.exec(
+      "INSERT INTO meta (k, v) VALUES ('schema', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
+      migrations.length,
+    );
+  });
 }
 
 export class PcRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    migrate(ctx.storage);
+    void ctx.blockConcurrencyWhile(() => {
+      migrate(ctx.storage);
+      return Promise.resolve();
+    });
   }
 }
 ```

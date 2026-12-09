@@ -1,7 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { logEvent } from "./log";
-import { helloSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import { migrations } from "./migrations";
+import type { IssueCode } from "./schemas/pc";
+import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
@@ -16,6 +19,16 @@ const closeMessageTooBig = 1009;
 // ping は Durable Object を起こさずに答える。文字列がぴったり同じときだけ答えるので、PC は空白なしで送る
 const pingText = '{"type":"ping"}';
 const pongText = '{"type":"pong"}';
+
+// つなぎ込みのコードの期限（作った時刻 + 10分）と、期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
+const pairingCodeLifetimeMs = 600_000;
+const pairingCodeRetentionMs = 86_400_000;
+// コードは 000000〜999999 の6けた
+const pairingCodeSpace = 1_000_000;
+const pairingCodeDigits = 6;
+// 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
+const uint32Range = 0x1_00_00_00_00;
+const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
 
 // 接続ごとの値。休止で消えないように serializeAttachment に置く
 type Attachment = { hello: boolean };
@@ -41,11 +54,46 @@ function messageText(message: string | ArrayBuffer): string | undefined {
   return typeof message === "string" ? message : new TextDecoder().decode(message);
 }
 
+function randomPairingCode(): string {
+  const buffer = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(buffer);
+    const [value] = buffer;
+    if (value !== undefined && value < pairingCodeAcceptBelow) {
+      return String(value % pairingCodeSpace).padStart(pairingCodeDigits, "0");
+    }
+  }
+}
+
+// 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。
+// 前のコードに戻して版が並びより新しいときは、何もしない。作れなければ例外のまま起動を止め、要求を断る
+function migrate(storage: DurableObjectStorage): void {
+  storage.transactionSync(() => {
+    storage.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT NOT NULL PRIMARY KEY, v INTEGER NOT NULL) STRICT");
+    const [row] = storage.sql.exec<{ v: number }>("SELECT v FROM meta WHERE k = 'schema'").toArray();
+    const current = row?.v ?? 0;
+    if (current >= migrations.length) {
+      return;
+    }
+    for (const statement of migrations.slice(current)) {
+      storage.sql.exec(statement);
+    }
+    storage.sql.exec(
+      "INSERT INTO meta (k, v) VALUES ('schema', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
+      migrations.length,
+    );
+  });
+}
+
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
 // （設計書「取り次ぎ役との常時の接続（PC）」）
 export class PcRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    void ctx.blockConcurrencyWhile(() => {
+      migrate(ctx.storage);
+      return Promise.resolve();
+    });
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(pingText, pongText));
   }
 
@@ -70,13 +118,25 @@ export class PcRelay extends DurableObject<Env> {
       return;
     }
     const parsed = pcMessageSchema.safeParse(value);
-    if (parsed.success) {
-      ws.send(pongText);
+    if (!parsed.success) {
+      // 未知の type の1通は記録して無視する（設計書「取り次ぎ役との常時の接続（PC）」の要求の欠落と未知項目）
+      const typed = typedMessageSchema.safeParse(value);
+      if (typed.success && typed.data.type === "issue_code") {
+        this.rejectIssueCode(ws, value);
+        return;
+      }
+      logEvent({ type: typed.success ? typed.data.type : "unknown" });
       return;
     }
-    // 未知の type の1通は記録して無視する（設計書の要求の欠落と未知項目）
-    const typed = typedMessageSchema.safeParse(value);
-    logEvent({ type: typed.success ? typed.data.type : "unknown" });
+    switch (parsed.data.type) {
+      case "ping": {
+        ws.send(pongText);
+        return;
+      }
+      case "issue_code": {
+        this.issueCode(ws, parsed.data, Date.now());
+      }
+    }
   }
 
   override webSocketClose(ws: WebSocket, code: number): void {
@@ -116,6 +176,45 @@ export class PcRelay extends DurableObject<Env> {
     // スマホの一覧（表 relay_devices）はつなぐ issue（#75）で作る。それまでは空を返す
     ws.send(JSON.stringify({ type: "hello_ok", devices: [] }));
     logEvent({ type: "hello_ok" });
+  }
+
+  // つなぎ込みのコードを作る（設計書「つなぎ込みのコードを作る」）。検査順の1つ目（PC の認証済みの接続か）は、
+  // hello を受けた接続だけがここに来ることで満たす。2つ目（paired のスマホが5台より少ないか）は、
+  // スマホの表 relay_devices を作る #75 で足す（それまではスマホが無いので、いつも5台より少ない）。
+  // 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを作る
+  private issueCode(ws: WebSocket, message: IssueCode, now: number): void {
+    const { sql } = this.ctx.storage;
+    const pcId = this.env.PC_ID;
+    const expiresAt = now + pairingCodeLifetimeMs;
+    const code = this.ctx.storage.transactionSync(() => {
+      deletePairingCode(sql, now - pairingCodeRetentionMs);
+      updatePairingCode(sql, pcId);
+      // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
+      let candidate = randomPairingCode();
+      while (findPairingCode(sql, candidate, pcId) !== undefined) {
+        candidate = randomPairingCode();
+      }
+      insertPairingCode(sql, {
+        code: candidate,
+        pc_id: pcId,
+        state: "active",
+        expires_at: expiresAt,
+        failed_attempts: 0,
+      });
+      return candidate;
+    });
+    ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
+    logEvent({ type: "issue_code_result", id: message.id });
+  }
+
+  // 形の違う issue_code は、id が読めるときは同じ id で INVALID_INPUT を返し、読めなければ記録だけにする。
+  // どちらも接続は閉じない（人が決めた（2026-12-09、PR #251 の質問で答えた））。ログの項目（type と code）は人が決めた（2026-12-09、PR #251 の質問で答えた）
+  private rejectIssueCode(ws: WebSocket, value: unknown): void {
+    logEvent({ type: "issue_code", code: "INVALID_INPUT" });
+    const readable = issueCodeIdSchema.safeParse(value);
+    if (readable.success) {
+      ws.send(JSON.stringify({ type: "issue_code_result", id: readable.data.id, code: "INVALID_INPUT" }));
+    }
   }
 
   private reject(ws: WebSocket, code: "UNAUTHORIZED" | "VERSION_MISMATCH"): void {

@@ -417,9 +417,10 @@ func prepare(
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
 	// （つなぐときの待ちは adapter/relay が ctx で区切る）
+	relayClient := relay.NewClient(&http.Client{})
 	relayConnection := usecase.NewRelayConnectionUsecase(
 		keyring.NewCredentialStore(credentialService),
-		relay.NewClient(&http.Client{}),
+		relayClient,
 		notifier,
 	)
 	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
@@ -519,6 +520,8 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
 	app.RegisterService(application.NewService(wails.NewRelayConnectionService(relayConnection)))
+	// つなぎ込みのコードは、取り次ぎ役との常時の接続（relayClient）の今の接続で作らせる
+	app.RegisterService(application.NewService(wails.NewPairingCodeService(usecase.NewPairingCodeUsecase(relayClient))))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewQueueControlService(
 		usecase.NewQueueControlUsecase(queueControlRepo, sqlite.NewTxManager(db), notifier, worker),

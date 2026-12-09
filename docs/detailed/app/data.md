@@ -710,7 +710,7 @@ erDiagram
 | 索引の採用理由 | 件数が少ないため索引は要らない。 |
 | 更新の単位 | 1行ずつ、PCごとのDurable Objectの中で順に更新する。 |
 | 削除の単位と順序 | 期限の1日後に消す。 |
-| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 |
+| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 表の版はrelay_devicesの移行手順のとおり表meta（k='schema'）に持ち、metaは列k（TEXTの主キー）とv（INTEGERの版）で作る。relay_pairing_codesを版1とし、relay_devicesは「コードでスマホをつなぐ」（#75）で版2として足す（人が決めた（2026-12-09、PR #251 の質問で答えた））。 |
 
 #### 物理列
 

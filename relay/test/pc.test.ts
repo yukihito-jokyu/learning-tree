@@ -1,6 +1,7 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 // vitest.config.ts の PC_KEY_SHA256 になる鍵（"0" を64文字）
 const pcKey = "0".repeat(64);
@@ -61,6 +62,146 @@ async function connect(): Promise<{ ws: WebSocket; received: Received }> {
 function hello(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({ type: "hello", pc_id: env.PC_ID, protocol_version: 1, ...overrides });
 }
+
+// hub.ts のつなぎ込みのコードの期限（10分）と、期限の後に行を残す長さ（1日）
+const pairingCodeLifetimeMs = 600_000;
+const pairingCodeRetentionMs = 86_400_000;
+const issueId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+type PairingCodeRow = { code: string; state: string; expires_at: number };
+
+function pairingCodeRows(): Promise<PairingCodeRow[]> {
+  return runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) =>
+    state.storage.sql
+      .exec<PairingCodeRow>("SELECT code, state, expires_at FROM relay_pairing_codes ORDER BY code")
+      .toArray(),
+  );
+}
+
+async function helloed(): Promise<{ ws: WebSocket; received: Received }> {
+  const opened = await connect();
+  opened.ws.send(hello());
+  await opened.received.next();
+  return opened;
+}
+
+// issue_code_result の形。設計書の項目のほかが無いことも確かめ、型を付けて項目を読む
+const issueCodeResultSchema = z.strictObject({
+  type: z.literal("issue_code_result"),
+  id: z.string(),
+  code: z.string(),
+  expires_at: z.number(),
+});
+
+async function issueCode(opened: { ws: WebSocket; received: Received }, id = issueId): Promise<unknown> {
+  opened.ws.send(JSON.stringify({ type: "issue_code", id }));
+  return JSON.parse(await opened.received.next());
+}
+
+// 設計書「つなぎ込みのコードを作る」
+describe("issue_code", () => {
+  it("同じ id で、6けたの数字のコードと、作った時刻 + 10分の期限を返し、active で保存する", async () => {
+    const opened = await helloed();
+    const before = Date.now();
+    const raw = await issueCode(opened);
+    const after = Date.now();
+    const answer = issueCodeResultSchema.parse(raw);
+    expect(answer.id).toBe(issueId);
+    expect(answer.code).toMatch(/^\d{6}$/u);
+    expect(answer.expires_at).toBeGreaterThanOrEqual(before + pairingCodeLifetimeMs);
+    expect(answer.expires_at).toBeLessThanOrEqual(after + pairingCodeLifetimeMs);
+    expect(await pairingCodeRows()).toContainEqual({
+      code: answer.code,
+      state: "active",
+      expires_at: answer.expires_at,
+    });
+    opened.ws.close(1000, "done");
+  });
+
+  it("作り直すと、前のコードを invalid にし、別の数字の新しいコードを active で作る", async () => {
+    const opened = await helloed();
+    const first = issueCodeResultSchema.parse(await issueCode(opened));
+    const second = issueCodeResultSchema.parse(await issueCode(opened, "aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff"));
+    expect(second.id).toBe("aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff");
+    expect(second.code).not.toBe(first.code);
+    const rows = await pairingCodeRows();
+    expect(rows.find((row) => row.code === first.code)?.state).toBe("invalid");
+    expect(rows.find((row) => row.code === second.code)?.state).toBe("active");
+    expect(rows.filter((row) => row.state === "active")).toHaveLength(1);
+    opened.ws.close(1000, "done");
+  });
+
+  it("作ったコードは、Durable Object を休止させた後も active で残る（スマホが入れるまで休止をはさんでも使える）", async () => {
+    const opened = await helloed();
+    const answer = issueCodeResultSchema.parse(await issueCode(opened));
+    await evictDurableObject(env.RELAY.getByName(env.PC_ID));
+    expect(await pairingCodeRows()).toContainEqual({
+      code: answer.code,
+      state: "active",
+      expires_at: answer.expires_at,
+    });
+    opened.ws.close(1000, "done");
+  });
+
+  it("作るときに、期限から1日以上過ぎた行を消し、1日に満たない行は残す", async () => {
+    const opened = await helloed();
+    const now = Date.now();
+    await runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) => {
+      const insert = "INSERT INTO relay_pairing_codes (code, pc_id, state, expires_at) VALUES (?, ?, 'used', ?)";
+      state.storage.sql.exec(insert, "000001", env.PC_ID, now - pairingCodeRetentionMs - 1000);
+      // 答えを受けるまでに時刻が進んでも消えないよう、猶予に1分の余りを持たせる
+      state.storage.sql.exec(insert, "000002", env.PC_ID, now - pairingCodeRetentionMs + 60_000);
+    });
+    await issueCode(opened);
+    const codes = (await pairingCodeRows()).map((row) => row.code);
+    expect(codes).not.toContain("000001");
+    expect(codes).toContain("000002");
+    opened.ws.close(1000, "done");
+  });
+
+  // 形の違う issue_code は、id が読めるときは INVALID_INPUT を返し、読めなければ記録だけにする
+  // （人が決めた（2026-12-09、PR #251 の質問で答えた））
+  it.each([
+    { name: "未知のキーがある", message: { type: "issue_code", id: issueId, pc_id: env.PC_ID } },
+    { name: "id のほかに未知のキーが2つある", message: { type: "issue_code", id: issueId, a: 1, b: "x" } },
+  ])("$name issue_code には、同じ id で INVALID_INPUT を返し、コードを作らない", async ({ message }) => {
+    const opened = await helloed();
+    const before = await pairingCodeRows();
+    opened.ws.send(JSON.stringify(message));
+    expect(JSON.parse(await opened.received.next())).toStrictEqual({
+      type: "issue_code_result",
+      id: issueId,
+      code: "INVALID_INPUT",
+    });
+    // 返した後も接続を閉じない（空白入りの ping に Durable Object が pong を返す）
+    opened.ws.send('{ "type": "ping" }');
+    expect(await opened.received.next()).toBe('{"type":"pong"}');
+    expect(await pairingCodeRows()).toStrictEqual(before);
+    opened.ws.close(1000, "done");
+  });
+
+  it.each([
+    { name: "id が UUID でない", message: { type: "issue_code", id: "x" } },
+    { name: "id が無い", message: { type: "issue_code" } },
+    { name: "id が文字列でない", message: { type: "issue_code", id: 1 } },
+  ])("id の読めない $name issue_code には答えず、コードを作らない", async ({ message }) => {
+    const opened = await helloed();
+    const before = await pairingCodeRows();
+    opened.ws.send(JSON.stringify(message));
+    // 空白入りの ping は Durable Object が順に答えるので、次に受ける1通が pong なら issue_code に答えていない
+    opened.ws.send('{ "type": "ping" }');
+    expect(await opened.received.next()).toBe('{"type":"pong"}');
+    expect(await pairingCodeRows()).toStrictEqual(before);
+    opened.ws.close(1000, "done");
+  });
+
+  it("hello より前の issue_code では閉じる", async () => {
+    const { ws, received } = await connect();
+    ws.send(JSON.stringify({ type: "issue_code", id: issueId }));
+    expect(await received.closed).toBe(1008);
+    expect(received.messages).toStrictEqual([]);
+  });
+});
 
 describe("GET /pc/connect", () => {
   it.each([

@@ -1,3 +1,4 @@
+import { pairingCodeMessages } from "./pairing-code-error-messages";
 import { youTubeMessages } from "./youtube-error-messages";
 
 export type ErrorText = { title: string; description: string };
@@ -230,6 +231,7 @@ const messages: Record<string, ErrorText> = {
     description: "作業フォルダに書き込めるかを確かめてから、もう一度お試しください。",
   },
   ...youTubeMessages,
+  ...pairingCodeMessages,
   SAVE_FAILED: { title: "保存できませんでした。", description: "もう一度お試しください。" },
   INTERNAL: { title: "読み込めませんでした。", description: "アプリを起動し直してください。" },
 };

@@ -341,6 +341,15 @@ export interface OpenProjectRequest {
 }
 
 /**
+ * PairingCodeResponse は画面に返す、取り次ぎ役が作ったつなぎ込みのコード（設計書の「つなぎ込みのコードを作る」の issued）。
+ * Code は6けたの数字の文字列、ExpiresAt は期限（取り次ぎ役の時計の UTC ミリ秒）。
+ */
+export interface PairingCodeResponse {
+    "code": string;
+    "expiresAt": number;
+}
+
+/**
  * PreviewDeleteProjectRequest は、プロジェクトを削除する前に本数を数えるときの入力（設計書の「プロジェクトを削除する」の confirm=false）。
  * confirm の値で答えの形が変わるので、op の値ごとに関数を分ける決まりにならって、confirm の値ごとに関数を分ける。
  */

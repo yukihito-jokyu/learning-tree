@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -29,6 +30,9 @@ const (
 	// pingInterval は ping を送る間隔、pongTimeout は ping の後に pong を待つ上限（設計書）。
 	pingInterval = 30 * time.Second
 	pongTimeout  = 10 * time.Second
+	// answerTimeout は、issue_code などの1通を送ってから、同じ id の答えを待つ上限。設計書の「つなぎ込みのコードを作る」に
+	// 値が無いので、「スマホの操作を取り次ぐ」の op_result を待つ上限（15秒）にそろえる（人が決めた（2026-12-09、PR #251 の質問で答えた））。
+	answerTimeout = 15 * time.Second
 
 	// pingText は取り次ぎ役への ping。取り次ぎ役は文字列がぴったり同じときだけ、Durable Object を起こさずに pong を返すので、
 	// 空白なしで送る。
@@ -41,6 +45,8 @@ const (
 	typeHelloOK  = "hello_ok"
 	typeRejected = "rejected"
 	typePong     = "pong"
+	// typeIssueCodeResult は issue_code への答え（設計書の「取り次ぎ役との常時の接続（PC）」の許可状態と権利と副作用）。
+	typeIssueCodeResult = "issue_code_result"
 )
 
 // rejected の code（設計書）。
@@ -51,15 +57,33 @@ const (
 
 var errUnexpectedMessage = errors.New("relay: unexpected message")
 
-var _ usecase.RelayClient = (*Client)(nil)
+var (
+	_ usecase.RelayClient       = (*Client)(nil)
+	_ usecase.PairingCodeClient = (*Client)(nil)
+)
 
-// Client は、取り次ぎ役との常時の接続。
+// Client は、取り次ぎ役との常時の接続。つないでいる間は、その接続（live）で1通を送って答えを待てる。
 type Client struct {
 	httpClient *http.Client
 	// 待つ長さ。テストが短くするために差し替える
 	handshakeTimeout time.Duration
 	pingInterval     time.Duration
 	pongTimeout      time.Duration
+	answerTimeout    time.Duration
+
+	mu sync.Mutex
+	// live は、hello_ok を受けてから終わるまでの今の接続。つないでいなければ nil
+	live *session
+}
+
+// session は、hello_ok を受けた1つの接続と、答えを待っている1通。
+type session struct {
+	conn *websocket.Conn
+
+	mu sync.Mutex
+	// pending は、答えを待つ1通の id ごとの受け口。接続が終わったら全て閉じ、ended を true にする
+	pending map[string]chan message
+	ended   bool
 }
 
 // hello は、つないだ後に最初に送る1通（設計書の要求の項目）。
@@ -70,9 +94,12 @@ type hello struct {
 }
 
 // message は、取り次ぎ役からの1通のうち、ここで読む項目。hello_ok の devices はスマホをつなぐ issue（#75・#76）で読む。
+// ID は答えの対応付けの UUID、ExpiresAt は issue_code_result の期限（台数の上限のときは無い）。
 type message struct {
-	Type string `json:"type"`
-	Code string `json:"code"`
+	Type      string `json:"type"`
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	ExpiresAt *int64 `json:"expires_at"`
 }
 
 // NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。
@@ -82,6 +109,7 @@ func NewClient(httpClient *http.Client) *Client {
 		handshakeTimeout: handshakeTimeout,
 		pingInterval:     pingInterval,
 		pongTimeout:      pongTimeout,
+		answerTimeout:    answerTimeout,
 	}
 }
 
@@ -97,10 +125,19 @@ func (c *Client) Connect(
 		return nil, err
 	}
 
+	s := &session{conn: conn, pending: map[string]chan message{}}
+
+	c.mu.Lock()
+	c.live = s
+	c.mu.Unlock()
+
 	ended := make(chan relayconnection.Reason, 1)
 
 	go func() {
-		ended <- c.keep(ctx, conn)
+		reason := c.keep(ctx, s)
+		c.end(s)
+
+		ended <- reason
 	}()
 
 	return ended, nil
@@ -176,7 +213,8 @@ func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) (relaycon
 
 // keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
 // （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。
-func (c *Client) keep(ctx context.Context, conn *websocket.Conn) relayconnection.Reason {
+func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
+	conn := s.conn
 	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
 	defer conn.CloseNow()
 
@@ -184,7 +222,7 @@ func (c *Client) keep(ctx context.Context, conn *websocket.Conn) relayconnection
 	readErr := make(chan error, 1)
 
 	go func() {
-		readErr <- read(ctx, conn, pongs)
+		readErr <- read(ctx, s, pongs)
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
@@ -244,24 +282,72 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 	}
 }
 
-// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせる。ほかの type は、取り次ぐ issue で読むまで捨てる。
-func read(ctx context.Context, conn *websocket.Conn, pongs chan<- struct{}) error {
+// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡す。
+// ほかの type は、取り次ぐ issue で読むまで捨てる。
+func read(ctx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
-		_, raw, err := conn.Read(ctx)
+		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
 			return fmt.Errorf("read: %w", err)
 		}
 
 		var m message
-		if json.Unmarshal(raw, &m) != nil || m.Type != typePong {
+		if json.Unmarshal(raw, &m) != nil {
 			continue
 		}
 
-		select {
-		case pongs <- struct{}{}:
-		default:
+		switch m.Type {
+		case typePong:
+			select {
+			case pongs <- struct{}{}:
+			default:
+			}
+
+		case typeIssueCodeResult:
+			s.deliver(m)
 		}
 	}
+}
+
+// end は、終わった接続 s を今の接続から外し、答えを待っている1通を全て終える（待つ側は ErrRelayNoAnswer を返す）。
+func (c *Client) end(s *session) {
+	c.mu.Lock()
+	if c.live == s {
+		c.live = nil
+	}
+	c.mu.Unlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.ended = true
+	for id, ch := range s.pending {
+		close(ch)
+		delete(s.pending, id)
+	}
+}
+
+// current は今の接続を返す。つないでいなければ nil。
+func (c *Client) current() *session {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.live
+}
+
+// deliver は、答え m を同じ id で待つ受け口に渡す。待つ上限を過ぎた答えと知らない id は捨てる。
+func (s *session) deliver(m message) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ch, ok := s.pending[m.ID]
+	if !ok {
+		return
+	}
+
+	delete(s.pending, m.ID)
+
+	ch <- m
 }
 
 // closeReason は、読みの誤りから終わった理由を返す。取り次ぎ役が 1012（replaced）で閉じたら ReasonReplaced にする。

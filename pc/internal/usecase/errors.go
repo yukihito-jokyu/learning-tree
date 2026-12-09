@@ -139,6 +139,22 @@ var (
 	ErrKeyringFailed = errors.New("usecase: keyring failed")
 )
 
+// つなぎ込みのコードを作れなかった理由（設計書の「つなぎ込みのコードを作る」）。PairingCodeClient がこれを返す。
+var (
+	// ErrRelayOffline は、PC が取り次ぎ役とつながっていないことを表す（offline の RELAY_OFFLINE）。
+	ErrRelayOffline = errors.New("usecase: relay offline")
+	// ErrDeviceLimit は、paired のスマホが5台あり、取り次ぎ役がコードを作らなかったことを表す（device_limit の DEVICE_LIMIT）。
+	ErrDeviceLimit = errors.New("usecase: device limit")
+	// ErrRelayNoAnswer は、issue_code を送った後、待つ上限までに答えが来ないか、待つ間に接続が切れたことを表す
+	// （設計書の切断後の扱いの「答えが届かなければ、画面は「作り直す」を示す」）。コードは「スマホの操作を取り次ぐ」の
+	// 答えが届かないときと同じ RESULT_UNKNOWN にする。
+	ErrRelayNoAnswer = errors.New("usecase: relay no answer")
+	// ErrRelayInvalidInput は、取り次ぎ役が issue_code の形を誤りとして INVALID_INPUT を返したことを表す。PC と取り次ぎ役の
+	// 版が食い違ったときに起きる。取り次ぎ役が INVALID_INPUT を返すことと、画面にも INVALID_INPUT のまま返すことと、
+	// このエラーの名前は人が決めた（2026-12-09、PR #251 の質問で答えた）。
+	ErrRelayInvalidInput = errors.New("usecase: relay invalid input")
+)
+
 // DeployError は、wrangler の配備が失敗したことを表す（DEPLOY_FAILED）。Output は wrangler の出力の最後の20行で、秘密の値を入れない。
 type DeployError struct {
 	Output string
@@ -241,6 +257,10 @@ var errorCodes = []struct {
 	{err: ErrYouTubeCanceled, code: "YOUTUBE_CANCELED"},
 	{err: ErrYouTubeDenied, code: "YOUTUBE_DENIED"},
 	{err: ErrYouTubeNoChannel, code: "YOUTUBE_NO_CHANNEL"},
+	{err: ErrRelayOffline, code: "RELAY_OFFLINE"},
+	{err: ErrDeviceLimit, code: "DEVICE_LIMIT"},
+	{err: ErrRelayNoAnswer, code: "RESULT_UNKNOWN"},
+	{err: ErrRelayInvalidInput, code: "INVALID_INPUT"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。
