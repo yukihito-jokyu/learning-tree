@@ -16,6 +16,8 @@ var (
 	ErrInvalidFormats       = errors.New("request: invalid formats")
 	ErrInvalidUploadFile    = errors.New("request: invalid upload file")
 	ErrInvalidYouTubeChange = errors.New("request: invalid youtube change")
-	ErrNotFound             = errors.New("request: not found")
-	ErrInvalidTransition    = errors.New("request: invalid transition")
+	// ErrInvalidClientRequestID は、スマホが作った依頼の UUID（client_request_id）が UUID でないことを表す。
+	ErrInvalidClientRequestID = errors.New("request: invalid client request id")
+	ErrNotFound               = errors.New("request: not found")
+	ErrInvalidTransition      = errors.New("request: invalid transition")
 )

@@ -56,6 +56,8 @@ type DeriveCreate struct {
 	Model string
 	// QueuePosition は待ちの並び。今の最大 + 1。
 	QueuePosition int64
+	// Source は頼んだ端末。ゼロの値は PC の画面。
+	Source Source
 }
 
 // CheckDeriveTemplate は、t が派生の作成に使える（派生用の保存済みの）テンプレートかを確かめる。使えなければ ErrInvalidTemplateID を返す。
@@ -99,7 +101,8 @@ func NewDeriveCreate(in DeriveCreate, now time.Time) (*Request, error) {
 		projectID:     in.Project.ID(),
 		videoID:       in.Video.ID(),
 		kind:          KindDeriveCreate,
-		origin:        OriginPC,
+		origin:        in.Source.Origin(),
+		source:        in.Source,
 		templateID:    t.ID(),
 		agent:         in.Agent,
 		model:         in.Model,

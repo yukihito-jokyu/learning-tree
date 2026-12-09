@@ -79,16 +79,23 @@ const (
 // Origin は依頼を頼んだ端末。値は設計書の requests.origin と同じ文字列。
 type Origin string
 
-// OriginPC は PC の画面から頼んだことを表す。スマホから頼む phone は、スマホの issue で足す。
-const OriginPC Origin = "pc"
+// 頼んだ端末。
+const (
+	// OriginPC は PC の画面から頼んだことを表す。
+	OriginPC Origin = "pc"
+	// OriginPhone はスマホから「スマホの操作を取り次ぐ」で頼んだことを表す。
+	OriginPhone Origin = "phone"
+)
 
 // Request は作成の依頼。指示文は作った時点の写しで、テンプレートを直しても変わらない。
 type Request struct {
-	id            ID
-	projectID     project.ID
-	videoID       video.ID
-	kind          Kind
-	origin        Origin
+	id        ID
+	projectID project.ID
+	videoID   video.ID
+	kind      Kind
+	origin    Origin
+	// source は作るときに頼んだ端末（スマホの ID と client_request_id）。保存したものから復元した依頼では、origin だけを持つ
+	source        Source
 	templateID    template.ID
 	agent         Agent
 	model         string
@@ -155,6 +162,8 @@ type RootCreate struct {
 	Model string
 	// QueuePosition は待ちの並び。今の最大 + 1。
 	QueuePosition int64
+	// Source は頼んだ端末。ゼロの値は PC の画面。
+	Source Source
 }
 
 // ParseKind は、境界の kind を依頼の種類に変える。root・derive・instruct_fix のどれでもなければ ErrInvalidKind を返す。
@@ -213,7 +222,8 @@ func NewRootCreate(in RootCreate, now time.Time) (*Request, error) {
 		projectID:     in.Project.ID(),
 		videoID:       in.Video.ID(),
 		kind:          KindRootCreate,
-		origin:        OriginPC,
+		origin:        in.Source.Origin(),
+		source:        in.Source,
 		templateID:    t.ID(),
 		agent:         in.Agent,
 		model:         in.Model,
@@ -264,6 +274,9 @@ func (r *Request) Kind() Kind { return r.kind }
 
 // Origin は頼んだ端末を返す。
 func (r *Request) Origin() Origin { return r.origin }
+
+// Source は作るときに頼んだ端末を返す。保存したものから復元した依頼ではゼロの値。
+func (r *Request) Source() Source { return r.source }
 
 // TemplateID は使ったテンプレートの ID を返す。
 func (r *Request) TemplateID() template.ID { return r.templateID }
