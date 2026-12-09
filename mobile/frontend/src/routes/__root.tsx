@@ -6,7 +6,7 @@ import { UserIcon } from "@learning-tree/ui/icons/user";
 import { TabLink } from "../screens/app-shell/tab-link";
 
 // 最上位の画面はプロジェクトと設定の2つなので、TabBar にその2つを置く。デザインの「頼む」と「キュー」は、それを作る #77・#79 で足す
-// （作業役の案（人の確認待ち、#78））。画面は TabBar の上で送り、TabBar は下に固定する
+// （人が決めた（2026-12-09、PR #260 の質問で答えた）。ui.md の TabBar の3〜5個は、#77 が入るまでの例外）。画面は TabBar の上で送り、TabBar は下に固定する
 function RootLayout() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">

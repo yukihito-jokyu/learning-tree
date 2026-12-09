@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { videoMeta } from "./video-text";
+import { projectMeta, videoBadge, videoMeta } from "./video-text";
 
 describe("videoMeta（動画の一覧の行の補足）", () => {
   const cases: Array<{
@@ -41,6 +41,31 @@ describe("videoMeta（動画の一覧の行の補足）", () => {
   for (const tt of cases) {
     it(tt.name, () => {
       expect(videoMeta(tt.video)).toBe(tt.want);
+    });
+  }
+});
+
+describe("videoBadge（動画の行の札）", () => {
+  const cases: Array<{ name: string; video: { state: string; failed: boolean }; want: string | null }> = [
+    { name: "完了は札なし", video: { state: "ready", failed: false }, want: null },
+    { name: "作成中", video: { state: "making", failed: false }, want: "making" },
+    { name: "作成の依頼が失敗した作成中は失敗", video: { state: "making", failed: true }, want: "failed" },
+  ];
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(videoBadge(tt.video)).toBe(tt.want);
+    });
+  }
+});
+
+describe("projectMeta（プロジェクトの行の補足）", () => {
+  const cases: Array<{ name: string; videoCount: number; want: string }> = [
+    { name: "動画の本数", videoCount: 12, want: "動画 12本" },
+    { name: "まだ無い", videoCount: 0, want: "動画 0本" },
+  ];
+  for (const tt of cases) {
+    it(tt.name, () => {
+      expect(projectMeta({ videoCount: tt.videoCount })).toBe(tt.want);
     });
   }
 });
