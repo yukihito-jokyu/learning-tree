@@ -447,6 +447,19 @@ func TestPublicationUsecase_List(t *testing.T) {
 	if err != nil || second.Items[0].PageURL != want || len(f.publications.pubs) != 1 {
 		t.Errorf("2回目の一覧 = %+v, %v（行 %d）, want 同じ公開リンク・行は1つ", second, err, len(f.publications.pubs))
 	}
+
+	// 一覧で作った行に公開すると、行を足さずに同じ slug のまま準備中にする（確かめの画面のリンクと同じページになる）
+	_, err = uc.Publish(t.Context(), PublishPublicationInput{
+		ProjectID: f.project.ID().String(), Scope: "all", Viewer: "link",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := f.publications.find(f.project.ID())
+	if len(f.publications.pubs) != 1 || got.Slug() != pub.Slug() || got.State() != publication.StatePreparing {
+		t.Errorf("公開した後 = %+v（行 %d）, want 同じ slug で準備中・行は1つ", got, len(f.publications.pubs))
+	}
 }
 
 // TestPendingCount は、範囲に入る動画のうち、最後に反映した一覧に無いか、反映したときと内容の版か題が違う本数を数え、題は YouTube に
