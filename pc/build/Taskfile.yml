@@ -115,6 +115,14 @@ tasks:
       - ../web/ui/src/**/*
       - ../relay/src/**/*
       - ../relay/wrangler.jsonc
+      # 部品の版や型の設定を変えたときも作り直す
+      - ../web/public/package.json
+      - ../web/public/tsconfig*.json
+      - ../web/ui/package.json
+      - ../web/ui/tsconfig*.json
+      - ../relay/package.json
+      - ../relay/tsconfig*.json
+      - ../pnpm-lock.yaml
     generates:
       - internal/adapter/wrangler/dist/**/*
     cmds:
