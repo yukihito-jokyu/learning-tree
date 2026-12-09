@@ -604,14 +604,14 @@ OAuthが失敗するか鍵が無いと、知らせは状態値0のfailedにな�
 MacにAndroidのSDKとNDK（26.3）とJDKがある。
 スマホのUSBデバッグを有効にし、このMacを許可してある。
 google-services.jsonがある（「Firebaseを用意してFCMの鍵を入れる」）。
-[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。入れた後、起動し直してもアプリが前に出ないときは0以外で終わる（人が決めた（2026-12-09、PR #243 の質問で答えた））。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動し、アプリが前に出た。 () / failed: 作成か入れるのが失敗した。または、起動し直してもアプリが前に出なかった。 () / 最大サイズ: APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。
+[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。専用の署名の鍵かキーチェーンのパスワードが無いときは、APKを作らずに止まる（「スマホアプリを専用の鍵で署名する」）。入れた後、起動し直してもアプリが前に出ないときは0以外で終わる（人が決めた（2026-12-09、PR #243 の質問で答えた））。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動し、アプリが前に出た。 () / failed: 作成か入れるのが失敗した。または、起動し直してもアプリが前に出なかった。 () / 最大サイズ: APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。
 
 ### 処理の流れ
 
 1. task build:androidでAPKを作る。画面を作り、Goの部品をNDKでAndroid向けに作り、GradleでFirebaseの部品と一緒にまとめる。ルートの作業の設定のmacOS向けのcgoの値は外して作る。
 2. task install:androidで、adbで上書きして入れ、起動する。置き換えが落ち着くのを待ってから起動し、アプリが前に出たかを確かめ、出なければ一度だけ起動し直す（人が決めた（2026-12-09、PR #243 の質問で答えた））。
 3. アプリは起動すると知らせのチャンネルを作り、Android 13以上では知らせの許可を求め、FCMのトークンをアプリの中のGoに渡す。Goはつないであれば取り次ぎ役に置く。
-4. APKは開発の署名（debugの鍵）で署名する。同じMacで作ったAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）。
+4. APKは専用の鍵で署名する（「スマホアプリを専用の鍵で署名する」）。同じ鍵で署名したAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）。
 5. iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成の結果を一覧で示す（学習者が決めた。無料のアカウントではFCMに要るAppleの知らせを使えない見込みのため）。
 6. スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（-ldflags "-X main.relayBase=https://公開の住所"）。住所を変えたら作り直して入れる。
 [firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
@@ -629,7 +629,7 @@ flowchart TD
   n1["task build:androidでAPKを作る。画面を作り、Goの部品をNDKでAndroid向けに作り、GradleでFirebaseの部品と一緒にまとめる。ルートの作業の設定のmacO…"]
   n2["task install:androidで、adbで上書きして入れ、起動する。置き換えが落ち着くのを待ってから起動し、アプリが前に出たかを確かめ、出なければ一度だけ起動し直す…"]
   n3["アプリは起動すると知らせのチャンネルを作り、Android 13以上では知らせの許可を求め、FCMのトークンをアプリの中のGoに渡す。Goはつないであれば取り次ぎ役に置く。"]
-  n4["APKは開発の署名（debugの鍵）で署名する。同じMacで作ったAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）…"]
+  n4["APKは専用の鍵で署名する（「スマホアプリを専用の鍵で署名する」）。同じ鍵で署名したAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に…"]
   n5["iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成…"]
   n6["スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（-ldflags &quot;-X main.relayBase=https://公開の住所&quot;）。住所を変えたら作り直して入れる…"]
   n7["結果: スマホアプリが起動し、PCのコードでつなぐと、知らせを受ける状態になる。"]
@@ -660,7 +660,7 @@ Google Play開発者サービスの無い端末ではFCMのトークンを取れ
 
 ### 確認方法
 
-[スマホアプリを入れてつなぎ、アプリをホームに戻すか、処理を止めて…](verification.md#C009) — スマホアプリを入れてつなぎ、アプリをホームに戻すか、処理を止めてある。 / PCから知らせを送る。 / 端末の通知の一覧に「作成が終わりました」と依頼の題が出る。<br>[スマホアプリでつないである](verification.md#C010) — スマホアプリでつないである。 / 同じMacで作った新しい版のAPKをtask install:androidで上書きして開く。 / スマホの鍵が残り、つなぎ直さずにPCに確かめられる。
+[スマホアプリを入れてつなぎ、アプリをホームに戻すか、処理を止めて…](verification.md#C009) — スマホアプリを入れてつなぎ、アプリをホームに戻すか、処理を止めてある。 / PCから知らせを送る。 / 端末の通知の一覧に「作成が終わりました」と依頼の題が出る。<br>[スマホアプリでつないである](verification.md#C010) — スマホアプリでつないである。 / 専用の鍵で署名した新しい版のAPKをtask install:androidで上書きして開く。 / スマホの鍵が残り、つなぎ直さずにPCに確かめられる。
 
 <a id="F006"></a>
 ## 秘密の値を作り直す
@@ -770,8 +770,8 @@ APKを作るMacや開発の道具が変わっても同じ署名で上書きで�
 
 ### 処理の流れ
 
-1. 初回だけ、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る。パスワードは乱数で作り、macOSのキーチェーンの項目learning-tree-android-keystoreに置く。鍵のファイルはfoundationの外に置き、リポジトリに入れない。
-2. build:androidの命令は、キーチェーンからパスワードを読み、ANDROID_KEYSTORE_FILEとパスワードの環境変数をその命令の中だけで渡して組み立てる。鍵のファイルかパスワードが無いときは、開発用の鍵に戻らずに止まる（開発用の鍵で作ると上書きできないAPKができるため）。
+1. 初回だけ、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る。パスワードは乱数で作り、macOSのキーチェーンの項目learning-tree-android-keystoreに置く。鍵のファイルはfoundationの外に置き、リポジトリに入れない。命令はtask keygen:androidとする。鍵の別名と、キーチェーンの項目のアカウントはlearning-tree、証明書の名前はCN=learning-tree（個人の情報を入れない）、パスワードは32バイトの乱数を16進にしたものとする。鍵のファイルかキーチェーンの項目のどちらかが既にあれば、何も作らずに止まる。キーチェーンに置けなければ、作った鍵のファイルを消して止まる（作業役の案（人の確認待ち、#85））。
+2. build:androidの命令は、キーチェーンからパスワードを読み、ANDROID_KEYSTORE_FILEとパスワードの環境変数をその命令の中だけで渡して組み立てる。鍵のファイルかパスワードが無いときは、開発用の鍵に戻らずに止まる（開発用の鍵で作ると上書きできないAPKができるため）。パスワードはkeytoolとGradleに環境変数で渡し、画面とコマンドの引数に出さない。Gradleのreleaseも、鍵を渡されないときは開発用の鍵で署名せず、署名の無いAPKにして止まる。鍵のファイルの場所はANDROID_KEYSTORE_FILE、キーチェーンのファイルはANDROID_KEYCHAINで差し替えられる（使い捨ての鍵で確かめるため）（作業役の案（人の確認待ち、#85））。
 3. 切り替えの一度だけ、開発用の鍵で署名した版をadb uninstallで消してから新しいAPKを入れ、スマホをPCアプリのコードでつなぎ直す（本体の手順）。PCの一覧から古いスマホを外す。
 4. 以後はinstall:androidの上書き（adb install -r）で入れる。
 なし
@@ -786,7 +786,7 @@ APKを作るMacや開発の道具が変わっても同じ署名で上書きで�
 ```mermaid
 flowchart TD
   n0["開始: この MacにJDKのkeytoolとAndroidの開発の道具（apksigner・adb）がある。 / 切り替えのときは、学習者がスマホをPCアプリのコードでつなぎ直せる。"]
-  n1["初回だけ、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る。パスワードは…"]
+  n1["初回だけ、task keygen:androidで、keytool -genkeypairでRSA 4096ビット・有効期限10000日の鍵を~/.android/learning-tree-release.jksに作る…"]
   n2["build:androidの命令は、キーチェーンからパスワードを読み、ANDROID_KEYSTORE_FILEとパスワードの環境変数をその命令の中だけで渡して組み立てる。鍵のファイルかパスワ…"]
   n3["切り替えの一度だけ、開発用の鍵で署名した版をadb uninstallで消してから新しいAPKを入れ、スマホをPCアプリのコードでつなぎ直す（本体の手順）。PCの一覧から古いスマホを外す。"]
   n4["以後はinstall:androidの上書き（adb install -r）で入れる。"]

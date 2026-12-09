@@ -33,5 +33,7 @@
 | -------------------------------------------- | ---------------------- |
 | APK を作る（`mobile/bin/learning-tree.apk`） | `task build:android`   |
 | つないだ端末に上書きで入れて起動する         | `task install:android` |
+| APK を署名する専用の鍵を作る（初回だけ）     | `task keygen:android`  |
 
+- APK は専用の鍵（`~/.android/learning-tree-release.jks`、パスワードは macOS のキーチェーンの項目 `learning-tree-android-keystore`）で署名する。鍵が無いと `task build:android` は止まり、開発用の鍵では作らない。鍵とパスワードをリポジトリ・ログに出さない（docs/detailed/ops/features.md「スマホアプリを専用の鍵で署名する」。`task keygen:android` の名前は作業役の案（人の確認待ち、#85））
 - 実機（利用者のスマホ）に入れるのは `task install:android` だけにする。Wails の `android:run:device`・`android:deploy-device` は消してから入れるので、端末の鍵も消える（人が決めた（2026-12-09、PR #239 の質問で答えた））
