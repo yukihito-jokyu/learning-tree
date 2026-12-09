@@ -78,3 +78,17 @@ export function insertDevice(sql: SqlStorage, row: DeviceRow): void {
     row.paired_at,
   );
 }
+
+// この PC のスマホを外す。外したら知らせの届け先を消し、行は残す（設計書 data.md の relay_devices）。
+// 既に外した行と、無い行（ほかの PC のスマホを含む）は変えない
+export function updateDevice(sql: SqlStorage, pcId: string, deviceId: string): void {
+  const q = `
+    UPDATE relay_devices
+    SET
+      state = 'revoked',
+      push_subscription_json = NULL
+    WHERE device_id = ?
+      AND pc_id = ?
+  `;
+  sql.exec(q, deviceId, pcId);
+}

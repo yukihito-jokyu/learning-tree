@@ -1,5 +1,5 @@
 import type { HubResult } from "../hub";
-import { findDevice, insertDevice, listDevice } from "./devices";
+import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
 import { findPairingCode, updatePairingCodeFailedAttempts, updatePairingCodeState } from "./pairing-codes";
 
 // paired のスマホは5台まで、コードは5回間違えると無効にする（設計書「スマホとPCをつなぐ・外す」）
@@ -17,6 +17,12 @@ export function hasDeviceRoom(sql: SqlStorage, pcId: string): boolean {
 export function isPairedToken(sql: SqlStorage, pcId: string, tokenHash: string): boolean {
   const row = findDevice(sql, tokenHash);
   return row?.pc_id === pcId && row.state === "paired";
+}
+
+// この PC のスマホを外す（PC からの revoke_device）。外した後は isPairedToken が false になり、鍵を断る。
+// 既に外したスマホと知らないスマホは何も変えない
+export function revokeDevice(sql: SqlStorage, pcId: string, deviceId: string): void {
+  updateDevice(sql, pcId, deviceId);
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す
