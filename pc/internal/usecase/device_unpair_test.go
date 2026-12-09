@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -259,12 +260,15 @@ func TestDeviceUsecase_Resend(t *testing.T) {
 	}
 
 	tests := []struct {
-		name       string
-		existing   []*device.Device
-		relayErr   error
-		input      SyncDevicesInput
-		wantSent   []string
-		wantSynced map[device.ID]bool
+		name        string
+		existing    []*device.Device
+		listErr     error
+		canceled    bool
+		relayErr    error
+		input       SyncDevicesInput
+		wantSent    []string
+		wantSynced  map[device.ID]bool
+		wantNotices []string
 	}{
 		{
 			name: "届いていない外した記録と、PC で外したのに取り次ぎ役で paired のスマホを送り直す",
@@ -298,6 +302,20 @@ func TestDeviceUsecase_Resend(t *testing.T) {
 			}},
 			wantSynced: map[device.ID]bool{testDeviceID1: true, testDeviceID2: true},
 		},
+		{
+			name:        "外した記録を読めなければ、送らずに学習者へ知らせる",
+			existing:    []*device.Device{revoked(testDeviceID1, false)},
+			listErr:     errFake,
+			wantSynced:  map[device.ID]bool{testDeviceID1: false},
+			wantNotices: []string{noticeDeviceResendFailed},
+		},
+		{
+			name:       "接続が終わって止まった後に読めなくても、知らせない",
+			existing:   []*device.Device{revoked(testDeviceID1, false)},
+			listErr:    context.Canceled,
+			canceled:   true,
+			wantSynced: map[device.ID]bool{testDeviceID1: false},
+		},
 	}
 
 	for _, tt := range tests {
@@ -305,21 +323,50 @@ func TestDeviceUsecase_Resend(t *testing.T) {
 			t.Parallel()
 
 			repo := newFakeDeviceRepository(tt.existing...)
+			repo.listErr = tt.listErr
 			relay := &fakeDeviceRelay{err: tt.relayErr}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, &fakeDeviceNotifier{}, relay)
+			notifier := &fakeDeviceNotifier{}
+			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, relay)
 
-			uc.Resend(t.Context(), tt.input)
+			uc.Resend(resendContext(t, tt.canceled), tt.input)
+
+			if !slices.Equal(notifier.notices, tt.wantNotices) {
+				t.Errorf("知らせ = %v, want %v", notifier.notices, tt.wantNotices)
+			}
 
 			if !slices.Equal(relay.sent, tt.wantSent) {
 				t.Errorf("送った = %v, want %v", relay.sent, tt.wantSent)
 			}
 
-			for id, want := range tt.wantSynced {
-				if got := repo.stored(id).RelaySynced(); got != want {
-					t.Errorf("%s の relay_synced = %v, want %v", id, got, want)
-				}
-			}
+			checkStoredSynced(t, repo, tt.wantSynced)
 		})
+	}
+}
+
+// resendContext は、送り直しに渡す ctx を返す。canceled なら、接続が終わった後のように止めてから返す。
+func resendContext(t *testing.T, canceled bool) context.Context {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	if canceled {
+		cancel()
+
+		return ctx
+	}
+
+	t.Cleanup(cancel)
+
+	return ctx
+}
+
+// checkStoredSynced は、id ごとの行の relay_synced が want かを確かめる。
+func checkStoredSynced(t *testing.T, repo *fakeDeviceRepository, want map[device.ID]bool) {
+	t.Helper()
+
+	for id, w := range want {
+		if got := repo.stored(id).RelaySynced(); got != w {
+			t.Errorf("%s の relay_synced = %v, want %v", id, got, w)
+		}
 	}
 }
 

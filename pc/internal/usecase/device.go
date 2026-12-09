@@ -13,7 +13,7 @@ import (
 const (
 	noticeDeviceInvalid    = "取り次ぎ役から届いたスマホの名前か ID が正しくないので、このPCに記録しませんでした。"
 	noticeDeviceSaveFailed = "つないだスマホ「%s」をこのPCに記録できませんでした。アプリを起動し直すと、もう一度記録します。"
-	// noticeDeviceResendFailed は、外したスマホを取り次ぎ役へ送り直すために記録を読めなかったときの文（作業役の案（人の確認待ち、#76））。
+	// noticeDeviceResendFailed は、外したスマホを取り次ぎ役へ送り直すために記録を読めなかったときの文（人が決めた（2026-12-09、PR #258 の質問で答えた））。
 	noticeDeviceResendFailed = "外したスマホの記録を読めなかったので、取り次ぎ役へ送り直せませんでした。アプリを起動し直すと、もう一度送ります。"
 )
 
@@ -192,7 +192,10 @@ func (uc *DeviceUsecase) Unpair(ctx context.Context, in UnpairDeviceInput) (*Unp
 func (uc *DeviceUsecase) Resend(ctx context.Context, in SyncDevicesInput) {
 	revoked, err := uc.devices.ListRevoked(ctx)
 	if err != nil {
-		uc.notifier.Notice(ctx, noticeDeviceResendFailed, fmt.Errorf("list revoked devices: %w", err))
+		// 接続が終わって止められたときは、読めなかったのではないので知らせない。次につないだときにまた送る
+		if ctx.Err() == nil {
+			uc.notifier.Notice(ctx, noticeDeviceResendFailed, fmt.Errorf("list revoked devices: %w", err))
+		}
 
 		return
 	}
@@ -284,7 +287,7 @@ func (uc *DeviceUsecase) add(ctx context.Context, id, name string) {
 }
 
 // forgetUnsent は、取り次ぎ役へ届いていない外した記録を、届いたことにする。新しい pc_id の取り次ぎ役はそのスマホを
-// 知らないので、送る相手が無い（作業役の案（人の確認待ち、#76））。トランザクションの中で呼ぶ。
+// 知らないので、送る相手が無い（人が決めた（2026-12-09、PR #258 の質問で答えた））。トランザクションの中で呼ぶ。
 func (uc *DeviceUsecase) forgetUnsent(ctx context.Context) error {
 	revoked, err := uc.devices.ListRevoked(ctx)
 	if err != nil {

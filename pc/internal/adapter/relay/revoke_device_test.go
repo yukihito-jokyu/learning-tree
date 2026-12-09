@@ -136,6 +136,57 @@ func TestClient_Resend(t *testing.T) {
 	}
 }
 
+// 接続が終わったら送り直しの ctx を止め、送り直しが戻るのを待ってから終わりの理由を送ることを確かめる。
+// 取り次ぎ役は revoke_device を受けると接続を閉じる。送り直しはその後 ctx が止まるまで戻らないので、ctx を止めずに
+// 理由を送ると、送り直しが戻る前に理由が届く。Connect に渡した ctx は止めない。
+func TestClient_ResendStopsWithConnection(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), testDeadline)
+	defer cancel()
+
+	received := make(chan string, 16)
+	cred := fakeRelay(t, answerRevokeDevice(`{"type":"hello_ok","devices":[]}`, func(string, string) string {
+		return ""
+	}, received), received)
+
+	started := make(chan struct{})
+	returned := make(chan struct{})
+	devices := &recordDevices{calls: make(chan string, 16)}
+	c := newTestClientWith(devices)
+	c.pingInterval = testDeadline
+	devices.resend = func(ctx context.Context, _ usecase.SyncDevicesInput) {
+		close(started)
+
+		if err := c.RevokeDevice(ctx, revokeDeviceID); err == nil {
+			t.Error("閉じた接続で RevokeDevice が成功した")
+		}
+
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		close(returned)
+	}
+
+	ended, err := c.Connect(ctx, cred)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	<-started
+
+	select {
+	case <-ended:
+		select {
+		case <-returned:
+		default:
+			t.Error("送り直しが戻る前に終わりの理由が届いた")
+		}
+
+	case <-time.After(testDeadline):
+		t.Fatal("接続が終わらない（送り直しの ctx が止まらない）")
+	}
+}
+
 // answerRevokeDevice は helloOK を返し、revoke_device を受けたら answer(id, device_id) を返す差し替えの取り次ぎ役。
 // answer が空なら閉じる。受けた revoke_device を received に送る。ほかの1通には pong を返す。
 func answerRevokeDevice(

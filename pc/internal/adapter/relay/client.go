@@ -163,12 +163,21 @@ func (c *Client) Connect(
 		in := usecase.SyncDevicesInput{Devices: syncInputs(known)}
 		c.devices.Sync(ctx, in)
 
-		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる。接続が終わると、
-		// 待っている答えは ErrRelayNoAnswer で終わる
-		go c.devices.Resend(ctx, in)
+		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる。この接続が終わったら
+		// ctx を止め、戻るのを待ってから理由を送る。次の接続やアプリの終わりの後に、前の接続の送り直しが残らないため
+		resendCtx, stopResend := context.WithCancel(ctx)
+		resent := make(chan struct{})
+
+		go func() {
+			defer close(resent)
+
+			c.devices.Resend(resendCtx, in)
+		}()
 
 		reason := c.keep(ctx, s)
 		c.end(s)
+		stopResend()
+		<-resent
 
 		ended <- reason
 	}()
