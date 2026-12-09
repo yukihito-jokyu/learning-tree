@@ -103,10 +103,10 @@ func Reconstruct(r Record) *Project {
 
 // StartDeleting は、公開中のプロジェクトを削除するときに now で削除中にする。削除中のプロジェクトは一覧から隠し、YouTube の
 // 動画を非公開にし終えてから行を消す（本体の設計書の「プロジェクトを削除する」。人が決めた（2026-12-09、#259 の質問で答えた））。
-// 名前や内容を直したのではないので、版と最後に変えた時刻は変えない。もう削除中なら ErrDeleting を返す。
+// 名前や内容を直したのではないので、版と最後に変えた時刻は変えない。もう削除中なら ErrInvalidTransition を返す。
 func (p *Project) StartDeleting(now time.Time) error {
 	if p.Deleting() {
-		return ErrDeleting
+		return ErrInvalidTransition
 	}
 
 	p.deletingAt = now

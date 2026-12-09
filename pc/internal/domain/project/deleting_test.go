@@ -24,8 +24,8 @@ func TestProject_StartDeleting(t *testing.T) {
 	}{
 		{name: "削除中でなければ、今の時刻で削除中にする", wantDeletingAt: now},
 		{
-			name: "もう削除中なら ErrDeleting を返し、印を変えない", deletingAt: base,
-			wantDeletingAt: base, wantErr: project.ErrDeleting,
+			name: "もう削除中なら ErrInvalidTransition を返し、印を変えない", deletingAt: base,
+			wantDeletingAt: base, wantErr: project.ErrInvalidTransition,
 		},
 	}
 

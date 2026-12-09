@@ -418,8 +418,8 @@ func (uc *ProjectUsecase) startDeleting(ctx context.Context, id project.ID, pub 
 		return 0, fmt.Errorf("find project: %w", err)
 	}
 
-	if err = p.StartDeleting(uc.now()); err != nil {
-		return 0, err
+	if err = p.StartDeleting(uc.now()); errors.Is(err, project.ErrInvalidTransition) {
+		return 0, &StateConflictError{CurrentState: string(publication.StateStopping)}
 	}
 
 	if err = uc.projects.UpdateDeletingAt(ctx, p); err != nil {
