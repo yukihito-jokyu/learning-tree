@@ -108,6 +108,16 @@ func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 			wantStarts: 1, wantQueries: []string{savedURL},
 		},
 		{
+			name:        "同じ版で描き直した後に捨てる場所で送信が終わっていたら、その動画を上げた結果にして新しく上げない",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 3, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare: func(run *workerRun) {
+				run.youtube.sends = done
+				run.youtube.statusID = "dQw4w9WgXcQ"
+			},
+			wantState: request.StateDone, wantURL: savedURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantQueries: []string{savedURL},
+		},
+		{
 			name:        "捨てる場所がもう失効していれば、記録せずに新しく始める",
 			mp4Revision: 3, saved: &request.UploadFile{Revision: 2, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
 			prepare: func(run *workerRun) {

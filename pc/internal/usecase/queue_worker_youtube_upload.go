@@ -243,7 +243,7 @@ func (w *QueueWorker) sendToYouTube(
 
 // resumeUpload は、記録した送信先の場所に今の MP4 mp4 を送っていたなら、続きから送って、その結果と true を返す。場所が無いか
 // 失効していれば false を返す（新しく始める）。違う MP4 を送っていた場所は、捨てる前に届き終えていたかを確かめ（discardUpload）、
-// 確かめられなければ誤りと true を返す。
+// 今の版の動画が届き終えていればその ID と true を、確かめられなければ誤りと true を返す。
 func (w *QueueWorker) resumeUpload(
 	ctx context.Context, r *request.Request, token, file string, mp4 request.UploadFile,
 ) (string, bool, error) {
@@ -253,8 +253,9 @@ func (w *QueueWorker) resumeUpload(
 	}
 
 	if !saved.File.Same(mp4) {
-		if err := w.discardUpload(ctx, r, token); err != nil {
-			return "", true, err
+		id, err := w.discardUpload(ctx, r, token, mp4.Revision)
+		if err != nil || id != "" {
+			return id, true, err
 		}
 
 		return "", false, nil
@@ -292,26 +293,39 @@ func (w *QueueWorker) keepUploadURL(ctx context.Context, r *request.Request, url
 	return nil
 }
 
-// discardUpload は、今の MP4 と違う MP4 を送っていた記録の場所に、届き終えていたかを1回だけ問い合わせる。届き終えていれば、
-// その動画を送っていた MP4 の版で youtube_uploads に記録する（今の行にするかは、記録の版と動画の版で決まる）。
-// 問い合わせの後に場所を捨てる。問い合わせられなければ、届いていたかが分からないので、場所を残して誤りを返す（新しく始めない）。
-func (w *QueueWorker) discardUpload(ctx context.Context, r *request.Request, token string) error {
+// discardUpload は、今の MP4 と違う MP4 を送っていた記録の場所に、届き終えていたかを1回だけ問い合わせる。届き終えていて、
+// 送っていた MP4 の版が今の内容の版 revision と同じなら（同じ版で描き直しただけなら）、同じ中身を2本上げないよう、その ID を
+// 返す（上げた結果にする）。版が古ければ、その動画を送っていた版で youtube_uploads に記録し、場所を捨てて空の ID を返す
+// （記録した行は、続けて上げる今の版の動画で今の行でなくなる）。問い合わせられなければ、届いていたかが分からないので、
+// 場所を残して誤りを返す（新しく始めない）。
+func (w *QueueWorker) discardUpload(
+	ctx context.Context,
+	r *request.Request,
+	token string,
+	revision int64,
+) (string, error) {
 	saved := r.Upload()
 
 	id, err := w.clients.YouTube.UploadStatus(ctx, token, saved.URL, saved.File.Size)
 	if err != nil && !errors.Is(err, ErrYouTubeUploadExpired) {
-		return err
+		return "", err
+	}
+
+	if id != "" && saved.File.Revision == revision {
+		w.logQuietly(ctx, r.ID(), requestlog.LevelInfo, "前の送信先の場所で同じ版の動画が上がっていたため、上げ直さない: "+id)
+
+		return id, nil
 	}
 
 	if id != "" {
 		if err = w.recordDiscardedUpload(ctx, r, id, saved.File.Revision); err != nil {
-			return err
+			return "", err
 		}
 	}
 
 	w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "MP4が前に送っていたものと違うため、前の送信先の場所を捨てて最初から送る")
 
-	return w.keepUploadURL(ctx, r, "", request.UploadFile{})
+	return "", w.keepUploadURL(ctx, r, "", request.UploadFile{})
 }
 
 // recordDiscardedUpload は、捨てる場所で届き終えていた動画 id を、送っていた MP4 の版 revision で記録する。

@@ -3369,11 +3369,16 @@ func (c *fakeYouTubeUploadClient) SendUpload(_ context.Context, _, uploadURL, _ 
 	return answer.id, answer.err
 }
 
-func (c *fakeYouTubeUploadClient) UploadStatus(_ context.Context, _, uploadURL string, _ int64) (string, error) {
+// UploadStatus は、本物と同じく、止まった ctx では問い合わせずに ErrYouTubeCanceled を返す。
+func (c *fakeYouTubeUploadClient) UploadStatus(ctx context.Context, _, uploadURL string, _ int64) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.queried = append(c.queried, uploadURL)
+
+	if ctx.Err() != nil {
+		return "", ErrYouTubeCanceled
+	}
 
 	return c.statusID, c.statusErr
 }
