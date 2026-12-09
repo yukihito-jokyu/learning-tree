@@ -1115,6 +1115,7 @@ func copyVideo(v *video.Video) *video.Video {
 		TitleEdited:     v.TitleEdited(),
 		ContentRevision: v.ContentRevision(),
 		MP4Revision:     mp4RevisionOf(v),
+		Voice:           v.Voice(),
 		DeletedAt:       v.DeletedAt(),
 		DeleteGroupID:   v.DeleteGroupID(),
 		Revision:        v.Revision(),

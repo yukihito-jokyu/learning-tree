@@ -9,6 +9,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 func TestNewRoot(t *testing.T) {
@@ -572,6 +573,33 @@ func TestVideo_MarkMP4Exported(t *testing.T) {
 					tt.want,
 					updated,
 				)
+			}
+		})
+	}
+}
+
+// ナレーションを作った声を参照の形で記録し、版と最後に変えた時刻は変えない（完了か声の作り直しが同じ書き込みで変える）。
+func TestVideo_NarrateWith(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		sel  voice.Selection
+		want string
+	}{
+		{name: "VOICEVOX の話者", sel: voice.FromSettings("voicevox:8", ""), want: "voicevox:8"},
+		{name: "形の合わない参照は、選び方と同じく代わりの話者になる", sel: voice.FromSettings("bad", ""), want: "voicevox:3"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			v := video.Reconstruct(video.Record{ID: video.NewID(), State: video.StateReady, Revision: 4})
+			v.NarrateWith(tt.sel)
+
+			if v.Voice() != tt.want || v.Revision() != 4 || !v.UpdatedAt().IsZero() {
+				t.Errorf("Voice() = %q 版 %d %v, want %q 版 4", v.Voice(), v.Revision(), v.UpdatedAt(), tt.want)
 			}
 		})
 	}

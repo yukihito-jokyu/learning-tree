@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 const maxTitleLength = 100
@@ -61,11 +62,13 @@ type Video struct {
 	// contentRevision は内容の版（手直しで上がる）。mp4Revision は最後に MP4 を書き出したときの内容の版で、まだなら nil。
 	contentRevision int64
 	mp4Revision     *int64
-	deletedAt       time.Time
-	deleteGroupID   DeleteGroupID
-	revision        int64
-	createdAt       time.Time
-	updatedAt       time.Time
+	// voice は、最後にナレーションを作ったときの声の参照（設計書の videos.voice）。まだなら空
+	voice         string
+	deletedAt     time.Time
+	deleteGroupID DeleteGroupID
+	revision      int64
+	createdAt     time.Time
+	updatedAt     time.Time
 }
 
 // Record は、保存した動画の1行の値。Reconstruct に渡す。長さは作成中のときは 0 にする。
@@ -87,11 +90,13 @@ type Record struct {
 	// ContentRevision と MP4Revision は、上の説明のとおり。
 	ContentRevision int64
 	MP4Revision     *int64
-	DeletedAt       time.Time
-	DeleteGroupID   DeleteGroupID
-	Revision        int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Voice は、最後にナレーションを作ったときの声の参照で、まだなら空（設計書の videos.voice の NULL）。
+	Voice         string
+	DeletedAt     time.Time
+	DeleteGroupID DeleteGroupID
+	Revision      int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // NewRoot は、作成を頼んだばかりの元の動画を作る（設計書の「元の動画の作成を頼む」）。
@@ -127,6 +132,7 @@ func Reconstruct(r Record) *Video {
 		needsCutCheck:   r.NeedsCutCheck,
 		titleEdited:     r.TitleEdited,
 		contentRevision: r.ContentRevision,
+		voice:           r.Voice,
 		deletedAt:       r.DeletedAt,
 		deleteGroupID:   r.DeleteGroupID,
 		revision:        r.Revision,
@@ -168,6 +174,16 @@ func (v *Video) MarkReady(durationMs int64, now time.Time) error {
 
 	return nil
 }
+
+// NarrateWith は、ナレーションを声 sel で作ったことを記録する（設計書の videos.voice。YouTube の説明文の VOICEVOX の表記に使う）。
+// 完了にするとき（MarkReady）と声を作り直したとき（MarkVoiceRemade）に、同じ書き込みで保存する。版と最後に変えた時刻は、
+// その操作が変える。sel は検証済みの選び方なので、誤りは起きない。
+func (v *Video) NarrateWith(sel voice.Selection) {
+	v.voice = sel.Ref()
+}
+
+// Voice は、最後にナレーションを作ったときの声の参照を返す。まだなら空。
+func (v *Video) Voice() string { return v.voice }
 
 // Rename は題を変える（設計書の「動画の題を変える」）。題は NewRoot と同じ規則で、外れれば ErrInvalidTitle を返す。
 // 削除済みの動画は対象にせず ErrNotFound を返す。作成中と完了の動画は変えられる。

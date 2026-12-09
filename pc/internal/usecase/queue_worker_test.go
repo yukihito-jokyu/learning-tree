@@ -608,7 +608,9 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			client:  youtubeaccount.ReconstructClient("client-id", "client-secret"),
 			account: youtubeaccount.Reconstruct("the-refresh", "UC1", "学習チャンネル"),
 		},
-		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}}},
+		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{
+			{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}, {ID: 3, Name: "ずんだもん", Style: "ノーマル"},
+		}},
 	}
 
 	var waiting []waitingRequest
@@ -705,6 +707,11 @@ func (tt drainCase) checkRecords(t *testing.T, run *workerRun, waiting []waiting
 
 	if got := run.videos.videos[0].State() == video.StateReady; got != tt.wantReady {
 		t.Errorf("動画が完了 = %v, want %v", got, tt.wantReady)
+	}
+
+	// 完了にした動画には、作った声としてプロジェクトの声（voicevox:8）を記録する
+	if wantVoice := map[bool]string{true: "voicevox:8"}[tt.wantReady]; run.videos.videos[0].Voice() != wantVoice {
+		t.Errorf("ナレーションの声 = %q, want %q", run.videos.videos[0].Voice(), wantVoice)
 	}
 
 	if got := run.queue.current(); got != tt.wantSlot {

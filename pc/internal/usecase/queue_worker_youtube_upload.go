@@ -66,7 +66,7 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 	}
 
 	// 話者の名前は描く前に読み、VOICEVOX ENGINE が止まっていれば待たせずに失敗にする
-	characters, o := w.voiceCharacters(ctx, p)
+	characters, o := w.voiceCharacters(ctx, p, v)
 	if o != nil {
 		return *o
 	}
@@ -178,9 +178,10 @@ func (w *QueueWorker) exportForUpload(
 	return nil
 }
 
-// voiceCharacters は、プロジェクトの声が VOICEVOX の話者なら、説明文の表記に使うキャラクターの名前を返す
-// （設計書の「YouTubeに動画を上げる」の snippet.description）。読めなければ失敗の結果を返す。
-func (w *QueueWorker) voiceCharacters(ctx context.Context, p *project.Project) ([]string, *outcome) {
+// voiceCharacters は、動画の声（最後にナレーションを作った声。videos.voice）が VOICEVOX の話者なら、説明文の表記に使う
+// キャラクターの名前を返す（設計書の「YouTubeに動画を上げる」の snippet.description）。声を記録する前に作った動画は、
+// プロジェクトの声で代える。読めなければ失敗の結果を返す。
+func (w *QueueWorker) voiceCharacters(ctx context.Context, p *project.Project, v *video.Video) ([]string, *outcome) {
 	settings, err := w.records.Settings.List(ctx)
 	if err != nil {
 		o := failed(fmt.Sprintf("設定を読めない: %v", err))
@@ -188,7 +189,12 @@ func (w *QueueWorker) voiceCharacters(ctx context.Context, p *project.Project) (
 		return nil, &o
 	}
 
-	sel := voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL))
+	ref := v.Voice()
+	if ref == "" {
+		ref = p.Voice()
+	}
+
+	sel := voice.FromSettings(ref, findSetting(settings, appsetting.KeyVoicevoxURL))
 	if sel.Engine() != voice.EngineVoicevox {
 		return nil, nil
 	}

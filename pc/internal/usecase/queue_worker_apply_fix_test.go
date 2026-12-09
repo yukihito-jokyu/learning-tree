@@ -291,6 +291,13 @@ func checkApplyFix(t *testing.T, run *workerRun, r *request.Request, id video.ID
 		t.Errorf("ContentRevision() = %d, want %d", v.ContentRevision(), want.content)
 	}
 
+	// 声を作り直して完了にしたら、作り直した声（プロジェクトの voicevox:8）を記録する。指示での手直しは作成の AI が声を
+	// 作り直したかが分からないので、声を変えない
+	remade := want.state == request.StateDone && r.Kind() == request.KindApplyFix
+	if wantVoice := map[bool]string{true: "voicevox:8"}[remade]; v.Voice() != wantVoice {
+		t.Errorf("ナレーションの声 = %q, want %q", v.Voice(), wantVoice)
+	}
+
 	if (len(run.videos.cutChecked) > 0) != want.cutCheck {
 		t.Errorf("cutChecked = %v, want %v", run.videos.cutChecked, want.cutCheck)
 	}

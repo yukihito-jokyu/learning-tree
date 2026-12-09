@@ -11,7 +11,7 @@ import (
 
 var _ usecase.VideoFixRepository = (*VideoRepository)(nil)
 
-// UpdateContent は、保存した版が v.Revision() - 1 のときだけ、内容の版・長さ・版・最後に変えた時刻を書き換える。
+// UpdateContent は、保存した版が v.Revision() - 1 のときだけ、内容の版・長さ・ナレーションの声・版・最後に変えた時刻を書き換える。
 // 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *VideoRepository) UpdateContent(ctx context.Context, v *video.Video) error {
 	const q = `
@@ -19,14 +19,24 @@ func (r *VideoRepository) UpdateContent(ctx context.Context, v *video.Video) err
 		SET
 			content_revision = ?,
 			duration_ms = ?,
+			voice = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
 			AND revision = ?
 	`
 
-	return r.execRevisioned(ctx, q, "update video content",
-		v.ContentRevision(), v.DurationMs(), v.Revision(), v.UpdatedAt().UnixMilli(), v.ID().String(), v.Revision()-1,
+	return r.execRevisioned(
+		ctx,
+		q,
+		"update video content",
+		v.ContentRevision(),
+		v.DurationMs(),
+		nullIfEmpty(v.Voice()),
+		v.Revision(),
+		v.UpdatedAt().UnixMilli(),
+		v.ID().String(),
+		v.Revision()-1,
 	)
 }
 

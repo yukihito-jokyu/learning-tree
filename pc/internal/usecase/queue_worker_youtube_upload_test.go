@@ -28,6 +28,10 @@ type uploadCase struct {
 	mp4Revision int64
 	// noMP4 は、MP4 のファイルが無い（学習者が消した）
 	noMP4 bool
+	// voice は、動画を作った声（videos.voice）。空なら記録していない古い動画で、プロジェクトの声（voicevox:8）で代える
+	voice string
+	// wantDescription は、送った説明文（空なら「線形代数」と春日部つむぎの表記）
+	wantDescription string
 	// saved は、前に失敗したときに場所 savedURL へ送っていた MP4。nil なら場所を記録していない
 	saved   *request.UploadFile
 	prepare func(run *workerRun)
@@ -187,6 +191,18 @@ func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 			wantURL: newURL, wantStarts: 1,
 		},
 		{
+			name:        "動画を作った声が VOICEVOX の別の話者なら、その話者の表記を付ける",
+			mp4Revision: 3, voice: "voicevox:3", prepare: sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
+			wantDescription: "線形代数\n\nVOICEVOX:ずんだもん",
+		},
+		{
+			name:        "動画を作った声が VOICEVOX でなければ、プロジェクトの声が VOICEVOX でも表記を付けない",
+			mp4Revision: 3, voice: "omnivoice:jp", prepare: sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
+			wantDescription: "線形代数",
+		},
+		{
 			name:        "VOICEVOX ENGINE が答えなければ、描く前に失敗にする",
 			mp4Revision: 1,
 			prepare:     func(run *workerRun) { run.voicevox.err = errors.New("connection refused") },
@@ -263,9 +279,15 @@ func (tt uploadCase) check(t *testing.T, run *workerRun, r *request.Request) {
 		t.Errorf("youtube_uploads = %v, want %v", rows, tt.wantRows)
 	}
 
+	wantDesc := tt.wantDescription
+	if wantDesc == "" {
+		wantDesc = "線形代数\n\nVOICEVOX:春日部つむぎ"
+	}
+
 	for _, s := range run.youtube.started {
 		title, desc := s.Metadata.Title(), s.Metadata.Description()
-		if title != "chan＜- と ＜-ch" || desc != "線形代数\n\nVOICEVOX:春日部つむぎ" ||
+
+		if title != "chan＜- と ＜-ch" || desc != wantDesc ||
 			!strings.HasSuffix(s.File, "/videos/v1/out/v1.mp4") {
 			t.Errorf("始めた送信 = %q %q %s", title, desc, s.File)
 		}
@@ -364,6 +386,7 @@ func newUploadRun(t *testing.T, tt uploadCase) (*workerRun, *request.Request) {
 	record := video.Record{
 		ID: video.NewID(), ProjectID: run.project.ID(), Title: "chan<- と <-ch", FolderName: "videos/v1",
 		State: video.StateReady, DurationMs: 183000, ContentRevision: 3, CreatedAt: workerNow, UpdatedAt: workerNow,
+		Voice: tt.voice,
 	}
 	if tt.mp4Revision > 0 {
 		record.MP4Revision = &tt.mp4Revision

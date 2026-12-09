@@ -12,9 +12,11 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
@@ -134,6 +136,8 @@ type outcome struct {
 	// youtubeVideoID と contentRevision は、YouTube に上げ終えた動画の ID と、上げた MP4 の内容の版
 	youtubeVideoID  youtubeupload.ID
 	contentRevision int64
+	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
+	narration *voice.Selection
 }
 
 type outcomeKind int
@@ -927,27 +931,7 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		case request.KindRootCreate, request.KindDeriveCreate:
 		}
 
-		v, err := w.records.Videos.FindByID(ctx, r.VideoID())
-		if err != nil {
-			return fmt.Errorf("find video: %w", err)
-		}
-
-		// 派生は、学習者がまだ題を変えていなければ、作成の AI がデッキに書いた題にする（設計書の「用語と時刻から派生の作成を頼む」の4）
-		v.AdoptDeckTitle(o.deckTitle)
-
-		if err := v.MarkReady(o.durationMs, now); err != nil {
-			return err
-		}
-
-		if err := w.records.Videos.MarkReady(ctx, v); err != nil {
-			return fmt.Errorf("mark video ready: %w", err)
-		}
-
-		if err := r.Complete(now); err != nil {
-			return err
-		}
-
-		return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "完了した")
+		return w.settleCreated(ctx, r, o, now)
 
 	case outcomePostponed:
 		if err := r.Postpone(); err != nil {
@@ -965,6 +949,55 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 	}
 
 	return w.appendLog(ctx, r.ID(), requestlog.LevelError, o.summary)
+}
+
+// settleCreated は、元の動画か派生の作成を終えた依頼を完了にし、動画を完了にする。作った声も動画に記録する。
+func (w *QueueWorker) settleCreated(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+	if err != nil {
+		return fmt.Errorf("find video: %w", err)
+	}
+
+	// 派生は、学習者がまだ題を変えていなければ、作成の AI がデッキに書いた題にする（設計書の「用語と時刻から派生の作成を頼む」の4）
+	v.AdoptDeckTitle(o.deckTitle)
+
+	// 作った声（設計書の遷移「running → done」の videos.voice）。作成の AI は deck_voice でプロジェクトの声を使うので、
+	// 完了にする時のプロジェクトの声を記録する
+	sel, err := w.projectVoice(ctx, r.ProjectID())
+	if err != nil {
+		return err
+	}
+
+	v.NarrateWith(sel)
+
+	if err := v.MarkReady(o.durationMs, now); err != nil {
+		return err
+	}
+
+	if err := w.records.Videos.MarkReady(ctx, v); err != nil {
+		return fmt.Errorf("mark video ready: %w", err)
+	}
+
+	if err := r.Complete(now); err != nil {
+		return err
+	}
+
+	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "完了した")
+}
+
+// projectVoice は、プロジェクトの声の参照と VOICEVOX ENGINE の場所から、ナレーションを作る声を決める（deck_voice と同じ）。
+func (w *QueueWorker) projectVoice(ctx context.Context, projectID project.ID) (voice.Selection, error) {
+	p, err := w.records.Projects.FindByID(ctx, projectID)
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("find project: %w", err)
+	}
+
+	settings, err := w.records.Settings.List(ctx)
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("list app settings: %w", err)
+	}
+
+	return voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL)), nil
 }
 
 // settleOrCancel は、取り消し中なら結果にかかわらず取り消し済みにして、取り消しの結果と作りかけのフォルダを返す。
