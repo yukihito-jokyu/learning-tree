@@ -38,7 +38,7 @@ jobs:
         uses: ./.github/actions/setup-tools
       - name: Build public pages
         run: nix develop .#ci -c pnpm --filter @learning-tree/public build
-      # 住所が空のまま配備すると routes が無くなり、wrangler が公開の住所の custom domain を外す
+      # 住所の変数が無いときは、wrangler に渡す前に止める（住所の無い配備をしない）
       - name: Check public host
         env:
           LT_PUBLIC_HOST: ${{ vars.LT_PUBLIC_HOST }}
