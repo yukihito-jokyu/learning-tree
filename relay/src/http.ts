@@ -1,8 +1,14 @@
+import type { z } from "zod";
+
 const statusByCode = {
   INVALID_INPUT: 400,
+  // 公開の情報を置けなかった（設計書「公開の情報を置く・消す」の failed。項目の不合格を含む）
+  FAILED: 400,
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
+  // より新しい revision がある（設計書「公開の情報を置く・消す」の stale）
+  STALE: 409,
 } as const;
 
 export type ErrorCode = keyof typeof statusByCode;
@@ -20,7 +26,29 @@ const responseHeaders = {
     "default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
 };
 
+export function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), { headers: responseHeaders });
+}
+
 // エラーの答えは {"code": "<コード>"} に、設計書が決めた項目（field など）だけを足す
 export function errorResponse(code: ErrorCode, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ code, ...extra }), { status: statusByCode[code], headers: responseHeaders });
+}
+
+// 形の不合格で、最初の不合格の項目のパスを field にする
+export function fieldOf(error: z.ZodError): string {
+  return error.issues[0]?.path.map(String).join(".") ?? "";
+}
+
+// 本文を上限まで読む。上限を超えたときと JSON でないときは undefined を返す（その後の safeParse で不合格になる）
+export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+  const body = await request.arrayBuffer();
+  if (body.byteLength > maxBytes) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return undefined;
+  }
 }
