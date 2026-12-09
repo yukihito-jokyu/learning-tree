@@ -322,7 +322,7 @@ func (r *ProjectRepository) FindByID(ctx context.Context, id project.ID) (*proje
 
 ## 7 中核から画面へ知らせる
 
-1. 使う知らせを、設計書の5つ（naming.md 1.5）から選ぶ。どれにも当たらなければ、作る前にユーザーに聞く
+1. 使う知らせを、設計書の6つ（naming.md 1.5）から選ぶ。どれにも当たらなければ、作る前にユーザーに聞く
 2. `usecase/port.go` の `Notifier` にメソッドを足す（例：`QueueChanged(ctx, requestID string)`）
 3. `adapter/wails/notifier.go` に名前の定数とメソッドを足す（rules 4.4）
 4. usecase で、コミットの後に呼ぶ

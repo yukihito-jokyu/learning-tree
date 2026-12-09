@@ -103,10 +103,10 @@ tasks:
         fi
 
   test:
-    desc: テストを流す（共通の部品（web/ui）・PC の画面・取り次ぎ役・Go）
+    desc: テストを流す（共通の部品（web/ui）・PC とスマホの画面・取り次ぎ役・Go）
     deps: [test:go]
     cmds:
-      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend --filter @learning-tree/relay test
+      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/relay test
 
   test:go:
     desc: Go のテスト（画面をビルドしてから）
@@ -190,8 +190,17 @@ tasks:
     # 鍵か合言葉が無いときは、開発用の鍵に戻らずに止まる。開発用の鍵で作ると、今のスマホのアプリに上書きできない
     # 合言葉はこのコマンドの中だけで環境変数に渡し、画面に出さない
     # dir が mobile なので、相対パスだと keygen:android と別の場所を見る。絶対パスだけを受け付ける
+    # スマホアプリが話しかける取り次ぎ役の住所は、配備の命令の --public-host と同じ公開の住所を PUBLIC_HOST で受け、
+    # Go の -ldflags で main.relayBase=https://<公開の住所> に埋め込む（docs/detailed/ops/features.md「スマホアプリを作って入れる」）。
+    # 住所が無いと作った APK はつなげないので、作らずに止まる。住所の形は配備の命令の public_host と同じ規則で確かめる。人が決めた（2026-12-09、PR #254 の質問で答えた）
     dir: mobile
     preconditions:
+      - sh: |
+          h={{shellQuote (.PUBLIC_HOST | default "")}}
+          [ -n "$h" ] && [ "${#h}" -le 253 ] || exit 1
+          case "$h" in *[!a-z0-9.-]*) exit 1 ;; esac
+          printf '%s' "$h" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+        msg: 取り次ぎ役の公開の住所を PUBLIC_HOST で渡す（配備の命令の --public-host と同じ値。例 task build:android PUBLIC_HOST=study.example.com。小文字の英数字・ハイフン・ドットだけで、https:// とポートは付けない）
       - sh: case {{shellQuote .ANDROID_KEYSTORE}} in /*) exit 0 ;; *) exit 1 ;; esac
         msg: ANDROID_KEYSTORE_FILE は / で始まるパスで渡す
       - sh: 'k="${ANDROID_KEYCHAIN:-}"; [ -z "$k" ] && exit 0; case "$k" in /*) ;; *) exit 1 ;; esac; case "$k" in *[!A-Za-z0-9._/-]*) exit 1 ;; esac; test -f "$k"'
@@ -209,7 +218,7 @@ tasks:
         if [ -n "$keychain" ]; then set -- "$keychain"; fi
         pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w "$@")"
         ANDROID_KEYSTORE_FILE={{shellQuote .ANDROID_KEYSTORE}} ANDROID_KEYSTORE_PASSWORD="$pass" ANDROID_KEY_ALIAS={{.ANDROID_KEY_ALIAS}} ANDROID_KEY_PASSWORD="$pass" \
-          env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
+          env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package PUBLIC_HOST={{shellQuote (.PUBLIC_HOST | default "")}}
 
   install:android:
     desc: build:android で作った APK を、USB でつないだ端末に上書きで入れて起動し、前に出たかを確かめる

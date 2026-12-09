@@ -447,7 +447,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | id | TEXT | false | 取り次ぎ役が作る | UUID版4の36文字の文字列。 | 参照先なし。 | 非該当 | PK 1 |
-| name | TEXT | false | なし | 1〜40文字。取り次ぎ役が端末の種類（User-Agent）から付け、PCで変えられる。 | 参照先なし。 | 非該当 | — |
+| name | TEXT | false | なし | 1〜40文字。「コードでスマホをつなぐ」のとおり、スマホアプリが端末の種類から作って送るdevice_nameを、取り次ぎ役が前後の空白を除いて保存し、pairedでPCへ渡す（人が決めた（2026-12-09、PR #254 の質問で答えた））。PCで変えられる。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'paired' | CHECK(state IN ('paired','revoked'))。 | 参照先なし。 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない | — |
 | relay_synced | INTEGER | false | 1 | 0か1。外したことを取り次ぎ役へ送れていなければ0。 | 参照先なし。 | 非該当 | — |
 | paired_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
@@ -710,7 +710,7 @@ erDiagram
 | 索引の採用理由 | 件数が少ないため索引は要らない。 |
 | 更新の単位 | 1行ずつ、PCごとのDurable Objectの中で順に更新する。 |
 | 削除の単位と順序 | 期限の1日後に消す。 |
-| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 表の版はrelay_devicesの移行手順のとおり表meta（k='schema'）に持ち、metaは列k（TEXTの主キー）とv（INTEGERの版）で作る。relay_pairing_codesを版1とし、relay_devicesは「コードでスマホをつなぐ」（#75）で版2として足す（人が決めた（2026-12-09、PR #251 の質問で答えた））。 |
+| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 表の版はrelay_devicesの移行手順のとおり表meta（k='schema'）に持ち、metaは列k（TEXTの主キー）とv（INTEGERの版）で作る。relay_pairing_codesを版1とし、relay_devicesは「コードでスマホをつなぐ」（#75）で足す（人が決めた（2026-12-09、PR #251 の質問で答えた））。版の番号はrelayのmigrations.tsの並びに足した順で決まる。PR #251 で決めた版2は、公開の情報の表（#86 のrelay_public_mapsとrelay_public_images）が先に版2・3を使ったので、relay_devicesは版4にずらした。 |
 
 #### 物理列
 
@@ -921,6 +921,7 @@ erDiagram
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | relay | JSON | true | NULL | {relay_url, pc_id, pc_key}。中核が取り次ぎ役への接続で使う。配備していなければ無い。前の版のapp_urlは読まずに捨てる。relay_urlは https://公開の住所、pc_idはUUIDの版4、pc_keyは32バイトの暗号の乱数の小文字の16進（64文字）とする（人が決めた（2026-12-09、PR #241 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | relay_next | JSON | true | NULL | relayと同じ形。配備の命令が秘密の値を送るときに配備の前に書き、PCアプリが新しい鍵でhello_okを受けたときにrelayへ移して消す（回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」）。配備が成功し、今回の値がrelayと同じなら、配備の命令も消す（人が決めた（2026-12-09、PR #241 の2回目の見直しの質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| relay_unpair | JSON | true | NULL | {pc_id}。配備の命令が新しいpc_idを作ったときに配備の前に書き、そのpc_idの配備が成功してPCのdevicesを全てrevokedにできたら消す（スマホを外すのを1回だけにする印。人が決めた（2026-12-09、PR #254 の質問で答えた））。置き場をアプリの記録ではなく資格情報の保管にしたのは、同じ時に書くrelay_nextと並べて置けて、アプリの記録のファイルが無い（アプリをまだ起動していない）ときも配備の命令が記録を作らずに済むため（人が決めた（2026-12-09、PR #254 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | youtube_client | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で学習者が選んだGoogle CloudのOAuthクライアント（デスクトップアプリ）の{client_id, client_secret}。アプリには同梱しない。 | 参照先なし。 | 非該当 | — |
 | youtube | JSON | true | NULL | 公開の設計の「YouTubeのアカウントをつなぐ」で得たYouTubeの更新用の鍵。 中身は{refresh_token, channel_id, channel_title}とし、チャンネルの名前は設定の画面に示すために、IDはつなぎ直しで別のチャンネルになったかを比べるために置く（人が決めた（2026-12-09、PR #240 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 
@@ -935,6 +936,7 @@ erDiagram
   os_credentials {
     JSON relay "relay: JSON"
     JSON relay_next "relay_next: JSON"
+    JSON relay_unpair "relay_unpair: JSON"
     JSON youtube_client "youtube_client: JSON"
     JSON youtube "youtube: JSON"
   }
@@ -1020,7 +1022,7 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | device_id | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたUUID。 | 参照先なし。 | 非該当 | — |
-| device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 | 参照先なし。 | 非該当 | — |
+| device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 保管の暗号の鍵はAndroid Keystoreにあってバックアップに入らず、バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるため、AndroidManifest.xmlのandroid:allowBackupをfalseにしてバックアップを止める（人が決めた（2026-12-09、PR #254 の質問で答えた））。 targetSdkが31以上（今は36）のアプリがAndroid 12以上で動くと、端末によってはallowBackupをfalseにしても端末から端末への移し替えは止まらない。そのため、dataExtractionRules（res/xml/data_extraction_rules.xml）で保管（sharedprefのwails_secure.xml）をcloud-backupとdevice-transferの両方から外す。Android 11以下ではallowBackupのfalseで両方が止まるので、fullBackupContentは置かない（人が決めた（2026-12-09、PR #254 の質問で答えた）。根拠はAndroidの資料「Back up user data with Auto Backup」）。 | 参照先なし。 | 非該当 | — |
 | push_token | TEXT | true | NULL | 「知らせの受け取りを登録する」で取り次ぎ役に置いたFCMのトークン。違うトークンが届いたら置き直す。 | 参照先なし。 | 非該当 | — |
 
 #### phone_storage
@@ -1057,7 +1059,7 @@ erDiagram
 | 索引の採用理由 | 主キーで引くだけのため、索引を足さない。 |
 | 更新の単位 | sentかskippedを返すときに1行を加える。 |
 | 削除の単位と順序 | 加えるたびに、7日より古い行を消す。 |
-| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 |
+| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4にした。版5に何を入れるかは決まっていないので、この表を足すissueで、そのときの並びの次の番号に直す（#74・#75 の引き継ぎ）。 |
 
 #### 物理列
 

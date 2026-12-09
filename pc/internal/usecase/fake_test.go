@@ -3062,6 +3062,35 @@ type fakeRelayCredentialStore struct {
 	// deleteErr を設定すると DeleteRelayNext がこのエラーを返す
 	deleteErr error
 	deleted   int
+	// unpairMark は、スマホをまだ外していない pc_id の印（空なら無い）
+	unpairMark string
+}
+
+func (s *fakeRelayCredentialStore) FindUnpairMark(_ context.Context) (string, error) {
+	*s.calls = append(*s.calls, "find_unpair_mark")
+	if s.readErr != nil {
+		return "", s.readErr
+	}
+
+	return s.unpairMark, nil
+}
+
+func (s *fakeRelayCredentialStore) SaveUnpairMark(_ context.Context, pcID string) error {
+	*s.calls = append(*s.calls, "save_unpair_mark")
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
+	s.unpairMark = pcID
+
+	return nil
+}
+
+func (s *fakeRelayCredentialStore) DeleteUnpairMark(_ context.Context) error {
+	*s.calls = append(*s.calls, "delete_unpair_mark")
+	s.unpairMark = ""
+
+	return nil
 }
 
 func (s *fakeRelayCredentialStore) FindRelay(_ context.Context) (*relaycredential.Credential, error) {

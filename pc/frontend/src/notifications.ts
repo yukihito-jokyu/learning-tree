@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { Events } from "@wailsio/runtime";
 import { addNotice } from "./notices";
+import { addPairedDevice } from "./paired-devices";
 
 // 中核から画面への知らせ（設計書の「中核から画面への知らせ」）の名前と、受けたら取り直すキー。
 // キーは各集約の queries の all（[集約]）にそろえる。名前は中核の notifier.go と同じにする
@@ -15,6 +16,25 @@ const refetchKeys: Record<string, readonly QueryKey[]> = {
 
 // 学習者に読ませる文だけの知らせ。取り直す表示は無く、文を画面の上に出す（notices.ts）
 const noticeEvent = "notice";
+
+// PC の記録に新しくスマホを加えた知らせ。取り直す表示はまだ無く（スマホの一覧は #76）、「スマホをつなぐ」の窓を変える
+// （paired-devices.ts。人が決めた（2026-12-09、PR #254 の質問で答えた））
+const devicePairedEvent = "device_paired";
+
+// data の device_id と name を読む。形が違えば空にし、窓を変えない
+function pairedDeviceOf(data: unknown): { deviceId: string; name: string } {
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "device_id" in data &&
+    typeof data.device_id === "string" &&
+    "name" in data &&
+    typeof data.name === "string"
+  ) {
+    return { deviceId: data.device_id, name: data.name };
+  }
+  return { deviceId: "", name: "" };
+}
 
 // data の message を文として読む。形が違えば空にし、出さない
 function messageOf(data: unknown): string {
@@ -38,6 +58,10 @@ export function subscribeNotifications(queryClient: QueryClient): () => void {
   offs.push(
     Events.On(noticeEvent, (event) => {
       addNotice(messageOf(event.data));
+    }),
+    Events.On(devicePairedEvent, (event) => {
+      const { deviceId, name } = pairedDeviceOf(event.data);
+      addPairedDevice(deviceId, name);
     }),
   );
   return () => {

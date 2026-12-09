@@ -8,6 +8,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
@@ -950,6 +951,12 @@ type RelayCredentialStore interface {
 	SaveRelayNext(ctx context.Context, cred *relaycredential.Credential) error
 	// DeleteRelayNext は relay_next を消す。無くても成功とする。
 	DeleteRelayNext(ctx context.Context) error
+	// FindUnpairMark は、スマホをまだ外していない pc_id の印（relay_unpair）を読む。無ければ空の文字列を返す。
+	FindUnpairMark(ctx context.Context) (string, error)
+	// SaveUnpairMark は、pc_id のスマホをまだ外していない印を置き換える。
+	SaveUnpairMark(ctx context.Context, pcID string) error
+	// DeleteUnpairMark は印を消す。無くても成功とする。
+	DeleteUnpairMark(ctx context.Context) error
 }
 
 // RelayConnectionCredentials は、取り次ぎ役につなぐときに読む資格情報の保管（表 os_credentials）の relay と relay_next。
@@ -983,6 +990,25 @@ type PairingCodeClient interface {
 	// つながっていなければ ErrRelayOffline、paired のスマホが5台なら ErrDeviceLimit、
 	// 待つ上限までに答えが来ないか、待つ間に接続が切れたら ErrRelayNoAnswer を返す。
 	IssueCode(ctx context.Context) (*pairingcode.PairingCode, error)
+}
+
+// DeviceRepository は、つないだスマホの記録（表 devices）。
+type DeviceRepository interface {
+	// Add は d の行を加え、加えたら true を返す。同じ id の行がもうあれば（外した行も）変えずに false を返す
+	// （同じスマホを2回受けても1行にし、PC で外したスマホを取り次ぎ役の一覧で戻さないため）。
+	Add(ctx context.Context, d *device.Device) (bool, error)
+	// ListPaired は、つないでいる（paired の）行を id の順に返す。
+	ListPaired(ctx context.Context) ([]*device.Device, error)
+	// Update は d の状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
+	Update(ctx context.Context, d *device.Device) error
+}
+
+// DeviceNotifier は、スマホをつないだことと、記録できなかったことを画面へ知らせる。
+type DeviceNotifier interface {
+	// DevicePaired は、PC の記録に新しくスマホを加えたことを知らせる（知らせ device_paired。人が決めた（2026-12-09、PR #254 の質問で答えた））。
+	DevicePaired(ctx context.Context, deviceID, name string)
+	// Notice は、学習者に伝える1文を知らせる。cause は知らせのもとになった誤りで、ログにだけ残す。
+	Notice(ctx context.Context, message string, cause error)
 }
 
 // WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。

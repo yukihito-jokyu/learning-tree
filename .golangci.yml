@@ -397,6 +397,10 @@ linters:
           - pkg: internal/adapter/relay
             rules:
               json: snake
+          # スマホの端末の保管に置く JSON も、設計書の phone_storage の列どおり snake_case にする（mobile-implement の rules 6）
+          - pkg: internal/adapter/keystore
+            rules:
+              json: snake
 
     unused:
       field-writes-are-uses: false # 書き込むだけのフィールドも未使用とみなす

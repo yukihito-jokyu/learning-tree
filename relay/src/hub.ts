@@ -6,6 +6,7 @@ import { migrations } from "./migrations";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
+import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
 import { deletePublicImage, insertPublicImage, listPublicImage } from "./store/public-images";
 import { deletePublicMap, findPublicMap, insertPublicMap } from "./store/public-maps";
@@ -33,6 +34,9 @@ const pairingCodeDigits = 6;
 // 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
 const uint32Range = 0x1_00_00_00_00;
 const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
+
+// つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
+export type PairInput = { code: string; name: string; tokenHash: string };
 
 // 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
@@ -160,6 +164,41 @@ export class PcRelay extends DurableObject<Env> {
     }
   }
 
+  // スマホの鍵のハッシュが、この PC の paired のスマホのものか（外した revoked の鍵は使えない）
+  isPairedDevice(tokenHash: string): boolean {
+    return isPairedToken(this.ctx.storage.sql, this.env.PC_ID, tokenHash);
+  }
+
+  // スマホをつなぐ（設計書「コードでスマホをつなぐ」）。形と6けたは窓口が確かめ、鍵の乱数とハッシュも窓口が先に作った。
+  // 検査と書き込みは1つのトランザクションで行う（同じコードを2台が同時に送っても1台だけがつなげる）。
+  // 確定の後に、hello を受けた接続へ paired を送る
+  pair(input: PairInput, now: number): HubResult<{ device_id: string }> {
+    const deviceId = crypto.randomUUID();
+    const { sql } = this.ctx.storage;
+    const device = { code: input.code, pcId: this.env.PC_ID, deviceId, tokenHash: input.tokenHash, name: input.name };
+    const result = this.ctx.storage.transactionSync(() => pairInTransaction(sql, device, now));
+    if (!result.ok) {
+      logEvent({ type: "pair", code: result.code });
+      return result;
+    }
+    this.sendPaired(JSON.stringify({ type: "paired", device_id: deviceId, name: input.name, paired_at: now }));
+    logEvent({ type: "paired" });
+    return { ok: true, value: { device_id: deviceId } };
+  }
+
+  // 送れなくても、つないだことは確定している。PC は次の hello_ok の一覧で加える（設計書「スマホとPCをつなぐ・外す」）
+  private sendPaired(text: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (attachmentOf(ws).hello) {
+        try {
+          ws.send(text);
+        } catch {
+          // もう閉じている
+        }
+      }
+    }
+  }
+
   override webSocketClose(ws: WebSocket, code: number): void {
     logEvent({ type: "closed", code: String(code) });
     // 閉じる知らせに答えて閉じ終える。もう閉じていれば何もしない
@@ -258,18 +297,23 @@ export class PcRelay extends DurableObject<Env> {
         other.close(closeReplaced, "replaced");
       }
     }
-    // スマホの一覧（表 relay_devices）はつなぐ issue（#75）で作る。それまでは空を返す
-    ws.send(JSON.stringify({ type: "hello_ok", devices: [] }));
+    // この PC の表 relay_devices の全ての行（paired と revoked）を返す
+    const devices = deviceSummaries(this.ctx.storage.sql, this.env.PC_ID);
+    ws.send(JSON.stringify({ type: "hello_ok", devices }));
     logEvent({ type: "hello_ok" });
   }
 
   // つなぎ込みのコードを作る（設計書「つなぎ込みのコードを作る」）。検査順の1つ目（PC の認証済みの接続か）は、
-  // hello を受けた接続だけがここに来ることで満たす。2つ目（paired のスマホが5台より少ないか）は、
-  // スマホの表 relay_devices を作る #75 で足す（それまではスマホが無いので、いつも5台より少ない）。
-  // 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを作る
+  // hello を受けた接続だけがここに来ることで満たす。2つ目（paired のスマホが5台より少ないか）に通らなければ、
+  // 何も書かずに DEVICE_LIMIT を返す。期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを作る
   private issueCode(ws: WebSocket, message: IssueCode, now: number): void {
     const { sql } = this.ctx.storage;
     const pcId = this.env.PC_ID;
+    if (!hasDeviceRoom(sql, pcId)) {
+      ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" }));
+      logEvent({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" });
+      return;
+    }
     const expiresAt = now + pairingCodeLifetimeMs;
     const code = this.ctx.storage.transactionSync(() => {
       deletePairingCode(sql, now - pairingCodeRetentionMs);

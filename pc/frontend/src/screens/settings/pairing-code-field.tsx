@@ -10,14 +10,14 @@ type PairingCodeFieldProps = {
 
 // 設定の「スマホから頼む」の「端末を追加する」と、押すと開く「スマホをつなぐ」の窓（デザインの Settings.dc.html）
 export function PairingCodeField({ connected }: PairingCodeFieldProps) {
-  const pairing = usePairingCode();
+  const { open, view, start, recreate, close, pairedCloseRef } = usePairingCode();
   return (
     <div className="flex flex-col items-start gap-2">
       <Button
         variant="outline"
         disabled={!connected}
         aria-describedby={connected ? undefined : "pairing-code-offline"}
-        onClick={pairing.start}
+        onClick={start}
       >
         <PlusIcon className="size-5" />
         端末を追加する
@@ -28,10 +28,11 @@ export function PairingCodeField({ connected }: PairingCodeFieldProps) {
         </p>
       )}
       <PairingCodeDialog
-        open={pairing.open}
-        view={pairing.view}
-        onRecreate={pairing.recreate}
-        onClose={pairing.close}
+        open={open}
+        view={view}
+        onRecreate={recreate}
+        onClose={close}
+        pairedCloseRef={pairedCloseRef}
       />
     </div>
   );

@@ -1,5 +1,6 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addPairedDevice } from "../../paired-devices";
 import { appError, queryWrapper } from "./settings-fakes";
 import { formatPairingCode, minutesLeft, usePairingCode } from "./use-pairing-code";
 
@@ -215,4 +216,113 @@ describe("usePairingCode の作り直し・失敗・閉じる", () => {
     await settle();
     expect(result.current.view).toMatchObject({ kind: "issued", code: "731004" });
   });
+});
+
+describe("usePairingCode のスマホがつながったとき", () => {
+  const cases: Array<{
+    name: string;
+    // 開く前に届いた device_paired
+    before?: string;
+    // 開いた後に届いた device_paired
+    after?: string;
+    want: object;
+  }> = [
+    {
+      name: "開いている間に届いたら、そのスマホの名前でつながったと示す",
+      after: "Pixel 8",
+      want: { kind: "paired", name: "Pixel 8" },
+    },
+    {
+      name: "開く前に届いたものでは変えない",
+      before: "iPad",
+      want: { kind: "issued", code: "048291" },
+    },
+    {
+      name: "開く前と後に届いたら、後のスマホの名前で示す",
+      before: "iPad",
+      after: "iPhone",
+      want: { kind: "paired", name: "iPhone" },
+    },
+  ];
+  for (const tt of cases) {
+    it(tt.name, async () => {
+      fake.state.answers = [{ code: "048291", expiresAt: start + lifetimeMs }];
+      if (tt.before !== undefined) {
+        addPairedDevice("d-before", tt.before);
+      }
+      const { result } = renderPairing();
+      act(() => {
+        result.current.start();
+      });
+      await settle();
+      if (tt.after !== undefined) {
+        const name = tt.after;
+        act(() => {
+          addPairedDevice("d-after", name);
+        });
+      }
+      expect(result.current.view).toMatchObject(tt.want);
+    });
+  }
+
+  it("つながった後に閉じて開き直すと、コードを作り直す", async () => {
+    fake.state.answers = [
+      { code: "048291", expiresAt: start + lifetimeMs },
+      { code: "731004", expiresAt: start + lifetimeMs },
+    ];
+    const { result } = renderPairing();
+    act(() => {
+      result.current.start();
+    });
+    await settle();
+    act(() => {
+      addPairedDevice("d1", "Pixel 8");
+    });
+    expect(result.current.view).toEqual({ kind: "paired", name: "Pixel 8" });
+
+    act(() => {
+      result.current.close();
+    });
+    expect(result.current.open).toBe(false);
+    act(() => {
+      result.current.start();
+    });
+    await settle();
+    expect(result.current.view).toMatchObject({ kind: "issued", code: "731004" });
+  });
+
+  it("閉じている間に届いても、窓は開かない", () => {
+    const { result } = renderPairing();
+    act(() => {
+      addPairedDevice("d1", "Pixel 8");
+    });
+    expect(result.current.open).toBe(false);
+    expect(fake.state.calls).toBe(0);
+  });
+});
+
+// フックの ref を、開いた dialog と閉じた dialog の中のボタンに付けるだけの部品
+function Probe({ dialogOpen }: { dialogOpen: boolean }) {
+  const { pairedCloseRef } = usePairingCode();
+  return (
+    <dialog open={dialogOpen}>
+      <button type="button" ref={pairedCloseRef}>
+        閉じる
+      </button>
+    </dialog>
+  );
+}
+
+describe("usePairingCode の閉じるへのフォーカス", () => {
+  const cases = [
+    { name: "開いている窓の中に出てきたら、閉じるへ移す", dialogOpen: true, wantFocused: true },
+    { name: "閉じている窓の中では移さない", dialogOpen: false, wantFocused: false },
+  ];
+  for (const tt of cases) {
+    it(tt.name, () => {
+      const { wrapper } = queryWrapper();
+      const { getByText } = render(<Probe dialogOpen={tt.dialogOpen} />, { wrapper });
+      expect(document.activeElement === getByText("閉じる")).toBe(tt.wantFocused);
+    });
+  }
 });

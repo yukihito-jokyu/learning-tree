@@ -40,7 +40,7 @@ mobile/
 | 検証一式（完了前に必須。lint だけで APK は作らない） | `task check` |
 | Go のテスト | `cd mobile && go test ./...` |
 | bindings を作り直す | `cd mobile && wails3 generate bindings -ts` |
-| APK を作る（Android の SDK が要る。`nix develop` の中で） | 直下で `task build:android` |
+| APK を作る（Android の SDK が要る。`nix develop` の中で） | 直下で `task build:android PUBLIC_HOST=<公開の住所>` |
 | APK を署名する専用の鍵を作る（初回と、鍵をなくしたときだけ。鍵とキーチェーンのパスワードが無いと `task build:android` は止まり、開発用の鍵では作らない。人が決めた（2026-12-09、PR #245 の質問で答えた）） | 直下で `task keygen:android` |
 | エミュレーターで動かす（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた）） | `cd mobile && wails3 task android:run` |
 
@@ -153,6 +153,7 @@ func toAppError(ctx context.Context, err error) error {
 - `var _ usecase.PCClient = (*Client)(nil)` と `var _ usecase.RelayClient = (*Client)(nil)` で port を満たすことを確かめる
 - `http.Client` と取り次ぎ役の住所はコンストラクタで受け取る。住所は `main.go` の `var relayBase string` から渡す。この値は、APK を作るときに `-ldflags "-X main.relayBase=https://<公開の住所>"` で埋め込む（設計書の決まり。住所を変えたら APK を作り直す）
 - 初めて `adapter/relay` を書くときに、`mobile/Taskfile.yml` の Android のビルドに、この `-ldflags` を渡す設定を足す。住所の渡し方（Taskfile の変数の名前）は、足す前にユーザーに示して承認を得る
+- #75 で、直下の `task build:android PUBLIC_HOST=<公開の住所>`（配備の命令の `--public-host` と同じ値）を `mobile/build/android/Taskfile.yml` の Go のビルドの `-ldflags` に渡す形にした。住所が無いか形が違えば APK を作らずに止まる（人が決めた（2026-12-09、PR #254 の質問で答えた））
 - `relayBase` が空のまま動いたら、つなぐ前に `ErrRelayUnavailable` を返す
 - 鍵は `Authorization: Bearer <device_token>` で送る
 - 1通の大きさの上限（`/api/pair` 1KiB、`/api/push` 4KiB、`/api/op` 1MiB）は定数にし、送る前に確かめる

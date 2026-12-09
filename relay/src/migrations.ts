@@ -29,4 +29,16 @@ export const migrations: readonly string[] = [
     created_at   INTEGER NOT NULL,
     PRIMARY KEY (slug, image_hash)
   ) STRICT`,
+  // つないだスマホ（設計書 data.md の relay_devices。版4）。token_hash はスマホの鍵の SHA-256 の小文字16進
+  `CREATE TABLE relay_devices (
+    device_id              TEXT    NOT NULL PRIMARY KEY,
+    pc_id                  TEXT    NOT NULL,
+    token_hash             TEXT    NOT NULL UNIQUE,
+    name                   TEXT    NOT NULL,
+    state                  TEXT    NOT NULL DEFAULT 'paired' CHECK (state IN ('paired', 'revoked')),
+    push_subscription_json TEXT,
+    notify_done            INTEGER NOT NULL DEFAULT 1 CHECK (notify_done IN (0, 1)),
+    notify_failed          INTEGER NOT NULL DEFAULT 1 CHECK (notify_failed IN (0, 1)),
+    paired_at              INTEGER NOT NULL
+  ) STRICT`,
 ];
