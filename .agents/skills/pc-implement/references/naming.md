@@ -259,6 +259,8 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `hello` | pc → relay | `helloSchema`・`Hello`（`schemas/pc.ts`） | `hello`（adapter/relay） | なし |
 | `hello_ok`・`rejected` | relay → pc | なし（`hub.ts` が組む） | `message`（adapter/relay。`type`・`code` だけ読む） | なし |
 | `ping`・`pong` | pc → relay → pc | `pcMessageSchema`（自動の応答に当たらない `ping`）・`pingText`・`pongText` | `pingText` | なし |
+| `issue_code` | pc → relay | `issueCodeSchema`・`IssueCode`（`schemas/pc.ts`）・`issueCodeIdSchema`（形の違う1通から id だけを読む。作業役の案（人の確認待ち、#74）） | `issueCode`（adapter/relay。作業役の案（人の確認待ち、#74）） | なし |
+| `issue_code_result` | relay → pc | なし（`hub.ts` の `issueCode`・`rejectIssueCode` が組む。作業役の案（人の確認待ち、#74）） | `message`（adapter/relay。`id`・`code`・`expires_at` を読む） | なし |
 
 ### 2.5 知らせ
 
@@ -351,6 +353,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `YOUTUBE_DENIED` | 設計書の同じ境界の「拒否」（`usecase.ErrYouTubeDenied`。Google の error=access_denied。人が決めた（2026-12-09、PR #240 の質問で答えた）） | YouTube の操作を許可されませんでした。 |
 | `YOUTUBE_SCOPE_MISSING` | 設計書の同じ境界の検査順の「許可の範囲」（`youtubeaccount.ErrScopeMissing`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | YouTube の操作の許可が足りません。 |
 | `YOUTUBE_NO_CHANNEL` | 設計書の同じ境界の failed のうち、許可したアカウントに YouTube のチャンネルが無いとき（`usecase.ErrYouTubeNoChannel`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | このアカウントには YouTube のチャンネルがありません。 |
+| `RELAY_OFFLINE` | 設計書の「つなぎ込みのコードを作る」の offline（`usecase.ErrRelayOffline`。PC が取り次ぎ役とつながっていないので送らない。エラーの名前は作業役の案（人の確認待ち、#74）） | 取り次ぎ役とつながっていないので、コードを作れません。 |
+| `DEVICE_LIMIT` | 同じ境界の device_limit（`usecase.ErrDeviceLimit`。取り次ぎ役が返すのは #75 から。エラーの名前は作業役の案（人の確認待ち、#74）） | つなげるスマホは5台までです。 |
+| `RESULT_UNKNOWN`（つなぎ込みのコード） | 「スマホの操作を取り次ぐ」の答えが届かないときと同じコード（`usecase.ErrRelayNoAnswer`。送ってから15秒までに答えが無いか、送れないか、待つ間に接続が切れた。`ErrRelayNoAnswer` を `RESULT_UNKNOWN` にすることは作業役の案（人の確認待ち、#74）） | 取り次ぎ役からコードが届きませんでした。 |
+| `INVALID_INPUT`（つなぎ込みのコード） | 取り次ぎ役の `issue_code_result` の `INVALID_INPUT`（`usecase.ErrRelayInvalidInput`。形の違う `issue_code` に返すことは人が決めた（2026-12-09、PR #251 の質問で答えた）。1.4 の「取り次ぎ役の窓口のコードは設計書のまま」に倣ってそのまま画面に返すことと、エラーの名前と文は作業役の案（人の確認待ち、#74）） | このアプリの版では、取り次ぎ役がコードを作れません。 |
 | `YOUTUBE_FAILED` | 設計書の同じ境界の failed（`*usecase.YouTubeError`。`reason` に理由を付け、鍵と答えの本文は入れない。人が決めた（2026-12-09、PR #240 の質問で答えた）） | YouTube につなげませんでした。 |
 | `YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN`・`YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID`・`YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE`・`YOUTUBE_ACCOUNT_NOT_FOUND` | `youtubeaccount.ErrInvalidRefreshToken`・`ErrInvalidChannelID`・`ErrInvalidChannelTitle`・`ErrNotFound`（1.4 の規則で導いた。PR #240 の見直しで足した） | YouTube から受け取った許可を使えませんでした。・YouTube から受け取ったチャンネルを使えませんでした。・YouTube のアカウントがつながっていません。 |
 
@@ -620,4 +626,9 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `RelayClient`（`Connect`）・`RelayConnectionCredentials`（`FindRelay`・`FindRelayNext`・`PromoteRelayNext`）・`RelayConnectionNotifier`（`RelayConnectionChanged`） | usecase の port の、取り次ぎ役への WebSocket、つなぐときに読む資格情報の保管、つながりの知らせ。実装は adapter/relay の `Client`、adapter/keyring の `CredentialStore`（`relay.go`）、adapter/wails の `Notifier` | `RelayClient` は rules 6 の表の名前。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `RelayConnectionService`（`Get`）・`RelayConnectionResponse`（`state`・`reason`） | adapter/wails の、画面から読む取り次ぎ役とのつながり | 4.2 の形。人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `RelayConnectionField`・`relayConnectionDescription`・`relayConnectionKeys`（`["relay-connection"]`）・「スマホから頼む」・「取り次ぎ役」 | pc の画面。設定の「スマホから頼む」の区画と、理由ごとの説明、問い合わせのキー、区画と行の見出し | 区画の見出しはデザインの Settings.dc.html のまま。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
+| `pairingcode.PairingCode`・`New`・`Code`・`ExpiresAt`・`ErrInvalidCode`・`ErrInvalidExpiresAt` | domain の、取り次ぎ役が作ったつなぎ込みのコードと期限（PC は保存しない） | 2.1 の集約名 `pairing_code` と pc rules 2.3 の形。作業役の案（人の確認待ち、#74） |
+| `PairingCodeUsecase`（`Create`）・`PairingCodeOutput`・`PairingCodeClient`（`IssueCode`） | usecase の、コードを作る処理と答えと port。実装は adapter/relay の `Client`（`answerTimeout`・`session`・`request`・`deliver`・`forget`） | 1.3 の形と設計書の `issue_code`。作業役の案（人の確認待ち、#74） |
+| `PairingCodeService`（`Create`）・`PairingCodeResponse`（`code`・`expiresAt`） | adapter/wails の、画面からコードを作る呼び出し | 4.2 の形。作業役の案（人の確認待ち、#74） |
+| `PairingCodeField`・`PairingCodeDialog`・`usePairingCode`・`PairingCodeView`・`minutesLeft`・`formatPairingCode`・`useCreatePairingCodeMutation`・`pairingCodeMessages`・「端末を追加する」・「スマホをつなぐ」・「コードを作り直す」 | pc の画面。設定の「端末を追加する」と「スマホをつなぐ」の窓、その判断、エラーの文 | 「端末を追加する」「スマホをつなぐ」「コードを作り直す」はデザインの Settings.dc.html のまま。ほかは作業役の案（人の確認待ち、#74） |
+| `migrations.ts`（`migrations`）・`migrate`・表 `meta`（`k`・`v`）・`store/pairing-codes.ts`（`findPairingCode`・`insertPairingCode`・`updatePairingCode`・`deletePairingCode`）・`randomPairingCode`・`PcRelay.issueCode`・`PcRelay.rejectIssueCode` | relay の、表の版と、つなぎ込みのコードの保存と作成と断り | 表 `meta` と `k='schema'` は data.md の relay_devices の移行手順のまま。`store` の関数は relay-implement の rules 4.2、`migrations` は rules 4.4 の形。ほかは作業役の案（人の確認待ち、#74） |
 | `auth.ts`（`authorizePc`）・`log.ts`（`logEvent`）・`pc.ts`（`handlePc`）・`schemas/pc.ts` | relay の、PC の鍵の確かめ、ログ、`/pc/` の窓口、1通の形 | relay-implement の rules 3・6・7・9 の名前 |
