@@ -1,5 +1,12 @@
 version: "3"
 
+# スマホアプリを署名する専用の鍵。合言葉は macOS のキーチェーンの項目に置く（docs/detailed/ops/features.md「スマホアプリを専用の鍵で署名する」）
+# 鍵のファイルの場所は ANDROID_KEYSTORE_FILE、キーチェーンのファイルは ANDROID_KEYCHAIN で差し替えられる（確かめで使い捨ての鍵を使うため。空ならログインのキーチェーン）
+vars:
+  ANDROID_KEYSTORE: '{{.ANDROID_KEYSTORE_FILE | default (print .HOME "/.android/learning-tree-release.jks")}}'
+  ANDROID_KEYCHAIN_ITEM: learning-tree-android-keystore
+  ANDROID_KEY_ALIAS: learning-tree
+
 tasks:
   fmt:
     desc: 整形する（Prettier・Nix・Go）
@@ -91,12 +98,59 @@ tasks:
     desc: 検証一式（完了前に必須）
     deps: [fmt:check, lint, test]
 
-  build:android:
-    desc: スマホアプリ（APK）を作る。Nix の既定の環境（nix develop）で動かす
-    # macOS 向けの cgo の値は、Android の NDK の clang では誤りになるので外す
-    dir: mobile
+  keygen:android:
+    desc: スマホアプリを署名する専用の鍵を作り、合言葉を macOS のキーチェーンに置く（初回と、鍵をなくしたときだけ）
+    # 鍵か合言葉の片方だけを作り直すと、もう片方が使えなくなる。どちらかが既にあれば何も作らずに止まる
+    # 合言葉は画面にもコマンドの引数にも出さない。keytool には -storepass:env で、キーチェーンには security -i の標準入力で渡す
+    # PKCS12 の鍵束は、鍵の合言葉を鍵束の合言葉と同じにする
     cmds:
-      - env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
+      - |
+        set -eu
+        keychain="${ANDROID_KEYCHAIN:-}"
+        # 差し替えたキーチェーンのファイルが無いと、security はログインのキーチェーンに書いてしまう
+        if [ -n "$keychain" ] && [ ! -f "$keychain" ]; then
+          echo "キーチェーンのファイル（$keychain）が無い" >&2
+          exit 1
+        fi
+        if [ -e "{{.ANDROID_KEYSTORE}}" ]; then
+          echo "署名の鍵が既にある（{{.ANDROID_KEYSTORE}}）。作り直すと今のスマホのアプリに上書きできなくなるので止める" >&2
+          exit 1
+        fi
+        if security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} $keychain >/dev/null 2>&1; then
+          echo "キーチェーンに合言葉（{{.ANDROID_KEYCHAIN_ITEM}}）が既にある。鍵のファイルを探すか、項目を消してから作り直す" >&2
+          exit 1
+        fi
+        mkdir -p "$(dirname "{{.ANDROID_KEYSTORE}}")"
+        LT_KEYSTORE_PASSWORD="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+        export LT_KEYSTORE_PASSWORD
+        keytool -genkeypair -keystore "{{.ANDROID_KEYSTORE}}" -storetype PKCS12 -storepass:env LT_KEYSTORE_PASSWORD \
+          -alias {{.ANDROID_KEY_ALIAS}} -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=learning-tree"
+        chmod 600 "{{.ANDROID_KEYSTORE}}"
+        printf 'add-generic-password -s %s -a %s -w %s %s\n' {{.ANDROID_KEYCHAIN_ITEM}} {{.ANDROID_KEY_ALIAS}} "$LT_KEYSTORE_PASSWORD" "$keychain" | security -i >/dev/null 2>&1 || true
+        if [ "$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w $keychain 2>/dev/null)" != "$LT_KEYSTORE_PASSWORD" ]; then
+          rm -f "{{.ANDROID_KEYSTORE}}"
+          echo "キーチェーンに合言葉を置けなかったので、作った鍵を消した" >&2
+          exit 1
+        fi
+        echo "署名の鍵を作り、合言葉をキーチェーン（{{.ANDROID_KEYCHAIN_ITEM}}）に置いた：{{.ANDROID_KEYSTORE}}"
+
+  build:android:
+    desc: スマホアプリ（APK）を専用の鍵で署名して作る。Nix の既定の環境（nix develop）で動かす
+    # macOS 向けの cgo の値は、Android の NDK の clang では誤りになるので外す
+    # 鍵か合言葉が無いときは、開発用の鍵に戻らずに止まる。開発用の鍵で作ると、今のスマホのアプリに上書きできない
+    # 合言葉はこのコマンドの中だけで環境変数に渡し、画面に出さない
+    dir: mobile
+    preconditions:
+      - sh: test -f "{{.ANDROID_KEYSTORE}}"
+        msg: 署名の鍵（{{.ANDROID_KEYSTORE}}）が無い。初めてなら task keygen:android で作る。なくしたなら、作り直してスマホのアプリを入れ直す（docs/detailed/ops/features.md「スマホアプリを専用の鍵で署名する」）。開発用の鍵では作らない
+      - sh: security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} ${ANDROID_KEYCHAIN:-} >/dev/null 2>&1
+        msg: 署名の鍵の合言葉が、キーチェーンの項目 {{.ANDROID_KEYCHAIN_ITEM}} に無い。開発用の鍵では作らない
+    cmds:
+      - |
+        set -eu
+        pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w ${ANDROID_KEYCHAIN:-})"
+        ANDROID_KEYSTORE_FILE="{{.ANDROID_KEYSTORE}}" ANDROID_KEYSTORE_PASSWORD="$pass" ANDROID_KEY_ALIAS={{.ANDROID_KEY_ALIAS}} ANDROID_KEY_PASSWORD="$pass" \
+          env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
 
   install:android:
     desc: build:android で作った APK を、USB でつないだ端末に上書きで入れて起動し、前に出たかを確かめる
