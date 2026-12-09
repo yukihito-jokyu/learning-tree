@@ -611,11 +611,11 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
-| `relayconnection.RelayConnection`・`New`・`Start`・`Succeed`・`Disconnect`・`State`・`Reason`・`WaitsLongest` | domain の、取り次ぎ役とのつながり（設計書の状態「PCアプリから外へのつながりの状態」）と、つなぎ直す前に60秒空ける理由 | 状態の名前は設計書のまま。ほかは agentconnection の形から導いた。作業役の案（人の確認待ち、#73） |
-| `ReasonNotDeployed`・`ReasonUnauthorized`・`ReasonVersionMismatch`・`ReasonReplaced`・`ReasonFailed`（`not_deployed`・`unauthorized`・`version_mismatch`・`replaced`・`failed`） | つながっていない理由 | `not_deployed`・`unauthorized`・`failed` は設計書のまま。`version_mismatch`・`replaced` は作業役の案（人の確認待ち、#73） |
+| `relayconnection.RelayConnection`・`New`・`Start`・`Succeed`・`Disconnect`・`State`・`Reason`・`WaitsLongest` | domain の、取り次ぎ役とのつながり（設計書の状態「PCアプリから外へのつながりの状態」）と、つなぎ直す前に60秒空ける理由 | 状態の名前は設計書のまま。ほかは agentconnection の形から導いた。人が決めた（2026-12-09、PR #244 の質問で答えた） |
+| `ReasonNotDeployed`・`ReasonUnauthorized`・`ReasonVersionMismatch`・`ReasonReplaced`・`ReasonFailed`（`not_deployed`・`unauthorized`・`version_mismatch`・`replaced`・`failed`） | つながっていない理由 | `not_deployed`・`unauthorized`・`failed` は設計書のまま。`version_mismatch`・`replaced` は人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `relayconnection.ConnectError`・`ErrInvalidReason`・`ErrInvalidTransition` | domain の、つなげなかった理由を持つエラーと、遷移の誤り | agentconnection の形 |
-| `RelayConnectionUsecase`（`Run`・`Get`）・`RelayConnectionOutput` | usecase の、接続を保つ処理と今の状態 | 1.3 の形。作業役の案（人の確認待ち、#73） |
-| `RelayClient`（`Connect`）・`RelayConnectionCredentials`（`FindRelay`・`FindRelayNext`・`PromoteRelayNext`）・`RelayConnectionNotifier`（`RelayConnectionChanged`） | usecase の port の、取り次ぎ役への WebSocket、つなぐときに読む資格情報の保管、つながりの知らせ。実装は adapter/relay の `Client`、adapter/keyring の `CredentialStore`（`relay.go`）、adapter/wails の `Notifier` | `RelayClient` は rules 6 の表の名前。ほかは作業役の案（人の確認待ち、#73） |
-| `RelayConnectionService`（`Get`）・`RelayConnectionResponse`（`state`・`reason`） | adapter/wails の、画面から読む取り次ぎ役とのつながり | 4.2 の形。作業役の案（人の確認待ち、#73） |
-| `RelayConnectionField`・`relayConnectionDescription`・`relayConnectionKeys`（`["relay-connection"]`）・「スマホから頼む」・「取り次ぎ役」 | pc の画面。設定の「スマホから頼む」の区画と、理由ごとの説明、問い合わせのキー、区画と行の見出し | 区画の見出しはデザインの Settings.dc.html のまま。ほかは作業役の案（人の確認待ち、#73） |
+| `RelayConnectionUsecase`（`Run`・`Get`）・`RelayConnectionOutput` | usecase の、接続を保つ処理と今の状態 | 1.3 の形。人が決めた（2026-12-09、PR #244 の質問で答えた） |
+| `RelayClient`（`Connect`）・`RelayConnectionCredentials`（`FindRelay`・`FindRelayNext`・`PromoteRelayNext`）・`RelayConnectionNotifier`（`RelayConnectionChanged`） | usecase の port の、取り次ぎ役への WebSocket、つなぐときに読む資格情報の保管、つながりの知らせ。実装は adapter/relay の `Client`、adapter/keyring の `CredentialStore`（`relay.go`）、adapter/wails の `Notifier` | `RelayClient` は rules 6 の表の名前。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
+| `RelayConnectionService`（`Get`）・`RelayConnectionResponse`（`state`・`reason`） | adapter/wails の、画面から読む取り次ぎ役とのつながり | 4.2 の形。人が決めた（2026-12-09、PR #244 の質問で答えた） |
+| `RelayConnectionField`・`relayConnectionDescription`・`relayConnectionKeys`（`["relay-connection"]`）・「スマホから頼む」・「取り次ぎ役」 | pc の画面。設定の「スマホから頼む」の区画と、理由ごとの説明、問い合わせのキー、区画と行の見出し | 区画の見出しはデザインの Settings.dc.html のまま。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `auth.ts`（`authorizePc`）・`log.ts`（`logEvent`）・`pc.ts`（`handlePc`）・`schemas/pc.ts` | relay の、PC の鍵の確かめ、ログ、`/pc/` の窓口、1通の形 | relay-implement の rules 3・6・7・9 の名前 |

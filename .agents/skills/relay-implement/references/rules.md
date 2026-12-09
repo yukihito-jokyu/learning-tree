@@ -427,7 +427,7 @@ export function logEvent(entry: LogEntry): void {
 - 秘密の値は `env` から読み、コードと `wrangler.jsonc` の `vars` に書かない
 - 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `"secrets": { "required": [...] }` に、Worker が使う名前を入れる。今は `PC_ID` と `PC_KEY_SHA256` の2つ（#73）。直したら `pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
 - `required` にある値は、初めての配備で `--secrets-file` に無いと wrangler が配備を止める（2回目からは Worker にあるものを引き継ぐ）。配備の命令（pc の `relaycredential.Credential.Secrets()`）は `PC_ID` と `PC_KEY_SHA256` だけを送るので、`FCM_SERVICE_ACCOUNT` は `required` に入れない（人が決めた（2026-12-09、PR #244 の質問で答えた））
-- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。知らせを送る issue で、先に配備の命令が空の文字列を送るようにしてから `required` に足す。コードは空の文字列を「無い」として扱う（作業役の案（人の確認待ち、#73））
+- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。知らせを送る issue で、先に配備の命令が空の文字列を送るようにしてから `required` に足す。コードは空の文字列を「無い」として扱う（人が決めた（2026-12-09、PR #244 の質問で答えた））
 - `required` を変えたら、pc の `adapter/wrangler` の `config()` の `secrets` も合わせる（`TestConfig_MatchesRelay` が突き合わせる）
 - 手元で動かすときの秘密の値は `relay/.dev.vars` に置く。初めて作るときに `.gitignore` に `.dev.vars` を足す
 - 住所（`routes`）は `wrangler.jsonc` に書かない。配備のときに入れる（`relay/AGENTS.md`）
