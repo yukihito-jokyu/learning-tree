@@ -19,7 +19,7 @@ export type IssueCode = z.infer<typeof issueCodeSchema>;
 
 // スマホを外す（設計書「スマホを外す・名前を変える（PCから）」と「取り次ぎ役との常時の接続（PC）」の revoke_device）。
 // id は対応付けの UUID、device_id は外すスマホ。未知のキーは拒否する（issue_code と同じ）。形が違えば記録して無視し、答えない。
-// PC は答えを待ちきれずに relay_synced を0のまま残し、次につないだときに送り直す（作業役の案（人の確認待ち、#76））
+// PC は答えを待ちきれずに relay_synced を0のまま残し、次につないだときに送り直す（人が決めた（2026-12-09、PR #258 の質問で答えた））
 export const revokeDeviceSchema = z.strictObject({
   type: z.literal("revoke_device"),
   id: z.uuid(),

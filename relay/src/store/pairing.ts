@@ -1,4 +1,5 @@
 import type { HubResult } from "../hub";
+import type { RevokeDevice } from "../schemas/pc";
 import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
 import { findPairingCode, updatePairingCodeFailedAttempts, updatePairingCodeState } from "./pairing-codes";
 
@@ -19,10 +20,12 @@ export function isPairedToken(sql: SqlStorage, pcId: string, tokenHash: string):
   return row?.pc_id === pcId && row.state === "paired";
 }
 
-// この PC のスマホを外す（PC からの revoke_device）。外した後は isPairedToken が false になり、鍵を断る。
-// 既に外したスマホと知らないスマホは何も変えない
-export function revokeDevice(sql: SqlStorage, pcId: string, deviceId: string): void {
-  updateDevice(sql, pcId, deviceId);
+// スマホを外し、PC へ返す device_revoked の1通を返す（設計書「スマホを外す・名前を変える（PCから）」）。この PC の行だけを
+// revoked にして届け先を消し、行は残す。外した後は、そのスマホの鍵を /api/op と /api/push で断る。既に外したスマホと
+// 知らないスマホにも同じ答えを返し、PC が送り直しをやめられるようにする（人が決めた（2026-12-09、PR #258 の質問で答えた））
+export function revokeDevice(sql: SqlStorage, pcId: string, message: RevokeDevice): string {
+  updateDevice(sql, pcId, message.device_id);
+  return JSON.stringify({ type: "device_revoked", id: message.id, device_id: message.device_id });
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す

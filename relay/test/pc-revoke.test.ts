@@ -106,8 +106,8 @@ describe("revoke_device", () => {
   it("外したスマホの鍵は /api/op と /api/push で 401 になり、行は revoked で残る", async () => {
     const pc = await helloed();
     const phone = await pairPhone(pc);
-    // 外す前は鍵が通る（取り次ぎはまだ無いので 404）
-    expect((await phoneRequest("POST", "/api/op", phone.token)).status).toBe(404);
+    // 外す前は鍵が通る。/api/op は PC へ取り次いで答えを待つ（#78）ので、待たない /api/push で 401 にならないことを見る
+    expect((await phoneRequest("PUT", "/api/push", phone.token)).status).not.toBe(401);
     await exec(
       (sql) =>
         void sql.exec("UPDATE relay_devices SET push_subscription_json = ? WHERE device_id = ?", "{}", phone.deviceId),

@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { ErrorCode } from "./http";
 import { logEvent } from "./log";
 import { migrations } from "./migrations";
-import type { IssueCode, RevokeDevice } from "./schemas/pc";
+import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
 import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction, revokeDevice } from "./store/pairing";
@@ -163,7 +163,8 @@ export class PcRelay extends DurableObject<Env> {
         return;
       }
       case "revoke_device": {
-        this.revokeDevice(ws, parsed.data);
+        ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, parsed.data));
+        logEvent({ type: "device_revoked", id: parsed.data.id });
       }
     }
   }
@@ -338,15 +339,6 @@ export class PcRelay extends DurableObject<Env> {
     });
     ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
     logEvent({ type: "issue_code_result", id: message.id });
-  }
-
-  // スマホを外す（設計書「スマホを外す・名前を変える（PCから）」）。外した後は、そのスマホの鍵を /api/op と /api/push で断る。
-  // 既に外したスマホと知らないスマホにも同じ device_revoked を返し、PC が送り直しをやめられるようにする
-  // （作業役の案（人の確認待ち、#76））
-  private revokeDevice(ws: WebSocket, message: RevokeDevice): void {
-    revokeDevice(this.ctx.storage.sql, this.env.PC_ID, message.device_id);
-    ws.send(JSON.stringify({ type: "device_revoked", id: message.id, device_id: message.device_id }));
-    logEvent({ type: "device_revoked", id: message.id });
   }
 
   // 形の違う issue_code は、id が読めるときは同じ id で INVALID_INPUT を返し、読めなければ記録だけにする。
