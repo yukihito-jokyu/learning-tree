@@ -690,10 +690,10 @@ Google Play開発者サービスの無い端末ではFCMのトークンを取れ
 
 ### 処理の流れ
 
-1. PCの鍵：配備の命令を--rekeyで実行する。新しい鍵のSHA-256だけを秘密の値に入れ、古い鍵での接続を断る。
-2. FCMの鍵：gcloudで新しい鍵を作ってwrangler secret putへ直接渡し、届くことを確かめてから、古い鍵をgcloud iam service-accounts keys deleteで消す。
-3. CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。
-4. スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。
+1. PCの鍵：配備の命令を--rekeyで実行する。新しい鍵のSHA-256だけを秘密の値に入れ、古い鍵での接続を断る。mainが新しくなった後なら、先にPCアプリをmainの版に更新する（「CIで検査し、mainへのmergeで配備する」の5）。命令はpc_idをそのままにしてPCの鍵だけを作り直し、PC_IDとPC_KEY_SHA256だけを--secrets-fileで送る。送らない秘密の値（FCM_SERVICE_ACCOUNT）は、Workerにあるものが残る（本体の表relay_secrets）。配備の後、PCアプリは古い鍵でUNAUTHORIZEDを受け、relay_nextの新しい鍵でつなぎ直してrelayへ移す（本体の確認「取り次ぎ役を配備し、PCがつながっている」）。pc_idは変わらないので、スマホは外さない。スマホの鍵と知らせの届け先はそのまま使える。配備が途中で止まったら、--rekeyを付けずにもう一度実行する。relay_nextに残った新しい鍵を送り直して、作り直しを終えられる（本体の回復）。確かめるときは、命令の出力のsecretsにPC_IDとPC_KEY_SHA256があることと、PCアプリが最長60秒でつなぎ直すことを見る（作業役の案（人の確認待ち、#71））。
+2. FCMの鍵：gcloudで新しい鍵を作ってwrangler secret putへ直接渡し、届くことを確かめてから、古い鍵をgcloud iam service-accounts keys deleteで消す。命令と手順は「Firebaseを用意してFCMの鍵を入れる」の issue（#81）で作る。
+3. CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。新しいトークンの権限はWorkersの編集だけにし（表github_settings）、GitHubの画面でリポジトリの秘密の値CLOUDFLARE_API_TOKENを差し替える。確かめるときは、GitHubの画面からdeploy-productionをmainで手動の実行（workflow_dispatch）し、配備の仕事が通ることを見る（作業役の案（人の確認待ち、#71））。通ってから、Cloudflareの画面で古いトークンを消す。
+4. スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。PCの一覧から外す操作は、本体の「スマホを外す・名前を変える（PCから）」の issue（#76）で作る。
 5. YouTubeの許可：PCの設定でYouTubeのアカウントを外す（本体の保管の更新用の鍵を消し、Googleの取り消しの窓口に送る。公開とYouTubeの詳細設計）。OAuthクライアントの秘密の値が漏れたときは、Google Cloudの管理画面でクライアントの秘密の値を作り直し、PCの設定でクライアントのJSONを選び直してから許可し直す。
 [github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。<br>[firebase_and_mobile_build](data.md#T002) — 知らせとスマホアプリの作成に要る、Firebaseと作成の設定である。 / 「Firebaseを用意してFCMの鍵を入れる」と「秘密の値を作り直す」の手順で変える。署名の鍵とパスワードは「スマホアプリを専用の鍵で署名する」の手順で一度だけ作る。 / プロジェクトをやめるときは、Firebaseのプロジェクトと秘密の値を消す。
 なし
@@ -707,10 +707,10 @@ Google Play開発者サービスの無い端末ではFCMのトークンを取れ
 ```mermaid
 flowchart TD
   n0["開始: 作り直す鍵の持ち主（学習者）がそれぞれのアカウントにログインできる。"]
-  n1["PCの鍵：配備の命令を--rekeyで実行する。新しい鍵のSHA-256だけを秘密の値に入れ、古い鍵での接続を断る。"]
+  n1["PCの鍵：配備の命令を--rekeyで実行する。新しい鍵のSHA-256だけを秘密の値に入れ、古い鍵での接続を断る。mainが新しくなった後なら、先にPCアプリをmainの版に更新する（「CI…"]
   n2["FCMの鍵：gcloudで新しい鍵を作ってwrangler secret putへ直接渡し、届くことを確かめてから、古い鍵をgcloud iam service-accounts keys d…"]
-  n3["CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。"]
-  n4["スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。"]
+  n3["CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。新しいトークンの権限はWorkersの編集だけにし…"]
+  n4["スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。PCの一覧から外す操作は、本体の「スマホを外す・名前を変える（PCから）」の issue（#76）で作る。"]
   n5["YouTubeの許可：PCの設定でYouTubeのアカウントを外す（本体の保管の更新用の鍵を消し、Googleの取り消しの窓口に送る。公開とYouTubeの詳細設計）。OAuthクライアントの…"]
   n6["結果: 古い鍵では取り次ぎ役・Google・Cloudflareのどれにも入れなくなる。"]
   n0 --> n1
@@ -740,6 +740,7 @@ flowchart TD
 ### 確認方法
 
 [FCMの鍵が1つ入っている](verification.md#C011) — FCMの鍵が1つ入っている。 / 「秘密の値を作り直す」の順で新しい鍵を入れ、試しの知らせを送ってから古い鍵を消す。 / 知らせは途切れずに届き、gcloudの一覧に利用者の鍵が1つだけ残る。
+PCの鍵は、本体の確認「配備の命令で取り次ぎ役を配備し、PCが接続している」と「取り次ぎ役を配備し、PCがつながっている」で確かめる。本物の住所での確かめは「ドメインと住所を用意して取り次ぎ役を配備する」の issue（#67）の後に行う。
 
 <a id="F007"></a>
 ## スマホアプリを専用の鍵で署名する
