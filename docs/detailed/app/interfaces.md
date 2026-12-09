@@ -906,7 +906,7 @@ sequenceDiagram
 | 切断後の扱い | 画面を開き直したら全てを読み直す。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの画面](common.md#M001) — WailsのHTML・CSS・JavaScriptの画面である。中核の結び付けた関数を呼び、中核からの知らせで表示を更新する。作成のAI・取り次ぎ役・YouTubeと直接やり取りしない。<br>[PCの中核：管理](common.md#M002) — プロジェクト・動画・テンプレート・公開・つないだスマホの検査と更新を行う。付け替えの循環の検査、削除と元に戻す、30日後の掃除、公開の処理の進行を担当する。<br>[PCの中核：作成キューと処理役](common.md#M003) — 依頼の受付・並べ替え・取り消し・もう一度、キューの運転、実行枠の確保と解放、依頼の種類ごとの実行の振り分けを担当する。 |
-| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・agent・state・messageのうち、その知らせに要るものだけ。agentはconnection_changedのときのclaude_codeかcodex。 |
+| 要求の項目 | 項目パス: event<br>型: string<br>必須: true<br>NULL可否: false<br>制約: queue_changed・map_changed・connection_changed・publication_changed・notice のどれか。<br>項目パス: data<br>型: object<br>必須: true<br>NULL可否: false<br>制約: project_id・request_id・video_id・agent・state・messageのうち、その知らせに要るものだけ。agentはconnection_changedのときのclaude_codeかcodex。取り次ぎ役とのつながりの変化もconnection_changedで知らせ、agentを入れずにstateだけを入れる（作業役の案（人の確認待ち、#73））。 |
 | 要求の欠落と未知項目 | 未知のeventは画面が無視して記録に残す。 |
 | 応答の種類と項目 | 名前: delivered<br>意味と条件: 画面へ送った。受け取りの確認は無い。<br>項目: なし |
 | 応答と状態の対応 | なし |
@@ -1232,11 +1232,11 @@ sequenceDiagram
 | 呼出し先 | 取り次ぎ役（PCのDurable Object） |
 | 通信経路 | WSS（https://<取り次ぎ役の住所>/pc/connect）。住所は学習者の独自のドメインの下に置き（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）、Durable Objectsの休止できるWebSocket（ctx.acceptWebSocket）で保つ。 取り次ぎ役の住所は公開の住所である（「住所と経路で静的ファイルと窓口に振り分ける」）。 |
 | 入力と制約 | 接続のときにAuthorizationでPCの鍵（配備の命令が作り、OSの資格情報の保管に入れたもの。判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）を送り、最初の1通にtype=helloを送る。その後は双方向にtype付きのJSONを送る。 |
-| 出力 | hello_okで、取り次ぎ役が知っているスマホの一覧を返す。PCはdevicesと突き合わせ、未送信の外す記録と知らせを送る。 |
-| エラーと終了値 | 鍵の誤りはWebSocketにする前にHTTPの401とUNAUTHORIZEDで断る。pc_idの不一致はUNAUTHORIZED、版の違いはVERSION_MISMATCHをrejectedで返してから接続を閉じる。新しい接続のhelloが通ったら、前の接続を1012（replaced）で閉じる。ログには1通のtype・id・codeだけを残し、鍵・トークン・本文を残さない。終了値は非該当である。 |
+| 出力 | hello_okで、取り次ぎ役が知っているスマホの一覧を返す。PCはdevicesと突き合わせ、未送信の外す記録と知らせを送る。 スマホの表（relay_devices）を作る「コードでスマホをつなぐ」（#75）までは、取り次ぎ役は空の一覧を返し、PCは一覧を読まない（作業役の案（人の確認待ち、#73））。 |
+| エラーと終了値 | 鍵の誤りはWebSocketにする前にHTTPの401とUNAUTHORIZEDで断る。pc_idの不一致はUNAUTHORIZED、版の違いはVERSION_MISMATCHをrejectedで返してから接続を閉じる。新しい接続のhelloが通ったら、前の接続を1012（replaced）で閉じる。ログには1通のtype・id・codeだけを残し、鍵・トークン・本文を残さない。終了値は非該当である。 helloより前のほかの1通と形の違うhelloは1008で閉じ、rejectedを返した後も1008で閉じる。1MiBを超える1通は1009で閉じる。鍵が合ってもWebSocketを求めない要求は400のINVALID_INPUT（field=upgrade）で断る。PCは、401とrejectedのUNAUTHORIZEDを理由unauthorized、VERSION_MISMATCHを理由version_mismatch、1012で閉じられたことを理由replacedとして分ける（作業役の案（人の確認待ち、#73））。 |
 | 最大サイズ | 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
 | 検査順 | PCの鍵（SHA-256をWorkersの秘密の値と定数時間で比べる。WebSocketにする前に見る）、helloの形、pc_idが秘密の値のpc_idと一致するか、protocol_versionの一致、の順とする。 |
-| 再送・重複 | つなぎ直しは1秒から始めて2倍ずつ、最大60秒の間隔で繰り返す。鍵が合わないときと配備していないときは、最も長い60秒の間隔で試し直す。試すたびに資格情報の保管を読み直す（配備の命令がアプリの外で鍵を変えても移れる）。pingを送ってから10秒の間にpongが来なければ接続を閉じ、遷移「connected → disconnected（接続が切れた）」でつなぎ直す（根拠「detailed-design/research.md の186〜194行目」）。 |
+| 再送・重複 | つなぎ直しは1秒から始めて2倍ずつ、最大60秒の間隔で繰り返す。鍵が合わないときと配備していないときは、最も長い60秒の間隔で試し直す。試すたびに資格情報の保管を読み直す（配備の命令がアプリの外で鍵を変えても移れる）。pingを送ってから10秒の間にpongが来なければ接続を閉じ、遷移「connected → disconnected（接続が切れた）」でつなぎ直す（根拠「detailed-design/research.md の186〜194行目」）。 1012（replaced）で閉じられたら、すぐにつなぎ直さず60秒空ける（同じ鍵のPC 2台が取り合い続けないため）。つなぐときの待ち時間とhello_okを待つ時間を合わせて10秒にする。pongが来ないときは、相手の返事を待たずにすぐ閉じる（coder/websocketのCloseNow）。つながったら、つなぎ直しの間隔を1秒に戻す。pingは空白のない{"type":"ping"}の文字列で送る（#11の試しで決まった。#73の本文）。版の違い（VERSION_MISMATCH）でも60秒の間隔にし、資格情報の保管を読めないときは届かないときと同じく1秒からの間隔にする。資格情報は、relay_nextの住所がrelayと違えばrelay_next、relayの順に、同じ住所ならrelayを先に試し、relayの鍵を断られたときだけrelay_nextを試す。relay_nextで先に試して断られたときは、理由によらずrelayを試す（作業役の案（人の確認待ち、#73））。 |
 | 切断後の扱い | 切れたら遷移「connected → disconnected（接続が切れた）」でdisconnectedにし、つなぎ直す（回復「PCアプリと取り次ぎ役の接続が切れた」）。 |
 | 共通の状態 | [PCアプリから外へのつながりの状態](common.md#ST008) — disconnected: つながっていない / connecting: つなぎ始めた。初めのやり取りの答えを待っている / connected: つながっている |
 | 担当する責務 | [PCの中核：取り次ぎ役とのつなぎ](common.md#M005) — 取り次ぎ役への外向きの常時の接続、スマホの操作の受付と鍵の確認、知らせの送信、公開の情報の送信を担当する。<br>[取り次ぎ役](common.md#M007) — Cloudflare WorkersとDurable Objectsで動く。PCの接続の保持、スマホの操作の転送、つなぎ込みのコードとスマホの鍵、スマホへの知らせ（FCM）、公開の情報と合言葉の確かめを担当する。 1つのWorkerが公開の住所の1つで窓口の経路（スマホアプリの/api/、PCの/pc/、公開ページの/pub/）を受ける。公開ページの静的ファイルはWorkerを通さずに配る。Durable Objectはpc_idの名前から作る1つで、取り次ぎ役の表を全て持つ。 |
@@ -1285,7 +1285,7 @@ sequenceDiagram
 | 最大サイズ | 受け取る1通の上限は32MiB（Durable Objectsの資料）だが、この設計では1通を1MiB以下にする。 |
 | 検査順 | スマホの鍵（取り次ぎ役）、PCがconnectedか、opの形、スマホの鍵（PC）、作成のAIの接続（create_request・retry_request・save_fix）、opごとのPCの境界の検査、の順とする。 |
 | 再送・重複 | 作成のopはdevice_idとclient_request_idの組でPCが重複を防ぐ。読取りのopは何度送ってもよい。 |
-| 切断後の扱い | 15秒（本物のCloudflareでの往復は中央値65〜79ミリ秒。判断「PCと取り次ぎ役の間はWebSocketで常時つなぎ、JSONの…」）までにop_resultが無ければRESULT_UNKNOWNを返す（回復「スマホが操作を送った後、答えを受け取れなかった」）。 |
+| 切断後の扱い | 15秒（本物のCloudflareでの往復は中央値65〜79ミリ秒。判断「PCと取り次ぎ役の間はWebSocketで常時つなぎ、JSONの…」）までにop_resultが無ければRESULT_UNKNOWNを返す（回復「スマホが操作を送った後、答えを受け取れなかった」）。 待ち時間を過ぎてから来たop_result（知らないid）は、記録して捨てる（#11の試しで決まった。#73の本文）。 |
 | 共通の状態 | [つないだスマホの状態](common.md#ST007) — paired: つないでいる。操作を送れる / revoked: 外した。鍵を使えない<br>[PCアプリから外へのつながりの状態](common.md#ST008) — disconnected: つながっていない / connecting: つなぎ始めた。初めのやり取りの答えを待っている / connected: つながっている |
 | 担当する責務 | [PCの中核：取り次ぎ役とのつなぎ](common.md#M005) — 取り次ぎ役への外向きの常時の接続、スマホの操作の受付と鍵の確認、知らせの送信、公開の情報の送信を担当する。<br>[取り次ぎ役](common.md#M007) — Cloudflare WorkersとDurable Objectsで動く。PCの接続の保持、スマホの操作の転送、つなぎ込みのコードとスマホの鍵、スマホへの知らせ（FCM）、公開の情報と合言葉の確かめを担当する。 1つのWorkerが公開の住所の1つで窓口の経路（スマホアプリの/api/、PCの/pc/、公開ページの/pub/）を受ける。公開ページの静的ファイルはWorkerを通さずに配る。Durable Objectはpc_idの名前から作る1つで、取り次ぎ役の表を全て持つ。<br>[スマホアプリと公開ページ](common.md#M008) — スマホアプリはWails v3で作るAndroidとiPhoneのアプリで、取り次ぎ役との話と鍵の保管はアプリの中のGoが受け持ち、知らせはFCMで受ける。公開ページは取り次ぎ役と同じWorkerの静的ファイルで公開の住所から配る（変更「画面の置き場（基本設計の全体構成、「スマホアプリと公開ページ」）」）。どちらもTypeScriptとReactで書き、YouTubeの再生の枠を埋め込む。 |
 | 要求の項目 | 項目パス: op<br>型: string<br>必須: true<br>NULL可否: false<br>制約: list_projects・list_videos・list_templates・list_queue・create_request・cancel_request・retry_request・get_fix_content・get_image・save_fix・unpair_self・ping（つながりの確かめ。PCの時刻を返す）のどれか。<br>項目パス: payload<br>型: object<br>必須: true<br>NULL可否: false<br>制約: opに対応するPCの境界（「記録を読み取る（マップ・キュー・一覧・手直しの中身）」・「作成キューに入れる依頼を作る（元の動画・派生・指示での手直し）」・「依頼を取り消す」・「失敗した依頼をもう一度試す」・「手直しを保存する（画面で直す）」）の要求の項目。無いopは空のオブジェクト。<br>項目パス: client_request_id<br>型: string<br>必須: false<br>NULL可否: false<br>制約: create_requestとsave_fixでは必須。スマホが作ったUUID。 |

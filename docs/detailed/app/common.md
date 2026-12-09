@@ -2178,7 +2178,7 @@ stateDiagram-v2
 | イベント | 初めのやり取りが失敗した |
 | 遷移条件 | なし。 |
 | 次状態 | disconnected |
-| 保存の内容と原子性 | 中核のメモリだけを更新し、理由（not_deployed・unauthorized・failed）を残す。画面は回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」の文などで示す。 |
+| 保存の内容と原子性 | 中核のメモリだけを更新し、理由（not_deployed・unauthorized・failed）を残す。画面は回復「配備の命令が、Cloudflareへの配備の後に終わり、PCアプ…」の文などで示す。 取り次ぎ役では、版の違いをversion_mismatch、1012で前の接続として閉じられたことをreplacedとして分け、つなぎ直している間（connecting）も前の理由を残して示す。資格情報の保管にrelayもrelay_nextも無いときをnot_deployedとする（作業役の案（人の確認待ち、#73））。 |
 | 通知 | connection_changed。 |
 | 確認条件 | [PCアプリを起動する](verification.md#C036) — PCアプリを起動する。 / Claude CodeとCodexの接続の部品をそれぞれ止め、「接続し直す」を押す。 / 表示がつないでいる、つながっている、つながっていない、つないでいる、つながっているの順に変わり、止めたときの作成中は失敗になる。 |
 
