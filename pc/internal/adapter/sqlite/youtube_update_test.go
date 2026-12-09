@@ -1,8 +1,10 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -180,6 +182,84 @@ func TestYouTubeUploadRepository_ListUnlistedByVideos(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 30日後の掃除と同じく、1つのトランザクションで限定公開のままの行を選び、非公開にする依頼を入れてから、まとまりの行を消す。
+// 接続が1本でも詰まらずにコミットでき、YouTube に上げた動画の行は残り、依頼は動画を持たずに残る。
+func TestYouTubeUpdate_cleanupInOneTransaction(t *testing.T) {
+	t.Parallel()
+
+	f := newCleanupFixture(t)
+	uploads := NewYouTubeUploadRepository(f.db)
+	requests := NewRequestRepository(f.db)
+
+	if err := uploads.Create(t.Context(), newUploadOrFatal(t, "rootVideo01", f.root, 1, f.at1)); err != nil {
+		t.Fatal(err)
+	}
+
+	var created *request.Request
+
+	err := NewTxManager(f.db).Do(t.Context(), func(ctx context.Context) error {
+		var err error
+
+		created, err = hideAndDeleteGroup(ctx, f, uploads, requests)
+
+		return err
+	})
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
+	}
+
+	if got := videoTitles(t, f.db); !slices.Equal(got, []string{"別"}) {
+		t.Errorf("残った動画 = %v, want [別]", got)
+	}
+
+	got, err := requests.FindByID(t.Context(), created.ID())
+	if err != nil {
+		t.Fatalf("FindByID() error = %v", err)
+	}
+
+	if got.VideoID() != "" || got.YouTubeChange().YouTubeVideoID != "rootVideo01" || got.QueuePosition() != 2 {
+		t.Errorf("入れた依頼 = %q %+v 並び %d", got.VideoID(), got.YouTubeChange(), got.QueuePosition())
+	}
+
+	if _, err = uploads.FindByID(t.Context(), "rootVideo01"); err != nil {
+		t.Errorf("YouTube に上げた動画の行が消えた: %v", err)
+	}
+}
+
+// hideAndDeleteGroup は、30日後の掃除の1つのまとまりと同じ順に、限定公開のままの行を選んで非公開にする依頼を入れ、まとまりの行を消す。
+func hideAndDeleteGroup(
+	ctx context.Context, f cleanupFixture, uploads *YouTubeUploadRepository, requests *RequestRepository,
+) (*request.Request, error) {
+	rows, err := uploads.ListUnlistedByVideos(ctx, []video.ID{f.root.ID(), f.child.ID()})
+	if err != nil || len(rows) != 1 {
+		return nil, fmt.Errorf("list unlisted = %d rows: %w", len(rows), err)
+	}
+
+	position, err := requests.MaxQueuePosition(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	r, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+		ProjectID:     rows[0].ProjectID(),
+		Change:        request.YouTubeChange{YouTubeVideoID: rows[0].ID(), Privacy: youtubeupload.PrivacyPrivate},
+		QueuePosition: position + 1,
+	}, f.at3)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = requests.Create(ctx, r); err != nil {
+		return nil, err
+	}
+
+	if err = f.repo.DeleteGroup(ctx, f.groupLate, f.at2); err != nil {
+		return nil, err
+	}
+
+	return r, nil
 }
 
 // createYouTubeUpdate は、完了の動画を置き、その YouTube の動画の設定を change に変える依頼を作って記録する。withVideo が偽なら
