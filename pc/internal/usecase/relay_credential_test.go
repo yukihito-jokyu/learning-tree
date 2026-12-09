@@ -273,6 +273,115 @@ func TestRelayCredentialUsecase_Deploy_DeleteNextFails(t *testing.T) {
 	}
 }
 
+// TestRelayCredentialUsecase_Deploy_PCIDChanged は、配備した pc_id が保管の relay と違うときだけ PCIDChanged になることを確かめる。
+// 1回目の配備が失敗して relay_next に同じ pc_id が残ったやり直しでも、取り次ぎ役の記録は空なので PCIDChanged にする。
+func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
+	t.Parallel()
+
+	same := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	other := relaycredential.Reconstruct("https://old.yukihi.tokyo", "id-other", "key-other")
+	// 1回目の配備が失敗して残った relay_next（relay はまだ無い）
+	failedFirst := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-first", "key-first")
+
+	tests := []struct {
+		name     string
+		relay    *relaycredential.Credential
+		next     *relaycredential.Credential
+		input    DeployRelayCredentialInput
+		want     bool
+		wantPCID string // 空なら新しく作った値
+	}{
+		{name: "初めての配備", input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}, want: true},
+		{
+			name:     "1回目の配備が失敗した後のやり直しは、同じ pc_id でも新しい取り次ぎ役",
+			next:     failedFirst,
+			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:     true,
+			wantPCID: "id-first",
+		},
+		{
+			name:  "relay が別の住所なら新しい取り次ぎ役",
+			relay: other,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  true,
+		},
+		{
+			name:     "同じ住所の relay への配備は、新しい取り次ぎ役でない",
+			relay:    same,
+			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantPCID: "id-current",
+		},
+		{
+			name:     "rekey は pc_id が変わらないので、新しい取り次ぎ役でない",
+			relay:    same,
+			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true},
+			wantPCID: "id-current",
+		},
+		{
+			name:  "dry-run は上げないので、新しい取り次ぎ役でない",
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", DryRun: true},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			calls := []string{}
+			store := &fakeRelayCredentialStore{calls: &calls, relay: tt.relay, next: tt.next}
+			uc := NewRelayCredentialUsecase(store, &fakeWranglerClient{calls: &calls, versionID: "version-1"})
+
+			out, err := uc.Deploy(t.Context(), tt.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if out.PCIDChanged != tt.want {
+				t.Errorf("PCIDChanged = %v, want %v", out.PCIDChanged, tt.want)
+			}
+
+			if tt.wantPCID != "" && out.PCID != tt.wantPCID {
+				t.Errorf("pc_id = %q, want %q", out.PCID, tt.wantPCID)
+			}
+		})
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_RetryAfterFailure は、初めての配備が失敗して relay_next が残った後のやり直しが、
+// 同じ pc_id を使い、取り次ぎ役の記録が空なので PCIDChanged になることを、2回の Deploy で確かめる。
+func TestRelayCredentialUsecase_Deploy_RetryAfterFailure(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls}
+	wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1", deployErr: &DeployError{Output: "boom"}}
+	uc := NewRelayCredentialUsecase(store, wrangler)
+	uc.random = bytes.NewReader(bytes.Repeat([]byte{0x33}, 128))
+
+	in := DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}
+
+	if _, err := uc.Deploy(t.Context(), in); err == nil {
+		t.Fatal("1回目の Deploy の err = nil, want DeployError")
+	}
+
+	if store.next == nil {
+		t.Fatal("1回目の失敗の後に relay_next が残っていない")
+	}
+
+	firstPCID := store.next.PCID()
+	wrangler.deployErr = nil
+
+	out, err := uc.Deploy(t.Context(), in)
+	if err != nil {
+		t.Fatalf("2回目の Deploy: %v", err)
+	}
+
+	if out.PCID != firstPCID || out.FreshPCID || !out.PCIDChanged {
+		t.Errorf("2回目 = pc_id %q FreshPCID %v PCIDChanged %v, want %q false true",
+			out.PCID, out.FreshPCID, out.PCIDChanged, firstPCID)
+	}
+}
+
 // checkDeployFailedKeepsNext は、配備が失敗したときに relay_next が書かれたまま残ることを確かめる。
 func checkDeployFailedKeepsNext(t *testing.T, wantErr error, store *fakeRelayCredentialStore) {
 	t.Helper()

@@ -14,6 +14,9 @@ const (
 	eventConnectionChanged  = "connection_changed"
 	eventPublicationChanged = "publication_changed"
 	eventNotice             = "notice"
+	// eventDevicePaired は、PC の記録に新しくスマホを加えたこと。設計書の5つの知らせは showModal の窓の覆いの下になり、
+	// 「スマホをつなぐ」の窓を変えられないので足した（作業役の案（人の確認待ち、#75））
+	eventDevicePaired = "device_paired"
 )
 
 // emitter は Wails のイベントを送る部分。main.go から app.Event を渡す。
@@ -27,6 +30,7 @@ type emitter interface {
 //   - AgentConnectionUsecase のつながりの変化で ConnectionChanged（#27）
 //   - RelayConnectionUsecase のつながりの変化で RelayConnectionChanged（#73）
 //   - QueueWorker の取り出し・終わり・進み具合で QueueChanged と MapChanged、足りない道具で Notice（#31）
+//   - DeviceUsecase のスマホの記録で DevicePaired、記録できなかったときに Notice（#75）
 type Notifier struct {
 	events emitter
 }
@@ -34,6 +38,7 @@ type Notifier struct {
 var (
 	_ usecase.Notifier                = (*Notifier)(nil)
 	_ usecase.RelayConnectionNotifier = (*Notifier)(nil)
+	_ usecase.DeviceNotifier          = (*Notifier)(nil)
 )
 
 // NewNotifier は Notifier を作る。
@@ -71,6 +76,12 @@ func (n *Notifier) RelayConnectionChanged(_ context.Context, state string) {
 // PublicationChanged はプロジェクトの公開が変わったことを知らせる。
 func (n *Notifier) PublicationChanged(_ context.Context, projectID string) {
 	n.events.Emit(eventPublicationChanged, map[string]string{"project_id": projectID})
+}
+
+// DevicePaired は、PC の記録に新しくスマホを加えたことを知らせる。画面は「スマホをつなぐ」の窓を開いていれば、名前を入れて
+// 「<名前>とつながりました」に変える。
+func (n *Notifier) DevicePaired(_ context.Context, deviceID, name string) {
+	n.events.Emit(eventDevicePaired, map[string]string{"device_id": deviceID, "name": name})
 }
 
 // Notice は学習者に伝える1文を知らせる。中身は ID ではなく文で、画面はそのまま示す（設計書の data の message）。

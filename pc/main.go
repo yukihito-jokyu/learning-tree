@@ -110,7 +110,8 @@ func main() {
 }
 
 // runDeploy は、配備の命令の引数を読み、取り次ぎ役と公開ページを配備して、終了値を返す。
-// 窓もアプリの記録も開かず、データのフォルダの tmp にも触らない（アプリが動いていても配備できるように）。
+// 窓を開かず、データのフォルダの tmp にも触らない（アプリが動いていても配備できるように）。アプリの記録は、新しい pc_id の
+// 取り次ぎ役を配備できたときに、つないだスマホを外すためだけに開く。記録のファイルが無ければ開かず、作らない。
 func runDeploy(args []string, stdout, stderr io.Writer) int {
 	in, ok := parseDeployArgs(args, stderr)
 	if !ok {
@@ -147,7 +148,43 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 
 	printDeployed(out, stdout)
 
+	if out.PCIDChanged {
+		count, unpairErr := unpairDevices(ctx, cfg.DatabasePath)
+		printUnpaired(count, unpairErr, stdout, stderr)
+	}
+
 	return exitDeployed
+}
+
+// unpairDevices は、新しい pc_id の取り次ぎ役を配備できた（取り次ぎ役の記録が空になった）ので、アプリの記録 dbPath の
+// つないでいるスマホを全て外し、外した台数を返す（設計書の「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2。人が決めた
+// （2026-12-09、#69 の質問で答えた））。記録のファイルが無い（アプリをまだ起動していない）ときは、外すスマホも無いので開かず、
+// 作らずに 0 を返す。
+func unpairDevices(ctx context.Context, dbPath string) (int, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+
+		return 0, fmt.Errorf("find database: %w", err)
+	}
+
+	db, err := openDatabase(ctx, dbPath)
+	if err != nil {
+		return 0, err
+	}
+
+	// 配備の命令は画面が無いので、知らせを送る相手（notifier）を渡さない。UnpairAll は知らせない
+	out, err := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), nil).UnpairAll(ctx)
+	if err != nil {
+		return 0, errors.Join(err, db.Close())
+	}
+
+	if err := db.Close(); err != nil {
+		return 0, fmt.Errorf("close database: %w", err)
+	}
+
+	return out.Count, nil
 }
 
 // extractBundles は、同梱の motion-deck と local-tts を runtimeDir に版ごとに展開し、その場所を返す。展開できなければ起動の失敗にする。
@@ -458,7 +495,11 @@ func prepare(
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
 	// （つなぐときの待ちは adapter/relay が ctx で区切る）
-	relayClient := relay.NewClient(&http.Client{})
+	// hello_ok の一覧と paired で届いたスマホを、devices に加えて画面へ知らせる
+	relayClient := relay.NewClient(
+		&http.Client{},
+		usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier),
+	)
 	relayConnection := usecase.NewRelayConnectionUsecase(
 		keyring.NewCredentialStore(credentialService),
 		relayClient,

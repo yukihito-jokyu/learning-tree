@@ -47,6 +47,8 @@ const (
 	typePong     = "pong"
 	// typeIssueCodeResult は issue_code への答え（設計書の「取り次ぎ役との常時の接続（PC）」の許可状態と権利と副作用）。
 	typeIssueCodeResult = "issue_code_result"
+	// typePaired は、取り次ぎ役がスマホをつないだ知らせ（同じ表の paired。device_id・name・paired_at）。
+	typePaired = "paired"
 )
 
 // rejected の code（設計書）。
@@ -62,9 +64,16 @@ var (
 	_ usecase.PairingCodeClient = (*Client)(nil)
 )
 
+// deviceRecorder は、取り次ぎ役が知らせたスマホを PC の記録に加える usecase。記録できなかったときは usecase が学習者へ知らせる。
+type deviceRecorder interface {
+	Pair(ctx context.Context, in usecase.PairDeviceInput)
+	Sync(ctx context.Context, in usecase.SyncDevicesInput)
+}
+
 // Client は、取り次ぎ役との常時の接続。つないでいる間は、その接続（live）で1通を送って答えを待てる。
 type Client struct {
 	httpClient *http.Client
+	devices    deviceRecorder
 	// 待つ長さ。テストが短くするために差し替える
 	handshakeTimeout time.Duration
 	pingInterval     time.Duration
@@ -93,19 +102,32 @@ type hello struct {
 	ProtocolVersion int    `json:"protocol_version"`
 }
 
-// message は、取り次ぎ役からの1通のうち、ここで読む項目。hello_ok の devices はスマホをつなぐ issue（#75・#76）で読む。
-// ID は答えの対応付けの UUID、ExpiresAt は issue_code_result の期限（台数の上限のときは無い）。
+// message は、取り次ぎ役からの1通のうち、ここで読む項目。ID は答えの対応付けの UUID、ExpiresAt は issue_code_result の期限
+// （台数の上限のときは無い）。Devices は hello_ok の、取り次ぎ役が知っているスマホの一覧。DeviceID と Name は paired の
+// つないだスマホ（paired_at は取り次ぎ役の時計なので読まず、PC は中核の時計でつないだ時刻を取る。設計書の devices.paired_at）。
 type message struct {
-	Type      string `json:"type"`
-	ID        string `json:"id"`
-	Code      string `json:"code"`
-	ExpiresAt *int64 `json:"expires_at"`
+	Type      string        `json:"type"`
+	ID        string        `json:"id"`
+	Code      string        `json:"code"`
+	ExpiresAt *int64        `json:"expires_at"`
+	Devices   []knownDevice `json:"devices"`
+	DeviceID  string        `json:"device_id"`
+	Name      string        `json:"name"`
 }
 
-// NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。
-func NewClient(httpClient *http.Client) *Client {
+// knownDevice は、hello_ok の devices の1台（設計書の {device_id, name, state}）。
+type knownDevice struct {
+	DeviceID string `json:"device_id"`
+	Name     string `json:"name"`
+	State    string `json:"state"`
+}
+
+// NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。devices は、hello_ok の一覧と paired で
+// 届いたスマホを PC の記録に加える。
+func NewClient(httpClient *http.Client, devices deviceRecorder) *Client {
 	return &Client{
 		httpClient:       httpClient,
+		devices:          devices,
 		handshakeTimeout: handshakeTimeout,
 		pingInterval:     pingInterval,
 		pongTimeout:      pongTimeout,
@@ -120,7 +142,7 @@ func (c *Client) Connect(
 	ctx context.Context,
 	cred *relaycredential.Credential,
 ) (<-chan relayconnection.Reason, error) {
-	conn, err := c.handshake(ctx, cred)
+	conn, known, err := c.handshake(ctx, cred)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +156,9 @@ func (c *Client) Connect(
 	ended := make(chan relayconnection.Reason, 1)
 
 	go func() {
+		// 一覧を記録し終えてから読み始めるので、後から来た paired と同じスマホを取り合わない
+		c.devices.Sync(ctx, usecase.SyncDevicesInput{Devices: syncInputs(known)})
+
 		reason := c.keep(ctx, s)
 		c.end(s)
 
@@ -143,8 +168,11 @@ func (c *Client) Connect(
 	return ended, nil
 }
 
-// handshake は、WebSocket にして hello を送り、hello_ok を受けるまでを行う。
-func (c *Client) handshake(ctx context.Context, cred *relaycredential.Credential) (*websocket.Conn, error) {
+// handshake は、WebSocket にして hello を送り、hello_ok を受けるまでを行う。接続と hello_ok の devices を返す。
+func (c *Client) handshake(
+	ctx context.Context,
+	cred *relaycredential.Credential,
+) (*websocket.Conn, []knownDevice, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.handshakeTimeout)
 	defer cancel()
 
@@ -159,10 +187,10 @@ func (c *Client) handshake(ctx context.Context, cred *relaycredential.Credential
 	if err != nil {
 		// 鍵の誤りは、WebSocket にする前に 401 で断られる（設計書）
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-			return nil, &relayconnection.ConnectError{Reason: relayconnection.ReasonUnauthorized, Err: err}
+			return nil, nil, &relayconnection.ConnectError{Reason: relayconnection.ReasonUnauthorized, Err: err}
 		}
 
-		return nil, &relayconnection.ConnectError{
+		return nil, nil, &relayconnection.ConnectError{
 			Reason: relayconnection.ReasonFailed,
 			Err:    fmt.Errorf("dial: %w", err),
 		}
@@ -170,44 +198,44 @@ func (c *Client) handshake(ctx context.Context, cred *relaycredential.Credential
 
 	conn.SetReadLimit(maxMessageBytes)
 
-	reason, err := sendHello(ctx, conn, cred.PCID())
+	known, reason, err := sendHello(ctx, conn, cred.PCID())
 	if err != nil {
-		return nil, &relayconnection.ConnectError{Reason: reason, Err: errors.Join(err, conn.CloseNow())}
+		return nil, nil, &relayconnection.ConnectError{Reason: reason, Err: errors.Join(err, conn.CloseNow())}
 	}
 
-	return conn, nil
+	return conn, known, nil
 }
 
-// sendHello は、hello を送って最初の答えを読む。hello_ok でなければ、理由とエラーを返す。
-func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) (relayconnection.Reason, error) {
+// sendHello は、hello を送って最初の答えを読む。hello_ok なら、その devices を返す。hello_ok でなければ、理由とエラーを返す。
+func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) ([]knownDevice, relayconnection.Reason, error) {
 	data, err := json.Marshal(hello{Type: typeHello, PCID: pcID, ProtocolVersion: protocolVersion})
 	if err != nil {
-		return relayconnection.ReasonFailed, fmt.Errorf("encode hello: %w", err)
+		return nil, relayconnection.ReasonFailed, fmt.Errorf("encode hello: %w", err)
 	}
 
 	if writeErr := conn.Write(ctx, websocket.MessageText, data); writeErr != nil {
-		return relayconnection.ReasonFailed, fmt.Errorf("write hello: %w", writeErr)
+		return nil, relayconnection.ReasonFailed, fmt.Errorf("write hello: %w", writeErr)
 	}
 
 	_, raw, err := conn.Read(ctx)
 	if err != nil {
-		return relayconnection.ReasonFailed, fmt.Errorf("read hello answer: %w", err)
+		return nil, relayconnection.ReasonFailed, fmt.Errorf("read hello answer: %w", err)
 	}
 
 	var m message
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return relayconnection.ReasonFailed, fmt.Errorf("decode hello answer: %w", err)
+		return nil, relayconnection.ReasonFailed, fmt.Errorf("decode hello answer: %w", err)
 	}
 
 	switch {
 	case m.Type == typeHelloOK:
-		return relayconnection.ReasonNone, nil
+		return m.Devices, relayconnection.ReasonNone, nil
 	case m.Type == typeRejected && m.Code == codeUnauthorized:
-		return relayconnection.ReasonUnauthorized, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
+		return nil, relayconnection.ReasonUnauthorized, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
 	case m.Type == typeRejected && m.Code == codeVersionMismatch:
-		return relayconnection.ReasonVersionMismatch, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
+		return nil, relayconnection.ReasonVersionMismatch, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
 	default:
-		return relayconnection.ReasonFailed, fmt.Errorf("type %q: %w", m.Type, errUnexpectedMessage)
+		return nil, relayconnection.ReasonFailed, fmt.Errorf("type %q: %w", m.Type, errUnexpectedMessage)
 	}
 }
 
@@ -222,7 +250,7 @@ func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
 	readErr := make(chan error, 1)
 
 	go func() {
-		readErr <- read(ctx, s, pongs)
+		readErr <- c.read(ctx, s, pongs)
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
@@ -282,9 +310,9 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 	}
 }
 
-// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡す。
-// ほかの type は、取り次ぐ issue で読むまで捨てる。
-func read(ctx context.Context, s *session, pongs chan<- struct{}) error {
+// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡し、
+// paired はつないだスマホを PC の記録に加える。ほかの type は、取り次ぐ issue で読むまで捨てる。
+func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
 		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
@@ -305,6 +333,9 @@ func read(ctx context.Context, s *session, pongs chan<- struct{}) error {
 
 		case typeIssueCodeResult:
 			s.deliver(m)
+
+		case typePaired:
+			c.devices.Pair(ctx, usecase.PairDeviceInput{DeviceID: m.DeviceID, Name: m.Name})
 		}
 	}
 }
@@ -357,4 +388,14 @@ func closeReason(err error) relayconnection.Reason {
 	}
 
 	return relayconnection.ReasonFailed
+}
+
+// syncInputs は、hello_ok の devices を usecase の入力に詰め替える。
+func syncInputs(known []knownDevice) []usecase.RelayDeviceInput {
+	out := make([]usecase.RelayDeviceInput, 0, len(known))
+	for _, d := range known {
+		out = append(out, usecase.RelayDeviceInput{DeviceID: d.DeviceID, Name: d.Name, State: d.State})
+	}
+
+	return out
 }

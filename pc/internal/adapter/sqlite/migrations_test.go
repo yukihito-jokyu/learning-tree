@@ -27,6 +27,7 @@ func TestMigrations(t *testing.T) {
 	want := []string{
 		"app_settings",
 		"collapsed_branches",
+		"devices",
 		"folder_deletions",
 		"idx_projects_default_derive_template",
 		"idx_projects_default_root_template",
@@ -50,6 +51,7 @@ func TestMigrations(t *testing.T) {
 		"requests",
 		"sqlite_autoindex_app_settings_1",
 		"sqlite_autoindex_collapsed_branches_1",
+		"sqlite_autoindex_devices_1",
 		"sqlite_autoindex_folder_deletions_1",
 		"sqlite_autoindex_projects_1",
 		"sqlite_autoindex_projects_2",
