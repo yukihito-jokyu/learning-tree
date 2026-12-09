@@ -90,6 +90,11 @@ func (c *Client) serveOp(ctx context.Context, s *session, raw []byte) {
 	}
 
 	answer := c.answerOp(ctx, m)
+	// 接続が終わって ctx が止まった操作は、答えを送らない（送る先の接続はもう無い）
+	if ctx.Err() != nil {
+		return
+	}
+
 	answer["type"] = typeOpResult
 	answer["id"] = m.ID
 

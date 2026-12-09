@@ -95,6 +95,9 @@ type session struct {
 	// pending は、答えを待つ1通の id ごとの受け口。接続が終わったら全て閉じ、ended を true にする
 	pending map[string]chan message
 	ended   bool
+
+	// ops は、この接続で動いているスマホの操作（serveOp）。接続が終わったら、その ctx を止めて全て戻るのを待つ
+	ops sync.WaitGroup
 }
 
 // hello は、つないだ後に最初に送る1通（設計書の要求の項目）。
@@ -150,6 +153,9 @@ func (c *Client) Connect(
 		return nil, err
 	}
 
+	// スマホの操作は、この接続の間だけ動かす。接続が終わったら opCtx を止め、戻るのを待ってから理由を送る。次の接続やアプリの
+	// 終わりの後に、前の接続の操作が残らないため（#258 の見直しで見つかった直し。#258 の送り直しと同じ順）
+	opCtx, stopOps := context.WithCancel(ctx)
 	s := &session{conn: conn, pending: map[string]chan message{}}
 
 	c.mu.Lock()
@@ -162,8 +168,10 @@ func (c *Client) Connect(
 		// 一覧を記録し終えてから読み始めるので、後から来た paired と同じスマホを取り合わない
 		c.devices.Sync(ctx, usecase.SyncDevicesInput{Devices: syncInputs(known)})
 
-		reason := c.keep(ctx, s)
+		reason := c.keep(ctx, opCtx, s)
 		c.end(s)
+		stopOps()
+		s.ops.Wait()
 
 		ended <- reason
 	}()
@@ -243,8 +251,8 @@ func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) ([]knownD
 }
 
 // keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
-// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。
-func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
+// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。opCtx は read へ渡す。
+func (c *Client) keep(ctx, opCtx context.Context, s *session) relayconnection.Reason {
 	conn := s.conn
 	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
 	defer conn.CloseNow()
@@ -253,7 +261,7 @@ func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
 	readErr := make(chan error, 1)
 
 	go func() {
-		readErr <- c.read(ctx, s, pongs)
+		readErr <- c.read(ctx, opCtx, s, pongs)
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
@@ -314,8 +322,9 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 }
 
 // read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡し、
-// paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で答える。ほかの type は捨てる。
-func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
+// paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で、接続の間だけ動く opCtx で答える。
+// ほかの type は捨てる。
+func (c *Client) read(ctx, opCtx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
 		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
@@ -341,7 +350,7 @@ func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) er
 			c.devices.Pair(ctx, usecase.PairDeviceInput{DeviceID: m.DeviceID, Name: m.Name})
 
 		case typeOp:
-			go c.serveOp(ctx, s, raw)
+			s.ops.Go(func() { c.serveOp(opCtx, s, raw) })
 		}
 	}
 }
