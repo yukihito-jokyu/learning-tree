@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/voicevox"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wrangler"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/youtube"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/bundle"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/config"
@@ -82,6 +84,10 @@ const (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == deployArg {
+		os.Exit(runDeploy(os.Args[2:], os.Stdout, os.Stderr))
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == toolServerArg {
 		if err := runToolServer(); err != nil {
 			slog.Error("tool server failed", "error", err)
@@ -95,6 +101,43 @@ func main() {
 		slog.Error("app run failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+// runDeploy は、配備の命令の引数を読み、取り次ぎ役と公開ページを配備して、終了値を返す。
+// 窓もアプリの記録も開かず、データのフォルダの tmp にも触らない（アプリが動いていても配備できるように）。
+func runDeploy(args []string, stdout, stderr io.Writer) int {
+	in, ok := parseDeployArgs(args, stderr)
+	if !ok {
+		return exitUsage
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "DEPLOY_FAILED: データのフォルダの場所が分かりません: %v\n", err)
+
+		return exitDeployFailed
+	}
+
+	// node は学習者が入れる（設計書の基盤の道具）。見つからなければ空のまま渡し、ログインを確かめるところで止まる
+	node, err := exec.LookPath("node")
+	if err != nil {
+		node = ""
+	}
+
+	hc := &http.Client{Timeout: cloudflareTimeout}
+	uc := usecase.NewRelayCredentialUsecase(
+		keyring.NewCredentialStore(credentialService),
+		wrangler.NewClient(cfg.DeployDir, node, config.Environ(), hc, cloudflareAPI),
+	)
+
+	out, err := uc.Deploy(context.Background(), in)
+	if err != nil {
+		return reportDeployError(err, in.PublicHost, stderr)
+	}
+
+	printDeployed(out, stdout)
+
+	return exitDeployed
 }
 
 // extractBundles は、同梱の motion-deck と local-tts を runtimeDir に版ごとに展開し、その場所を返す。展開できなければ起動の失敗にする。
