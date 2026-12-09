@@ -203,7 +203,11 @@ tasks:
     cmds:
       - |
         set -eu
-        pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w ${ANDROID_KEYCHAIN:+"$ANDROID_KEYCHAIN"})"
+        # go-task のシェルは set -u のもとで未設定の変数の :+ を誤りにするので、一度 :- で受けてから引数を組む（#247）
+        keychain="${ANDROID_KEYCHAIN:-}"
+        set --
+        if [ -n "$keychain" ]; then set -- "$keychain"; fi
+        pass="$(security find-generic-password -s {{.ANDROID_KEYCHAIN_ITEM}} -w "$@")"
         ANDROID_KEYSTORE_FILE={{shellQuote .ANDROID_KEYSTORE}} ANDROID_KEYSTORE_PASSWORD="$pass" ANDROID_KEY_ALIAS={{.ANDROID_KEY_ALIAS}} ANDROID_KEY_PASSWORD="$pass" \
           env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
 
