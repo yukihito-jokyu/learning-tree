@@ -13,12 +13,12 @@ const versionPattern = /^(0|[1-9][0-9]{0,8})$/u;
 
 // 見出し LT-Protocol の値が、受けられる版（今の版と1つ前）か。見出しの無い要求は、版を付ける前のアプリ（版0）として扱う
 // （作業役の案（人の確認待ち、#262））。形の違う値は受けない
-export function acceptsPhoneProtocol(value: string | null, current: number): boolean {
+function acceptsPhoneProtocol(value: string | null): boolean {
   if (value !== null && !versionPattern.test(value)) {
     return false;
   }
   const version = value === null ? 0 : Number(value);
-  return version === current || version === current - 1;
+  return version === phoneProtocolVersion || version === phoneProtocolVersion - 1;
 }
 
 // POST /api/pair。検査順は設計書のとおり、JSON の形、コードが6けたの数字か、の順に見て、
@@ -98,7 +98,7 @@ async function handlePush(request: Request, env: Env): Promise<Response> {
 
 // 版は、スマホの窓口の全てで鍵や本文より先に見る（作業役の案（人の確認待ち、#262））
 export function handleApi(request: Request, env: Env): Response | Promise<Response> {
-  if (!acceptsPhoneProtocol(request.headers.get("LT-Protocol"), phoneProtocolVersion)) {
+  if (!acceptsPhoneProtocol(request.headers.get("LT-Protocol"))) {
     return errorResponse("APP_UPDATE_REQUIRED");
   }
   const { pathname } = new URL(request.url);
