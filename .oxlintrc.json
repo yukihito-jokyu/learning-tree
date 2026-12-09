@@ -126,7 +126,7 @@
   "overrides": [
     {
       // Vite と Workers は default export を求める
-      "files": ["**/vite.config.ts", "relay/src/index.ts"],
+      "files": ["**/vite.config.ts", "relay/src/index.ts", "relay/vitest.config.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {
@@ -138,6 +138,11 @@
       // TanStack Router の routes は、道具が決める名前（__root.tsx・$projectId）と書き出しの形（Route）を使う
       "files": ["**/src/routes/**"],
       "rules": { "unicorn/filename-case": "off", "react/only-export-components": "off" }
+    },
+    {
+      // 期待する状態値と上限の値を、表にそのまま書くため
+      "files": ["relay/test/**"],
+      "rules": { "eslint/no-magic-numbers": "off" }
     },
     {
       // shadcn の部品は、部品と見た目の組（buttonVariants など）を一緒に書き出す
