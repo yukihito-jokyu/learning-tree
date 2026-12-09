@@ -252,6 +252,7 @@ linters:
         - module: modernc.org/sqlite # アプリの記録（SQLite）。cgo の要らない部品（#7 で選んだ）
         - module: github.com/coder/acp-go-sdk # 作成の AI と Agent Client Protocol で話す部品（#8 で試し、#27 で承認を得た）
         - module: github.com/zalando/go-keyring # OS の資格情報の保管（#63 で 2026-12-09 に承認を得た）
+        - module: github.com/coder/websocket # 取り次ぎ役との常時の接続。Wails が使う部品で、#11 で試し、#73 で 2026-12-09 に承認を得た
 
     govet:
       enable-all: true
@@ -391,6 +392,11 @@ linters:
         rules:
           json: camel
         use-field-name: true # タグ名をフィールド名の camelCase と一致させる
+        overrides:
+          # 取り次ぎ役との1通は、設計書どおり snake_case にする（pc-implement の rules 6）
+          - pkg: internal/adapter/relay
+            rules:
+              json: snake
 
     unused:
       field-writes-are-uses: false # 書き込むだけのフィールドも未使用とみなす
