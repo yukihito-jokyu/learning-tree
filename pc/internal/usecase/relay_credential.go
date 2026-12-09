@@ -185,7 +185,7 @@ func (uc *RelayCredentialUsecase) saveRelayNext(
 // pc_id を今回新しく作ったときは、配備の前に「まだ外していない」印を置く。印は配備が失敗しても残るので、やり直しの配備が
 // 成功したときにも外せる。印は FinishUnpair で消すので、外した後の配備し直しでは外さない。人が決めた（2026-12-09、
 // PR #254 の質問で答えた）。印が残ったままの --rekey は、その pc_id のスマホをまだ外していないので外し、印の置き場は
-// relay_next と並べて資格情報の保管にする（作業役の案（人の確認待ち、#75））
+// relay_next と並べて資格情報の保管にする（人が決めた（2026-12-09、PR #254 の質問で答えた））
 func (uc *RelayCredentialUsecase) markUnpair(
 	ctx context.Context,
 	in DeployRelayCredentialInput,
