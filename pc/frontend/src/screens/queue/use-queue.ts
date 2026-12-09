@@ -40,6 +40,7 @@ const kindLabels: Record<string, string> = {
   derive_create: "派生",
   export: "書き出し",
   youtube_upload: "YouTubeに上げる",
+  youtube_update: "YouTubeの設定を変える",
   apply_fix: "声の作り直し",
   instruct_fix: "手直し",
 };
