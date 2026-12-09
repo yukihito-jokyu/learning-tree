@@ -62,12 +62,15 @@ var errUnexpectedMessage = errors.New("relay: unexpected message")
 var (
 	_ usecase.RelayClient       = (*Client)(nil)
 	_ usecase.PairingCodeClient = (*Client)(nil)
+	_ usecase.DeviceRelayClient = (*Client)(nil)
 )
 
-// deviceRecorder は、取り次ぎ役が知らせたスマホを PC の記録に加える usecase。記録できなかったときは usecase が学習者へ知らせる。
+// deviceRecorder は、取り次ぎ役が知らせたスマホを PC の記録に加え、外したことを取り次ぎ役へ送り直す usecase。
+// 記録できなかったときは usecase が学習者へ知らせる。
 type deviceRecorder interface {
 	Pair(ctx context.Context, in usecase.PairDeviceInput)
 	Sync(ctx context.Context, in usecase.SyncDevicesInput)
+	Resend(ctx context.Context, in usecase.SyncDevicesInput)
 }
 
 // Client は、取り次ぎ役との常時の接続。つないでいる間は、その接続（live）で1通を送って答えを待てる。
@@ -157,7 +160,12 @@ func (c *Client) Connect(
 
 	go func() {
 		// 一覧を記録し終えてから読み始めるので、後から来た paired と同じスマホを取り合わない
-		c.devices.Sync(ctx, usecase.SyncDevicesInput{Devices: syncInputs(known)})
+		in := usecase.SyncDevicesInput{Devices: syncInputs(known)}
+		c.devices.Sync(ctx, in)
+
+		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる。接続が終わると、
+		// 待っている答えは ErrRelayNoAnswer で終わる
+		go c.devices.Resend(ctx, in)
 
 		reason := c.keep(ctx, s)
 		c.end(s)
@@ -310,7 +318,8 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 	}
 }
 
-// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result は同じ id で待つ受け口に渡し、
+// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result と device_revoked は同じ id で
+// 待つ受け口に渡し、
 // paired はつないだスマホを PC の記録に加える。ほかの type は、取り次ぐ issue で読むまで捨てる。
 func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
@@ -331,7 +340,7 @@ func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) er
 			default:
 			}
 
-		case typeIssueCodeResult:
+		case typeIssueCodeResult, typeDeviceRevoked:
 			s.deliver(m)
 
 		case typePaired:

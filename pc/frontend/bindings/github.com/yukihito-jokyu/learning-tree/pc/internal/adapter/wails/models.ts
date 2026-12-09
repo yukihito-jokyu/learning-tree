@@ -249,6 +249,23 @@ export interface DeletedVideoResponse {
 }
 
 /**
+ * DeviceListResponse は画面に返す、つないでいるスマホの一覧。
+ */
+export interface DeviceListResponse {
+    "items": DeviceResponse[] | null;
+}
+
+/**
+ * DeviceResponse は画面に返す、つないでいるスマホの1台。lastSeenAt は、まだ操作を受けていなければ null。
+ */
+export interface DeviceResponse {
+    "id": string;
+    "name": string;
+    "pairedAt": number;
+    "lastSeenAt": number | null;
+}
+
+/**
  * DisconnectYouTubeAccountResponse は画面に返す、アカウントを外した結果。revoked が false なら、Google に取り消しを
  * 送れなかったので、Google のアカウントの「サードパーティのアクセス」からも外すよう示す。
  */
@@ -466,6 +483,21 @@ export interface ReconnectAgentConnectionRequest {
 export interface RelayConnectionResponse {
     "state": string;
     "reason": string;
+}
+
+/**
+ * RenameDeviceRequest は、スマホの PC での名前を変える入力（設計書の device_id と name）。
+ */
+export interface RenameDeviceRequest {
+    "deviceId": string;
+    "name": string;
+}
+
+/**
+ * RenameDeviceResponse は、名前を変えた結果（設計書の renamed の name）。
+ */
+export interface RenameDeviceResponse {
+    "name": string;
 }
 
 /**
@@ -697,6 +729,22 @@ export interface TryVoiceRequest {
  */
 export interface TryVoiceResponse {
     "wav": string;
+}
+
+/**
+ * UnpairDeviceRequest は、スマホを外す入力（設計書の device_id）。
+ */
+export interface UnpairDeviceRequest {
+    "deviceId": string;
+}
+
+/**
+ * UnpairDeviceResponse は、スマホを外した結果。already は既に外してあったこと（設計書の already）、relaySynced は
+ * 取り次ぎ役でも外したこと（設計書の revoked の relay_synced）。
+ */
+export interface UnpairDeviceResponse {
+    "already": boolean;
+    "relaySynced": boolean;
 }
 
 /**

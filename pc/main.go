@@ -179,8 +179,11 @@ func unpairDevices(ctx context.Context, dbPath string) (int, error) {
 		return 0, err
 	}
 
-	// 配備の命令は画面が無いので、知らせを送る相手（notifier）を渡さない。UnpairAll は知らせない
-	out, err := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), nil).UnpairAll(ctx)
+	// 配備の命令は画面も取り次ぎ役との接続も無いので、知らせを送る相手（notifier）と取り次ぎ役（relay）を渡さない。
+	// UnpairAll はどちらも使わない
+	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), nil, nil)
+
+	out, err := devices.UnpairAll(ctx)
 	if err != nil {
 		return 0, errors.Join(err, db.Close())
 	}
@@ -501,10 +504,12 @@ func prepare(
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
 	// （つなぐときの待ちは adapter/relay が ctx で区切る）
 	// hello_ok の一覧と paired で届いたスマホを、devices に加えて画面へ知らせる
-	relayClient := relay.NewClient(
-		&http.Client{},
-		usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier),
-	)
+	// 外したスマホを取り次ぎ役でも外させるのに、作った後の relayClient を使う
+	deviceRelay := &deviceRelayLater{}
+	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier, deviceRelay)
+	relayClient := relay.NewClient(&http.Client{}, devices)
+	deviceRelay.client.Store(relayClient)
+
 	relayConnection := usecase.NewRelayConnectionUsecase(
 		keyring.NewCredentialStore(credentialService),
 		relayClient,
@@ -631,6 +636,8 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewRelayConnectionService(relayConnection)))
 	// つなぎ込みのコードは、取り次ぎ役との常時の接続（relayClient）の今の接続で作らせる
 	app.RegisterService(application.NewService(wails.NewPairingCodeService(usecase.NewPairingCodeUsecase(relayClient))))
+	// 設定のつないだスマホの一覧と、外す・名前を変える
+	app.RegisterService(application.NewService(wails.NewDeviceService(devices)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewQueueControlService(
 		usecase.NewQueueControlUsecase(queueControlRepo, sqlite.NewTxManager(db), notifier, worker),
@@ -897,4 +904,19 @@ func (q *queueWakerLater) Wake() {
 	if w := q.worker.Load(); w != nil {
 		w.Wake()
 	}
+}
+
+// deviceRelayLater は、スマホの記録が外したことを取り次ぎ役へ送るのに使う。取り次ぎ役との接続はスマホの記録を受け取って
+// 作るので、作った後で client に入れる。入れる前は、つながっていないものとして usecase.ErrRelayOffline を返す。
+type deviceRelayLater struct {
+	client atomic.Pointer[relay.Client]
+}
+
+// RevokeDevice は、入れた取り次ぎ役との接続で revoke_device を送る。
+func (d *deviceRelayLater) RevokeDevice(ctx context.Context, deviceID string) error {
+	if c := d.client.Load(); c != nil {
+		return c.RevokeDevice(ctx, deviceID)
+	}
+
+	return usecase.ErrRelayOffline
 }

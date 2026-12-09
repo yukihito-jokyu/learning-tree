@@ -4,6 +4,7 @@
 import * as AgentConnectionService from "./agentconnectionservice.js";
 import * as AppSettingService from "./appsettingservice.js";
 import * as CollapsedBranchService from "./collapsedbranchservice.js";
+import * as DeviceService from "./deviceservice.js";
 import * as PairingCodeService from "./pairingcodeservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as PublicationService from "./publicationservice.js";
@@ -20,6 +21,7 @@ export {
     AgentConnectionService,
     AppSettingService,
     CollapsedBranchService,
+    DeviceService,
     PairingCodeService,
     ProjectService,
     PublicationService,
@@ -61,6 +63,8 @@ export type {
     DeleteVideoResponse,
     DeletedVideoListResponse,
     DeletedVideoResponse,
+    DeviceListResponse,
+    DeviceResponse,
     DisconnectYouTubeAccountResponse,
     DuplicateTemplateRequest,
     DuplicateTemplateResponse,
@@ -86,6 +90,8 @@ export type {
     QueueControlResponse,
     ReconnectAgentConnectionRequest,
     RelayConnectionResponse,
+    RenameDeviceRequest,
+    RenameDeviceResponse,
     RenameVideoRequest,
     RenameVideoResponse,
     ReorderRequestRequest,
@@ -108,6 +114,8 @@ export type {
     TemplateResponse,
     TryVoiceRequest,
     TryVoiceResponse,
+    UnpairDeviceRequest,
+    UnpairDeviceResponse,
     UpdateAppSettingRequest,
     UpdateDraftTemplateRequest,
     UpdateDraftTemplateResponse,
