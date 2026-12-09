@@ -66,6 +66,8 @@ func TestRelayCredentialUsecase_Deploy_Rekey(t *testing.T) {
 
 // TestRelayCredentialUsecase_Deploy_RekeyRetry は、--rekey の配備が失敗した後に --rekey を付けずに実行し直すと、
 // relay_next に残った新しい鍵を使い続けて送り直し、作り直しを終えられることを確かめる（本体の回復の「再試行の条件」）。
+// 確かめるのは配備（wrangler deploy）で失敗した場合だけ。ログイン・ゾーン・保管の誤りで止まったときは relay_next を書く前なので、
+// --rekey を付けて実行し直す（運用の設計書の「秘密の値を作り直す」の1）。
 func TestRelayCredentialUsecase_Deploy_RekeyRetry(t *testing.T) {
 	t.Parallel()
 
