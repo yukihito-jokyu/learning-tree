@@ -1,4 +1,4 @@
-// 表 relay_public_images（公開ページの画像）の読み書き。呼ぶのは hub.ts だけ
+// 表 relay_public_images（公開ページの画像）の読み書き。呼ぶのは store/publish.ts だけ
 export type PublicImageRow = {
   slug: string;
   image_hash: string;

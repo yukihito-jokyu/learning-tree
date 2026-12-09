@@ -1,4 +1,4 @@
-// 表 relay_public_maps（公開の情報）の読み書き。呼ぶのは hub.ts だけ
+// 表 relay_public_maps（公開の情報）の読み書き。呼ぶのは store/publish.ts だけ
 export type PublicMapRow = {
   slug: string;
   pc_id: string;
@@ -25,7 +25,7 @@ export function findPublicMap(sql: SqlStorage, slug: string): PublicMapRow | und
   return sql.exec<PublicMapRow>(q, slug).toArray()[0];
 }
 
-// 1行を置き換える（設計書の更新の単位「1行を置き換える」）。revision の大小は hub.ts が先に比べる
+// 1行を置き換える（設計書の更新の単位「1行を置き換える」）。revision の大小は store/publish.ts が先に比べる
 export function insertPublicMap(sql: SqlStorage, row: PublicMapRow): void {
   const q = `
     INSERT INTO relay_public_maps (slug, pc_id, revision, viewer, passphrase_json, map_json, updated_at)
