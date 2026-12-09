@@ -91,8 +91,9 @@ func deleteFailedNotice(name string) string {
 	return fmt.Sprintf("「%s」の公開の情報を取り次ぎ役から消せませんでした。取り次ぎ役につながったら続けます。", name)
 }
 
-// unauthorizedNotice は、取り次ぎ役が PC の鍵が合わないと断ったときに学習者に知らせる文。置くときも消すときも同じ文にし、
-// 鍵を作り直すまで待つ（人が決めた（2026-12-09、PR #257 の質問で答えた））。
+// unauthorizedNotice は、取り次ぎ役が PC の鍵が合わないと断ったときに学習者に知らせる文。公開をやめている間に断られたら、知らせて
+// 鍵を作り直すまで待つことと、この文は人が決めた（2026-12-09、PR #257 の質問で答えた）。準備中・反映中で置くときにも同じ文で
+// 知らせることは、作業役の案（人の確認待ち、#87）。
 func unauthorizedNotice(name string) string {
 	return fmt.Sprintf("取り次ぎ役の鍵が合わないため、「%s」の公開の情報を送れません。配備の命令で鍵を作り直してください。直したら続けます。", name)
 }
@@ -210,8 +211,9 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 
 // advanceStopping は、公開をやめている pub を進める。まず1つのトランザクションで、run に非公開にする依頼の無い限定公開の
 // アップロードに依頼を足す（取り次ぎ役につながらなくても、後から上げ終えた動画を非公開にするため）。次に公開の情報を取り次ぎ役から
-// 消し（何度送っても同じ結果なので、見るたびに送る）、消せて run の依頼が全て完了していれば、遷移「stopping → unpublished（公開を
-// やめ終えた）」で公開していないにして最後に反映した一覧を消す（見直しの案。人が決めた（2026-12-09、PR #257 の質問で答えた））。
+// 消し（何度送っても同じ結果なので、見るたびに送る）、消せたら2つ目のトランザクションで、消している間に上げ終えた動画の非公開に
+// する依頼を足し（足したら、やめ終えずに戻る。作業役の案（人の確認待ち、#87））、run の依頼が全て完了していれば、遷移
+// 「stopping → unpublished（公開をやめ終えた）」で公開していないにして最後に反映した一覧を消す（見直しの案。人が決めた（2026-12-09、PR #257 の質問で答えた））。
 // 取り次ぎ役の資格情報が無く、今の公開でまだ公開の情報を置けていなければ（最後に反映した時刻が空）、今回は何も載せていないので
 // 消さずに進める（人が決めた（2026-12-09、PR #257 の質問で答えた））。置けていれば、資格情報が戻るまで公開をやめているのままにする。
 // 鍵が合わないと断られたときも、鍵を作り直すまで公開をやめているのままにする。
@@ -229,11 +231,17 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 		return err
 	}
 
-	finished := false
+	finished, created := false, 0
 
 	err = w.tx.Do(ctx, func(ctx context.Context) error {
 		current, ok, findErr := w.stillStopping(ctx, pub)
 		if findErr != nil || !ok {
+			return findErr
+		}
+
+		// 消している間に上げ終えた動画があれば、その非公開にする依頼を足し、やめ終えずに戻る
+		created, findErr = enqueueStopHides(ctx, w.stopHideRecords(), current, w.now())
+		if findErr != nil || created > 0 {
 			return findErr
 		}
 
@@ -243,6 +251,11 @@ func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publicatio
 	})
 	if err != nil {
 		return err
+	}
+
+	if created > 0 {
+		w.notifier.QueueChanged(ctx, "")
+		w.queue.Wake()
 	}
 
 	if finished {
@@ -263,9 +276,7 @@ func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *public
 			return err
 		}
 
-		created, err = enqueueStopHides(ctx, stopHideRecords{
-			requests: w.records.Requests, uploads: w.records.Uploads, videos: w.records.Videos,
-		}, current, w.now())
+		created, err = enqueueStopHides(ctx, w.stopHideRecords(), current, w.now())
 
 		return err
 	})
@@ -279,6 +290,11 @@ func (w *PublicationWorker) enqueueMissingHides(ctx context.Context, pub *public
 	}
 
 	return nil
+}
+
+// stopHideRecords は、enqueueStopHides が読み書きする処理役の記録。
+func (w *PublicationWorker) stopHideRecords() stopHideRecords {
+	return stopHideRecords{requests: w.records.Requests, uploads: w.records.Uploads, videos: w.records.Videos}
 }
 
 // stillStopping は、トランザクションの中で pub を読み直し、読み直した公開と、まだ同じ run で公開をやめているかを返す（消している

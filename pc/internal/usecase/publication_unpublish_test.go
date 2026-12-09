@@ -200,8 +200,11 @@ func checkUnpublishHides(t *testing.T, f *publishFixture, run publication.RunID,
 		r, c := rr.request, rr.request.YouTubeChange()
 		wantVideo := video.ID("")
 
-		if c.YouTubeVideoID == "uploaded0001" {
+		switch c.YouTubeVideoID {
+		case "uploaded0001":
 			wantVideo = f.uploaded.ID()
+		case "uploaded0002":
+			wantVideo = f.ready.ID()
 		}
 
 		if !c.Hides() || rr.run != run || r.State() != request.StateWaiting || r.QueuePosition() != int64(8+i) ||

@@ -295,6 +295,45 @@ func TestPublicationWorker_UnpublishWhilePutting(t *testing.T) {
 	}
 }
 
+// TestPublicationWorker_UploadFinishesDuringDelete は、公開の情報を消している間に、run に移した上げる依頼が完了して限定公開の
+// アップロードが増えたら、その動画を非公開にする依頼を足し、やめ終えずに公開をやめているのままにすることを確かめる（PR #257 の
+// 2回目の見直しで貼られたテスト）。
+func TestPublicationWorker_UploadFinishesDuringDelete(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	f.prepareStopping(request.StateDone, false)
+	f.addRunRequests("run-2", []request.State{request.StateRunning})
+
+	idx := len(f.requests.requests) - 1
+
+	maps := &fakePublicMapClient{}
+	maps.onDelete = func() {
+		r := f.requests.requests[idx].request
+		f.requests.requests[idx].request = request.Reconstruct(request.Record{
+			ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), State: request.StateDone,
+		})
+		f.uploads.uploads = append(f.uploads.uploads, youtubeupload.Reconstruct(youtubeupload.Record{
+			ID: "uploaded0002", VideoID: f.ready.ID(), ProjectID: f.project.ID(), ContentRevision: 1,
+			Privacy: youtubeupload.PrivacyUnlisted, Current: true, UploadedAt: publishNow,
+		}))
+	}
+
+	w := newStoppingWorker(f, maps, false, false)
+	before := len(f.requests.requests)
+
+	if err := w.AdvanceAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	checkStopped(t, f, publication.StateStopping, 3)
+	checkUnpublishHides(t, f, "run-2", before, []youtubeupload.ID{"uploaded0002"})
+
+	if f.queue.count() != 1 || f.notifier.queueChangedCount() != 1 {
+		t.Errorf("起こした回数 = %d・キューの知らせ = %d, want 1・1", f.queue.count(), f.notifier.queueChangedCount())
+	}
+}
+
 // finishRun は、run の依頼を全て完了にし、非公開にする依頼のアップロードの記録を非公開にする（作成キューが終えたことにする）。
 func (f *publishFixture) finishRun(run publication.RunID) {
 	for i, rr := range f.requests.requests {
