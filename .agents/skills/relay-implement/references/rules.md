@@ -310,14 +310,16 @@ import { z } from "zod";
 
 // 設計書の検査順は「JSON の形」→「コードが6けたの数字か」なので、6けたは窓口で形の後に見る（#75 で設計書に合わせた）
 export const pairingCodePattern = /^[0-9]{6}$/u;
-// 名前は前後の空白を除いてから数え、除いた名前を保存する（PC の device.New と同じ。人が決めた（2026-12-09、PR #254 の質問で答えた））
+// 名前は前後の空白を除いてから数え、除いた名前を保存する（人が決めた（2026-12-09、PR #254 の質問で答えた））。
+// 除く空白は PC の strings.TrimSpace と同じ Go の unicode.IsSpace の文字にする（JS の trim は U+0085 と U+FEFF で違う）
 const maxDeviceNameLength = 40;
+const edgeSpaces = /^[\p{Z}\t\n\v\f\r\u0085]+|[\p{Z}\t\n\v\f\r\u0085]+$/gu;
 
 export const pairRequestSchema = z.strictObject({
   code: z.string(),
   device_name: z
     .string()
-    .trim()
+    .overwrite((value) => value.replaceAll(edgeSpaces, ""))
     .min(1)
     .refine((value) => Array.from(value).length <= maxDeviceNameLength),
 });
