@@ -50,8 +50,18 @@ func TestYouTubeUploadRepository_Create(t *testing.T) {
 			repo := NewYouTubeUploadRepository(db)
 
 			for i, id := range tt.uploads {
-				u := youtubeupload.New(id, v.ID(), v.ProjectID(), int64(i), base.Add(time.Duration(i)*time.Minute))
-				if err := repo.Create(t.Context(), u); err != nil {
+				u, err := youtubeupload.New(
+					id,
+					v.ID(),
+					v.ProjectID(),
+					int64(i+1),
+					base.Add(time.Duration(i)*time.Minute),
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if err = repo.Create(t.Context(), u); err != nil {
 					t.Fatalf("Create() error = %v", err)
 				}
 			}
@@ -75,8 +85,8 @@ func TestYouTubeUploadRepository_ListCurrentByProject(t *testing.T) {
 	repo := NewYouTubeUploadRepository(db)
 
 	for _, u := range []*youtubeupload.YouTubeUpload{
-		youtubeupload.New("old", v.ID(), v.ProjectID(), 1, base),
-		youtubeupload.New("new", v.ID(), v.ProjectID(), 2, base.Add(time.Minute)),
+		newUploadOrFatal(t, "old", v, 1, base),
+		newUploadOrFatal(t, "new", v, 2, base.Add(time.Minute)),
 		youtubeupload.Reconstruct(youtubeupload.Record{
 			ID: "other", VideoID: video.NewID(), ProjectID: project.NewID(), ContentRevision: 1,
 			Privacy: youtubeupload.PrivacyUnlisted, Current: true, UploadedAt: base,
@@ -114,6 +124,17 @@ func TestYouTubeUploadRepository_ListCurrentByProject(t *testing.T) {
 
 // YouTube に上げる依頼の送信先の場所を params_json に、上げた動画の ID を result_json に書いて読み戻す。
 // 送信先の場所は、状態を書き換えても、もう一度試すで待ちに戻しても消えない（設計書の確認 C023 の「続きから送り」）。
+// sessionParams は、sessionFile を記録した params_json。
+const sessionParams = `{"uploadUrl":"https://upload.example/session",` +
+	`"uploadRevision":3,"uploadSize":10,"uploadModifiedAt":1767225600000}`
+
+// sessionFile は、送信先の場所に送っている MP4（2026-01-01 00:00 UTC に書いた 10 バイト）。
+var sessionFile = request.UploadFile{
+	Revision:   3,
+	Size:       10,
+	ModifiedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+}
+
 func TestRequestRepository_youtubeUpload(t *testing.T) {
 	t.Parallel()
 
@@ -136,7 +157,7 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 	checkExportRow(t, db, r.ID(), "{}", "{}")
 	startOrFatal(t, repo, r, now)
 
-	if err = r.KeepUploadURL("https://upload.example/session", 3); err != nil {
+	if err = r.KeepUploadURL("https://upload.example/session", sessionFile); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,7 +181,13 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 		t.Fatalf("UpdateState() error = %v", err)
 	}
 
-	checkExportRow(t, db, r.ID(), `{"uploadUrl":"https://upload.example/session","uploadRevision":3}`, "{}")
+	checkExportRow(
+		t,
+		db,
+		r.ID(),
+		sessionParams,
+		"{}",
+	)
 
 	got, err := repo.FindByID(t.Context(), r.ID())
 	if err != nil {
@@ -168,7 +195,7 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 	}
 
 	if got.Kind() != request.KindYouTubeUpload ||
-		got.Upload() != (request.Upload{URL: "https://upload.example/session", Revision: 3}) {
+		got.Upload().URL != "https://upload.example/session" || !got.Upload().File.Same(sessionFile) {
 		t.Fatalf("読んだ依頼 = %s %+v", got.Kind(), got.Upload())
 	}
 
@@ -186,7 +213,7 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 		t,
 		db,
 		r.ID(),
-		`{"uploadUrl":"https://upload.example/session","uploadRevision":3}`,
+		sessionParams,
 		`{"youTubeVideoId":"dQw4w9WgXcQ"}`,
 	)
 
@@ -236,4 +263,18 @@ func youtubeUploadRows(t *testing.T, db *sql.DB) []string {
 	}
 
 	return got
+}
+
+// newUploadOrFatal は、動画 v の内容の版 revision を now に上げた行を作る。
+func newUploadOrFatal(
+	t *testing.T, id youtubeupload.ID, v *video.Video, revision int64, now time.Time,
+) *youtubeupload.YouTubeUpload {
+	t.Helper()
+
+	u, err := youtubeupload.New(id, v.ID(), v.ProjectID(), revision, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return u
 }

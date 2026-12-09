@@ -51,6 +51,20 @@ func TestNewYouTubeUpload(t *testing.T) {
 	}
 }
 
+// mp4File と oldFile は、送信先の場所に送る MP4 と、前に送っていた MP4。
+var (
+	mp4File = request.UploadFile{
+		Revision:   3,
+		Size:       10,
+		ModifiedAt: time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC),
+	}
+	oldFile = request.UploadFile{
+		Revision:   1,
+		Size:       9,
+		ModifiedAt: time.Date(2025, time.December, 1, 9, 0, 0, 0, time.UTC),
+	}
+)
+
 func TestRequest_KeepUploadURL(t *testing.T) {
 	t.Parallel()
 
@@ -59,18 +73,51 @@ func TestRequest_KeepUploadURL(t *testing.T) {
 		kind    request.Kind
 		state   request.State
 		url     string
-		rev     int64
+		file    request.UploadFile
 		wantErr error
 	}{
 		{
 			name: "作成中の上げる依頼は送信先の場所と送る MP4 の版を持つ",
-			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL, rev: 3,
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL, file: mp4File,
 		},
-		{name: "空の場所で失効を表し、版は 0 にする", kind: request.KindYouTubeUpload, state: request.StateRunning, url: "", rev: 3},
 		{
-			name: "版が1より小さければ ErrInvalidUploadRevision",
-			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL, rev: 0,
-			wantErr: request.ErrInvalidUploadRevision,
+			name: "空の場所で場所を捨て、MP4 はゼロの値にする",
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: "", file: mp4File,
+		},
+		{
+			name:  "版が1より小さければ ErrInvalidUploadFile",
+			kind:  request.KindYouTubeUpload,
+			state: request.StateRunning,
+			url:   uploadURL,
+			file: request.UploadFile{
+				Revision:   0,
+				Size:       10,
+				ModifiedAt: mp4File.ModifiedAt,
+			},
+			wantErr: request.ErrInvalidUploadFile,
+		},
+		{
+			name:  "大きさが 0 なら ErrInvalidUploadFile",
+			kind:  request.KindYouTubeUpload,
+			state: request.StateRunning,
+			url:   uploadURL,
+			file: request.UploadFile{
+				Revision:   3,
+				Size:       0,
+				ModifiedAt: mp4File.ModifiedAt,
+			},
+			wantErr: request.ErrInvalidUploadFile,
+		},
+		{
+			name: "大きさが 256GB を超えれば ErrInvalidUploadFile",
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL,
+			file:    request.UploadFile{Revision: 3, Size: 256<<30 + 1, ModifiedAt: mp4File.ModifiedAt},
+			wantErr: request.ErrInvalidUploadFile,
+		},
+		{
+			name: "時刻が無ければ ErrInvalidUploadFile",
+			kind: request.KindYouTubeUpload, state: request.StateRunning, url: uploadURL,
+			file: request.UploadFile{Revision: 3, Size: 10}, wantErr: request.ErrInvalidUploadFile,
 		},
 		{
 			name:    "書き出しなら ErrInvalidKind",
@@ -96,24 +143,24 @@ func TestRequest_KeepUploadURL(t *testing.T) {
 				ID:     request.NewID(),
 				Kind:   tt.kind,
 				State:  tt.state,
-				Upload: request.Upload{URL: "https://old", Revision: 1},
+				Upload: request.Upload{URL: "https://old", File: oldFile},
 			})
 
-			err := r.KeepUploadURL(tt.url, tt.rev)
+			err := r.KeepUploadURL(tt.url, tt.file)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("KeepUploadURL() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
 			want := request.Upload{URL: tt.url}
 			if tt.url != "" {
-				want.Revision = tt.rev
+				want.File = tt.file
 			}
 
 			if tt.wantErr != nil {
-				want = request.Upload{URL: "https://old", Revision: 1}
+				want = request.Upload{URL: "https://old", File: oldFile}
 			}
 
-			if r.Upload() != want {
+			if r.Upload().URL != want.URL || !r.Upload().File.Same(want.File) {
 				t.Fatalf("Upload() = %+v, want %+v", r.Upload(), want)
 			}
 		})
@@ -164,6 +211,35 @@ func TestRequest_CompleteYouTubeUpload(t *testing.T) {
 
 			if r.State() != wantState || r.Upload() != want {
 				t.Fatalf("CompleteYouTubeUpload() = %s %+v, want %s %+v", r.State(), r.Upload(), wantState, want)
+			}
+		})
+	}
+}
+
+func TestUploadFile_Same(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		other request.UploadFile
+		want  bool
+	}{
+		{name: "ミリ秒より細かい違いは同じとみなす", other: request.UploadFile{
+			Revision: 3, Size: 10, ModifiedAt: mp4File.ModifiedAt.Add(time.Microsecond),
+		}, want: true},
+		{name: "版が違う", other: request.UploadFile{Revision: 2, Size: 10, ModifiedAt: mp4File.ModifiedAt}},
+		{name: "大きさが違う", other: request.UploadFile{Revision: 3, Size: 11, ModifiedAt: mp4File.ModifiedAt}},
+		{name: "時刻が違う（同じ版・同じ大きさで描き直した）", other: request.UploadFile{
+			Revision: 3, Size: 10, ModifiedAt: mp4File.ModifiedAt.Add(time.Second),
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := mp4File.Same(tt.other); got != tt.want {
+				t.Errorf("Same() = %v, want %v", got, tt.want)
 			}
 		})
 	}

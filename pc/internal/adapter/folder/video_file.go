@@ -45,6 +45,20 @@ func (*Client) ReadFile(_ context.Context, folder, name string) ([]byte, error) 
 	return b, nil
 }
 
+// StatFile は、ファイル path の大きさと最後に書いた時刻を返す。無ければ usecase.ErrFileMissing を包んで返す。
+func (*Client) StatFile(_ context.Context, path string) (usecase.FileStat, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return usecase.FileStat{}, fmt.Errorf("stat file: %w: %w", usecase.ErrFileMissing, err)
+	}
+
+	if err != nil {
+		return usecase.FileStat{}, fmt.Errorf("stat file: %w", err)
+	}
+
+	return usecase.FileStat{Size: info.Size(), ModifiedAt: info.ModTime().UTC()}, nil
+}
+
 // WriteFix は、files の全てを一時ファイルに書いてディスクへ送り終えてから、記録のファイルを書き（一時の名前から名前を
 // 変えるので、半分だけの記録は残らない）、一時ファイルで元のファイルを置き換える。記録のファイルは残す。
 func (*Client) WriteFix(

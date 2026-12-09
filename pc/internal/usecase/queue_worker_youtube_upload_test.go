@@ -3,10 +3,12 @@ package usecase
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -24,10 +26,11 @@ type uploadCase struct {
 	name string
 	// mp4Revision は動画の最後に MP4 を書き出したときの内容の版（今の内容の版は 3）。0 はまだ書き出していない
 	mp4Revision int64
-	// savedURL と savedRevision は、前に失敗したときに記録した送信先の場所と、その場所に送っていた MP4 の内容の版
-	savedURL      string
-	savedRevision int64
-	prepare       func(run *workerRun)
+	// noMP4 は、MP4 のファイルが無い（学習者が消した）
+	noMP4 bool
+	// saved は、前に失敗したときに場所 savedURL へ送っていた MP4。nil なら場所を記録していない
+	saved   *request.UploadFile
+	prepare func(run *workerRun)
 	// cancelAtSend は、送信の答えが返る前に依頼を取り消す
 	cancelAtSend bool
 
@@ -39,48 +42,94 @@ type uploadCase struct {
 	// wantRenders は MP4 の書き出しの命令を呼んだ回数、wantStarts は新しく送信を始めた回数
 	wantRenders int
 	wantStarts  int
+	// wantQueries は、本体を送らずに届き終えたかを問い合わせた場所。wantSavedRev は、記録が残る場所の MP4 の版（0 なら 3）
+	wantQueries  []string
+	wantSavedRev int64
 }
+
+// mp4At は、置いてある MP4 を最後に書いた時刻。描き直すと workerNow になる。
+var mp4At = workerNow.Add(-24 * time.Hour)
 
 func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 	t.Parallel()
 
 	done := []fakeSend{{id: "dQw4w9WgXcQ"}}
+	sendDone := func(run *workerRun) { run.youtube.sends = done }
 
 	tests := []uploadCase{
 		{
 			name:        "MP4 が今の版なら書き出さずに送信を始め、場所を記録してから送り、上げた行を記録して完了にする",
-			mp4Revision: 3,
-			prepare:     func(run *workerRun) { run.youtube.sends = done },
-			wantState:   request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
-		},
-		{
-			name:      "MP4 が古ければ先に書き出してから上げる",
-			prepare:   func(run *workerRun) { run.youtube.sends = done },
-			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
-			wantRenders: 1, wantStarts: 1,
-		},
-		{
-			name:        "記録した場所があれば続きから送り、新しく始めない（終わっていたときも同じ）",
-			mp4Revision: 3, savedURL: savedURL, savedRevision: 3,
-			prepare:   func(run *workerRun) { run.youtube.sends = done },
-			wantState: request.StateDone, wantURL: savedURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
-		},
-		{
-			name:        "記録した場所でも、MP4 を書き出し直したら前の場所を使わずに新しく始める",
-			mp4Revision: 1, savedURL: savedURL, savedRevision: 1,
-			prepare:   func(run *workerRun) { run.youtube.sends = done },
-			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
-			wantRenders: 1, wantStarts: 1,
-		},
-		{
-			name:        "記録した場所が前の MP4 の版のもの（別の書き出しで MP4 が変わった）なら使わずに新しく始める",
-			mp4Revision: 3, savedURL: savedURL, savedRevision: 2,
-			prepare:   func(run *workerRun) { run.youtube.sends = done },
+			mp4Revision: 3, prepare: sendDone,
 			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
 		},
 		{
+			name:    "MP4 が古ければ先に書き出してから上げる",
+			prepare: sendDone, wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantRenders: 1, wantStarts: 1,
+		},
+		{
+			name:        "版が今の版でも MP4 のファイルが無ければ描き直してから上げる",
+			mp4Revision: 3, noMP4: true, prepare: sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantRenders: 1, wantStarts: 1,
+		},
+		{
+			name:        "記録した場所が今の MP4 と同じなら続きから送り、新しく始めない（終わっていたときも同じ）",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 3, Size: 10, ModifiedAt: mp4At},
+			prepare:   sendDone,
+			wantState: request.StateDone, wantURL: savedURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+		},
+		{
+			name:        "同じ版で描き直して大きさが同じでも、時刻が違えば前の場所を使わずに新しく始める",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 3, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare:   sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantStarts: 1, wantQueries: []string{savedURL},
+		},
+		{
+			name:        "同じ版でも大きさが違えば前の場所を使わずに新しく始める",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 3, Size: 9, ModifiedAt: mp4At},
+			prepare:   sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantStarts: 1, wantQueries: []string{savedURL},
+		},
+		{
+			name:        "捨てる場所で送信が終わっていたら、その動画を前の版で記録してから新しく上げる",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 2, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare: func(run *workerRun) {
+				run.youtube.sends = done
+				run.youtube.statusID = "prevVideo01"
+			},
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"prevVideo01:0:2", "dQw4w9WgXcQ:1:3"},
+			wantStarts: 1, wantQueries: []string{savedURL},
+		},
+		{
+			name:        "捨てる場所がもう失効していれば、記録せずに新しく始める",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 2, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare: func(run *workerRun) {
+				run.youtube.sends = done
+				run.youtube.statusErr = ErrYouTubeUploadExpired
+			},
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantStarts: 1, wantQueries: []string{savedURL},
+		},
+		{
+			name:        "捨てる場所に問い合わせられなければ、新しく始めずに失敗にする（2本上げないため）",
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 2, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare:   func(run *workerRun) { run.youtube.statusErr = ErrYouTubeResultUnknown },
+			wantState: request.StateFailed, wantSummary: summaryYouTubeUnknown, wantURL: savedURL, wantSavedRev: 2,
+			wantQueries: []string{savedURL},
+		},
+		{
+			name:        "MP4 を書き出し直したら、前の場所を使わずに新しく始める",
+			mp4Revision: 1, saved: &request.UploadFile{Revision: 1, Size: 10, ModifiedAt: mp4At.Add(-time.Hour)},
+			prepare:   sendDone,
+			wantState: request.StateDone, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantRenders: 1, wantStarts: 1, wantQueries: []string{savedURL},
+		},
+		{
 			name:        "記録した場所が失効していれば新しく始めて場所を記録し直す",
-			mp4Revision: 3, savedURL: savedURL, savedRevision: 3,
+			mp4Revision: 3, saved: &request.UploadFile{Revision: 3, Size: 10, ModifiedAt: mp4At},
 			prepare: func(run *workerRun) {
 				run.youtube.sends = []fakeSend{{err: ErrYouTubeUploadExpired}, {id: "dQw4w9WgXcQ"}}
 			},
@@ -91,9 +140,7 @@ func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 			mp4Revision: 3,
 			prepare: func(run *workerRun) {
 				run.youtube.sends = done
-				run.uploads.uploads = []*youtubeupload.YouTubeUpload{
-					youtubeupload.New("old", run.videos.videos[0].ID(), run.project.ID(), 1, workerNow),
-				}
+				run.uploads.uploads = []*youtubeupload.YouTubeUpload{mustUpload(t, "old", run.videos.videos[0], 1)}
 			},
 			wantState:  request.StateDone,
 			wantURL:    newURL,
@@ -140,16 +187,32 @@ func TestQueueWorker_drain_youtubeUpload(t *testing.T) {
 			wantURL: newURL, wantStarts: 1,
 		},
 		{
-			name:        "VOICEVOX ENGINE が答えなければ、表記を作れないので送らずに失敗にする",
-			mp4Revision: 3,
+			name:        "VOICEVOX ENGINE が答えなければ、描く前に失敗にする",
+			mp4Revision: 1,
 			prepare:     func(run *workerRun) { run.voicevox.err = errors.New("connection refused") },
 			wantState:   request.StateFailed, wantSummary: summaryVoicevoxSpeaker,
 		},
 		{
 			name:        "送信の間に取り消しても上げ終えていれば、取り消し済みにして上げた行は記録する",
-			mp4Revision: 3, cancelAtSend: true,
-			prepare:   func(run *workerRun) { run.youtube.sends = done },
+			mp4Revision: 3, cancelAtSend: true, prepare: sendDone,
 			wantState: request.StateCanceled, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"}, wantStarts: 1,
+		},
+		{
+			name:        "本体の送信中に取り消したら場所に問い合わせ、届き終えていれば取り消し済みにして行を記録する",
+			mp4Revision: 3, cancelAtSend: true,
+			prepare: func(run *workerRun) {
+				run.youtube.sends = []fakeSend{{err: ErrYouTubeCanceled}}
+				run.youtube.statusID = "dQw4w9WgXcQ"
+			},
+			wantState: request.StateCanceled, wantURL: newURL, wantRows: []string{"dQw4w9WgXcQ:1:3"},
+			wantStarts: 1, wantQueries: []string{newURL},
+		},
+		{
+			name:        "本体の送信中に取り消して、まだ届き終えていなければ記録せずに取り消し済みにする",
+			mp4Revision: 3, cancelAtSend: true,
+			prepare:   func(run *workerRun) { run.youtube.sends = []fakeSend{{err: ErrYouTubeCanceled}} },
+			wantState: request.StateCanceled, wantURL: newURL,
+			wantStarts: 1, wantQueries: []string{newURL},
 		},
 	}
 
@@ -181,9 +244,16 @@ func (tt uploadCase) check(t *testing.T, run *workerRun, r *request.Request) {
 		wantID = "dQw4w9WgXcQ"
 	}
 
-	if wantRev := int64(3); tt.wantURL != "" && got.Upload().Revision != wantRev {
-		t.Errorf("記録した場所の MP4 の版 = %d, want %d", got.Upload().Revision, wantRev)
+	wantRev := tt.wantSavedRev
+	if wantRev == 0 {
+		wantRev = 3
 	}
+
+	if tt.wantURL != "" && got.Upload().File.Revision != wantRev {
+		t.Errorf("記録した場所の MP4 の版 = %d, want %d", got.Upload().File.Revision, wantRev)
+	}
+
+	tt.checkCalls(t, run)
 
 	if got.Upload().YouTubeVideoID != wantID {
 		t.Errorf("上げた ID = %q, want %q", got.Upload().YouTubeVideoID, wantID)
@@ -193,6 +263,24 @@ func (tt uploadCase) check(t *testing.T, run *workerRun, r *request.Request) {
 		t.Errorf("youtube_uploads = %v, want %v", rows, tt.wantRows)
 	}
 
+	for _, s := range run.youtube.started {
+		title, desc := s.Metadata.Title(), s.Metadata.Description()
+		if title != "chan＜- と ＜-ch" || desc != "線形代数\n\nVOICEVOX:春日部つむぎ" ||
+			!strings.HasSuffix(s.File, "/videos/v1/out/v1.mp4") {
+			t.Errorf("始めた送信 = %q %q %s", title, desc, s.File)
+		}
+	}
+
+	// 上げても動画の中身は変わらないので、画面の画像を撮るよう頼まない
+	if wanted := run.images.list(); len(wanted) != 0 {
+		t.Errorf("画面の画像を頼んだ = %v, want 頼まない", wanted)
+	}
+}
+
+// checkCalls は、MP4 の書き出しと、新しく始めた送信と、届き終えたかの問い合わせの回数を確かめる。
+func (tt uploadCase) checkCalls(t *testing.T, run *workerRun) {
+	t.Helper()
+
 	if n := len(run.commands.renders()); n != tt.wantRenders {
 		t.Errorf("MP4 の書き出し = %d 回, want %d", n, tt.wantRenders)
 	}
@@ -201,16 +289,8 @@ func (tt uploadCase) check(t *testing.T, run *workerRun, r *request.Request) {
 		t.Errorf("送信を始めた = %d 回, want %d", n, tt.wantStarts)
 	}
 
-	for _, s := range run.youtube.started {
-		want := youtubeupload.Metadata{Title: "chan＜- と ＜-ch", Description: "線形代数\n\nVOICEVOX:春日部つむぎ"}
-		if s.Metadata != want || !strings.HasSuffix(s.File, "/videos/v1/out/v1.mp4") {
-			t.Errorf("始めた送信 = %+v, want %+v", s, want)
-		}
-	}
-
-	// 上げても動画の中身は変わらないので、画面の画像を撮るよう頼まない
-	if wanted := run.images.list(); len(wanted) != 0 {
-		t.Errorf("画面の画像を頼んだ = %v, want 頼まない", wanted)
+	if !slices.Equal(run.youtube.queried, tt.wantQueries) {
+		t.Errorf("問い合わせた場所 = %v, want %v", run.youtube.queried, tt.wantQueries)
 	}
 }
 
@@ -296,10 +376,21 @@ func newUploadRun(t *testing.T, tt uploadCase) (*workerRun, *request.Request) {
 		t.Fatal(err)
 	}
 
-	rec := recordOf(r)
-	rec.Upload.URL = tt.savedURL
-	rec.Upload.Revision = tt.savedRevision
-	r = request.Reconstruct(rec)
+	if tt.saved != nil {
+		rec := recordOf(r)
+		rec.Upload = request.Upload{URL: savedURL, File: *tt.saved}
+		r = request.Reconstruct(rec)
+	}
+
+	// 置いてある MP4 は 10 バイトで mp4At に書いたもの。書き出しの命令は、同じ 10 バイトを workerNow に描き直す
+	file := filepath.Join(run.project.FolderPath(), "videos", "v1", "out", "v1.mp4")
+	if !tt.noMP4 {
+		putFileStat(run.files, file, FileStat{Size: 10, ModifiedAt: mp4At})
+	}
+
+	run.commands.renderHook = func(context.Context) {
+		putFileStat(run.files, file, FileStat{Size: 10, ModifiedAt: workerNow})
+	}
 
 	run.videos.videos = []*video.Video{v}
 	run.requests.requests = []*request.Request{r}
@@ -332,4 +423,16 @@ func uploadRows(r *fakeYouTubeUploadRepository) []string {
 	}
 
 	return out
+}
+
+// mustUpload は、動画 v の内容の版 revision を上げた行を作る。
+func mustUpload(t *testing.T, id youtubeupload.ID, v *video.Video, revision int64) *youtubeupload.YouTubeUpload {
+	t.Helper()
+
+	u, err := youtubeupload.New(id, v.ID(), v.ProjectID(), revision, workerNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return u
 }

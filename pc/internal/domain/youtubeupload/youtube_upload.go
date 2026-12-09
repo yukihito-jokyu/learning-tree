@@ -12,6 +12,9 @@ import (
 // 埋め込みのページの住所に入れても困らない長さで切る。
 const maxIDLength = 64
 
+// MaxContentRevision は、上げた内容の版の上限。手直しで1ずつ上がる版がここまで届くことは無いので、読み違いとして断る。
+const MaxContentRevision = 1_000_000_000
+
 // ID は、YouTube が返した動画の ID（設計書の youtube_uploads.youtube_video_id）。
 type ID string
 
@@ -52,8 +55,19 @@ type Record struct {
 
 // New は、プロジェクト projectID の動画 videoID の、内容の版 contentRevision の MP4 を上げ終えたことを、限定公開で今の行
 // （current）として作る（設計書の「YouTubeに上げる・YouTubeの設定を変える」の3）。同じ動画の前の行を今の行でなくすのは、
-// 記録が同じトランザクションで行う。
-func New(id ID, videoID video.ID, projectID project.ID, contentRevision int64, now time.Time) *YouTubeUpload {
+// 記録が同じトランザクションで行う。id が ParseID の形でなければ ErrInvalidYouTubeVideoID、contentRevision が1から
+// MaxContentRevision までになければ ErrInvalidContentRevision を返す。
+func New(
+	id ID, videoID video.ID, projectID project.ID, contentRevision int64, now time.Time,
+) (*YouTubeUpload, error) {
+	if _, err := ParseID(string(id)); err != nil {
+		return nil, err
+	}
+
+	if contentRevision < 1 || contentRevision > MaxContentRevision {
+		return nil, ErrInvalidContentRevision
+	}
+
 	return &YouTubeUpload{
 		id:              id,
 		videoID:         videoID,
@@ -62,7 +76,7 @@ func New(id ID, videoID video.ID, projectID project.ID, contentRevision int64, n
 		privacy:         PrivacyUnlisted,
 		current:         true,
 		uploadedAt:      now,
-	}
+	}, nil
 }
 
 // Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。

@@ -76,7 +76,10 @@ func TestNew(t *testing.T) {
 		ID: video.NewID(), ProjectID: project.NewID(), State: video.StateReady, ContentRevision: 3,
 	})
 
-	u := youtubeupload.New("dQw4w9WgXcQ", v.ID(), v.ProjectID(), 3, now)
+	u, err := youtubeupload.New("dQw4w9WgXcQ", v.ID(), v.ProjectID(), 3, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	want := youtubeupload.Record{
 		ID:              "dQw4w9WgXcQ",
@@ -100,6 +103,40 @@ func TestNew(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("New() = %+v, want %+v", got, want)
+	}
+}
+
+// 形の違う ID と、範囲の外の内容の版は断る。
+func TestNew_invalid(t *testing.T) {
+	t.Parallel()
+
+	v := video.Reconstruct(video.Record{ID: video.NewID(), ProjectID: project.NewID(), State: video.StateReady})
+
+	tests := []struct {
+		name     string
+		id       youtubeupload.ID
+		revision int64
+		wantErr  error
+	}{
+		{name: "空の ID", id: "", revision: 1, wantErr: youtubeupload.ErrInvalidYouTubeVideoID},
+		{name: "住所に入れられない文字の ID", id: "a<b", revision: 1, wantErr: youtubeupload.ErrInvalidYouTubeVideoID},
+		{name: "版が 0", id: "dQw4w9WgXcQ", revision: 0, wantErr: youtubeupload.ErrInvalidContentRevision},
+		{
+			name: "版が上限を超える", id: "dQw4w9WgXcQ", revision: youtubeupload.MaxContentRevision + 1,
+			wantErr: youtubeupload.ErrInvalidContentRevision,
+		},
+		{name: "版が上限ちょうどなら作れる", id: "dQw4w9WgXcQ", revision: youtubeupload.MaxContentRevision},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			u, err := youtubeupload.New(tt.id, v.ID(), v.ProjectID(), tt.revision, time.Time{})
+			if !errors.Is(err, tt.wantErr) || (err == nil) != (u != nil) {
+				t.Fatalf("New() = %v, %v, want %v", u, err, tt.wantErr)
+			}
+		})
 	}
 }
 

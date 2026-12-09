@@ -205,6 +205,8 @@ type FixJournal struct {
 type VideoFileClient interface {
 	// ReadFile は、folder の中のファイル name を読む。
 	ReadFile(ctx context.Context, folder, name string) ([]byte, error)
+	// StatFile は、ファイル path の大きさと最後に書いた時刻を返す。無ければ ErrFileMissing を包んで返す。
+	StatFile(ctx context.Context, path string) (FileStat, error)
 	// WriteFix は、files の全てを一時ファイルに書き終えてから、置き換える組と j を記録のファイル（folder/.fix-journal）に
 	// 書き、一時ファイルで元のファイルを置き換える。記録のファイルは残す（FinishFix で消す）。
 	WriteFix(ctx context.Context, folder string, files map[string][]byte, j FixJournal) error
@@ -763,6 +765,15 @@ type YouTubeUploadClient interface {
 	// SendUpload は、送信先の場所 uploadURL に送信がどこまで届いたかを問い合わせ、続きから MP4 の file を送って、
 	// YouTube が返した動画の ID を返す。もう届き終えていれば送らずに ID を返す。
 	SendUpload(ctx context.Context, accessToken, uploadURL, file string) (string, error)
+	// UploadStatus は、送信先の場所 uploadURL に、大きさ size の MP4 の送信が届き終えたかを1回だけ問い合わせ、終えていれば
+	// YouTube が返した動画の ID を、まだなら空を返す。本体は送らない（場所を捨てる前と、取り消した後に確かめる）。
+	UploadStatus(ctx context.Context, accessToken, uploadURL string, size int64) (string, error)
+}
+
+// FileStat は、ファイルの大きさと最後に書いた時刻。
+type FileStat struct {
+	Size       int64
+	ModifiedAt time.Time
 }
 
 // YouTubeUploadStart は、再開できる送信を始めるときに送る MP4 のファイルと、題と説明文。

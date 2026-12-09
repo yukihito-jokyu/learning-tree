@@ -16,8 +16,8 @@ var halfToFull = strings.NewReplacer("<", "＜", ">", "＞")
 
 // Metadata は、YouTube に上げる動画の題と説明文（設計書の「YouTubeに動画を上げる」の snippet.title と snippet.description）。
 type Metadata struct {
-	Title       string
-	Description string
+	title       string
+	description string
 }
 
 // NewMetadata は、上げる動画の題と説明文を作る（設計書の「YouTubeに上げる・YouTubeの設定を変える」の2）。
@@ -32,16 +32,22 @@ func NewMetadata(videoTitle, projectName, pageURL string, characters []string) M
 
 	credits := creditLines(characters)
 	if credits == "" {
-		return Metadata{Title: halfToFull.Replace(videoTitle), Description: cutBytes(body, maxDescriptionBytes)}
+		return Metadata{title: halfToFull.Replace(videoTitle), description: cutBytes(body, maxDescriptionBytes)}
 	}
 
 	tail := "\n\n" + credits
 
 	return Metadata{
-		Title:       halfToFull.Replace(videoTitle),
-		Description: cutBytes(body, maxDescriptionBytes-len(tail)) + tail,
+		title:       halfToFull.Replace(videoTitle),
+		description: cutBytes(body, maxDescriptionBytes-len(tail)) + tail,
 	}
 }
+
+// Title は題を返す。
+func (m Metadata) Title() string { return m.title }
+
+// Description は説明文を返す。
+func (m Metadata) Description() string { return m.description }
 
 // creditLines は、話者の表記を1行ずつ並べる。同じ表記は1回だけにする。
 func creditLines(characters []string) string {

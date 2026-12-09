@@ -1228,7 +1228,7 @@ func (r *fakeRequestQueueRepository) UpdateParams(_ context.Context, req *reques
 
 		rec := recordOf(cur)
 		rec.Upload.URL = req.Upload().URL
-		rec.Upload.Revision = req.Upload().Revision
+		rec.Upload.File = req.Upload().File
 		r.requests[i] = request.Reconstruct(rec)
 
 		return nil
@@ -2755,6 +2755,9 @@ func (n *fakeNotifier) count() int {
 // fakeVideoFileClient は、動画のフォルダのファイルをメモリに持つ。files は「フォルダ/名前」から中身、journals は記録のファイルの
 // 内容の版、backups は写しのフォルダから、写したときの中身。
 type fakeVideoFileClient struct {
+	mu sync.Mutex
+	// stats は、StatFile が返すファイルの大きさと時刻（場所から）
+	stats    map[string]FileStat
 	files    map[string][]byte
 	journals map[string]FixJournal
 	backups  map[string]map[string][]byte
@@ -2778,6 +2781,19 @@ func newFakeVideoFileClient(files map[string][]byte) *fakeVideoFileClient {
 		journals: map[string]FixJournal{},
 		backups:  map[string]map[string][]byte{},
 	}
+}
+
+// StatFile は stats にあるファイルの大きさと時刻を返し、無ければ ErrFileMissing を返す。
+func (c *fakeVideoFileClient) StatFile(_ context.Context, path string) (FileStat, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	s, ok := c.stats[path]
+	if !ok {
+		return FileStat{}, fmt.Errorf("stat %s: %w", path, ErrFileMissing)
+	}
+
+	return s, nil
 }
 
 func (c *fakeVideoFileClient) ReadFile(_ context.Context, folder, name string) ([]byte, error) {
@@ -3290,10 +3306,14 @@ type fakeYouTubeUploadClient struct {
 	startErr   error
 	sends      []fakeSend
 	sendHook   func()
+	// statusID と statusErr は UploadStatus の答え
+	statusID  string
+	statusErr error
 
 	refreshed []string             // Refresh に渡された更新用の鍵
 	started   []YouTubeUploadStart // StartUpload に渡したもの
 	sent      []string             // SendUpload に渡した送信先の場所
+	queried   []string             // UploadStatus に渡した送信先の場所
 }
 
 func (c *fakeYouTubeUploadClient) Refresh(
@@ -3327,7 +3347,12 @@ func (c *fakeYouTubeUploadClient) StartUpload(_ context.Context, _ string, uploa
 func (c *fakeYouTubeUploadClient) SendUpload(_ context.Context, _, uploadURL, _ string) (string, error) {
 	c.mu.Lock()
 	c.sent = append(c.sent, uploadURL)
-	answer := c.sends[min(len(c.sent), len(c.sends))-1]
+
+	answer := fakeSend{err: errFake}
+	if len(c.sends) > 0 {
+		answer = c.sends[min(len(c.sent), len(c.sends))-1]
+	}
+
 	hook := c.sendHook
 	c.mu.Unlock()
 
@@ -3336,4 +3361,25 @@ func (c *fakeYouTubeUploadClient) SendUpload(_ context.Context, _, uploadURL, _ 
 	}
 
 	return answer.id, answer.err
+}
+
+func (c *fakeYouTubeUploadClient) UploadStatus(_ context.Context, _, uploadURL string, _ int64) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.queried = append(c.queried, uploadURL)
+
+	return c.statusID, c.statusErr
+}
+
+// putFileStat は、c のファイル path の大きさと時刻を置く（書き出しの命令がファイルを描いたことにする）。
+func putFileStat(c *fakeVideoFileClient, path string, s FileStat) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.stats == nil {
+		c.stats = map[string]FileStat{}
+	}
+
+	c.stats[path] = s
 }

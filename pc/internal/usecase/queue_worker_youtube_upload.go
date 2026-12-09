@@ -28,6 +28,9 @@ const (
 	summaryVoicevoxSpeaker     = "VOICEVOXの話者の名前を読めないため、説明文の表記を作れない。VOICEVOX ENGINEを起動してからもう一度試す"
 )
 
+// canceledQueryTimeout は、取り消した後に送信先の場所へ届き終えたかを問い合わせる時間の上限。
+const canceledQueryTimeout = 10 * time.Second
+
 // youtubeFailures は、YouTube に送れなかった理由と、失敗の要約の対応。表に無い誤りは「YouTubeに送れない」にする。
 var youtubeFailures = []struct {
 	err     error
@@ -62,6 +65,12 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 		return failed("動画が完了していないか削除されたため上げられない")
 	}
 
+	// 話者の名前は描く前に読み、VOICEVOX ENGINE が止まっていれば待たせずに失敗にする
+	characters, o := w.voiceCharacters(ctx, p)
+	if o != nil {
+		return *o
+	}
+
 	folder := filepath.Join(p.FolderPath(), filepath.FromSlash(v.FolderName()))
 	file := request.FormatMP4.OutputPath(folder)
 
@@ -69,16 +78,18 @@ func (w *QueueWorker) runYouTubeUpload(ctx context.Context, r *request.Request) 
 		return *o
 	}
 
-	characters, o := w.voiceCharacters(ctx, p)
-	if o != nil {
-		return *o
-	}
-
 	// 書き出した後は、MP4 の内容の版は今の内容の版と等しい
 	revision := v.ContentRevision()
 	meta := youtubeupload.NewMetadata(v.Title(), p.Name(), "", characters)
 
-	id, err := w.sendToYouTube(ctx, r, token, YouTubeUploadStart{File: file, Metadata: meta}, revision)
+	stat, err := w.clients.Files.StatFile(ctx, file)
+	if err != nil {
+		return failed("MP4のファイルを読めない: " + err.Error())
+	}
+
+	mp4 := request.UploadFile{Revision: revision, Size: stat.Size, ModifiedAt: stat.ModifiedAt}
+
+	id, err := w.sendToYouTube(ctx, r, token, YouTubeUploadStart{File: file, Metadata: meta}, mp4)
 	if err != nil {
 		return w.youtubeFailed(ctx, r, err)
 	}
@@ -124,12 +135,22 @@ func (*QueueWorker) credentialFailed(err error) *outcome {
 }
 
 // exportForUpload は、動画の最後に MP4 を書き出したときの内容の版が今の内容の版でなければ、先に MP4 を書き出す
-// （設計書の手順1）。動画のフォルダ folder の out/ に書き出す。書き出せなければ失敗か取り消しの結果を返す。
+// （設計書の手順1）。版が今の版でも MP4 のファイルが無ければ描き直す。動画のフォルダ folder の out/ に書き出す。書き出せなければ失敗か取り消しの結果を返す。
 func (w *QueueWorker) exportForUpload(
 	ctx context.Context, r *request.Request, v *video.Video, folder string,
 ) *outcome {
 	if revision, ok := v.MP4Revision(); ok && revision == v.ContentRevision() {
-		return nil
+		_, err := w.clients.Files.StatFile(ctx, request.FormatMP4.OutputPath(folder))
+		if err == nil {
+			return nil
+		}
+
+		// 版が今の版でも、学習者が MP4 を消していれば描き直す
+		if !errors.Is(err, ErrFileMissing) {
+			o := failed("MP4のファイルを読めない: " + err.Error())
+
+			return &o
+		}
 	}
 
 	text, err := w.clients.Commands.RenderMP4(ctx, folder, request.FormatMP4.OutputPath(folder))
@@ -191,18 +212,13 @@ func (w *QueueWorker) voiceCharacters(ctx context.Context, p *project.Project) (
 }
 
 // sendToYouTube は、記録した送信先の場所があれば続きから送り、無いか失効していれば新しく送信を始めて、場所を記録してから本体を送る
-// （設計書の手順2）。記録した場所が、いま送る MP4 の内容の版 revision のものでなければ、前の MP4 の場所なので使わない
-// （書き出し直した後に続きから送ると、前の MP4 の動画を今の版として記録してしまう）。
+// （設計書の手順2）。記録した場所に送っていた MP4 が今の MP4 mp4 と違えば（同じ版で描き直したときも）、続きから送ると
+// 別の中身が混ざるので使わず、捨てる前に届き終えていたかを確かめる（discardUpload）。
 func (w *QueueWorker) sendToYouTube(
-	ctx context.Context, r *request.Request, token string, upload YouTubeUploadStart, revision int64,
+	ctx context.Context, r *request.Request, token string, upload YouTubeUploadStart, mp4 request.UploadFile,
 ) (string, error) {
-	if saved := r.Upload(); saved.URL != "" && saved.Revision == revision {
-		id, err := w.clients.YouTube.SendUpload(ctx, token, saved.URL, upload.File)
-		if !errors.Is(err, ErrYouTubeUploadExpired) {
-			return id, err
-		}
-
-		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "送信先の場所が失効したため、最初から送り直す")
+	if id, resumed, err := w.resumeUpload(ctx, r, token, upload.File, mp4); resumed {
+		return id, err
 	}
 
 	url, err := w.clients.YouTube.StartUpload(ctx, token, upload)
@@ -210,16 +226,132 @@ func (w *QueueWorker) sendToYouTube(
 		return "", err
 	}
 
-	if err = r.KeepUploadURL(url, revision); err != nil {
-		return "", fmt.Errorf("keep upload url: %w", err)
+	if err = w.keepUploadURL(ctx, r, url, mp4); err != nil {
+		return "", err
 	}
 
-	// 記録できない場所で送ると、もう一度試したときに続きから送れず、同じ動画を2本上げてしまうので、送らない
-	if err = w.records.Params.UpdateParams(context.WithoutCancel(ctx), r); err != nil {
-		return "", fmt.Errorf("save upload url: %w", err)
+	id, err := w.clients.YouTube.SendUpload(ctx, token, url, upload.File)
+
+	return w.checkCanceledSend(ctx, token, sentTo{url: url, size: mp4.Size}, id, err)
+}
+
+// resumeUpload は、記録した送信先の場所に今の MP4 mp4 を送っていたなら、続きから送って、その結果と true を返す。場所が無いか
+// 失効していれば false を返す（新しく始める）。違う MP4 を送っていた場所は、捨てる前に届き終えていたかを確かめ（discardUpload）、
+// 確かめられなければ誤りと true を返す。
+func (w *QueueWorker) resumeUpload(
+	ctx context.Context, r *request.Request, token, file string, mp4 request.UploadFile,
+) (string, bool, error) {
+	saved := r.Upload()
+	if saved.URL == "" {
+		return "", false, nil
 	}
 
-	return w.clients.YouTube.SendUpload(ctx, token, url, upload.File)
+	if !saved.File.Same(mp4) {
+		if err := w.discardUpload(ctx, r, token); err != nil {
+			return "", true, err
+		}
+
+		return "", false, nil
+	}
+
+	id, err := w.clients.YouTube.SendUpload(ctx, token, saved.URL, file)
+	if !errors.Is(err, ErrYouTubeUploadExpired) {
+		id, err = w.checkCanceledSend(ctx, token, sentTo{url: saved.URL, size: saved.File.Size}, id, err)
+
+		return id, true, err
+	}
+
+	w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "送信先の場所が失効したため、最初から送り直す")
+
+	return "", false, nil
+}
+
+// sentTo は、本体を送った送信先の場所と、送った MP4 の大きさ。
+type sentTo struct {
+	url  string
+	size int64
+}
+
+// keepUploadURL は、送信先の場所 url（空なら捨てる）と、そこへ送る MP4 を記録する。記録できない場所で送ると、もう一度
+// 試したときに続きから送れず、同じ動画を2本上げてしまうので、記録できなければ誤りを返して送らない。
+func (w *QueueWorker) keepUploadURL(ctx context.Context, r *request.Request, url string, mp4 request.UploadFile) error {
+	if err := r.KeepUploadURL(url, mp4); err != nil {
+		return fmt.Errorf("keep upload url: %w", err)
+	}
+
+	if err := w.records.Params.UpdateParams(context.WithoutCancel(ctx), r); err != nil {
+		return fmt.Errorf("save upload url: %w", err)
+	}
+
+	return nil
+}
+
+// discardUpload は、今の MP4 と違う MP4 を送っていた記録の場所に、届き終えていたかを1回だけ問い合わせる。届き終えていれば、
+// その動画を送っていた MP4 の版で youtube_uploads に記録する（今の行にするかは、記録の版と動画の版で決まる）。
+// 問い合わせの後に場所を捨てる。問い合わせられなければ、届いていたかが分からないので、場所を残して誤りを返す（新しく始めない）。
+func (w *QueueWorker) discardUpload(ctx context.Context, r *request.Request, token string) error {
+	saved := r.Upload()
+
+	id, err := w.clients.YouTube.UploadStatus(ctx, token, saved.URL, saved.File.Size)
+	if err != nil && !errors.Is(err, ErrYouTubeUploadExpired) {
+		return err
+	}
+
+	if id != "" {
+		if err = w.recordDiscardedUpload(ctx, r, id, saved.File.Revision); err != nil {
+			return err
+		}
+	}
+
+	w.logQuietly(ctx, r.ID(), requestlog.LevelWarn, "MP4が前に送っていたものと違うため、前の送信先の場所を捨てて最初から送る")
+
+	return w.keepUploadURL(ctx, r, "", request.UploadFile{})
+}
+
+// recordDiscardedUpload は、捨てる場所で届き終えていた動画 id を、送っていた MP4 の版 revision で記録する。
+func (w *QueueWorker) recordDiscardedUpload(ctx context.Context, r *request.Request, id string, revision int64) error {
+	parsed, err := youtubeupload.ParseID(id)
+	if err != nil {
+		return fmt.Errorf("parse discarded youtube video id: %w", err)
+	}
+
+	u, err := youtubeupload.New(parsed, r.VideoID(), r.ProjectID(), revision, w.now())
+	if err != nil {
+		return fmt.Errorf("new discarded youtube upload: %w", err)
+	}
+
+	if err = w.records.YouTubeUploads.Create(context.WithoutCancel(ctx), u); err != nil {
+		return fmt.Errorf("record discarded youtube upload: %w", err)
+	}
+
+	w.logQuietly(ctx, r.ID(), requestlog.LevelInfo, "前の送信先の場所で上がっていた動画を記録した: "+id)
+
+	return nil
+}
+
+// checkCanceledSend は、本体の送信を取り消しか PC アプリの終了で止めたとき、送信先の場所 to に届き終えていたかを1回だけ
+// 問い合わせる（公開の設計の「YouTubeに動画を上げる」の canceling と unknown の行）。届き終えていれば ID を返す（取り消しより先に
+// 上がった動画を記録できるように）。ほかのときは id と err をそのまま返す。
+func (w *QueueWorker) checkCanceledSend(
+	ctx context.Context,
+	token string,
+	to sentTo,
+	id string,
+	err error,
+) (string, error) {
+	if !errors.Is(err, ErrYouTubeCanceled) {
+		return id, err
+	}
+
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), canceledQueryTimeout)
+	defer cancel()
+
+	done, qerr := w.clients.YouTube.UploadStatus(qctx, token, to.url, to.size)
+	if qerr != nil || done == "" {
+		return id, err
+	}
+
+	return done, nil
 }
 
 // youtubeFailed は、YouTube に送れなかったときの結果を決め、理由をログに残す。r が nil（依頼を読む前）ならログに残さない。
@@ -248,8 +380,12 @@ func (w *QueueWorker) recordYouTubeUpload(ctx context.Context, r *request.Reques
 		return nil
 	}
 
-	u := youtubeupload.New(o.youtubeVideoID, r.VideoID(), r.ProjectID(), o.contentRevision, now)
-	if err := w.records.YouTubeUploads.Create(ctx, u); err != nil {
+	u, err := youtubeupload.New(o.youtubeVideoID, r.VideoID(), r.ProjectID(), o.contentRevision, now)
+	if err != nil {
+		return fmt.Errorf("new youtube upload: %w", err)
+	}
+
+	if err = w.records.YouTubeUploads.Create(ctx, u); err != nil {
 		return fmt.Errorf("record youtube upload: %w", err)
 	}
 

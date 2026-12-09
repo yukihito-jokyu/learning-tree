@@ -117,6 +117,8 @@ var (
 	ErrYouTubeUploadExpired = errors.New("usecase: youtube upload expired")
 	// ErrYouTubeResultUnknown は、本体を送った後に答えが届かなかったことを表す（RESULT_UNKNOWN）。
 	ErrYouTubeResultUnknown = errors.New("usecase: youtube result unknown")
+	// ErrFileMissing は、読もうとしたファイルが無いことを表す（YouTube に上げる MP4 が消されていれば描き直す）。
+	ErrFileMissing = errors.New("usecase: file missing")
 )
 
 // YouTubeError は、Google の OAuth か YouTube Data API とのやりとりに失敗したことを表す（設計書の failed）。

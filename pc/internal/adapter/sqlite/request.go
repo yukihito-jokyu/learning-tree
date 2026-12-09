@@ -502,7 +502,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 			Outputs:     result.Outputs,
 			Upload: request.Upload{
 				URL:            params.UploadURL,
-				Revision:       params.UploadRevision,
+				File:           params.uploadFile(),
 				YouTubeVideoID: youtubeupload.ID(result.YouTubeVideoID),
 			},
 			State:         request.State(state),
@@ -528,8 +528,22 @@ func nullIfEmpty(s string) sql.Null[string] {
 type requestParams struct {
 	Formats   []string `json:"formats,omitempty"`
 	UploadURL string   `json:"uploadUrl,omitempty"`
-	// UploadRevision は、送信先の場所に送っている MP4 の内容の版
-	UploadRevision int64 `json:"uploadRevision,omitempty"`
+	// UploadRevision・UploadSize・UploadModifiedAt は、送信先の場所に送っている MP4 の内容の版と大きさと、
+	// 最後に書いた時刻（UTC ミリ秒）
+	UploadRevision   int64 `json:"uploadRevision,omitempty"`
+	UploadSize       int64 `json:"uploadSize,omitempty"`
+	UploadModifiedAt int64 `json:"uploadModifiedAt,omitempty"`
+}
+
+// uploadFile は、送信先の場所に送っている MP4 の見分けを返す。場所が無ければゼロの値。
+func (p requestParams) uploadFile() request.UploadFile {
+	if p.UploadURL == "" {
+		return request.UploadFile{}
+	}
+
+	return request.UploadFile{
+		Revision: p.UploadRevision, Size: p.UploadSize, ModifiedAt: time.UnixMilli(p.UploadModifiedAt).UTC(),
+	}
 }
 
 // requestResult は result_json の中身（設計書の requests.result_json の「出力の場所などの結果」）。書き出したファイルの場所と、
@@ -554,7 +568,14 @@ func (p requestParams) formats() []request.Format {
 
 // encodeParams は、依頼の種類ごとの引数を params_json の文字列にする。引数の無い依頼は '{}' にする。
 func encodeParams(req *request.Request) (string, error) {
-	p := requestParams{UploadURL: req.Upload().URL, UploadRevision: req.Upload().Revision}
+	up := req.Upload()
+
+	p := requestParams{UploadURL: up.URL}
+	if up.URL != "" {
+		p.UploadRevision, p.UploadSize = up.File.Revision, up.File.Size
+		p.UploadModifiedAt = up.File.ModifiedAt.UnixMilli()
+	}
+
 	for _, f := range req.Formats() {
 		p.Formats = append(p.Formats, string(f))
 	}

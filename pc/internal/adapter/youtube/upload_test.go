@@ -2,6 +2,7 @@ package youtube
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -197,7 +198,7 @@ func TestClient_StartUpload(t *testing.T) {
 
 			got, err := c.StartUpload(t.Context(), "access", usecase.YouTubeUploadStart{
 				File:     writeMP4(t),
-				Metadata: youtubeupload.Metadata{Title: "chan＜- と ＜-ch", Description: "Go の並行"},
+				Metadata: youtubeupload.NewMetadata("chan<- と <-ch", "Go の並行", "", nil),
 			})
 
 			assertYouTubeErr(t, err, tt.wantErr, tt.wantReason)
@@ -209,6 +210,54 @@ func TestClient_StartUpload(t *testing.T) {
 
 			if err == nil && got != session {
 				t.Errorf("StartUpload() = %q, want %q", got, session)
+			}
+		})
+	}
+}
+
+func TestClient_UploadStatus(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		upload  *fakeUpload
+		want    string
+		wantErr error
+	}{
+		{
+			name:   "届き終えていれば ID を返す",
+			upload: &fakeUpload{queryStatus: http.StatusCreated, queryBody: `{"id":"dQw4w9WgXcQ"}`},
+			want:   "dQw4w9WgXcQ",
+		},
+		{name: "途中なら空を返し、本体は送らない", upload: &fakeUpload{arrived: 4}},
+		{
+			name:    "失効していれば ErrYouTubeUploadExpired",
+			upload:  &fakeUpload{queryStatus: http.StatusNotFound},
+			wantErr: usecase.ErrYouTubeUploadExpired,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			endpoints, session := tt.upload.serve(t)
+			c := NewClient(http.DefaultClient, endpoints, nil)
+
+			got, err := c.UploadStatus(t.Context(), "access", session, int64(len(mp4Body)))
+
+			ranges, uploaded := tt.upload.received()
+			if got != tt.want || !errors.Is(err, tt.wantErr) || strings.Join(ranges, ",") != "bytes */10" ||
+				uploaded != "" {
+				t.Errorf(
+					"UploadStatus() = %q, %v ranges=%v uploaded=%q, want %q, %v",
+					got,
+					err,
+					ranges,
+					uploaded,
+					tt.want,
+					tt.wantErr,
+				)
 			}
 		})
 	}

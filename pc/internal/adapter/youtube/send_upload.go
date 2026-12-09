@@ -33,7 +33,7 @@ func (c *Client) SendUpload(ctx context.Context, accessToken, uploadURL, file st
 
 	size := info.Size()
 
-	offset, id, err := c.uploadStatus(ctx, accessToken, uploadURL, size)
+	offset, id, err := c.queryUpload(ctx, accessToken, uploadURL, size)
 	if err != nil || id != "" {
 		return id, err
 	}
@@ -76,9 +76,17 @@ func (c *Client) SendUpload(ctx context.Context, accessToken, uploadURL, file st
 	return "", apiError("upload", res)
 }
 
-// uploadStatus は、送信先の場所に送信がどこまで届いたかを問い合わせる。届き終えていれば YouTube の動画の ID を、
+// UploadStatus は、送信先の場所 uploadURL に、大きさ size の MP4 の送信が届き終えたかを1回だけ問い合わせる。終えていれば
+// YouTube が返した動画の ID を、まだなら空を返す。404 なら usecase.ErrYouTubeUploadExpired を返す。
+func (c *Client) UploadStatus(ctx context.Context, accessToken, uploadURL string, size int64) (string, error) {
+	_, id, err := c.queryUpload(ctx, accessToken, uploadURL, size)
+
+	return id, err
+}
+
+// queryUpload は、送信先の場所に送信がどこまで届いたかを問い合わせる。届き終えていれば YouTube の動画の ID を、
 // まだなら次に送るバイトの位置を返す。
-func (c *Client) uploadStatus(ctx context.Context, accessToken, uploadURL string, size int64) (int64, string, error) {
+func (c *Client) queryUpload(ctx context.Context, accessToken, uploadURL string, size int64) (int64, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, http.NoBody)
 	if err != nil {
 		return 0, "", fmt.Errorf("new upload status request: %w", err)

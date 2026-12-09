@@ -73,13 +73,18 @@ func TestNewMetadata(t *testing.T) {
 
 			got := youtubeupload.NewMetadata(tt.videoTitle, tt.projectName, tt.pageURL, tt.characters)
 
-			want := youtubeupload.Metadata{Title: tt.wantTitle, Description: tt.wantDescription}
-			if got != want {
-				t.Fatalf("NewMetadata() = %+v, want %+v", got, want)
+			if got.Title() != tt.wantTitle || got.Description() != tt.wantDescription {
+				t.Fatalf(
+					"NewMetadata() = %q %q, want %q %q",
+					got.Title(),
+					got.Description(),
+					tt.wantTitle,
+					tt.wantDescription,
+				)
 			}
 
-			if len(got.Description) > maxDescriptionBytes {
-				t.Fatalf("説明文が %d バイトで上限を超えた", len(got.Description))
+			if len(got.Description()) > maxDescriptionBytes {
+				t.Fatalf("説明文が %d バイトで上限を超えた", len(got.Description()))
 			}
 		})
 	}

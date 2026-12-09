@@ -44,7 +44,7 @@ func (c *Client) StartUpload(
 	}
 
 	body, err := json.Marshal(insertBody{
-		Snippet: insertSnippet{Title: upload.Metadata.Title, Description: upload.Metadata.Description},
+		Snippet: insertSnippet{Title: upload.Metadata.Title(), Description: upload.Metadata.Description()},
 		Status:  insertStatus{PrivacyStatus: "unlisted", SelfDeclaredMadeForKids: false},
 	})
 	if err != nil {
