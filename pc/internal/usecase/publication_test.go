@@ -307,9 +307,10 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 	tests := []struct {
 		name string
 		// privacy は上げ済みの動画の今のアップロードの公開の設定、published は最後に反映した題（空なら反映していない）、
-		// title は上げ済みの動画の今の題、hiding は run の外の非公開にする依頼の状態（空なら無い）
+		// sent は YouTube に送った題、title は上げ済みの動画の今の題、hiding は run の外の非公開にする依頼の状態（空なら無い）
 		privacy   youtubeupload.Privacy
 		published string
+		sent      string
 		title     string
 		hiding    request.State
 		// wantChange は上げ済みの動画への依頼で送る値（ゼロなら依頼を入れない）、wantHiding は非公開にする依頼の後の状態
@@ -325,11 +326,17 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 		},
 		{
 			name: "題だけを変えた動画は、YouTube の題を変える（「<」と「>」は全角にする）", privacy: "unlisted",
-			published: "select", title: "chan<- と <-ch",
+			published: "select", sent: "select", title: "chan<- と <-ch",
 			wantChange: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Title: "chan＜- と ＜-ch"},
 		},
 		{
-			name: "題も設定も変わらない動画には依頼を入れない", privacy: "unlisted", published: "select", title: "select",
+			name:    "題も設定も変わらない動画には依頼を入れない（送った題は「<」と「>」を全角にしたもの）",
+			privacy: "unlisted", published: "chan＜- と ＜-ch", sent: "chan＜- と ＜-ch", title: "chan<- と <-ch",
+		},
+		{
+			name:    "反映した題でなく YouTube に送った題と比べる（反映の前に題を変えた・まだ反映していない）",
+			privacy: "unlisted", sent: "select", title: "ctx",
+			wantChange: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Title: "ctx"},
 		},
 		{
 			name:    "非公開にする依頼が待っている動画を範囲に戻したら、その依頼を取り消し、限定公開のままにする",
@@ -355,6 +362,8 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 
 			f := newPublishFixture()
 			f.prepareUploaded(tt.privacy, tt.published, tt.title, tt.hiding)
+
+			f.uploads.uploads[0] = withTitle(f.uploads.uploads[0], tt.sent)
 
 			out, err := f.usecase().Publish(t.Context(), PublishPublicationInput{
 				ProjectID: f.project.ID().String(), Scope: "all", Viewer: "link",
@@ -408,6 +417,41 @@ func TestPublicationUsecase_PublishAdoptsUpdates(t *testing.T) {
 		out.RequestCount != 1 {
 		t.Errorf("上げ済みの動画の依頼 = %+v（RequestCount %d）, want 前の依頼だけを run %s に移す・作るのは1本",
 			uploaded, out.RequestCount, out.RunID)
+	}
+}
+
+// TestPendingCount は、範囲に入る動画のうち、最後に反映した一覧に無いか、反映したときと内容の版か題が違う本数を数え、題は YouTube に
+// 送った形（「<」と「>」を全角にしたもの）で比べることを確かめる。
+func TestPendingCount(t *testing.T) {
+	t.Parallel()
+
+	same := video.Reconstruct(video.Record{ID: video.NewID(), Title: "chan<- と <-ch", ContentRevision: 2})
+	retitled := video.Reconstruct(video.Record{ID: video.NewID(), Title: "ctx", ContentRevision: 1})
+	fixed := video.Reconstruct(video.Record{ID: video.NewID(), Title: "select", ContentRevision: 3})
+	added := video.Reconstruct(video.Record{ID: video.NewID(), Title: "new", ContentRevision: 1})
+	published := []publication.PublishedVideo{
+		{VideoID: same.ID(), Title: "chan＜- と ＜-ch", ContentRevision: 2},
+		{VideoID: retitled.ID(), Title: "context", ContentRevision: 1},
+		{VideoID: fixed.ID(), Title: "select", ContentRevision: 2},
+	}
+
+	tests := []struct {
+		name    string
+		targets []*video.Video
+		want    int
+	}{
+		{name: "題を全角にした形で同じなら数えない", targets: []*video.Video{same}, want: 0},
+		{name: "題・内容の版が違うか、載っていなければ数える", targets: []*video.Video{same, retitled, fixed, added}, want: 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := pendingCount(tt.targets, published); got != tt.want {
+				t.Errorf("pendingCount() = %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -571,4 +615,12 @@ func checkUploadedUpdate(t *testing.T, f *publishFixture, out *PublishPublicatio
 		t.Errorf("依頼 = %s %+v（並び %d）, want YouTube の設定を変える %+v・待ちの最後",
 			r.Kind(), r.YouTubeChange(), r.QueuePosition(), want)
 	}
+}
+
+// withTitle は、u の YouTube に送った題を title にした写しを返す（空なら記録していない）。
+func withTitle(u *youtubeupload.YouTubeUpload, title string) *youtubeupload.YouTubeUpload {
+	rec := youtubeUploadRecord(u)
+	rec.Title = title
+
+	return youtubeupload.Reconstruct(rec)
 }

@@ -800,6 +800,8 @@ type YouTubeUploadRepository interface {
 	// UpdatePrivacy は、u の行の公開の設定と、それを変えた時刻を書き換える（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の4）。
 	// 行が無ければ youtubeupload.ErrNotFound を返す。
 	UpdatePrivacy(ctx context.Context, u *youtubeupload.YouTubeUpload) error
+	// UpdateTitle は、u の行の YouTube に送った題を書き換える。行が無ければ youtubeupload.ErrNotFound を返す。
+	UpdateTitle(ctx context.Context, u *youtubeupload.YouTubeUpload) error
 	// ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す
 	// （30日後の掃除で非公開にする動画を選ぶ）。
 	ListUnlistedByVideos(ctx context.Context, videoIDs []video.ID) ([]*youtubeupload.YouTubeUpload, error)

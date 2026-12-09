@@ -37,3 +37,7 @@ CREATE TABLE published_videos (
     reflected_at                INTEGER NOT NULL,
     PRIMARY KEY (project_id, video_id)
 ) STRICT;
+
+-- YouTube に最後に送った題（「<」と「>」を全角にしたもの）。上げたときと題を変え終えたときに書き、反映で今の題と比べて
+-- 題を変える依頼を作るのに使う。前から上げていた行は NULL（記録していない）。
+ALTER TABLE youtube_uploads ADD COLUMN title TEXT;

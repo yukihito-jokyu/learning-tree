@@ -297,10 +297,17 @@ func (w *PublicationWorker) reflect(
 
 	published := make([]publication.PublishedVideo, 0, len(entries))
 	for _, e := range entries {
+		// 最後に反映した題は YouTube に送った題にする（反映の前に題を変えても、次の反映で題を変える依頼を作るため。
+		// 人が決めた（2026-12-09、PR #253 の質問で答えた））。送った題を記録していなければ今の題を YouTube の形にする
+		sent := e.sentTitle
+		if sent == "" {
+			sent = youtubeupload.NewTitle(e.title)
+		}
+
 		published = append(published, publication.PublishedVideo{
 			VideoID:         e.video.ID(),
 			YouTubeVideoID:  e.youtubeVideoID,
-			Title:           e.title,
+			Title:           sent,
 			ContentRevision: e.contentRevision,
 			ReflectedAt:     now,
 		})
@@ -407,6 +414,7 @@ func runEntries(
 			video:           v,
 			youtubeVideoID:  u.ID(),
 			title:           v.Title(),
+			sentTitle:       u.Title(),
 			contentRevision: u.ContentRevision(),
 		})
 	}

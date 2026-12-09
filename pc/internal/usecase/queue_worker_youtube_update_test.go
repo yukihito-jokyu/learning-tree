@@ -30,6 +30,8 @@ func TestQueueWorker_drain_youtubeUpdate(t *testing.T) {
 		wantSent    []YouTubeVideoChange
 		wantPrivacy youtubeupload.Privacy
 		wantChanged time.Time
+		// wantTitle は記録した YouTube の題（空なら記録していない）
+		wantTitle string
 	}{
 		{
 			name:        "限定公開の動画を非公開にし、公開の設定と変えた時刻を記録して完了にする",
@@ -62,6 +64,7 @@ func TestQueueWorker_drain_youtubeUpdate(t *testing.T) {
 			wantState:   request.StateDone,
 			wantSent:    []YouTubeVideoChange{{ID: updatedID.String(), Title: "chan＜- と ＜-ch"}},
 			wantPrivacy: youtubeupload.PrivacyUnlisted, wantChanged: changedBefore,
+			wantTitle: "chan＜- と ＜-ch",
 		},
 		{
 			name:        "非公開にする依頼で YouTube に動画が無ければ、隠す動画が無いので記録を変えずに完了にする",
@@ -161,6 +164,7 @@ func TestQueueWorker_drain_youtubeUpdate(t *testing.T) {
 			}
 
 			checkYouTubePrivacy(t, run, tt.wantPrivacy, tt.wantChanged)
+			checkYouTubeTitle(t, run, tt.wantTitle)
 
 			// 設定を変え終えたら、題だけの変更か限定公開に戻した公開の処理の run が進むか、公開の処理役に見てもらう
 			if got, want := run.publisher.count > 0, tt.wantState == request.StateDone; got != want {
@@ -304,5 +308,14 @@ func checkYouTubePrivacy(t *testing.T, run *workerRun, wantPrivacy youtubeupload
 
 	if wanted := run.images.list(); len(wanted) != 0 {
 		t.Errorf("画面の画像を頼んだ = %v, want 頼まない", wanted)
+	}
+}
+
+// checkYouTubeTitle は、updatedID の行に記録した YouTube の題を確かめる（行が無ければ見ない）。
+func checkYouTubeTitle(t *testing.T, run *workerRun, want string) {
+	t.Helper()
+
+	if u, err := run.uploads.FindByID(t.Context(), updatedID); err == nil && u.Title() != want {
+		t.Errorf("記録した題 = %q, want %q", u.Title(), want)
 	}
 }

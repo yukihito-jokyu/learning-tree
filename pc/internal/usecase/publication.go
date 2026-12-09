@@ -381,17 +381,12 @@ func (uc *PublicationUsecase) youtubePlan(
 		return youtubePlan{}, fmt.Errorf("list youtube uploads: %w", err)
 	}
 
-	published, err := uc.records.Publications.ListPublishedVideos(ctx, id)
-	if err != nil {
-		return youtubePlan{}, fmt.Errorf("list published videos: %w", err)
-	}
-
 	open, err := uc.records.Requests.ListOpenByVideos(ctx, targetIDs)
 	if err != nil {
 		return youtubePlan{}, fmt.Errorf("list open requests: %w", err)
 	}
 
-	return youtubePlan{uploads: uploads, published: published, open: open}, nil
+	return youtubePlan{uploads: uploads, open: open}, nil
 }
 
 // output は、プロジェクト proj の公開 pub（まだ無ければ nil）を画面に出す形にする。cred は取り次ぎ役の資格情報で、無ければ nil。
@@ -475,7 +470,8 @@ func pendingCount(targets []*video.Video, published []publication.PublishedVideo
 
 	for _, v := range targets {
 		if !slices.ContainsFunc(published, func(p publication.PublishedVideo) bool {
-			return p.VideoID == v.ID() && p.ContentRevision == v.ContentRevision() && p.Title == v.Title()
+			return p.VideoID == v.ID() && p.ContentRevision == v.ContentRevision() &&
+				p.Title == youtubeupload.NewTitle(v.Title())
 		}) {
 			count++
 		}
@@ -490,11 +486,10 @@ func pageURLOf(cred *relaycredential.Credential, slug publication.Slug) string {
 }
 
 // youtubePlan は、載せる動画ごとに入れる YouTube の依頼を決めるのに使う記録。uploads はプロジェクトの動画ごとの今のアップロード、
-// published は最後に反映した動画の一覧、open は載せる動画の待ち・作成中・取り消し中・失敗の依頼。
+// open は載せる動画の待ち・作成中・取り消し中・失敗の依頼。
 type youtubePlan struct {
-	uploads   []*youtubeupload.YouTubeUpload
-	published []publication.PublishedVideo
-	open      []*request.Request
+	uploads []*youtubeupload.YouTubeUpload
+	open    []*request.Request
 }
 
 // request は、動画 v に入れる依頼を、待ちの並び position で作る。今の内容の版のアップロードが無ければ YouTube に上げる依頼を、
@@ -524,7 +519,7 @@ func (p youtubePlan) request(v *video.Video, position int64, now time.Time) (*re
 //     上げ直さずに限定公開に戻す（確かめ方 C022）。公開をやめると最後に反映した一覧が消え、その間に変えた題が分からないので、
 //     今の題もそろえる（人が決めた（2026-12-09、PR #253 の質問で答えた））。待ちか失敗の非公開にする依頼は cancelHides が
 //     先に取り消している。
-//   - 限定公開で、最後に反映した題と今の題が違えば、題だけを変える（公開の設計の7）。
+//   - 限定公開で、YouTube に送った題と今の題が違えば、題だけを変える（公開の設計の7）。
 func (p youtubePlan) change(v *video.Video, u *youtubeupload.YouTubeUpload) (request.YouTubeChange, bool) {
 	hiding := slices.ContainsFunc(p.open, func(r *request.Request) bool {
 		return hides(r, u) && (r.State() == request.StateRunning || r.State() == request.StateCanceling)
@@ -535,10 +530,9 @@ func (p youtubePlan) change(v *video.Video, u *youtubeupload.YouTubeUpload) (req
 		}, true
 	}
 
-	retitled := slices.ContainsFunc(p.published, func(pv publication.PublishedVideo) bool {
-		return pv.VideoID == v.ID() && pv.YouTubeVideoID == u.ID() && pv.Title != v.Title()
-	})
-	if retitled {
+	// YouTube に送った題と比べる（反映した題と比べると、反映の前に変えた題を見落とすため。人が決めた（2026-12-09、PR #253 の
+	// 質問で答えた））。送った題を記録していなければ変えない
+	if u.Title() != "" && u.Title() != youtubeupload.NewTitle(v.Title()) {
 		return request.YouTubeChange{YouTubeVideoID: u.ID(), Title: v.Title()}, true
 	}
 

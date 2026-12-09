@@ -67,8 +67,10 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 		return w.youtubeUpdateFailed(ctx, r, err)
 	}
 
+	retitled := change.Title != ""
+
 	if privacy == "" {
-		return outcome{kind: outcomeDone}
+		return outcome{kind: outcomeDone, retitled: retitled}
 	}
 
 	parsed, err := youtubeupload.ParsePrivacy(privacy)
@@ -76,7 +78,7 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 		return failed("YouTubeが返した公開の設定が読めない: " + privacy)
 	}
 
-	return outcome{kind: outcomeDone, privacy: parsed}
+	return outcome{kind: outcomeDone, privacy: parsed, retitled: retitled}
 }
 
 // hideSkipped は、非公開にする依頼の誤り err が、隠さずに完了にしてよいもの（動画が無い、持ち主でない）なら、ログの文を返す。
@@ -111,7 +113,7 @@ func (w *QueueWorker) youtubeUpdateFailed(ctx context.Context, r *request.Reques
 // settleYouTubeUpdate は、設定を変え終えた依頼を、公開の設定を記録してから完了にする（設計書の「YouTubeの設定を変える」の
 // 応答と状態の対応の「privacyとprivacy_changed_atを保存する」）。題だけを変えたときと、YouTube に動画が無かったときは記録を変えない。
 func (w *QueueWorker) settleYouTubeUpdate(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
-	if err := w.recordYouTubePrivacy(ctx, r, o, now); err != nil {
+	if err := w.recordYouTubeChange(ctx, r, o, now); err != nil {
 		return err
 	}
 
@@ -127,17 +129,31 @@ func (w *QueueWorker) settleYouTubeUpdate(ctx context.Context, r *request.Reques
 	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, message)
 }
 
-// recordYouTubePrivacy は、YouTube が返した変えた後の公開の設定 o.privacy を youtube_uploads に記録する。取り消しより先に
-// 変え終えていたときも、YouTube と記録が食い違わないよう記録する。呼び手のトランザクションの中で呼ぶ。設定を変える依頼で
-// なければ、または公開の設定を受け取っていなければ何もしない。
-func (w *QueueWorker) recordYouTubePrivacy(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
-	if r.Kind() != request.KindYouTubeUpdate || o.privacy == "" {
+// recordYouTubeChange は、YouTube が返した変えた後の公開の設定 o.privacy と、変え終えた題を youtube_uploads に記録する。
+// 取り消しより先に変え終えていたときも、YouTube と記録が食い違わないよう記録する。呼び手のトランザクションの中で呼ぶ。
+// 設定を変える依頼でなければ、または公開の設定も題も変え終えていなければ何もしない。
+func (w *QueueWorker) recordYouTubeChange(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	if r.Kind() != request.KindYouTubeUpdate || (o.privacy == "" && !o.retitled) {
 		return nil
 	}
 
 	u, err := w.records.YouTubeUploads.FindByID(ctx, r.YouTubeChange().YouTubeVideoID)
 	if err != nil {
 		return fmt.Errorf("find youtube upload: %w", err)
+	}
+
+	if o.retitled {
+		if err = u.ChangeTitle(r.YouTubeChange().Title); err != nil {
+			return err
+		}
+
+		if err = w.records.YouTubeUploads.UpdateTitle(ctx, u); err != nil {
+			return fmt.Errorf("update youtube title: %w", err)
+		}
+	}
+
+	if o.privacy == "" {
+		return nil
 	}
 
 	if err = u.ChangePrivacy(o.privacy, now); err != nil {

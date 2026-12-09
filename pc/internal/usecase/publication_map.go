@@ -46,9 +46,11 @@ func (t *PublicMapTurn) Exclusive(fn func() error) error {
 
 // mapEntry は、公開の情報に載せる動画1本と、載せる YouTube の動画・題・内容の版。
 type mapEntry struct {
-	video           *video.Video
-	youtubeVideoID  youtubeupload.ID
+	video          *video.Video
+	youtubeVideoID youtubeupload.ID
+	// title は公開ページに出す題、sentTitle は YouTube に送った題（最後に反映した題として記録する。記録していなければ空）
 	title           string
+	sentTitle       string
 	contentRevision int64
 }
 

@@ -405,6 +405,13 @@ func (w *QueueWorker) recordYouTubeUpload(ctx context.Context, r *request.Reques
 		return fmt.Errorf("new youtube upload: %w", err)
 	}
 
+	// YouTube に送った題を記録する（反映で今の題と比べて、題を変える依頼を作るため）
+	if o.title != "" {
+		if err = u.ChangeTitle(youtubeupload.NewTitle(o.title)); err != nil {
+			return fmt.Errorf("record youtube title: %w", err)
+		}
+	}
+
 	if err = w.records.YouTubeUploads.Create(ctx, u); err != nil {
 		return fmt.Errorf("record youtube upload: %w", err)
 	}

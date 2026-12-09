@@ -148,6 +148,8 @@ type outcome struct {
 	contentRevision int64
 	// privacy は、YouTube の設定を変える依頼で、YouTube が返した変えた後の公開の設定。題だけを変えたときは空
 	privacy youtubeupload.Privacy
+	// retitled は、YouTube の設定を変える依頼で、題を変え終えたか
+	retitled bool
 	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
 	narration *voice.Selection
 }
@@ -1046,7 +1048,7 @@ func (w *QueueWorker) settleOrCancel(
 	}
 
 	// 取り消しより先に YouTube の設定を変え終えていたら、記録も変える（YouTube と記録が食い違わないように）
-	if err := w.recordYouTubePrivacy(ctx, r, o, now); err != nil {
+	if err := w.recordYouTubeChange(ctx, r, o, now); err != nil {
 		return o, "", err
 	}
 

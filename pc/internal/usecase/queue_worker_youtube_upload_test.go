@@ -310,6 +310,10 @@ func (tt uploadCase) check(t *testing.T, run *workerRun, r *request.Request) {
 		t.Errorf("youtube_uploads = %v, want %v", rows, tt.wantRows)
 	}
 
+	if tt.wantState == request.StateDone {
+		checkSentTitle(t, run, wantID)
+	}
+
 	wantDesc := tt.wantDescription
 	if wantDesc == "" {
 		wantDesc = "線形代数\n\nVOICEVOX:春日部つむぎ"
@@ -498,4 +502,13 @@ func publishWith(run *workerRun, cred *relaycredential.Credential) {
 		Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-1",
 	})}
 	run.relay.current = cred
+}
+
+// checkSentTitle は、上げ終えた id の行に、YouTube に送った題を記録したことを確かめる（反映で今の題と比べるため）。
+func checkSentTitle(t *testing.T, run *workerRun, id youtubeupload.ID) {
+	t.Helper()
+
+	if u, err := run.uploads.FindByID(t.Context(), id); err != nil || u.Title() != "chan＜- と ＜-ch" {
+		t.Errorf("記録した題 = %+v, %v, want 送った題", u, err)
+	}
 }

@@ -204,6 +204,36 @@ func TestPublicationWorker_AdvanceAllHides(t *testing.T) {
 	}
 }
 
+// TestPublicationWorker_AdvanceAllSentTitle は、run の依頼が完了してから反映するまでに題を変えても、最後に反映した題には YouTube に
+// 送った題を記録し、公開ページには今の題を出すことを確かめる（次の反映で題を変える依頼を作るため。見直しの指摘4、C055）。
+func TestPublicationWorker_AdvanceAllSentTitle(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	f.publications.pubs = []*publication.Publication{inProgress(f.project.ID(), "run-1")}
+	f.uploads.uploads[0] = withTitle(f.uploads.uploads[0], "select")
+	f.videos.videos[1] = video.Reconstruct(video.Record{
+		ID: f.uploaded.ID(), ProjectID: f.project.ID(), Title: "select と case", State: video.StateReady,
+		ContentRevision: 2, DurationMs: 30_000,
+	})
+
+	maps := &fakePublicMapClient{}
+	w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
+
+	if err := w.AdvanceAll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	published := f.publications.published[f.project.ID()]
+	if len(published) != 1 || published[0].Title != "select" {
+		t.Errorf("最後に反映した一覧 = %+v, want 送った題「select」", published)
+	}
+
+	if len(maps.maps) != 1 || maps.maps[0].Videos[0].Title != "select と case" {
+		t.Errorf("公開の情報 = %+v, want 今の題を出す", maps.maps)
+	}
+}
+
 func newTestPublicationWorker(
 	f *publishFixture,
 	maps *fakePublicMapClient,

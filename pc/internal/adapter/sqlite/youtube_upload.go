@@ -47,8 +47,9 @@ func (r *YouTubeUploadRepository) Create(ctx context.Context, u *youtubeupload.Y
 			privacy,
 			current,
 			uploaded_at,
-			privacy_changed_at
-		) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+			privacy_changed_at,
+			title
+		) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
 		ON CONFLICT (youtube_video_id) DO UPDATE SET
 			current = 1
 	`
@@ -67,6 +68,7 @@ func (r *YouTubeUploadRepository) Create(ctx context.Context, u *youtubeupload.Y
 		string(u.Privacy()),
 		u.UploadedAt().UnixMilli(),
 		nullMilli(u.PrivacyChangedAt()),
+		nullIfEmpty(u.Title()),
 	)
 	if err != nil {
 		return fmt.Errorf("insert youtube upload: %w", err)
@@ -88,7 +90,8 @@ func (r *YouTubeUploadRepository) ListCurrentByProject(
 			privacy,
 			current,
 			uploaded_at,
-			privacy_changed_at
+			privacy_changed_at,
+			title
 		FROM youtube_uploads
 		WHERE project_id = ?
 			AND current = 1
@@ -119,7 +122,8 @@ func (r *YouTubeUploadRepository) FindByID(
 			privacy,
 			current,
 			uploaded_at,
-			privacy_changed_at
+			privacy_changed_at,
+			title
 		FROM youtube_uploads
 		WHERE youtube_video_id = ?
 	`
@@ -167,6 +171,32 @@ func (r *YouTubeUploadRepository) UpdatePrivacy(ctx context.Context, u *youtubeu
 	return nil
 }
 
+// UpdateTitle は、u の行の YouTube に送った題を書き換える。行が無ければ youtubeupload.ErrNotFound を返す。
+func (r *YouTubeUploadRepository) UpdateTitle(ctx context.Context, u *youtubeupload.YouTubeUpload) error {
+	const q = `
+		UPDATE youtube_uploads
+		SET
+			title = ?
+		WHERE youtube_video_id = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q, nullIfEmpty(u.Title()), u.ID().String())
+	if err != nil {
+		return fmt.Errorf("update youtube title: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("youtube title rows affected: %w", err)
+	}
+
+	if n == 0 {
+		return youtubeupload.ErrNotFound
+	}
+
+	return nil
+}
+
 // ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す。
 func (r *YouTubeUploadRepository) ListUnlistedByVideos(
 	ctx context.Context, videoIDs []video.ID,
@@ -195,7 +225,8 @@ func (r *YouTubeUploadRepository) ListUnlistedByVideos(
 			privacy,
 			current,
 			uploaded_at,
-			privacy_changed_at
+			privacy_changed_at,
+			title
 		FROM youtube_uploads
 		WHERE privacy = 'unlisted'
 			AND video_id IN (
@@ -221,9 +252,12 @@ func scanYouTubeUpload(row scanner) (*youtubeupload.YouTubeUpload, error) {
 		id, videoID, projectID, privacy      string
 		contentRevision, current, uploadedAt int64
 		privacyChangedAt                     sql.Null[int64]
+		title                                sql.Null[string]
 	)
 
-	err := row.Scan(&id, &videoID, &projectID, &contentRevision, &privacy, &current, &uploadedAt, &privacyChangedAt)
+	err := row.Scan(
+		&id, &videoID, &projectID, &contentRevision, &privacy, &current, &uploadedAt, &privacyChangedAt, &title,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("scan youtube upload: %w", err)
 	}
@@ -237,5 +271,6 @@ func scanYouTubeUpload(row scanner) (*youtubeupload.YouTubeUpload, error) {
 		Current:          current == 1,
 		UploadedAt:       time.UnixMilli(uploadedAt).UTC(),
 		PrivacyChangedAt: fromNullMilli(privacyChangedAt),
+		Title:            title.V,
 	}), nil
 }

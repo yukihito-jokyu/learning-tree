@@ -32,6 +32,29 @@ func (r *fakeYouTubeUploadRepository) FindByID(
 	return nil, youtubeupload.ErrNotFound
 }
 
+func (r *fakeYouTubeUploadRepository) UpdateTitle(_ context.Context, u *youtubeupload.YouTubeUpload) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, cur := range r.uploads {
+		if cur.ID() != u.ID() {
+			continue
+		}
+
+		rec := youtubeUploadRecord(cur)
+		rec.Title = u.Title()
+		r.uploads[i] = youtubeupload.Reconstruct(rec)
+
+		return nil
+	}
+
+	return youtubeupload.ErrNotFound
+}
+
 func (r *fakeYouTubeUploadRepository) UpdatePrivacy(_ context.Context, u *youtubeupload.YouTubeUpload) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

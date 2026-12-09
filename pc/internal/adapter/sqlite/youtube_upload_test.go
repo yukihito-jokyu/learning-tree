@@ -223,6 +223,45 @@ func TestRequestRepository_youtubeUpload(t *testing.T) {
 	}
 }
 
+// YouTube に送った題を、上げたときに記録し、題を変え終えたら書き換えて読めることを確かめる（PR #253 の見直しの指摘4）。
+func TestYouTubeUploadRepository_UpdateTitle(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	v := readyVideo(t, db, base)
+	repo := NewYouTubeUploadRepository(db)
+
+	u, err := youtubeupload.New("titled", v.ID(), v.ProjectID(), 1, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = errors.Join(u.ChangeTitle("chan＜- と ＜-ch"), repo.Create(t.Context(), u)); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	if got, findErr := repo.FindByID(t.Context(), "titled"); findErr != nil || got.Title() != "chan＜- と ＜-ch" {
+		t.Fatalf("FindByID() = %+v, %v, want 上げたときの題", got, findErr)
+	}
+
+	if err = errors.Join(u.ChangeTitle("select"), repo.UpdateTitle(t.Context(), u)); err != nil {
+		t.Fatalf("UpdateTitle() error = %v", err)
+	}
+
+	current, err := repo.ListCurrentByProject(t.Context(), v.ProjectID())
+	if err != nil || len(current) != 1 || current[0].Title() != "select" {
+		t.Fatalf("ListCurrentByProject() = %+v, %v, want 変えた題", current, err)
+	}
+
+	missing := youtubeupload.Reconstruct(youtubeupload.Record{ID: "missing", Title: "x"})
+	if err = repo.UpdateTitle(t.Context(), missing); !errors.Is(err, youtubeupload.ErrNotFound) {
+		t.Errorf("UpdateTitle(無い行) error = %v, want ErrNotFound", err)
+	}
+}
+
 // startOrFatal は、依頼を取り出して作成中にし、保存する。
 func startOrFatal(t *testing.T, repo *RequestRepository, r *request.Request, now time.Time) {
 	t.Helper()

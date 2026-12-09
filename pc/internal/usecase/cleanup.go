@@ -283,10 +283,17 @@ func keptEntries(kept []publication.PublishedVideo, videos []*video.Video) []map
 	for _, pv := range kept {
 		i := slices.IndexFunc(videos, func(v *video.Video) bool { return v.ID() == pv.VideoID })
 
+		// 最後に反映した題は YouTube に送った形（「<」と「>」が全角）なので、今の題が同じ題なら今の題の形で出す
+		title := pv.Title
+		if youtubeupload.NewTitle(videos[i].Title()) == pv.Title {
+			title = videos[i].Title()
+		}
+
 		entries = append(entries, mapEntry{
 			video:           videos[i],
 			youtubeVideoID:  pv.YouTubeVideoID,
-			title:           pv.Title,
+			title:           title,
+			sentTitle:       pv.Title,
 			contentRevision: pv.ContentRevision,
 		})
 	}
