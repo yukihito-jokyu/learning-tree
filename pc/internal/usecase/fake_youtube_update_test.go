@@ -95,15 +95,24 @@ func (r *fakeYouTubeUploadRepository) privacyOf(id youtubeupload.ID) (youtubeupl
 }
 
 // fakeYouTubeUpdateClient は、YouTube の設定を変える fake。privacy か err を返し、送った値を changes に順に残す。
-// privacy が空なら、送った公開の設定をそのまま返す（題だけなら空）。
+// privacy が空なら、送った公開の設定をそのまま返す（題だけなら空）。hook を設定すると、答える前に呼ぶ（送る間に取り消すテストに使う）。
 type fakeYouTubeUpdateClient struct {
 	mu      sync.Mutex
 	privacy string
 	err     error
+	hook    func()
 	changes []YouTubeVideoChange
 }
 
 func (c *fakeYouTubeUpdateClient) UpdateVideo(_ context.Context, _ string, change YouTubeVideoChange) (string, error) {
+	c.mu.Lock()
+	hook := c.hook
+	c.mu.Unlock()
+
+	if hook != nil {
+		hook()
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

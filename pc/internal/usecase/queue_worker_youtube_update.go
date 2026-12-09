@@ -95,30 +95,44 @@ func (w *QueueWorker) youtubeUpdateFailed(ctx context.Context, r *request.Reques
 // settleYouTubeUpdate は、設定を変え終えた依頼を、公開の設定を記録してから完了にする（設計書の「YouTubeの設定を変える」の
 // 応答と状態の対応の「privacyとprivacy_changed_atを保存する」）。題だけを変えたときと、YouTube に動画が無かったときは記録を変えない。
 func (w *QueueWorker) settleYouTubeUpdate(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
-	message := "YouTubeの題を変えた"
-
-	if o.privacy != "" {
-		u, err := w.records.YouTubeUploads.FindByID(ctx, r.YouTubeChange().YouTubeVideoID)
-		if err != nil {
-			return fmt.Errorf("find youtube upload: %w", err)
-		}
-
-		if err = u.ChangePrivacy(o.privacy, now); err != nil {
-			return err
-		}
-
-		if err = w.records.YouTubeUploads.UpdatePrivacy(ctx, u); err != nil {
-			return fmt.Errorf("update youtube privacy: %w", err)
-		}
-
-		message = "YouTubeの公開の設定を変えた: " + string(o.privacy)
+	if err := w.recordYouTubePrivacy(ctx, r, o, now); err != nil {
+		return err
 	}
 
 	if err := r.Complete(now); err != nil {
 		return err
 	}
 
+	message := "YouTubeの題を変えた"
+	if o.privacy != "" {
+		message = "YouTubeの公開の設定を変えた: " + string(o.privacy)
+	}
+
 	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, message)
+}
+
+// recordYouTubePrivacy は、YouTube が返した変えた後の公開の設定 o.privacy を youtube_uploads に記録する。取り消しより先に
+// 変え終えていたときも、YouTube と記録が食い違わないよう記録する。呼び手のトランザクションの中で呼ぶ。設定を変える依頼で
+// なければ、または公開の設定を受け取っていなければ何もしない。
+func (w *QueueWorker) recordYouTubePrivacy(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	if r.Kind() != request.KindYouTubeUpdate || o.privacy == "" {
+		return nil
+	}
+
+	u, err := w.records.YouTubeUploads.FindByID(ctx, r.YouTubeChange().YouTubeVideoID)
+	if err != nil {
+		return fmt.Errorf("find youtube upload: %w", err)
+	}
+
+	if err = u.ChangePrivacy(o.privacy, now); err != nil {
+		return err
+	}
+
+	if err = w.records.YouTubeUploads.UpdatePrivacy(ctx, u); err != nil {
+		return fmt.Errorf("update youtube privacy: %w", err)
+	}
+
+	return nil
 }
 
 // hideCanceledUpload は、取り消しより先に上げ終えた動画 o.youtubeVideoID を非公開にする依頼を、待ちの最後に入れる

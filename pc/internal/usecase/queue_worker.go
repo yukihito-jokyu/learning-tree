@@ -1038,6 +1038,11 @@ func (w *QueueWorker) settleOrCancel(
 		return o, "", err
 	}
 
+	// 取り消しより先に YouTube の設定を変え終えていたら、記録も変える（YouTube と記録が食い違わないように）
+	if err := w.recordYouTubePrivacy(ctx, r, o, now); err != nil {
+		return o, "", err
+	}
+
 	folder, err := w.finishCancel(ctx, r, now)
 
 	return outcome{kind: outcomeCanceled}, folder, err

@@ -219,6 +219,25 @@ func TestQueueWorker_drain_youtubeUploadCanceledHideFailed(t *testing.T) {
 	}
 }
 
+// 設定を変える間に取り消しても、YouTube で変え終えていれば、取り消し済みにして公開の設定は記録する（YouTube と食い違わないように）。
+func TestQueueWorker_drain_youtubeUpdateCanceled(t *testing.T) {
+	t.Parallel()
+
+	changedBefore := workerNow.Add(-time.Hour)
+	run, r := newUpdateRun(
+		t, youtubeupload.PrivacyUnlisted, request.YouTubeChange{Privacy: youtubeupload.PrivacyPrivate}, changedBefore,
+	)
+	run.update.hook = func() { cancelWhileRunning(t, run, r.ID()) }
+
+	run.w.drain(t.Context())
+
+	if got := run.requests.get(r.ID()); got.State() != request.StateCanceled {
+		t.Fatalf("依頼の状態 = %q, want canceled", got.State())
+	}
+
+	checkYouTubePrivacy(t, run, youtubeupload.PrivacyPrivate, workerNow)
+}
+
 // newUpdateRun は、YouTube の動画 updatedID の行（公開の設定 from。空なら行を置かない）と、その設定を change に変える待ちの依頼を
 // 置いた処理役を作る。依頼は、30日後の掃除が作ったものと同じく動画を持たない。
 func newUpdateRun(
