@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -203,6 +204,8 @@ func TestVideoRepository_MarkReady(t *testing.T) {
 		t.Fatalf("FindByID() error = %v", err)
 	}
 
+	v.NarrateWith(voice.FromSettings("voicevox:8", ""))
+
 	if err = v.MarkReady(183000, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -222,9 +225,9 @@ func TestVideoRepository_MarkReady(t *testing.T) {
 
 	if got.State() != video.StateReady || got.DurationMs() != 183000 || got.Revision() != 1 ||
 		got.ContentRevision() != 1 || !got.UpdatedAt().Equal(now.Add(time.Hour)) ||
-		got.FolderName() != f.video.FolderName() {
-		t.Errorf("読み直した動画 = %s %d 版 %d 内容の版 %d %v %s",
-			got.State(), got.DurationMs(), got.Revision(), got.ContentRevision(), got.UpdatedAt(), got.FolderName())
+		got.FolderName() != f.video.FolderName() || got.Voice() != "voicevox:8" {
+		t.Errorf("読み直した動画 = %s %d 版 %d 内容の版 %d %v %s %s", got.State(), got.DurationMs(), got.Revision(),
+			got.ContentRevision(), got.UpdatedAt(), got.FolderName(), got.Voice())
 	}
 
 	if _, err := repo.FindByID(t.Context(), video.NewID()); !errors.Is(err, video.ErrNotFound) {

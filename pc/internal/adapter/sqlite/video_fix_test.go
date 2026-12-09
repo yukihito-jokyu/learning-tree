@@ -3,9 +3,11 @@ package sqlite
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -20,7 +22,7 @@ func TestVideoRepository_UpdateContent(t *testing.T) {
 		savedVersion int64 // 保存してある版。読んだ版（1）と違えば別の変更が先に保存されたことになる
 		wantErr      error
 	}{
-		{name: "内容の版・長さ・版・時刻を書き換える", savedVersion: 1},
+		{name: "内容の版・長さ・ナレーションの声・版・時刻を書き換える", savedVersion: 1},
 		{name: "保存してある版が違えば ErrRevisionConflict で変えない", savedVersion: 2, wantErr: usecase.ErrRevisionConflict},
 	}
 
@@ -32,6 +34,8 @@ func TestVideoRepository_UpdateContent(t *testing.T) {
 			execOrFatal(t, s.db, `UPDATE videos SET content_revision = 1 WHERE id = ?`, s.oldParent.String())
 
 			v := s.find(t, s.oldParent)
+			v.NarrateWith(voice.FromSettings("voicevox:3", ""))
+
 			if _, err := v.MarkVoiceRemade(61000, now); err != nil {
 				t.Fatal(err)
 			}
@@ -44,14 +48,20 @@ func TestVideoRepository_UpdateContent(t *testing.T) {
 
 			got := s.find(t, s.oldParent)
 
-			want := [4]int64{2, 61000, 2, now.UnixMilli()}
+			want := fmt.Sprint(2, 61000, 2, now.UnixMilli(), "voicevox:3")
 			if tt.wantErr != nil {
-				want = [4]int64{1, 60000, tt.savedVersion, base.UnixMilli()}
+				want = fmt.Sprint(1, 60000, tt.savedVersion, base.UnixMilli(), "")
 			}
 
-			have := [4]int64{got.ContentRevision(), got.DurationMs(), got.Revision(), got.UpdatedAt().UnixMilli()}
+			have := fmt.Sprint(
+				got.ContentRevision(),
+				got.DurationMs(),
+				got.Revision(),
+				got.UpdatedAt().UnixMilli(),
+				got.Voice(),
+			)
 			if have != want {
-				t.Errorf("保存した動画 = %v, want %v", have, want)
+				t.Errorf("保存した動画（内容の版・長さ・版・時刻・声） = %s, want %s", have, want)
 			}
 		})
 	}

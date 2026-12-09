@@ -24,7 +24,8 @@ var parseKinds = map[string]Kind{
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画・派生・書き出し・画面での手直しの反映・指示での手直しだけ。ほかの種類は、それを作る issue で足す。
+// 依頼の種類。今作れるのは元の動画・派生・書き出し・YouTube に上げる・画面での手直しの反映・指示での手直しだけ。
+// ほかの種類は、それを作る issue で足す。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
@@ -32,6 +33,9 @@ const (
 	KindDeriveCreate Kind = "derive_create"
 	// KindExport は、完了の動画を MP4 と PowerPoint の一方か両方に書き出す（設計書の「MP4とPowerPointに書き出す」）。作成の AI を通さない。
 	KindExport Kind = "export"
+	// KindYouTubeUpload は、完了の動画を MP4 にして YouTube に限定公開で上げる（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」）。
+	// 作成の AI を通さない。依頼は公開の処理（「公開する・反映する・公開をやめる」）が作る。
+	KindYouTubeUpload Kind = "youtube_upload"
 	// KindApplyFix は、画面での手直しでナレーションの文を直した動画の、声と時間の情報を作り直す
 	// （設計書の「動画の中身を手直しする」の4の「画面での手直しの反映の依頼」）。作成の AI を通さない。
 	KindApplyFix Kind = "apply_fix"
@@ -96,13 +100,15 @@ type Request struct {
 	createdAt     time.Time
 	startedAt     time.Time
 	finishedAt    time.Time
+	// upload は YouTube に上げる依頼の送信先の場所と上げた動画の ID（Record の Upload）
+	upload Upload
 }
 
 // Record は、保存した依頼の1行の値。Reconstruct に渡す。
 // 作成の AI・モデル・テンプレート・動画・指示文・失敗の要約・始めた時刻・終えた時刻は、無いときは空（ゼロの値）にする。
 // モデルの空は「指定しない」（requests.model の NULL）。
 // Formats は書き出しの形式（requests.params_json の formats）、Outputs は書き出したファイルの場所（requests.result_json の outputs）で、
-// 書き出しでない依頼は空にする。
+// 書き出しでない依頼は空にする。Upload は YouTube に上げる依頼の送信先の場所と上げた動画の ID で、ほかの依頼は空にする。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -115,6 +121,7 @@ type Record struct {
 	Instruction   string
 	Formats       []Format
 	Outputs       []string
+	Upload        Upload
 	State         State
 	QueuePosition int64
 	Revision      int64
@@ -225,6 +232,7 @@ func Reconstruct(r Record) *Request {
 		instruction:   r.Instruction,
 		formats:       slices.Clone(r.Formats),
 		outputs:       slices.Clone(r.Outputs),
+		upload:        r.Upload,
 		state:         r.State,
 		queuePosition: r.QueuePosition,
 		revision:      r.Revision,

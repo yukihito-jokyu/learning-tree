@@ -14,6 +14,7 @@ var (
 	ErrInvalidDirection    = errors.New("request: invalid direction")
 	ErrInvalidInstruction  = errors.New("request: invalid instruction")
 	ErrInvalidFormats      = errors.New("request: invalid formats")
+	ErrInvalidUploadFile   = errors.New("request: invalid upload file")
 	ErrNotFound            = errors.New("request: not found")
 	ErrInvalidTransition   = errors.New("request: invalid transition")
 )

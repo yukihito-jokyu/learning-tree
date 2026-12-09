@@ -27,6 +27,7 @@ const root: VideoResponse = {
   startImage: null,
   cutImage: null,
   contentRevision: 1,
+  embedUrl: null,
 };
 
 type BranchHandlers = Pick<Parameters<typeof ProjectBandMap>[0], "onToggleBranch" | "onCollapseAll" | "branchError">;

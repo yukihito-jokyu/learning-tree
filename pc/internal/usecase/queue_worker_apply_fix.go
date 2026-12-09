@@ -66,7 +66,11 @@ func (w *QueueWorker) runApplyFix(ctx context.Context, r *request.Request) outco
 
 	w.logQuietly(ctx, r.ID(), requestlog.LevelInfo, narrationText(res.made, res.scenes, ""))
 
-	return w.inspectFixed(ctx, r.ID(), folder)
+	o := w.inspectFixed(ctx, r.ID(), folder)
+	// 作り直した声を、完了にするときに動画へ記録する（videos.voice）
+	o.narration = &sel
+
+	return o
 }
 
 // inspectFixed は、作り直したデッキを検査して長さを読む。検査のエラーが残れば失敗にする（設計書の確認条件の
@@ -118,6 +122,10 @@ func (w *QueueWorker) settleFixed(ctx context.Context, r *request.Request, o out
 	mark, message := v.MarkVoiceRemade, "声を作り直した"
 	if r.Kind() == request.KindInstructFix {
 		mark, message = v.MarkInstructFixed, "手直しした"
+	}
+
+	if o.narration != nil {
+		v.NarrateWith(*o.narration)
 	}
 
 	changed, err := mark(o.durationMs, now)

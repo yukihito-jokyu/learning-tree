@@ -12,9 +12,12 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 const (
@@ -62,6 +65,10 @@ type QueueWorkerRecords struct {
 	QueueControl QueueControlRepository
 	Logs         RequestLogRepository
 	Fixes        VideoFixRepository
+	// Params は、YouTube に上げる依頼の送信先の場所を、本体を送る前に記録するのに使う
+	Params RequestParamsRepository
+	// YouTubeUploads は、上げ終えた動画を記録するのに使う
+	YouTubeUploads YouTubeUploadRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -75,6 +82,10 @@ type QueueWorkerClients struct {
 	Decks  MotionDeckClient
 	TTS    LocalTTSClient
 	Files  VideoFileClient
+	// YouTube と Credentials は YouTube に上げるのに、Voicevox は説明文の VOICEVOX の話者の表記を作るのに使う
+	YouTube     YouTubeUploadClient
+	Credentials YouTubeCredentialFinder
+	Voicevox    VoicevoxClient
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -122,6 +133,11 @@ type outcome struct {
 	resetAt    time.Time
 	outputs    []string
 	title      string
+	// youtubeVideoID と contentRevision は、YouTube に上げ終えた動画の ID と、上げた MP4 の内容の版
+	youtubeVideoID  youtubeupload.ID
+	contentRevision int64
+	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
+	narration *voice.Selection
 }
 
 type outcomeKind int
@@ -578,6 +594,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = w.runAgent(runCtx, ctx.Done(), r)
 	case request.KindExport:
 		o = w.runExport(runCtx, r)
+	case request.KindYouTubeUpload:
+		o = w.runYouTubeUpload(runCtx, r)
 	case request.KindApplyFix:
 		o = w.runApplyFix(runCtx, r)
 	case request.KindInstructFix:
@@ -891,10 +909,10 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	return nil
 }
 
-// wantImages は、動画の中身を作り終えたら（書き出しのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
+// wantImages は、動画の中身を作り終えたら（書き出しと YouTube に上げるのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
 // （人が決めた（2026-12-08、PR #221 の質問で答えた））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
 func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID string) {
-	if o.kind == outcomeDone && claimed.Kind() != request.KindExport {
+	if o.kind == outcomeDone && claimed.Kind() != request.KindExport && claimed.Kind() != request.KindYouTubeUpload {
 		w.clients.Images.WantImages(projectID)
 	}
 }
@@ -906,32 +924,14 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 		switch r.Kind() {
 		case request.KindExport:
 			return w.settleExport(ctx, r, o, now)
+		case request.KindYouTubeUpload:
+			return w.settleYouTubeUpload(ctx, r, o, now)
 		case request.KindApplyFix, request.KindInstructFix:
 			return w.settleFixed(ctx, r, o, now)
 		case request.KindRootCreate, request.KindDeriveCreate:
 		}
 
-		v, err := w.records.Videos.FindByID(ctx, r.VideoID())
-		if err != nil {
-			return fmt.Errorf("find video: %w", err)
-		}
-
-		// 派生は、学習者がまだ題を変えていなければ、作成の AI がデッキに書いた題にする（設計書の「用語と時刻から派生の作成を頼む」の4）
-		v.AdoptDeckTitle(o.deckTitle)
-
-		if err := v.MarkReady(o.durationMs, now); err != nil {
-			return err
-		}
-
-		if err := w.records.Videos.MarkReady(ctx, v); err != nil {
-			return fmt.Errorf("mark video ready: %w", err)
-		}
-
-		if err := r.Complete(now); err != nil {
-			return err
-		}
-
-		return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "完了した")
+		return w.settleCreated(ctx, r, o, now)
 
 	case outcomePostponed:
 		if err := r.Postpone(); err != nil {
@@ -951,6 +951,55 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 	return w.appendLog(ctx, r.ID(), requestlog.LevelError, o.summary)
 }
 
+// settleCreated は、元の動画か派生の作成を終えた依頼を完了にし、動画を完了にする。作った声も動画に記録する。
+func (w *QueueWorker) settleCreated(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+	if err != nil {
+		return fmt.Errorf("find video: %w", err)
+	}
+
+	// 派生は、学習者がまだ題を変えていなければ、作成の AI がデッキに書いた題にする（設計書の「用語と時刻から派生の作成を頼む」の4）
+	v.AdoptDeckTitle(o.deckTitle)
+
+	// 作った声（設計書の遷移「running → done」の videos.voice）。作成の AI は deck_voice でプロジェクトの声を使うので、
+	// 完了にする時のプロジェクトの声を記録する
+	sel, err := w.projectVoice(ctx, r.ProjectID())
+	if err != nil {
+		return err
+	}
+
+	v.NarrateWith(sel)
+
+	if err := v.MarkReady(o.durationMs, now); err != nil {
+		return err
+	}
+
+	if err := w.records.Videos.MarkReady(ctx, v); err != nil {
+		return fmt.Errorf("mark video ready: %w", err)
+	}
+
+	if err := r.Complete(now); err != nil {
+		return err
+	}
+
+	return w.appendLog(ctx, r.ID(), requestlog.LevelInfo, "完了した")
+}
+
+// projectVoice は、プロジェクトの声の参照と VOICEVOX ENGINE の場所から、ナレーションを作る声を決める（deck_voice と同じ）。
+func (w *QueueWorker) projectVoice(ctx context.Context, projectID project.ID) (voice.Selection, error) {
+	p, err := w.records.Projects.FindByID(ctx, projectID)
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("find project: %w", err)
+	}
+
+	settings, err := w.records.Settings.List(ctx)
+	if err != nil {
+		return voice.Selection{}, fmt.Errorf("list app settings: %w", err)
+	}
+
+	return voice.FromSettings(p.Voice(), findSetting(settings, appsetting.KeyVoicevoxURL)), nil
+}
+
 // settleOrCancel は、取り消し中なら結果にかかわらず取り消し済みにして、取り消しの結果と作りかけのフォルダを返す。
 // 取り消し中でなければ、結果に応じて次の状態にし（settle）、結果をそのまま返す。
 func (w *QueueWorker) settleOrCancel(
@@ -961,6 +1010,12 @@ func (w *QueueWorker) settleOrCancel(
 ) (outcome, string, error) {
 	if r.State() != request.StateCanceling {
 		return o, "", w.settle(ctx, r, o, now)
+	}
+
+	// 取り消しより先に YouTube に上げ終えていたら、取り消しを優先しつつ、上がった動画は記録する（公開の設計の
+	// 「YouTubeに動画を上げる」の canceling → canceled の success）
+	if err := w.recordYouTubeUpload(ctx, r, o, now); err != nil {
+		return o, "", err
 	}
 
 	folder, err := w.finishCancel(ctx, r, now)

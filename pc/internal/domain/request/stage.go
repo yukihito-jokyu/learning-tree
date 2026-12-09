@@ -29,11 +29,12 @@ func StageForTool(name string) Stage {
 	return StageScript
 }
 
-// FirstStage は、取り出した依頼の初めの段階を返す。書き出しは命令を直接実行するので書き出し、画面での手直しの反映は
-// 声だけを作り直すので声、ほかは台本にする（設計書の「作成キュー」の表示状態の「書き出しの命令なら書き出し」）。
+// FirstStage は、取り出した依頼の初めの段階を返す。書き出しと YouTube に上げる依頼は命令を直接実行するので書き出し
+// （上げる依頼は MP4 の書き出しと送信をこの段階で行う）、画面での手直しの反映は声だけを作り直すので声、ほかは台本にする
+// （設計書の「作成キュー」の表示状態の「書き出しの命令なら書き出し」）。
 func (r *Request) FirstStage() Stage {
 	switch r.kind {
-	case KindExport:
+	case KindExport, KindYouTubeUpload:
 		return StageExport
 	case KindApplyFix:
 		return StageVoice

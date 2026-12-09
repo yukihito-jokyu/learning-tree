@@ -2,11 +2,12 @@ package request
 
 // kindsWithAgent は、作成の AI が要る依頼の種類（設計書の requests.agent は root_create・derive_create・instruct_fix で必須）。
 var kindsWithAgent = map[Kind]bool{
-	KindRootCreate:   true,
-	KindDeriveCreate: true,
-	KindExport:       false,
-	KindApplyFix:     false,
-	KindInstructFix:  true,
+	KindRootCreate:    true,
+	KindDeriveCreate:  true,
+	KindExport:        false,
+	KindYouTubeUpload: false,
+	KindApplyFix:      false,
+	KindInstructFix:   true,
 }
 
 // ParseAgent は、境界の agent を作成の AI に変える。claude_code か codex でなければ ErrInvalidAgent を返す。

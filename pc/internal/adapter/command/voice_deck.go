@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -51,9 +52,10 @@ type narrationMarks struct {
 	Motion narrationHash `json:"motion"`
 }
 
-// narrationHash は、motion の欄の hash。
+// narrationHash は、motion の欄の hash と voice。
 type narrationHash struct {
-	Hash string `json:"hash"`
+	Hash  string `json:"hash"`
+	Voice string `json:"voice"`
 }
 
 // SSMLDeck は、deck の build/ssml を消してから motion-deck の ssml を動かし、できた .ssml をシーンの ID（ファイルの名前）の
@@ -111,25 +113,37 @@ func (*Client) NarrationHash(_ context.Context, deck, scene string) (string, err
 	}
 	defer root.Close()
 
-	if info, statErr := root.Lstat(path.Join(narrationDir, scene+wavExt)); statErr != nil || !info.Mode().IsRegular() {
-		return "", nil
-	}
+	marks, err := readNarrationMarks(root, scene)
 
-	data, err := readRootFile(root, path.Join(narrationDir, scene+jsonExt))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	return marks.Hash, err
+}
 
+// NarrationVoices は、deck の timeline.js のシーンの順に、各シーンの印の motion.voice を返す。.json か同じ名前の .wav が
+// 無いか、.json を JSON として読めないシーンは空にする。timeline.js に無いシーンの印（消したシーンの残り）は読まない。
+func (*Client) NarrationVoices(_ context.Context, deck string) ([]string, error) {
+	tl, err := readTimeline(filepath.Join(deck, "timeline.js"))
 	if err != nil {
-		return "", fmt.Errorf("read narration: %w", err)
+		return nil, fmt.Errorf("read timeline: %w", err)
 	}
 
-	var marks narrationMarks
-	if json.Unmarshal(data, &marks) != nil {
-		return "", nil
+	root, err := os.OpenRoot(deck)
+	if err != nil {
+		return nil, fmt.Errorf("open deck: %w", err)
+	}
+	defer root.Close()
+
+	voices := make([]string, 0, len(tl.Scenes))
+
+	for _, sc := range tl.Scenes {
+		marks, readErr := readNarrationMarks(root, sc.ID)
+		if readErr != nil {
+			return nil, readErr
+		}
+
+		voices = append(voices, marks.Voice)
 	}
 
-	return marks.Motion.Hash, nil
+	return voices, nil
 }
 
 // PlaceNarration は、n の WAV を deck の narration/scenes/<シーンのID>.wav に写し、最後に speak の時刻の JSON に motion の欄を
@@ -251,4 +265,40 @@ func readRootFile(root *os.Root, name string) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// readNarrationMarks は、root の narration/scenes/<scene>.json の motion の欄を返す。.json か同じ名前の .wav が無いか、
+// .json を JSON として読めなければ空の欄を返す。
+func readNarrationMarks(root *os.Root, scene string) (narrationHash, error) {
+	if !regularInRoot(root, path.Join(narrationDir, scene+wavExt)) {
+		return narrationHash{}, nil
+	}
+
+	data, err := readRootFile(root, path.Join(narrationDir, scene+jsonExt))
+	if errors.Is(err, fs.ErrNotExist) {
+		return narrationHash{}, nil
+	}
+
+	if err != nil {
+		return narrationHash{}, fmt.Errorf("read narration: %w", err)
+	}
+
+	return parseNarrationMarks(data), nil
+}
+
+// regularInRoot は、root の name が普通のファイル（リンクでない）かを返す。
+func regularInRoot(root *os.Root, name string) bool {
+	info, err := root.Lstat(name)
+
+	return err == nil && info.Mode().IsRegular()
+}
+
+// parseNarrationMarks は、印の .json の motion の欄を返す。JSON として読めなければ空の欄を返す。
+func parseNarrationMarks(data []byte) narrationHash {
+	var marks narrationMarks
+	if json.Unmarshal(data, &marks) != nil {
+		return narrationHash{}
+	}
+
+	return marks.Motion
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 // errFake は、fake が返す失敗。
@@ -1114,6 +1115,7 @@ func copyVideo(v *video.Video) *video.Video {
 		TitleEdited:     v.TitleEdited(),
 		ContentRevision: v.ContentRevision(),
 		MP4Revision:     mp4RevisionOf(v),
+		Voice:           v.Voice(),
 		DeletedAt:       v.DeletedAt(),
 		DeleteGroupID:   v.DeleteGroupID(),
 		Revision:        v.Revision(),
@@ -1211,6 +1213,31 @@ func (r *fakeRequestQueueRepository) UpdateState(_ context.Context, req *request
 	return ErrRevisionConflict
 }
 
+// UpdateParams は、依頼の種類ごとの引数（送信先の場所）だけを今の記録に写す。版は変えない。
+func (r *fakeRequestQueueRepository) UpdateParams(_ context.Context, req *request.Request) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	for i, cur := range r.requests {
+		if cur.ID() != req.ID() {
+			continue
+		}
+
+		rec := recordOf(cur)
+		rec.Upload.URL = req.Upload().URL
+		rec.Upload.File = req.Upload().File
+		r.requests[i] = request.Reconstruct(rec)
+
+		return nil
+	}
+
+	return request.ErrNotFound
+}
+
 // get は、ID の依頼の今の記録を返す。
 func (r *fakeRequestQueueRepository) get(id request.ID) *request.Request {
 	r.mu.Lock()
@@ -1226,13 +1253,17 @@ func (r *fakeRequestQueueRepository) get(id request.ID) *request.Request {
 }
 
 func copyRequest(r *request.Request) *request.Request {
-	return request.Reconstruct(request.Record{
+	return request.Reconstruct(recordOf(r))
+}
+
+func recordOf(r *request.Request) request.Record {
+	return request.Record{
 		ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
 		TemplateID: r.TemplateID(), Agent: r.Agent(), Model: r.Model(), Instruction: r.Instruction(),
-		Formats: r.Formats(), Outputs: r.Outputs(), State: r.State(),
+		Formats: r.Formats(), Outputs: r.Outputs(), Upload: r.Upload(), State: r.State(),
 		QueuePosition: r.QueuePosition(), Revision: r.Revision(), ErrorSummary: r.ErrorSummary(),
 		CreatedAt: r.CreatedAt(), StartedAt: r.StartedAt(), FinishedAt: r.FinishedAt(),
-	})
+	}
 }
 
 // fakeQueueControlRepository は、作成キューの運転の状態と実行枠の1行。Claim と Release は本物と同じ条件で書く。
@@ -2278,6 +2309,7 @@ type fakeMotionDeckClient struct {
 	err         error // 設定すると全メソッドがこのエラーを返す
 	ssml        []DeckSSML
 	hashes      map[string]string
+	voices      []string // NarrationVoices の答え
 	stepErrs    map[string]error
 	ssmlOut     string
 	ssmlReadErr error
@@ -2338,6 +2370,10 @@ func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckS
 
 func (c *fakeMotionDeckClient) NarrationHash(_ context.Context, _, scene string) (string, error) {
 	return c.hashes[scene], c.err
+}
+
+func (c *fakeMotionDeckClient) NarrationVoices(_ context.Context, _ string) ([]string, error) {
+	return c.voices, c.err
 }
 
 func (c *fakeMotionDeckClient) PlaceNarration(_ context.Context, deck string, n DeckNarration) error {
@@ -2725,6 +2761,9 @@ func (n *fakeNotifier) count() int {
 // fakeVideoFileClient は、動画のフォルダのファイルをメモリに持つ。files は「フォルダ/名前」から中身、journals は記録のファイルの
 // 内容の版、backups は写しのフォルダから、写したときの中身。
 type fakeVideoFileClient struct {
+	mu sync.Mutex
+	// stats は、StatFile が返すファイルの大きさと時刻（場所から）
+	stats    map[string]FileStat
 	files    map[string][]byte
 	journals map[string]FixJournal
 	backups  map[string]map[string][]byte
@@ -2748,6 +2787,19 @@ func newFakeVideoFileClient(files map[string][]byte) *fakeVideoFileClient {
 		journals: map[string]FixJournal{},
 		backups:  map[string]map[string][]byte{},
 	}
+}
+
+// StatFile は stats にあるファイルの大きさと時刻を返し、無ければ ErrFileMissing を返す。
+func (c *fakeVideoFileClient) StatFile(_ context.Context, path string) (FileStat, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	s, ok := c.stats[path]
+	if !ok {
+		return FileStat{}, fmt.Errorf("stat %s: %w", path, ErrFileMissing)
+	}
+
+	return s, nil
 }
 
 func (c *fakeVideoFileClient) ReadFile(_ context.Context, folder, name string) ([]byte, error) {
@@ -3179,4 +3231,166 @@ type fakeRelayNotifier struct {
 
 func (n *fakeRelayNotifier) RelayConnectionChanged(_ context.Context, state string) {
 	n.states = append(n.states, state)
+}
+
+// fakeYouTubeUploadRepository は、YouTube に上げた動画の記録。行は加えた順に持ち、Create は本物と同じく同じ動画の前の行を
+// 今の行でなくし、同じ ID の行があればその行を今の行にする。
+type fakeYouTubeUploadRepository struct {
+	mu      sync.Mutex
+	uploads []*youtubeupload.YouTubeUpload
+	err     error // 設定すると全メソッドがこのエラーを返す
+}
+
+func (r *fakeYouTubeUploadRepository) Create(_ context.Context, u *youtubeupload.YouTubeUpload) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return r.err
+	}
+
+	found := false
+
+	for i, cur := range r.uploads {
+		if cur.VideoID() != u.VideoID() {
+			continue
+		}
+
+		rec := youtubeUploadRecord(cur)
+		rec.Current = cur.ID() == u.ID()
+		found = found || rec.Current
+		r.uploads[i] = youtubeupload.Reconstruct(rec)
+	}
+
+	if !found {
+		r.uploads = append(r.uploads, u)
+	}
+
+	return nil
+}
+
+func (r *fakeYouTubeUploadRepository) ListCurrentByProject(
+	_ context.Context, projectID project.ID,
+) ([]*youtubeupload.YouTubeUpload, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	out := []*youtubeupload.YouTubeUpload{}
+
+	for _, u := range r.uploads {
+		if u.ProjectID() == projectID && u.Current() {
+			out = append(out, u)
+		}
+	}
+
+	return out, nil
+}
+
+func youtubeUploadRecord(u *youtubeupload.YouTubeUpload) youtubeupload.Record {
+	return youtubeupload.Record{
+		ID: u.ID(), VideoID: u.VideoID(), ProjectID: u.ProjectID(), ContentRevision: u.ContentRevision(),
+		Privacy: u.Privacy(), Current: u.Current(), UploadedAt: u.UploadedAt(), PrivacyChangedAt: u.PrivacyChangedAt(),
+	}
+}
+
+// fakeSend は、fakeYouTubeUploadClient.SendUpload の1回の答え。
+type fakeSend struct {
+	id  string
+	err error
+}
+
+// fakeYouTubeUploadClient は、YouTube の再開できる送信の fake。SendUpload は sends を順に返し、尽きたら最後のものを返す。
+// sendHook を設定すると、SendUpload が答える前に呼ぶ（送信の間に取り消すテストに使う）。
+type fakeYouTubeUploadClient struct {
+	mu         sync.Mutex
+	refreshErr error
+	startURL   string
+	startErr   error
+	sends      []fakeSend
+	sendHook   func()
+	// statusID と statusErr は UploadStatus の答え
+	statusID  string
+	statusErr error
+
+	refreshed []string             // Refresh に渡された更新用の鍵
+	started   []YouTubeUploadStart // StartUpload に渡したもの
+	sent      []string             // SendUpload に渡した送信先の場所
+	queried   []string             // UploadStatus に渡した送信先の場所
+}
+
+func (c *fakeYouTubeUploadClient) Refresh(
+	_ context.Context,
+	_ *youtubeaccount.Client,
+	refreshToken string,
+) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.refreshed = append(c.refreshed, refreshToken)
+	if c.refreshErr != nil {
+		return "", c.refreshErr
+	}
+
+	return "access", nil
+}
+
+func (c *fakeYouTubeUploadClient) StartUpload(_ context.Context, _ string, upload YouTubeUploadStart) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.started = append(c.started, upload)
+	if c.startErr != nil {
+		return "", c.startErr
+	}
+
+	return c.startURL, nil
+}
+
+func (c *fakeYouTubeUploadClient) SendUpload(_ context.Context, _, uploadURL, _ string) (string, error) {
+	c.mu.Lock()
+	c.sent = append(c.sent, uploadURL)
+
+	answer := fakeSend{err: errFake}
+	if len(c.sends) > 0 {
+		answer = c.sends[min(len(c.sent), len(c.sends))-1]
+	}
+
+	hook := c.sendHook
+	c.mu.Unlock()
+
+	if hook != nil {
+		hook()
+	}
+
+	return answer.id, answer.err
+}
+
+// UploadStatus は、本物と同じく、止まった ctx では問い合わせずに ErrYouTubeCanceled を返す。
+func (c *fakeYouTubeUploadClient) UploadStatus(ctx context.Context, _, uploadURL string, _ int64) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.queried = append(c.queried, uploadURL)
+
+	if ctx.Err() != nil {
+		return "", ErrYouTubeCanceled
+	}
+
+	return c.statusID, c.statusErr
+}
+
+// putFileStat は、c のファイル path の大きさと時刻を置く（書き出しの命令がファイルを描いたことにする）。
+func putFileStat(c *fakeVideoFileClient, path string, s FileStat) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.stats == nil {
+		c.stats = map[string]FileStat{}
+	}
+
+	c.stats[path] = s
 }

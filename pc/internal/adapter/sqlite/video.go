@@ -100,6 +100,7 @@ func (r *VideoRepository) ListByProject(ctx context.Context, projectID project.I
 			title_edited,
 			content_revision,
 			mp4_revision,
+			voice,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -200,6 +201,7 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 			title_edited,
 			content_revision,
 			mp4_revision,
+			voice,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -212,7 +214,8 @@ func (r *VideoRepository) FindByID(ctx context.Context, id video.ID) (*video.Vid
 	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanVideo, video.ErrNotFound)
 }
 
-// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・版・最後に変えた時刻を書き換える。
+// MarkReady は、保存した版が v.Revision() - 1 のときだけ、状態・長さ・題・内容の版・ナレーションの声・版・最後に変えた時刻を
+// 書き換える。
 // 題は、派生で作成の AI が付けた題を同じ書き込みで保存するため（設計書の遷移「making → ready（作成の依頼が完了する）」）。
 // 版が違えば usecase.ErrRevisionConflict を返す。
 func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
@@ -223,6 +226,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 			duration_ms = ?,
 			title = ?,
 			content_revision = ?,
+			voice = ?,
 			revision = ?,
 			updated_at = ?
 		WHERE id = ?
@@ -234,6 +238,7 @@ func (r *VideoRepository) MarkReady(ctx context.Context, v *video.Video) error {
 		v.DurationMs(),
 		v.Title(),
 		v.ContentRevision(),
+		nullIfEmpty(v.Voice()),
 		v.Revision(),
 		v.UpdatedAt().UnixMilli(),
 		v.ID().String(),
@@ -380,6 +385,7 @@ func (r *VideoRepository) ListDescendants(ctx context.Context, id video.ID) ([]*
 			title_edited,
 			content_revision,
 			mp4_revision,
+			voice,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -484,6 +490,7 @@ func (r *VideoRepository) ListGroupWithDescendants(
 			title_edited,
 			content_revision,
 			mp4_revision,
+			voice,
 			deleted_at,
 			delete_group_id,
 			revision,
@@ -571,7 +578,7 @@ func (r *VideoRepository) list(ctx context.Context, q, arg string) ([]*video.Vid
 func scanVideo(s scanner) (*video.Video, error) {
 	var (
 		vid, projectID, title, folderName, state string
-		parentID, term, deleteGroupID            sql.Null[string]
+		parentID, term, deleteGroupID, voice     sql.Null[string]
 		cutTimeMs, duration, deletedAt, mp4      sql.Null[int64]
 		needsCutCheck, titleEdited               bool
 		contentRevision                          int64
@@ -580,7 +587,7 @@ func scanVideo(s scanner) (*video.Video, error) {
 
 	err := s.Scan(
 		&vid, &projectID, &parentID, &cutTimeMs, &term, &title, &folderName, &state, &duration, &needsCutCheck,
-		&titleEdited, &contentRevision, &mp4, &deletedAt, &deleteGroupID, &revision, &createdAt, &updatedAt,
+		&titleEdited, &contentRevision, &mp4, &voice, &deletedAt, &deleteGroupID, &revision, &createdAt, &updatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan video: %w", err)
@@ -613,6 +620,7 @@ func scanVideo(s scanner) (*video.Video, error) {
 		TitleEdited:     titleEdited,
 		ContentRevision: contentRevision,
 		MP4Revision:     mp4Revision,
+		Voice:           voice.V,
 		DeletedAt:       deletedTime,
 		DeleteGroupID:   video.DeleteGroupID(deleteGroupID.V),
 		Revision:        revision,

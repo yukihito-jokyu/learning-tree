@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,10 +30,29 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 		wantRestored bool
 		wantPrompted bool
 		wantSummary  string
+		// sceneVoices は、直した後のデッキのシーンごとの声の記録。wantVoice は記録に残る動画の声（空なら前の voicevox:3 のまま）
+		sceneVoices []string
+		wantVoice   string
 	}{
 		{
 			name: "直し終えて長さが同じなら内容の版を1増やして完了にし、写しを消す", durationMs: 183000,
 			videoState: video.StateReady, wantState: request.StateDone, wantContent: 4, wantPrompted: true,
+			sceneVoices: []string{"voicevox:3", "voicevox:3"},
+		},
+		{
+			name: "作成の AI がシーンの声を作り直していたら、その声を動画の声として記録する", durationMs: 183000,
+			videoState: video.StateReady, wantState: request.StateDone, wantContent: 4, wantPrompted: true,
+			sceneVoices: []string{"voicevox:8", "voicevox:8"}, wantVoice: "voicevox:8",
+		},
+		{
+			name: "シーンの声がそろっていなければ、動画の声の記録を変えない", durationMs: 183000,
+			videoState: video.StateReady, wantState: request.StateDone, wantContent: 4, wantPrompted: true,
+			sceneVoices: []string{"voicevox:8", "voicevox:3"},
+		},
+		{
+			name: "声の記録が無いシーンがあれば、動画の声の記録を変えない", durationMs: 183000,
+			videoState: video.StateReady, wantState: request.StateDone, wantContent: 4, wantPrompted: true,
+			sceneVoices: []string{"voicevox:8", ""},
 		},
 		{
 			name: "長さが変わったら子の派生に切り出し点を確かめてほしい印を付ける", durationMs: 190000,
@@ -73,7 +93,7 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 			record := video.Record{
 				ID: video.NewID(), ProjectID: run.project.ID(), Title: "行列", FolderName: "videos/v1",
 				State: video.StateReady, DurationMs: 183000, ContentRevision: 3, Revision: 5,
-				CreatedAt: workerNow, UpdatedAt: workerNow,
+				Voice: "voicevox:3", CreatedAt: workerNow, UpdatedAt: workerNow,
 			}
 
 			r, err := request.NewInstructFix(request.InstructFix{
@@ -89,6 +109,7 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 			run.requests.requests = []*request.Request{r}
 			run.commands.inspection = &VideoInspection{DurationMs: tt.durationMs}
 			run.decks.err = tt.checkErr
+			run.decks.voices = tt.sceneVoices
 			run.agents.err = tt.agentErr
 
 			if tt.result != nil {
@@ -103,6 +124,7 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 			checkApplyFix(t, run, r, record.ID, applyFixWant{
 				state: tt.wantState, content: tt.wantContent, cutCheck: tt.wantCutCheck,
 				restored: tt.wantRestored, summary: tt.wantSummary, folder: folder,
+				voice: cmp.Or(tt.wantVoice, "voicevox:3"),
 			})
 			checkInstructPrompt(t, run, folder, tt.wantPrompted)
 		})

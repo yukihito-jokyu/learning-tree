@@ -120,7 +120,7 @@ erDiagram
 | revision | INTEGER | false | 0 | 0以上。更新ごとに1増やし、条件付き更新で比べる。ただし、MP4を書き出してmp4_revisionを書くときは、revisionもupdated_atも上げない（人が決めた（2026-12-08、PR #214））。 | 参照先なし。 | 非該当 | — |
 | created_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
 | updated_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
-| voice | TEXT | true | NULL | 最後にナレーションを作ったときの声の参照（projects.voiceと同じ形）。YouTubeの説明に入れるVOICEVOXの表記に使う（公開の設計）。作成中はNULL。 | 参照先なし。 | 非該当 | — |
+| voice | TEXT | true | NULL | 最後にナレーションを作ったときの声の参照（projects.voiceと同じ形）。YouTubeの説明に入れるVOICEVOXの表記に使う（公開の設計）。作成中はNULL。元の動画と派生の作成を完了にするときと、画面での手直しで声を作り直した反映を完了にするときに、同じ書き込みで書く（人が決めた（2026-12-09、PR #246 の質問で答えた））。作成の完了では完了にする時のプロジェクトの声を書く（人が決めた（2026-12-09、PR #246 の質問で答えた））。指示そのものは声を変えない（人が決めた（2026-12-09、PR #246 の質問で答えた））。ただし、作成のAIが指示での手直しの中でdeck_voiceを使うと声が作り直されるので、指示での手直しを完了にするときは、デッキのtimeline.jsのシーンごとの声の記録（narration/scenes/<シーンのID>.jsonのmotion.voice）を読み、全てのシーンが同じ声ならその声を書く（実際に作り直された声に記録を合わせる）。シーンの声がそろわないか、記録の無いシーンがあるか、読めなければ書かずに前の記録のまま残し、依頼のログに残す（人が決めた（2026-12-09、PR #246 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 | title_edited | INTEGER | false | 0 | 0か1。学習者が題を変えたら1（「動画の題を変える」）。1なら作成のAIの題で上書きしない。 | 参照先なし。 | 非該当 | — |
 
 #### videos
@@ -283,8 +283,8 @@ erDiagram
 | agent | TEXT | true | NULL | CHECK(agent IS NULL OR agent IN ('claude_code','codex'))。root_create・derive_create・instruct_fixでは必須、ほかはNULL（判断「作成のAIは、Claude CodeとCodexの2つとし、依頼…」）。 | 参照先なし。 | 非該当 | — |
 | model | TEXT | true | NULL | 作成のAIのモデル。作成のAIのconfigOptionsのモデルの項目の選択肢のvalueをそのまま持つ。NULLは「指定しない」（作成のAIの既定のモデル）。agentがある依頼だけに許す（CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))）。画面の表示名は今の一覧から引き、無ければ値をそのまま出す（判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」。人が決めた（2026-12-07、PR #196））。 | 参照先なし。 | 非該当 | — |
 | instruction | TEXT | true | NULL | 作成のAIに送る指示文の写し。作成のAIが要る依頼では必須。 | 参照先なし。 | 非該当 | — |
-| params_json | TEXT | false | '{}' | 種類ごとの引数（formats、youtube_video_id、送信先の場所など）のJSON。 | 参照先なし。 | 非該当 | — |
-| result_json | TEXT | false | '{}' | 出力の場所などの結果のJSON。 | 参照先なし。 | 非該当 | — |
+| params_json | TEXT | false | '{}' | 種類ごとの引数（formats、youTubeVideoId、送信先の場所など）のJSON。キーはcamelCaseにする（人が決めた（2026-12-09、PR #246 の質問で答えた））。YouTubeに上げる依頼は、送信先の場所をuploadUrlに、そこへ送っているMP4の内容の版・大きさ・最後に書いた時刻（UTCミリ秒）をuploadRevision・uploadSize・uploadModifiedAtに持つ（MP4の見分けを持つことは人が決めた（2026-12-09、PR #246 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| result_json | TEXT | false | '{}' | 出力の場所などの結果のJSON。キーはcamelCaseにする（人が決めた（2026-12-09、PR #246 の質問で答えた））。YouTubeに上げる依頼は、YouTubeが返した動画のIDをyouTubeVideoIdに持つ。 | 参照先なし。 | 非該当 | — |
 | state | TEXT | false | 'waiting' | CHECK(state IN ('waiting','running','canceling','done','failed','canceled'))。 | 参照先なし。 | [作成の依頼の状態](common.md#ST001) — waiting: 待ち。作成キューで順番を待っている / running: 作成中。実行枠を持ち、処理役が実行している / canceling: 取り消し中。作成中の取り消しが決まり、実行の停止を待っている / done: 完了。結果を保存した / failed: 失敗。ログを見て、もう一度試すか取り消せる / canceled: 取り消し済み。キューから外れ、元に戻せない | — |
 | queue_position | INTEGER | false | なし | 待ちの並び。小さいほど先。もう一度試すと最大+1。 | 参照先なし。 | 非該当 | — |
 | publish_run_id | TEXT | true | NULL | 公開の処理で作った依頼の印。 | 参照先なし。 | 非該当 | — |

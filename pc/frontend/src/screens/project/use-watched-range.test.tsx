@@ -81,6 +81,7 @@ function video(fields: Partial<VideoResponse> = {}): VideoResponse {
     startImage: null,
     cutImage: null,
     contentRevision: 1,
+    embedUrl: null,
     ...fields,
   };
 }

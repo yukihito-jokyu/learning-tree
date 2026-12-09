@@ -20,6 +20,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voiceregistration"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 // AppSettingRepository はアプリの設定の記録。
@@ -204,6 +205,8 @@ type FixJournal struct {
 type VideoFileClient interface {
 	// ReadFile は、folder の中のファイル name を読む。
 	ReadFile(ctx context.Context, folder, name string) ([]byte, error)
+	// StatFile は、ファイル path の大きさと最後に書いた時刻を返す。無ければ ErrFileMissing を包んで返す。
+	StatFile(ctx context.Context, path string) (FileStat, error)
 	// WriteFix は、files の全てを一時ファイルに書き終えてから、置き換える組と j を記録のファイル（folder/.fix-journal）に
 	// 書き、一時ファイルで元のファイルを置き換える。記録のファイルは残す（FinishFix で消す）。
 	WriteFix(ctx context.Context, folder string, files map[string][]byte, j FixJournal) error
@@ -371,6 +374,14 @@ type RequestQueueRepository interface {
 	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える。
 	// 待ちの並びを変えるのは、もう一度試す（待ちの最後に戻す）ときだけ。版が違えば ErrRevisionConflict を返す。
 	UpdateState(ctx context.Context, r *request.Request) error
+}
+
+// RequestParamsRepository は、作成の処理役が作成中の依頼の種類ごとの引数（params_json）を書く記録。
+type RequestParamsRepository interface {
+	// UpdateParams は、作成中の依頼の種類ごとの引数を書き換える。YouTube に上げる依頼の送信先の場所を、本体を送る前に残すのに使う
+	// （公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の2）。版は変えない（作成中の依頼の引数は処理役だけが書くため）。
+	// 依頼が無ければ request.ErrNotFound を返す。
+	UpdateParams(ctx context.Context, r *request.Request) error
 }
 
 // QueueControlRepository は、作成キューの運転の状態と実行枠の記録。
@@ -642,6 +653,9 @@ type MotionDeckClient interface {
 	// NarrationHash は、deck の narration/scenes/<scene>.json の motion.hash を返す。.json か同じ名前の .wav が無いか、
 	// hash を読めなければ空を返す。
 	NarrationHash(ctx context.Context, deck, scene string) (string, error)
+	// NarrationVoices は、deck の timeline.js のシーンの順に、各シーンの narration/scenes/<scene>.json の motion.voice
+	// （声を作った声の参照）を返す。.json か同じ名前の .wav が無いか、voice を読めないシーンは空にする。
+	NarrationVoices(ctx context.Context, deck string) ([]string, error)
 	// PlaceNarration は、n の WAV を deck の narration/scenes/<シーンのID>.wav に写し、最後に speak の JSON に motion の欄を
 	// 足した .json を書く。どちらも一時のファイルに書いてから名前を変え、デッキの外には書かない。
 	PlaceNarration(ctx context.Context, deck string, n DeckNarration) error
@@ -732,6 +746,52 @@ type YouTubeClient interface {
 	FindChannel(ctx context.Context, accessToken string) (*YouTubeChannel, error)
 	// Revoke は、Google の取り消しの窓口に更新用の鍵を送る。
 	Revoke(ctx context.Context, refreshToken string) error
+}
+
+// YouTubeCredentialFinder は、作成の処理役が YouTube に上げるときに読む、OS の資格情報の保管の OAuth クライアントと更新用の鍵。
+type YouTubeCredentialFinder interface {
+	// FindYouTubeClient は、youtube_client の OAuth クライアントを読む。無ければ youtubeaccount.ErrClientMissing を返す。
+	FindYouTubeClient(ctx context.Context) (*youtubeaccount.Client, error)
+	// FindYouTubeAccount は、youtube の更新用の鍵とチャンネルの ID と名前を読む。無ければ youtubeaccount.ErrNotFound を返す。
+	FindYouTubeAccount(ctx context.Context) (*youtubeaccount.Account, error)
+}
+
+// YouTubeUploadClient は、YouTube Data API の videos.insert の再開できる送信で動画を上げる（公開の設計の「YouTubeに動画を上げる」）。
+// 失敗は、許可の失効を ErrYouTubeAuthRequired、1日の上限を ErrYouTubeQuotaExceeded、題か説明文の誤りを
+// ErrYouTubeInvalidMetadata、送信先の場所の失効を ErrYouTubeUploadExpired、送った後に答えが届かないことを
+// ErrYouTubeResultUnknown で返し、ほかは *YouTubeError で返す。
+type YouTubeUploadClient interface {
+	// Refresh は、更新用の鍵でアクセスの鍵を得る。
+	Refresh(ctx context.Context, client *youtubeaccount.Client, refreshToken string) (string, error)
+	// StartUpload は、再開できる送信を限定公開・子ども向けではない設定で始め、送信先の場所を返す。
+	StartUpload(ctx context.Context, accessToken string, upload YouTubeUploadStart) (string, error)
+	// SendUpload は、送信先の場所 uploadURL に送信がどこまで届いたかを問い合わせ、続きから MP4 の file を送って、
+	// YouTube が返した動画の ID を返す。もう届き終えていれば送らずに ID を返す。
+	SendUpload(ctx context.Context, accessToken, uploadURL, file string) (string, error)
+	// UploadStatus は、送信先の場所 uploadURL に、大きさ size の MP4 の送信が届き終えたかを1回だけ問い合わせ、終えていれば
+	// YouTube が返した動画の ID を、まだなら空を返す。本体は送らない（場所を捨てる前と、取り消した後に確かめる）。
+	UploadStatus(ctx context.Context, accessToken, uploadURL string, size int64) (string, error)
+}
+
+// FileStat は、ファイルの大きさと最後に書いた時刻。
+type FileStat struct {
+	Size       int64
+	ModifiedAt time.Time
+}
+
+// YouTubeUploadStart は、再開できる送信を始めるときに送る MP4 のファイルと、題と説明文。
+type YouTubeUploadStart struct {
+	File     string
+	Metadata youtubeupload.Metadata
+}
+
+// YouTubeUploadRepository は、YouTube に上げた動画の記録（表 youtube_uploads）。
+type YouTubeUploadRepository interface {
+	// Create は、上げた動画の行を今の行として加え、同じ動画の前の行を今の行でなくす（公開の設計の
+	// 「YouTubeに上げる・YouTubeの設定を変える」の3）。同じ ID の行がもうあれば、加えずにその行を今の行にする。
+	Create(ctx context.Context, u *youtubeupload.YouTubeUpload) error
+	// ListCurrentByProject は、プロジェクトの動画ごとの今の行を返す。
+	ListCurrentByProject(ctx context.Context, projectID project.ID) ([]*youtubeupload.YouTubeUpload, error)
 }
 
 // YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。

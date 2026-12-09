@@ -62,6 +62,7 @@ function video(id: string, startImage: string | null, cutImage: string | null): 
     startImage,
     cutImage,
     contentRevision: 1,
+    embedUrl: null,
   };
 }
 

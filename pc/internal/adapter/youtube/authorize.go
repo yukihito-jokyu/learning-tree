@@ -94,7 +94,7 @@ func (c *Client) Authorize(ctx context.Context, client *youtubeaccount.Client) (
 func (c *Client) authURL(client *youtubeaccount.Client, redirectURI, state, verifier string) string {
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{
-		"client_id":             {client.ID()},
+		formClientID:            {client.ID()},
 		"redirect_uri":          {redirectURI},
 		"response_type":         {"code"},
 		"scope":                 {youtubeaccount.ScopeUpload + " " + youtubeaccount.ScopeManage},
@@ -114,7 +114,7 @@ func (c *Client) exchange(
 ) (*usecase.YouTubeGrant, error) {
 	req, err := newFormRequest(ctx, c.endpoints.Exchange, url.Values{
 		"code":          {code},
-		"client_id":     {client.ID()},
+		formClientID:    {client.ID()},
 		"client_secret": {client.Secret()},
 		"redirect_uri":  {redirectURI},
 		"grant_type":    {"authorization_code"},

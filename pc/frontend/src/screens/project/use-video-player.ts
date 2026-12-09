@@ -11,8 +11,9 @@ type FrameState = { load: number; hello: boolean; ready: boolean; failed: boolea
 // 開いている動画と、読み込んだときの時刻（ミリ秒）。load は読み込むたびに増やし、前の読み込みの枠から届いたものを捨てる
 type Selection = { video: PlayTarget; startMs: number; load: number };
 
-// 再生の枠で開く動画。長さは作成中なら 0。contentRevision は内容の版で、動画の中身を変えると上がる
-export type PlayTarget = { id: string; durationMs: number; contentRevision: number };
+// 再生の枠で開く動画。長さは作成中なら 0。contentRevision は内容の版で、動画の中身を変えると上がる。
+// embedUrl は、今の内容の版が YouTube に限定公開で上がっていれば中核が 127.0.0.1 で配る埋め込みのページの住所で、無ければ null
+export type PlayTarget = { id: string; durationMs: number; contentRevision: number; embedUrl: string | null };
 
 // videos はマップの今の動画。開いている動画の内容の版が上がったら読み込み直す。
 // 再生の枠の中のことを、使う側（再生した範囲の記録）へ知らせる。onPosition は枠から位置が届いたとき、
@@ -117,15 +118,26 @@ function reloadOf(selection: Selection | null, opened: PlayTarget | undefined, m
   return { video: opened, startMs: Math.min(ms, opened.durationMs), load: selection.load + 1 };
 }
 
-// 開いている動画の ID と、iframe の key と住所。key は読み込むたびに変え、iframe を作り直させる
+// 動画の HTML の枠の sandbox。台本だけを許し、別のオリジン（null）にする
+const htmlSandbox = "allow-scripts";
+// YouTube の埋め込みの枠の sandbox。埋め込みのページは中核が 127.0.0.1 で配る、画面とは別のオリジンなので、YouTube が要る
+// allow-same-origin を付けても画面には触れない。全画面と、YouTube で開くための別の窓だけを足し、画面全体の移動は許さない
+// （人が決めた（2026-12-09、PR #246 の質問で答えた）。macOS の WKWebView で動くかは確かめていない）
+const embedSandbox = "allow-scripts allow-same-origin allow-presentation allow-popups";
+
+// 開いている動画の ID と、iframe の key と住所と sandbox と、YouTube の埋め込みか。key は読み込むたびに変え、iframe を
+// 作り直させる。住所は開いたときの値で決める（上げ終えて embedUrl が変わっても、読み込み直すまでは同じ枠のままにする）
 function frameOf(selection: Selection | null) {
   if (selection === null) {
-    return { videoId: undefined, frameKey: undefined, src: undefined };
+    return { videoId: undefined, frameKey: undefined, src: undefined, sandbox: htmlSandbox, embedded: false };
   }
+  const { embedUrl } = selection.video;
   return {
     videoId: selection.video.id,
     frameKey: `${selection.video.id}-${selection.load}`,
-    src: videoSrc(selection.video.id),
+    src: embedUrl ?? videoSrc(selection.video.id),
+    sandbox: embedUrl === null ? htmlSandbox : embedSandbox,
+    embedded: embedUrl !== null,
   };
 }
 

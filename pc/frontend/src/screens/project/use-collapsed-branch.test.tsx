@@ -30,6 +30,7 @@ function derived(collapsed: boolean): VideoResponse {
     startImage: null,
     cutImage: null,
     contentRevision: 1,
+    embedUrl: null,
   };
 }
 

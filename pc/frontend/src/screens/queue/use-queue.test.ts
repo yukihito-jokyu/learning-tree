@@ -86,6 +86,14 @@ describe("useQueue の並べ方と順番", () => {
     expect(result.current.rows[0]).toMatchObject({ title: "第1回 fmt", detail: "書き出し", agent: "" });
   });
 
+  it("YouTube に上げる依頼は、補足に種類の名前だけを出す（作成の AI を使わない）", () => {
+    const { result } = renderHook(() =>
+      useQueue([request({ id: "y", state: "waiting", kind: "youtube_upload", title: "第1回 fmt", agent: null })]),
+    );
+
+    expect(result.current.rows[0]).toMatchObject({ title: "第1回 fmt", detail: "YouTubeに上げる", agent: "" });
+  });
+
   it("指示での手直しは、補足に「手直し」と作成の AI を出す", () => {
     const { result } = renderHook(() =>
       useQueue([request({ id: "f", state: "waiting", kind: "instruct_fix", title: "第1回 fmt", agent: "codex" })]),

@@ -267,6 +267,8 @@ type applyFixWant struct {
 	restored bool
 	summary  string
 	folder   string
+	// voice は、指示での手直しの後に記録に残る動画の声
+	voice string
 }
 
 // checkApplyFix は、依頼の状態と要約・動画の内容の版・子の派生の印・写しの片付けを確かめる。
@@ -289,6 +291,18 @@ func checkApplyFix(t *testing.T, run *workerRun, r *request.Request, id video.ID
 
 	if v.ContentRevision() != want.content {
 		t.Errorf("ContentRevision() = %d, want %d", v.ContentRevision(), want.content)
+	}
+
+	// 声を作り直して完了にしたら、作り直した声（プロジェクトの voicevox:8）を記録する。指示での手直しは、シーンの声の記録で決まる
+	remade := want.state == request.StateDone && r.Kind() == request.KindApplyFix
+
+	wantVoice := map[bool]string{true: "voicevox:8"}[remade]
+	if r.Kind() == request.KindInstructFix {
+		wantVoice = want.voice
+	}
+
+	if v.Voice() != wantVoice {
+		t.Errorf("ナレーションの声 = %q, want %q", v.Voice(), wantVoice)
 	}
 
 	if (len(run.videos.cutChecked) > 0) != want.cutCheck {

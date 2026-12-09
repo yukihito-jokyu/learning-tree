@@ -38,6 +38,7 @@ const root: VideoResponse = {
   startImage: null,
   cutImage: null,
   contentRevision: 1,
+  embedUrl: null,
 };
 
 const menuHandler = () => vi.fn<(video: VideoResponse) => void>();

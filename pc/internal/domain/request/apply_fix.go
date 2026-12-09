@@ -21,20 +21,7 @@ type ApplyFix struct {
 // NewApplyFix は、画面での手直しの反映の依頼を、待ちの状態で作る（設計書の「動画の中身を手直しする」の4）。
 // 作成の AI・テンプレート・指示文は持たない。動画が完了でなければ ErrInvalidTransition を返す。
 func NewApplyFix(in ApplyFix, now time.Time) (*Request, error) {
-	if in.Video.State() != video.StateReady {
-		return nil, ErrInvalidTransition
-	}
-
-	return &Request{
-		id:            NewID(),
-		projectID:     in.Video.ProjectID(),
-		videoID:       in.Video.ID(),
-		kind:          KindApplyFix,
-		origin:        OriginPC,
-		state:         StateWaiting,
-		queuePosition: in.QueuePosition,
-		createdAt:     now,
-	}, nil
+	return newReadyVideoRequest(KindApplyFix, in.Video, in.QueuePosition, now)
 }
 
 // BackupPath は、プロジェクトのフォルダ projectFolder に対する、この依頼の前の動画のフォルダの写しの絶対パスを返す

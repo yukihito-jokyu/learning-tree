@@ -619,3 +619,16 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `RelayConnectionService`（`Get`）・`RelayConnectionResponse`（`state`・`reason`） | adapter/wails の、画面から読む取り次ぎ役とのつながり | 4.2 の形。人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `RelayConnectionField`・`relayConnectionDescription`・`relayConnectionKeys`（`["relay-connection"]`）・「スマホから頼む」・「取り次ぎ役」 | pc の画面。設定の「スマホから頼む」の区画と、理由ごとの説明、問い合わせのキー、区画と行の見出し | 区画の見出しはデザインの Settings.dc.html のまま。ほかは人が決めた（2026-12-09、PR #244 の質問で答えた） |
 | `auth.ts`（`authorizePc`）・`log.ts`（`logEvent`）・`pc.ts`（`handlePc`）・`schemas/pc.ts` | relay の、PC の鍵の確かめ、ログ、`/pc/` の窓口、1通の形 | relay-implement の rules 3・6・7・9 の名前 |
+
+### 2.20 YouTube に上げる・埋め込んで再生する
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `youtubeupload`（`YouTubeUpload`・`ID`・`ParseID`・`Privacy`・`Embeddable`・`Metadata`（`Title`・`Description`）・`NewMetadata`・`MaxContentRevision`・`ErrInvalidContentRevision`）・`YouTubeUploadRepository`（`Create`・`ListCurrentByProject`） | YouTube に上げた動画の集約と、表 youtube_uploads の記録。今の内容の版の限定公開の行だけを埋め込む | 人が決めた（2026-12-09、PR #246 の質問で答えた）。集約の名前は表の名前から 1 章の形で導いた |
+| `request.KindYouTubeUpload`（`youtube_upload`）・`NewYouTubeUpload`・`Upload`（`URL`・`File`・`YouTubeVideoID`）・`UploadFile`（`Revision`・`Size`・`ModifiedAt`・`Same`）・`KeepUploadURL`・`CompleteYouTubeUpload`・`ErrInvalidUploadFile` | YouTube に上げる依頼の種類と、送信先の場所とそこへ送っている MP4 を記録する操作と、上げ終えた操作 | 種類の値は設計書のまま。ほかは人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `RequestParamsRepository`（`UpdateParams`）・`YouTubeCredentialFinder`・`YouTubeUploadClient`（`Refresh`・`StartUpload`・`SendUpload`・`UploadStatus`）・`YouTubeUploadStart`・`VideoFileClient.StatFile`・`FileStat`・`ErrFileMissing` | usecase の port。送信先の場所を本体を送る前に記録する、資格情報を読む、再開できる送信をする、届き終えたかだけを問い合わせる、MP4 の大きさと時刻を読む | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `uploadUrl`・`uploadRevision`・`uploadSize`・`uploadModifiedAt`（params_json）・`youTubeVideoId`（result_json） | YouTube に上げる依頼の JSON の項目 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| 「YouTubeに上げる」 | 作成キューの依頼の種類の札 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `EmbedPathPrefix`（`/embed/`）・`EmbedHandler`・`NewEmbedHandler`・`youtube-bridge.js`・`embedCSP`・`embedStyle`・`VideoResponse.EmbedURL`（`embedUrl`）・`VideoOutput.YouTubeVideoID`・`VideoRecords.YouTubeUploads`・`NewVideoService` の `embedRoot`・`frameOf` の `embedded`・`sandbox`（`htmlSandbox`・`embedSandbox`） | 127.0.0.1 で配る YouTube の埋め込みだけのページと、それを開く再生の枠。知らせは HTML の動画と同じ `motion:*` を使う | `/embed/` は設計書のまま。ほかは人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `Video.NarrateWith`・`Video.Voice`・`video.Record.Voice` | 動画の、最後にナレーションを作った声（videos.voice）を記録する操作と読む値 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `MotionDeckClient.NarrationVoices`・`QueueWorker.deckVoice` | デッキのシーンごとの声の記録（motion.voice）を読む操作と、指示での手直しの後にそろった声を選ぶ処理 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |

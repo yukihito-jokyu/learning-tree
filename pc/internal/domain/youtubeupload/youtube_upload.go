@@ -1,0 +1,147 @@
+// Package youtubeupload は、YouTube に上げた動画（表 youtube_uploads の1行）を表す。
+package youtubeupload
+
+import (
+	"time"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+)
+
+// maxIDLength は、YouTube の動画の ID の長さの上限。今の ID は 11 文字だが、YouTube は長さを約束していないので、
+// 埋め込みのページの住所に入れても困らない長さで切る。
+const maxIDLength = 64
+
+// MaxContentRevision は、上げた内容の版の上限。手直しで1ずつ上がる版がここまで届くことは無いので、読み違いとして断る。
+const MaxContentRevision = 1_000_000_000
+
+// ID は、YouTube が返した動画の ID（設計書の youtube_uploads.youtube_video_id）。
+type ID string
+
+// Privacy は、YouTube に上げた動画1本の公開の設定。値は設計書の「YouTubeに上げた動画1本の公開の設定」の状態名と同じ文字列。
+type Privacy string
+
+// 公開の設定。
+const (
+	// PrivacyUnlisted は限定公開。リンクを知っている人が見られる。
+	PrivacyUnlisted Privacy = "unlisted"
+	// PrivacyPrivate は非公開。持ち主のほかは見られない。
+	PrivacyPrivate Privacy = "private"
+)
+
+// YouTubeUpload は、YouTube に上げた動画1本。動画の行が消えても残す。
+type YouTubeUpload struct {
+	id               ID
+	videoID          video.ID
+	projectID        project.ID
+	contentRevision  int64
+	privacy          Privacy
+	current          bool
+	uploadedAt       time.Time
+	privacyChangedAt time.Time
+}
+
+// Record は、保存した1行の値。Reconstruct に渡す。PrivacyChangedAt は、変えていなければゼロの値にする。
+type Record struct {
+	ID               ID
+	VideoID          video.ID
+	ProjectID        project.ID
+	ContentRevision  int64
+	Privacy          Privacy
+	Current          bool
+	UploadedAt       time.Time
+	PrivacyChangedAt time.Time
+}
+
+// New は、プロジェクト projectID の動画 videoID の、内容の版 contentRevision の MP4 を上げ終えたことを、限定公開で今の行
+// （current）として作る（設計書の「YouTubeに上げる・YouTubeの設定を変える」の3）。同じ動画の前の行を今の行でなくすのは、
+// 記録が同じトランザクションで行う。id が ParseID の形でなければ ErrInvalidYouTubeVideoID、contentRevision が1から
+// MaxContentRevision までになければ ErrInvalidContentRevision を返す。
+func New(
+	id ID, videoID video.ID, projectID project.ID, contentRevision int64, now time.Time,
+) (*YouTubeUpload, error) {
+	if _, err := ParseID(string(id)); err != nil {
+		return nil, err
+	}
+
+	if contentRevision < 1 || contentRevision > MaxContentRevision {
+		return nil, ErrInvalidContentRevision
+	}
+
+	return &YouTubeUpload{
+		id:              id,
+		videoID:         videoID,
+		projectID:       projectID,
+		contentRevision: contentRevision,
+		privacy:         PrivacyUnlisted,
+		current:         true,
+		uploadedAt:      now,
+	}, nil
+}
+
+// Reconstruct は保存したものからの復元専用。検証済みのデータであることを前提とする。
+func Reconstruct(r Record) *YouTubeUpload {
+	return &YouTubeUpload{
+		id:               r.ID,
+		videoID:          r.VideoID,
+		projectID:        r.ProjectID,
+		contentRevision:  r.ContentRevision,
+		privacy:          r.Privacy,
+		current:          r.Current,
+		uploadedAt:       r.UploadedAt,
+		privacyChangedAt: r.PrivacyChangedAt,
+	}
+}
+
+// ParseID は、YouTube が返した動画の ID を確かめる。空か、長すぎるか、英数字・「-」・「_」でない文字を含めば
+// ErrInvalidYouTubeVideoID を返す（埋め込みのページの住所と HTML に、そのまま入れられる文字だけにする）。
+func ParseID(s string) (ID, error) {
+	if s == "" || len(s) > maxIDLength {
+		return "", ErrInvalidYouTubeVideoID
+	}
+
+	for _, c := range s {
+		if !isIDChar(c) {
+			return "", ErrInvalidYouTubeVideoID
+		}
+	}
+
+	return ID(s), nil
+}
+
+// ID は YouTube の動画の ID を返す。
+func (u *YouTubeUpload) ID() ID { return u.id }
+
+// VideoID は上げた動画の ID を返す。
+func (u *YouTubeUpload) VideoID() video.ID { return u.videoID }
+
+// ProjectID は上げた時のプロジェクトの ID を返す。
+func (u *YouTubeUpload) ProjectID() project.ID { return u.projectID }
+
+// ContentRevision は上げた内容の版を返す。
+func (u *YouTubeUpload) ContentRevision() int64 { return u.contentRevision }
+
+// Privacy は公開の設定を返す。
+func (u *YouTubeUpload) Privacy() Privacy { return u.privacy }
+
+// Current は、動画ごとの最新の行かを返す。
+func (u *YouTubeUpload) Current() bool { return u.current }
+
+// UploadedAt は上げ終えた時刻を返す。
+func (u *YouTubeUpload) UploadedAt() time.Time { return u.uploadedAt }
+
+// PrivacyChangedAt は公開の設定を最後に変えた時刻を返す。変えていなければゼロの値。
+func (u *YouTubeUpload) PrivacyChangedAt() time.Time { return u.privacyChangedAt }
+
+// Embeddable は、PC アプリが動画 v をこの YouTube の動画の埋め込みで再生するかを返す。今の行で、限定公開で、
+// 上げた内容の版が動画の今の内容の版と等しいときだけ埋め込む（設計書の「動画を再生し再生した範囲を記録する」の1）。
+func (u *YouTubeUpload) Embeddable(v *video.Video) bool {
+	return u.videoID == v.ID() && u.current && u.privacy == PrivacyUnlisted &&
+		u.contentRevision == v.ContentRevision()
+}
+
+func (id ID) String() string { return string(id) }
+
+func isIDChar(c rune) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+}

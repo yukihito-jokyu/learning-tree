@@ -13,6 +13,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -488,17 +489,22 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 
 	return usecase.QueuedRequest{
 		Request: request.Reconstruct(request.Record{
-			ID:            request.ID(id),
-			ProjectID:     project.ID(projectID),
-			VideoID:       video.ID(videoID.V),
-			Kind:          request.Kind(kind),
-			Origin:        request.Origin(origin),
-			TemplateID:    template.ID(templateID.V),
-			Agent:         request.Agent(agent.V),
-			Model:         model.V,
-			Instruction:   instruction.V,
-			Formats:       params.formats(),
-			Outputs:       result.Outputs,
+			ID:          request.ID(id),
+			ProjectID:   project.ID(projectID),
+			VideoID:     video.ID(videoID.V),
+			Kind:        request.Kind(kind),
+			Origin:      request.Origin(origin),
+			TemplateID:  template.ID(templateID.V),
+			Agent:       request.Agent(agent.V),
+			Model:       model.V,
+			Instruction: instruction.V,
+			Formats:     params.formats(),
+			Outputs:     result.Outputs,
+			Upload: request.Upload{
+				URL:            params.UploadURL,
+				File:           params.uploadFile(),
+				YouTubeVideoID: youtubeupload.ID(result.YouTubeVideoID),
+			},
 			State:         request.State(state),
 			QueuePosition: position,
 			Revision:      revision,
@@ -517,14 +523,34 @@ func nullIfEmpty(s string) sql.Null[string] {
 	return sql.Null[string]{V: s, Valid: s != ""}
 }
 
-// requestParams は params_json の中身（設計書の requests.params_json の「種類ごとの引数」）。書き出しの形式だけを持つ。
+// requestParams は params_json の中身（設計書の requests.params_json の「種類ごとの引数」）。書き出しの形式と、
+// YouTube に上げる依頼の送信先の場所を持つ。
 type requestParams struct {
-	Formats []string `json:"formats,omitempty"`
+	Formats   []string `json:"formats,omitempty"`
+	UploadURL string   `json:"uploadUrl,omitempty"`
+	// UploadRevision・UploadSize・UploadModifiedAt は、送信先の場所に送っている MP4 の内容の版と大きさと、
+	// 最後に書いた時刻（UTC ミリ秒）
+	UploadRevision   int64 `json:"uploadRevision,omitempty"`
+	UploadSize       int64 `json:"uploadSize,omitempty"`
+	UploadModifiedAt int64 `json:"uploadModifiedAt,omitempty"`
 }
 
-// requestResult は result_json の中身（設計書の requests.result_json の「出力の場所などの結果」）。書き出したファイルの場所だけを持つ。
+// uploadFile は、送信先の場所に送っている MP4 の見分けを返す。場所が無ければゼロの値。
+func (p requestParams) uploadFile() request.UploadFile {
+	if p.UploadURL == "" {
+		return request.UploadFile{}
+	}
+
+	return request.UploadFile{
+		Revision: p.UploadRevision, Size: p.UploadSize, ModifiedAt: time.UnixMilli(p.UploadModifiedAt).UTC(),
+	}
+}
+
+// requestResult は result_json の中身（設計書の requests.result_json の「出力の場所などの結果」）。書き出したファイルの場所と、
+// YouTube に上げた動画の ID を持つ。
 type requestResult struct {
-	Outputs []string `json:"outputs,omitempty"`
+	Outputs        []string `json:"outputs,omitempty"`
+	YouTubeVideoID string   `json:"youTubeVideoId,omitempty"`
 }
 
 func (p requestParams) formats() []request.Format {
@@ -542,7 +568,14 @@ func (p requestParams) formats() []request.Format {
 
 // encodeParams は、依頼の種類ごとの引数を params_json の文字列にする。引数の無い依頼は '{}' にする。
 func encodeParams(req *request.Request) (string, error) {
-	var p requestParams
+	up := req.Upload()
+
+	p := requestParams{UploadURL: up.URL}
+	if up.URL != "" {
+		p.UploadRevision, p.UploadSize = up.File.Revision, up.File.Size
+		p.UploadModifiedAt = up.File.ModifiedAt.UnixMilli()
+	}
+
 	for _, f := range req.Formats() {
 		p.Formats = append(p.Formats, string(f))
 	}
@@ -557,7 +590,10 @@ func encodeParams(req *request.Request) (string, error) {
 
 // encodeResult は、依頼の結果を result_json の文字列にする。結果の無い依頼は '{}' にする。
 func encodeResult(req *request.Request) (string, error) {
-	b, err := json.Marshal(requestResult{Outputs: req.Outputs()})
+	b, err := json.Marshal(requestResult{
+		Outputs:        req.Outputs(),
+		YouTubeVideoID: req.Upload().YouTubeVideoID.String(),
+	})
 	if err != nil {
 		return "", fmt.Errorf("encode request result: %w", err)
 	}

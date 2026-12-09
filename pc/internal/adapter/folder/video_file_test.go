@@ -2,14 +2,49 @@
 package folder
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
+
+func TestClient_StatFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"v1.mp4": "0123456789"})
+
+	at := time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(dir, "v1.mp4"), at, at); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		file    string
+		want    usecase.FileStat
+		wantErr error
+	}{
+		{name: "大きさと最後に書いた時刻を返す", file: "v1.mp4", want: usecase.FileStat{Size: 10, ModifiedAt: at}},
+		{name: "無ければ ErrFileMissing", file: "none.mp4", wantErr: usecase.ErrFileMissing},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := (&Client{}).StatFile(t.Context(), filepath.Join(dir, tt.file))
+			if !errors.Is(err, tt.wantErr) || got.Size != tt.want.Size || !got.ModifiedAt.Equal(tt.want.ModifiedAt) {
+				t.Fatalf("StatFile() = %+v, %v, want %+v, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
 
 func TestClient_WriteFix(t *testing.T) {
 	t.Parallel()

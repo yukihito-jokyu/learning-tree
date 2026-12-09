@@ -20,8 +20,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 15 {
-		t.Errorf("user_version = %d, want 15", got)
+	if got := userVersion(t, db); got != 16 {
+		t.Errorf("user_version = %d, want 16", got)
 	}
 
 	want := []string{
@@ -40,6 +40,7 @@ func TestMigrations(t *testing.T) {
 		"idx_videos_delete_group",
 		"idx_videos_parent",
 		"idx_videos_project_state",
+		"idx_youtube_video",
 		"projects",
 		"queue_control",
 		"request_logs",
@@ -57,10 +58,12 @@ func TestMigrations(t *testing.T) {
 		"sqlite_autoindex_voice_registrations_1",
 		"sqlite_autoindex_voice_registrations_2",
 		"sqlite_autoindex_watched_ranges_1",
+		"sqlite_autoindex_youtube_uploads_1",
 		"templates",
 		"videos",
 		"voice_registrations",
 		"watched_ranges",
+		"youtube_uploads",
 	}
 	if got := tableNames(t, db); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)

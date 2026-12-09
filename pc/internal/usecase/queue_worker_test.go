@@ -16,6 +16,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeaccount"
 )
 
 // workerNow は、処理役のテストの今の時刻。
@@ -37,6 +38,11 @@ type workerRun struct {
 	files    *fakeVideoFileClient
 	decks    *fakeMotionDeckClient
 	tts      *fakeLocalTTSClient
+	// YouTube に上げる依頼で使う
+	uploads     *fakeYouTubeUploadRepository
+	youtube     *fakeYouTubeUploadClient
+	credentials *fakeCredentialStore
+	voicevox    *fakeVoicevoxClient
 }
 
 // waitingRequest は、待ちの依頼と、その依頼で作る作成中の動画。
@@ -596,6 +602,15 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		files:    newFakeVideoFileClient(map[string][]byte{}),
 		decks:    &fakeMotionDeckClient{},
 		tts:      &fakeLocalTTSClient{},
+		uploads:  &fakeYouTubeUploadRepository{},
+		youtube:  &fakeYouTubeUploadClient{},
+		credentials: &fakeCredentialStore{
+			client:  youtubeaccount.ReconstructClient("client-id", "client-secret"),
+			account: youtubeaccount.Reconstruct("the-refresh", "UC1", "学習チャンネル"),
+		},
+		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{
+			{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}, {ID: 3, Name: "ずんだもん", Style: "ノーマル"},
+		}},
 	}
 
 	var waiting []waitingRequest
@@ -618,17 +633,20 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 
 	run.w = NewQueueWorker(
 		QueueWorkerRecords{
-			Requests:     run.requests,
-			Videos:       run.videos,
-			Projects:     &fakeProjectRepository{projects: []*project.Project{p}},
-			Settings:     &fakeAppSettingRepository{settings: map[string]string{}},
-			QueueControl: run.queue,
-			Logs:         run.logs,
-			Fixes:        run.videos,
+			Requests:       run.requests,
+			Videos:         run.videos,
+			Projects:       &fakeProjectRepository{projects: []*project.Project{p}},
+			Settings:       &fakeAppSettingRepository{settings: map[string]string{}},
+			QueueControl:   run.queue,
+			Logs:           run.logs,
+			Fixes:          run.videos,
+			Params:         run.requests,
+			YouTubeUploads: run.uploads,
 		},
 		QueueWorkerClients{
 			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
 			Decks: run.decks, TTS: run.tts, Files: run.files,
+			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox,
 		},
 		fakeTxManager{},
 		run.notifier,
@@ -689,6 +707,11 @@ func (tt drainCase) checkRecords(t *testing.T, run *workerRun, waiting []waiting
 
 	if got := run.videos.videos[0].State() == video.StateReady; got != tt.wantReady {
 		t.Errorf("動画が完了 = %v, want %v", got, tt.wantReady)
+	}
+
+	// 完了にした動画には、作った声としてプロジェクトの声（voicevox:8）を記録する
+	if wantVoice := map[bool]string{true: "voicevox:8"}[tt.wantReady]; run.videos.videos[0].Voice() != wantVoice {
+		t.Errorf("ナレーションの声 = %q, want %q", run.videos.videos[0].Voice(), wantVoice)
 	}
 
 	if got := run.queue.current(); got != tt.wantSlot {
