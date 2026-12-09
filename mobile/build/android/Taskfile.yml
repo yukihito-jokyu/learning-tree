@@ -112,7 +112,11 @@ tasks:
         go build -buildmode=c-shared -overlay build/android/overlay.json {{.BUILD_FLAGS}} \
           -o build/android/app/src/main/jniLibs/$JNI_DIR/libwails.so
     vars:
-      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{end}}'
+      # 取り次ぎ役の住所（PUBLIC_HOST）があれば main.relayBase に埋め込む（直下の Taskfile.yml の build:android が渡す）。
+      # GOFLAGS の -ldflags は、この命令行の -ldflags に置き換えられて効かないので、ここに足す。
+      # debug の作り（android:run など）でも、PUBLIC_HOST を渡したときだけ埋め込む。作業役の案（人の確認待ち、#75）
+      RELAY_LDFLAGS: '{{if .PUBLIC_HOST}} -X main.relayBase=https://{{.PUBLIC_HOST}}{{end}}'
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production,android -trimpath -buildvcs=false -ldflags="-w -s{{.RELAY_LDFLAGS}}"{{else}}-tags android,debug -buildvcs=false -gcflags=all="-l"{{if .PUBLIC_HOST}} -ldflags="{{trim .RELAY_LDFLAGS}}"{{end}}{{end}}'
 
   compile:go:all-archs:
     summary: Compile Go code for all Android architectures (fat APK)
