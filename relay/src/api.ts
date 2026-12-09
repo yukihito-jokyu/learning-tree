@@ -6,6 +6,20 @@ import { opRequestSchema, pairRequestSchema, pairingCodePattern } from "./schema
 const maxPairBytes = 1024;
 // 1通は1MiB以下（設計書「スマホの操作を取り次ぐ」の最大サイズ）
 const maxOpBytes = 1_048_576;
+// スマホアプリの取り決めの版（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。今は1）。PC の hello の版（hub.ts）とは
+// 上げる時が違う（PC は同じ版だけ、スマホは1つ前まで受ける）ので分ける（作業役の案（人の確認待ち、#262））
+const phoneProtocolVersion = 1;
+const versionPattern = /^(0|[1-9][0-9]{0,8})$/u;
+
+// 見出し LT-Protocol の値が、受けられる版（今の版と1つ前）か。見出しの無い要求は、版を付ける前のアプリ（版0）として扱う
+// （作業役の案（人の確認待ち、#262））。形の違う値は受けない
+export function acceptsPhoneProtocol(value: string | null, current: number): boolean {
+  if (value !== null && !versionPattern.test(value)) {
+    return false;
+  }
+  const version = value === null ? 0 : Number(value);
+  return version === current || version === current - 1;
+}
 
 // POST /api/pair。検査順は設計書のとおり、JSON の形、コードが6けたの数字か、の順に見て、
 // コードの有無と状態・期限・台数は Durable Object が見る
@@ -82,7 +96,11 @@ async function handlePush(request: Request, env: Env): Promise<Response> {
   return errorResponse("NOT_FOUND");
 }
 
+// 版は、スマホの窓口の全てで鍵や本文より先に見る（作業役の案（人の確認待ち、#262））
 export function handleApi(request: Request, env: Env): Response | Promise<Response> {
+  if (!acceptsPhoneProtocol(request.headers.get("LT-Protocol"), phoneProtocolVersion)) {
+    return errorResponse("APP_UPDATE_REQUIRED");
+  }
   const { pathname } = new URL(request.url);
   switch (`${request.method} ${pathname}`) {
     case "POST /api/pair": {
