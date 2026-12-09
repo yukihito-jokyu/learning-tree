@@ -221,7 +221,7 @@ export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode
 - 版は表 `meta`（`k = 'schema'`、列 `v` が当て終えた版）に持つ。設計書 data.md の relay_devices の移行手順が前から決めているとおり、Durable Object の起動のたびにコンストラクタの `blockConcurrencyWhile` の中で、足りない版だけを順に1つの `transactionSync` でまとめて当てる（`PRAGMA user_version` と `schema_migrations` は使わない）。作れなければ、例外のまま起動を止める（設計書の「作れなければ要求を断る」）。前のコードに戻して版が並びより新しいときは何もしない
 - 表と列の名前・制約は `docs/detailed/app/data.md` の `relay_` の表どおりにする。表には `STRICT` を付ける
 - 型の対応は pc と同じ：ID は `TEXT`、日時は `INTEGER`（UTC のミリ秒）、状態は `TEXT` と `CHECK (x IN (…))`
-- 版1は relay_pairing_codes、`meta` の列は `k`（`TEXT` の主キー）と `v`（`INTEGER`）にする（作業役の案（人の確認待ち、#74））
+- 版1は relay_pairing_codes、`meta` の列は `k`（`TEXT` の主キー）と `v`（`INTEGER`）にする（人が決めた（2026-12-09、PR #251 の質問で答えた））
 
 ```ts
 // migrations.ts

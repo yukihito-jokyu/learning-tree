@@ -25,7 +25,7 @@ export type PcMessage = z.infer<typeof pcMessageSchema>;
 
 // 形の違う issue_code に INVALID_INPUT を返すために、id だけを読む（ほかのキーは見ない）。
 // id が読めれば返し、読めなければ記録だけにすることは人が決めた（2026-12-09、PR #251 の質問で答えた）。
-// UUID でなければ PC の待つ id ではないので読めないものとすることは作業役の案（人の確認待ち、#74）
+// UUID でなければ PC の待つ id ではないので読めないものとすることは人が決めた（2026-12-09、PR #251 の質問で答えた）
 export const issueCodeIdSchema = z.object({ type: z.literal("issue_code"), id: z.uuid() });
 
 // 未知の type を記録するために、type だけを読む

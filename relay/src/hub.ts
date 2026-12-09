@@ -208,7 +208,7 @@ export class PcRelay extends DurableObject<Env> {
   }
 
   // 形の違う issue_code は、id が読めるときは同じ id で INVALID_INPUT を返し、読めなければ記録だけにする。
-  // どちらも接続は閉じない（人が決めた（2026-12-09、PR #251 の質問で答えた））。ログの項目（type と code）は作業役の案（人の確認待ち、#74）
+  // どちらも接続は閉じない（人が決めた（2026-12-09、PR #251 の質問で答えた））。ログの項目（type と code）は人が決めた（2026-12-09、PR #251 の質問で答えた）
   private rejectIssueCode(ws: WebSocket, value: unknown): void {
     logEvent({ type: "issue_code", code: "INVALID_INPUT" });
     const readable = issueCodeIdSchema.safeParse(value);
