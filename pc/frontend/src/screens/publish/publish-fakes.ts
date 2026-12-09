@@ -16,6 +16,16 @@ export const shownToasts: string[] = [];
 // プロジェクトの動画の一覧の答え
 export const listedVideos: VideoResponse[] = [];
 
+// 外のブラウザーで開いた住所
+export const openedUrls: string[] = [];
+
+export const fakeBrowser = {
+  OpenURL: (url: string) => {
+    openedUrls.push(url);
+    return Promise.resolve();
+  },
+};
+
 // 公開する・反映するの答え。Error なら失敗として返す
 let publishAnswer: unknown = null;
 
@@ -43,11 +53,34 @@ export function resetFakes() {
   publishedRequests.length = 0;
   shownToasts.length = 0;
   listedVideos.length = 0;
+  openedUrls.length = 0;
   publishAnswer = { runId: "r1", requestCount: 1, passphrase: null };
 }
 
-export function appError(code: string): Error {
-  return new Error(code, { cause: { code } });
+export function appError(code: string, currentState?: string): Error {
+  return new Error(code, { cause: { code, currentState } });
+}
+
+export function video(fields: Partial<VideoResponse>): VideoResponse {
+  return {
+    id: "v1",
+    parentVideoId: null,
+    cutTimeMs: null,
+    term: null,
+    title: "第1回",
+    state: "ready",
+    durationMs: 1000,
+    needsCutCheck: false,
+    watched: null,
+    failed: false,
+    revision: 1,
+    collapsed: false,
+    startImage: null,
+    cutImage: null,
+    contentRevision: 1,
+    embedUrl: null,
+    ...fields,
+  };
 }
 
 export function publication(fields: Partial<PublicationResponse> = {}): PublicationResponse {

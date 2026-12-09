@@ -1,6 +1,4 @@
-import { pairingCodeMessages } from "./pairing-code-error-messages";
-import { publicationMessages } from "./publication-error-messages";
-import { youTubeMessages } from "./youtube-error-messages";
+import { featureMessages } from "./feature-error-messages";
 
 export type ErrorText = { title: string; description: string };
 
@@ -231,9 +229,7 @@ const messages: Record<string, ErrorText> = {
     title: "プロジェクトのフォルダを作れませんでした。",
     description: "作業フォルダに書き込めるかを確かめてから、もう一度お試しください。",
   },
-  ...publicationMessages,
-  ...youTubeMessages,
-  ...pairingCodeMessages,
+  ...featureMessages,
   SAVE_FAILED: { title: "保存できませんでした。", description: "もう一度お試しください。" },
   INTERNAL: { title: "読み込めませんでした。", description: "アプリを起動し直してください。" },
 };

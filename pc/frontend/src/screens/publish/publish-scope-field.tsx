@@ -12,6 +12,8 @@ type PublishScopeFieldProps = {
   roots: string[];
   onToggleRoot: (videoId: string) => void;
   rootsError: string | undefined;
+  // 完了した動画の本数（「すべての動画(N本)」）
+  readyCount: number;
 };
 
 // 載せる範囲の欄。「選んだ元の動画と、その派生だけ」では元の動画を選ぶ一覧を出す（デザインの Publish.dc.html）
@@ -23,6 +25,7 @@ export function PublishScopeField({
   roots,
   onToggleRoot,
   rootsError,
+  readyCount,
 }: PublishScopeFieldProps) {
   const rootsErrorId = useId();
   return (
@@ -31,7 +34,7 @@ export function PublishScopeField({
         legend="載せる範囲"
         name={`publish-scope-${projectId}`}
         options={[
-          { value: "all", label: "すべての動画" },
+          { value: "all", label: `すべての動画(${readyCount}本)` },
           { value: "selected", label: "選んだ元の動画と、その派生だけ" },
         ]}
         value={scope}

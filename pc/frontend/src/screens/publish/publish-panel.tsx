@@ -1,6 +1,5 @@
 import { Badge } from "@learning-tree/ui/components/badge";
 import { Button } from "@learning-tree/ui/components/button";
-import { publicationStatus } from "./publication-state";
 import { PublishBanners } from "./publish-banners";
 import { PublishConfirmDialog } from "./publish-confirm-dialog";
 import { PublishLink } from "./publish-link";
@@ -11,11 +10,11 @@ import type { PublishPanelOptions } from "./use-publish-panel";
 import { usePublishPanel } from "./use-publish-panel";
 
 // 選んだプロジェクトの欄（デザインの Publish.dc.html の右の欄）。状態・公開リンク・作った合言葉・載せる範囲・見られる人と、
-// 公開する・反映するのボタンを出す。判断は use-publish-panel.ts にある
+// 公開する・反映するのボタンを出す。「反映する」は公開ページがあるときに Banner の下へ、「公開する」はまだ無いときに下の区画へ
+// 置く（デザインのとおり）。下の区画の「公開をやめる」は #87 で足す。判断は use-publish-panel.ts にある
 export function PublishPanel({ publication }: PublishPanelOptions) {
   const panel = usePublishPanel({ publication });
-  const status = publicationStatus(publication.state);
-  const { passphrase } = panel;
+  const { passphrase, status } = panel;
 
   return (
     <aside
@@ -27,8 +26,22 @@ export function PublishPanel({ publication }: PublishPanelOptions) {
       </Badge>
       <h2 className="text-heading">{publication.projectName}</h2>
       <PublishBanners error={panel.banner} pendingCount={panel.pendingCount} />
+      {panel.first ? null : (
+        <Button
+          className="w-full"
+          disabled={panel.startDisabled}
+          pending={panel.pending}
+          onClick={() => void panel.start()}
+        >
+          反映する
+        </Button>
+      )}
       {publication.pageUrl === "" ? null : (
-        <PublishLink pageUrl={publication.pageUrl} onCopy={() => void panel.copyLink()} />
+        <PublishLink
+          pageUrl={publication.pageUrl}
+          onCopy={() => void panel.copyLink()}
+          onOpen={() => void panel.openPage()}
+        />
       )}
       {passphrase === null ? null : (
         <PublishPassphrase
@@ -45,6 +58,7 @@ export function PublishPanel({ publication }: PublishPanelOptions) {
         roots={panel.roots}
         onToggleRoot={panel.toggleRoot}
         rootsError={panel.rootsError}
+        readyCount={panel.readyCount}
       />
       <PublishViewerField
         projectId={publication.projectId}
@@ -54,21 +68,24 @@ export function PublishPanel({ publication }: PublishPanelOptions) {
         pending={panel.pending}
         onRenew={() => void panel.renewPassphrase()}
       />
-      <div className="mt-auto flex flex-col gap-2.5 border-t border-border pt-4">
-        <Button
-          className="w-full"
-          disabled={panel.startDisabled}
-          pending={panel.pending && !panel.confirming}
-          onClick={() => void panel.start()}
-        >
-          {panel.actionLabel}
-        </Button>
-      </div>
+      {panel.first ? (
+        <div className="mt-auto flex flex-col gap-2.5 border-t border-border pt-4">
+          <Button
+            className="w-full"
+            disabled={panel.startDisabled}
+            pending={panel.pending && !panel.confirming}
+            onClick={() => void panel.start()}
+          >
+            公開する
+          </Button>
+        </div>
+      ) : null}
       <PublishConfirmDialog
         open={panel.confirming}
         projectName={publication.projectName}
         scopeText={panel.scopeText}
         viewer={panel.viewer}
+        pageUrl={publication.pageUrl}
         pending={panel.pending}
         onConfirm={() => void panel.confirm()}
         onCancel={panel.cancelConfirm}

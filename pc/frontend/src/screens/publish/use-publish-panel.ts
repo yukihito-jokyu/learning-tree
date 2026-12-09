@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Browser } from "@wailsio/runtime";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { PublicationResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { errorCode, errorMessage } from "../../error-messages";
+import { errorCode, errorCurrentState, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { usePublishPublicationMutation } from "../../queries/publication";
 import { videoListQueryOptions } from "../../queries/video";
+import { publicationBadge } from "./publication-state";
 
 // 送る前の検査（ui.md の「範囲が選んだ元の動画なら1つ以上選ぶ」）に落ちたときに、元の動画の一覧の下に出す文
 export const rootsRuleText = "載せる元の動画を1つ以上選んでください。";
@@ -20,9 +22,30 @@ async function copy(text: string, done: string) {
   }
 }
 
-// 公開の確かめに出す載せる範囲の文
-function scopeTextOf(scope: string, pickedTitles: string[]): string {
-  return scope === "all" ? "すべての動画" : `${pickedTitles.join("、")} とその派生`;
+// 外のブラウザーで開く。開けなければ知らせで伝える
+async function openPage(url: string) {
+  try {
+    await Browser.OpenURL(url);
+  } catch {
+    showToast({ message: "公開ページを開けませんでした。リンクをコピーしてブラウザーで開いてください" });
+  }
+}
+
+// 公開の確かめに出す載せる範囲の文。すべての動画なら、完了した動画（作成中は載らない）の本数を添える
+function scopeTextOf(scope: string, pickedTitles: string[], readyCount: number): string {
+  return scope === "all" ? `すべての動画(${readyCount}本)` : `${pickedTitles.join("、")} とその派生`;
+}
+
+// 準備中・反映中に範囲・見られる人・合言葉を変えて断られたとき（STATE_CONFLICT）の文。中核は始め直さずに断る
+// （作業役の案（人の確認待ち、#86））
+const inProgressText: ErrorText = {
+  title: "公開の処理が終わるまで、設定を変えられません。",
+  description: "今の設定で公開の処理を進めています。終わってから、変えた設定で「反映する」を押してください。",
+};
+
+function isInProgressConflict(error: unknown): boolean {
+  const state = errorCurrentState(error);
+  return errorCode(error) === "STATE_CONFLICT" && (state === "preparing" || state === "updating");
 }
 
 // 断られた理由の Banner の文。YOUTUBE_NOT_CONNECTED なら設定の YouTube への移り方も示す
@@ -30,7 +53,8 @@ function bannerOf(error: unknown): (ErrorText & { toSettings: boolean }) | null 
   if (error === null) {
     return null;
   }
-  return { ...errorMessage(error), toSettings: errorCode(error) === "YOUTUBE_NOT_CONNECTED" };
+  const text = isInProgressConflict(error) ? inProgressText : errorMessage(error);
+  return { ...text, toSettings: errorCode(error) === "YOUTUBE_NOT_CONNECTED" };
 }
 
 export type PublishPanelOptions = {
@@ -59,6 +83,7 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
 
   const first = isFirstPublish(publication.state);
   const rootVideos = (videos.data ?? []).filter((video) => video.parentVideoId === null);
+  const readyCount = (videos.data ?? []).filter((video) => video.state === "ready").length;
   const pickedTitles = rootVideos.filter((video) => roots.includes(video.id)).map((video) => video.title);
   const rootsMissing = scope === "selected" && roots.length === 0;
 
@@ -111,14 +136,15 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
     // プロジェクトの元の動画（範囲で選ぶ一覧）
     rootVideos,
     // 公開の確かめに出す載せる範囲の文
-    scopeText: scopeTextOf(scope, pickedTitles),
+    scopeText: scopeTextOf(scope, pickedTitles, readyCount),
+    // 完了した動画の本数（「すべての動画(N本)」）
+    readyCount,
     roots,
     toggleRoot,
     rootsError: checked && rootsMissing ? rootsRuleText : undefined,
     viewer,
     changeViewer: setViewer,
     first,
-    actionLabel: first ? "公開する" : "反映する",
     // 公開ページがあって、まだ載っていない動画があるときに知らせる
     pendingCount: first ? 0 : publication.pendingCount,
     // 公開をやめている間は、公開する・反映するを押せない（設計書の許可状態）
@@ -135,6 +161,10 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
     passphrase,
     copyPassphrase: () => (passphrase === null ? Promise.resolve() : copy(passphrase, "合言葉をコピーしました")),
     copyLink: () => copy(publication.pageUrl, "リンクをコピーしました"),
+    // 公開ページを外のブラウザーで開く（デザインの「公開ページで見る」）
+    openPage: () => openPage(publication.pageUrl),
+    // 札（状態の文と色）
+    status: publicationBadge(publication.state, publication.pendingCount),
     dismissPassphrase: () => {
       setPassphrase(null);
     },

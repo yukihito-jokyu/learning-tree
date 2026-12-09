@@ -2,7 +2,7 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@learning-tree/ui/components/table";
 import { formatDate, formatTime } from "@learning-tree/ui/lib/format";
 import type { PublicationResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { publicationStatus } from "./publication-state";
+import { publicationBadge } from "./publication-state";
 
 type PublicationTableProps = {
   publications: PublicationResponse[];
@@ -26,7 +26,7 @@ export function PublicationTable({ publications, selectedId, onSelect }: Publica
       <TableBody>
         {publications.map((publication) => {
           const selected = publication.projectId === selectedId;
-          const status = publicationStatus(publication.state);
+          const status = publicationBadge(publication.state, publication.pendingCount);
           return (
             <TableRow
               key={publication.projectId}
