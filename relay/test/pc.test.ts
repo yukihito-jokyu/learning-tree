@@ -131,6 +131,18 @@ describe("issue_code", () => {
     opened.ws.close(1000, "done");
   });
 
+  it("作ったコードは、Durable Object を休止させた後も active で残る（スマホが入れるまで休止をはさんでも使える）", async () => {
+    const opened = await helloed();
+    const answer = issueCodeResultSchema.parse(await issueCode(opened));
+    await evictDurableObject(env.RELAY.getByName(env.PC_ID));
+    expect(await pairingCodeRows()).toContainEqual({
+      code: answer.code,
+      state: "active",
+      expires_at: answer.expires_at,
+    });
+    opened.ws.close(1000, "done");
+  });
+
   it("作るときに、期限から1日以上過ぎた行を消し、1日に満たない行は残す", async () => {
     const opened = await helloed();
     const now = Date.now();
