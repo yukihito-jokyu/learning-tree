@@ -378,7 +378,8 @@ func (w *PublicationWorker) stillStopping(
 // finishStopping は、トランザクションの中で、公開をやめている pub の run の依頼が全て完了していれば、公開の情報を revision で
 // 消したことを記録して公開していないにし、最後に反映した動画の一覧を消す。やめ終えたかを返す。
 // プロジェクトが削除中なら、公開していないにせずに、同じトランザクションでプロジェクトの行を消してフォルダを後で消すフォルダに入れ
-// （公開の行は参照の制約で一緒に消える。人が決めた（2026-12-09、#259 の質問で答えた））、コミットの後に消すフォルダを返す。
+// （公開の行は参照の制約で一緒に消える）、コミットの後に消すフォルダを返す。非公開にし終えてから行を消すことは人が決めた
+// （2026-12-09、#259 の質問で答えた）。この処理役が消すことは作業役の案（人の確認待ち、#259）。
 func (w *PublicationWorker) finishStopping(
 	ctx context.Context, pub *publication.Publication, revision int64,
 ) (*folderdeletion.FolderDeletion, bool, error) {

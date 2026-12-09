@@ -36,7 +36,7 @@
 | 索引 | idx_projects_opened(opened_at)<br>idx_projects_default_root_template(default_root_template_id)<br>idx_projects_default_derive_template(default_derive_template_id) |
 | 索引の採用理由 | 一覧の最近開いた順の並べ替えに使う。名前の部分一致は件数が少ないため全件を読む。既定のテンプレートの2つは、テンプレートを消すときに、どれかのプロジェクトの既定になっていないかを確かめるのに使う。 |
 | 更新の単位 | 1行ずつ更新する。 |
-| 削除の単位と順序 | 削除は子の行（videos・requests・publications など）とともに1つのトランザクションで消し、フォルダはfolder_deletionsで後から消す。公開中なら、先にdeleting_atを付け、限定公開の動画を非公開にし終えたら公開の処理役が同じ形で消す（人が決めた（2026-12-09、#259 の質問で答えた））。 |
+| 削除の単位と順序 | 削除は子の行（videos・requests・publications など）とともに1つのトランザクションで消し、フォルダはfolder_deletionsで後から消す。公開中なら、限定公開の動画を非公開にし終えてから同じ形で消す（人が決めた（2026-12-09、#259 の質問で答えた））。先にdeleting_atを付けることと、公開の処理役が消すことは作業役の案（人の確認待ち、#259）。 |
 | 移行手順 | アプリの記録の版（PRAGMA user_version）を1から始め、起動時に1つのトランザクションで順に移行する。移行に失敗したらロールバックし、画面に理由を示して処理役と受付を始めない。 |
 
 #### 物理列
