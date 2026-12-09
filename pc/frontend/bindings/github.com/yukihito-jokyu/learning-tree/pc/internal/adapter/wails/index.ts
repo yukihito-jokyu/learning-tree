@@ -6,6 +6,7 @@ import * as AppSettingService from "./appsettingservice.js";
 import * as CollapsedBranchService from "./collapsedbranchservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as QueueControlService from "./queuecontrolservice.js";
+import * as RelayConnectionService from "./relayconnectionservice.js";
 import * as RequestLogService from "./requestlogservice.js";
 import * as RequestService from "./requestservice.js";
 import * as TemplateService from "./templateservice.js";
@@ -19,6 +20,7 @@ export {
     CollapsedBranchService,
     ProjectService,
     QueueControlService,
+    RelayConnectionService,
     RequestLogService,
     RequestService,
     TemplateService,
@@ -75,6 +77,7 @@ export type {
     ProjectResponse,
     QueueControlResponse,
     ReconnectAgentConnectionRequest,
+    RelayConnectionResponse,
     RenameVideoRequest,
     RenameVideoResponse,
     ReorderRequestRequest,

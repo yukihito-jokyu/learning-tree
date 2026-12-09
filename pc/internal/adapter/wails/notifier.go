@@ -25,12 +25,16 @@ type emitter interface {
 // usecase の port（Notifier）のメソッドは、使う usecase と一緒に port.go へ足す。呼ぶ側：
 //   - RequestUsecase.Create の確定の後に QueueChanged と MapChanged（#29）
 //   - AgentConnectionUsecase のつながりの変化で ConnectionChanged（#27）
+//   - RelayConnectionUsecase のつながりの変化で RelayConnectionChanged（#73）
 //   - QueueWorker の取り出し・終わり・進み具合で QueueChanged と MapChanged、足りない道具で Notice（#31）
 type Notifier struct {
 	events emitter
 }
 
-var _ usecase.Notifier = (*Notifier)(nil)
+var (
+	_ usecase.Notifier                = (*Notifier)(nil)
+	_ usecase.RelayConnectionNotifier = (*Notifier)(nil)
+)
 
 // NewNotifier は Notifier を作る。
 func NewNotifier(events emitter) *Notifier {
@@ -56,6 +60,12 @@ func (n *Notifier) MapChanged(_ context.Context, projectID string) {
 // ConnectionChanged は作成の AI とのつながりが変わったことを知らせる。agent は claude_code か codex、state は変わった後の状態。
 func (n *Notifier) ConnectionChanged(_ context.Context, agent, state string) {
 	n.events.Emit(eventConnectionChanged, map[string]string{"agent": agent, "state": state})
+}
+
+// RelayConnectionChanged は取り次ぎ役とのつながりが変わったことを知らせる。知らせの名前は作成の AI と同じ connection_changed で、
+// 作成の AI の名前（agent）は入れず、変わった後の状態（state）だけを入れる。
+func (n *Notifier) RelayConnectionChanged(_ context.Context, state string) {
+	n.events.Emit(eventConnectionChanged, map[string]string{"state": state})
 }
 
 // PublicationChanged はプロジェクトの公開が変わったことを知らせる。

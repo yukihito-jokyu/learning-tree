@@ -27,6 +27,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/command"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/folder"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/keyring"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/relay"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/sqlite"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/voicevox"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
@@ -399,6 +400,13 @@ func prepare(
 	)
 
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
+	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
+	// （つなぐときの待ちは adapter/relay が ctx で区切る）
+	relayConnection := usecase.NewRelayConnectionUsecase(
+		keyring.NewCredentialStore(credentialService),
+		relay.NewClient(&http.Client{}),
+		notifier,
+	)
 	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders, connections)
 	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
@@ -495,6 +503,7 @@ func prepare(
 	app.RegisterService(application.NewService(wails.NewAgentConnectionService(connections)))
 	app.RegisterService(application.NewService(wails.NewAppSettingService(settings)))
 	app.RegisterService(application.NewService(wails.NewProjectService(projects)))
+	app.RegisterService(application.NewService(wails.NewRelayConnectionService(relayConnection)))
 	app.RegisterService(application.NewService(wails.NewRequestService(requests)))
 	app.RegisterService(application.NewService(wails.NewQueueControlService(
 		usecase.NewQueueControlUsecase(queueControlRepo, sqlite.NewTxManager(db), notifier, worker),
@@ -560,6 +569,8 @@ func prepare(
 
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
+	// 取り次ぎ役につなぎ、つながりを保つ。接続は終了の手順8で閉じる
+	res.stopRelay = runUntilStopped(ctx, relayConnection.Run)
 	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
 	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
 	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にし、取り消し中の依頼を取り消し済みにする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
@@ -633,7 +644,9 @@ type resources struct {
 	log          io.Closer
 	toolListener io.Closer
 	stopAgents   func()
-	stopWorker   func()
+	// stopRelay は、取り次ぎ役との接続を閉じて待つ。処理役を止めた後、記録を閉じる前に呼ぶ
+	stopRelay  func()
+	stopWorker func()
 	// stopImages は、画面の画像の処理役を止めて待つ。記録を閉じる前に呼ぶ
 	stopImages func()
 	// stopAppTools は、voice_speak と deck_voice が中核で続けている合成を止め、子のプロセスと一時のフォルダの片付けまで待つ。stopWorker の後に呼ぶ
@@ -650,7 +663,7 @@ type resources struct {
 // close は、終了の手順8を決まった順で行う。先に処理役を止める（新しい依頼を取り出さず、作成中の依頼に session/cancel を送り、
 // 5秒待ってから部品を止めて失敗にし、音声のサーバーを止める。依頼の取り消しは10秒待つが、終了のときは取り消しを始めた時から
 // 5秒で打ち切る（AgentPrompt.Shutdown）。続けて voice_speak と deck_voice が続けている合成を止めて待ち（5秒まで）、
-// 作成の AI の部品と、起動のときの性能の調べと、30日後の掃除を止め、記録を閉じ、ログに終了の行を書いてからログを閉じる。取り次ぎ役との接続を閉じること（#73）は、記録を閉じる前のここに足す。
+// 作成の AI の部品と、取り次ぎ役との接続と、起動のときの性能の調べと、30日後の掃除を止め、記録を閉じ、ログに終了の行を書いてからログを閉じる。
 func (r *resources) close(ctx context.Context) error {
 	var errs []error
 
@@ -668,6 +681,10 @@ func (r *resources) close(ctx context.Context) error {
 
 	if r.stopAgents != nil {
 		r.stopAgents()
+	}
+
+	if r.stopRelay != nil {
+		r.stopRelay()
 	}
 
 	if r.stopTools != nil {

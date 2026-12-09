@@ -410,6 +410,16 @@ export interface ReconnectAgentConnectionRequest {
 }
 
 /**
+ * RelayConnectionResponse は画面に返す、取り次ぎ役とのつながり。State は disconnected・connecting・connected、
+ * Reason はつながっていない理由（not_deployed・unauthorized・version_mismatch・replaced・failed）で、つながっているときは空。
+ * つなぎ直している間（connecting）は前の理由を残す。
+ */
+export interface RelayConnectionResponse {
+    "state": string;
+    "reason": string;
+}
+
+/**
  * RenameVideoRequest は、動画の題を変えるときの入力。ExpectedRevision は画面が持っている版。
  */
 export interface RenameVideoRequest {
