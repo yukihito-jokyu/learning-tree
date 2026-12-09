@@ -10,6 +10,8 @@ var (
 	ErrScopeMissing = errors.New("youtubeaccount: scope missing")
 	// ErrInvalidRefreshToken は、更新用の鍵が空か長すぎることを表す。
 	ErrInvalidRefreshToken = errors.New("youtubeaccount: invalid refresh token")
+	// ErrInvalidChannelID は、チャンネルの ID が空か長すぎることを表す。
+	ErrInvalidChannelID = errors.New("youtubeaccount: invalid channel id")
 	// ErrInvalidChannelTitle は、チャンネルの名前が空か長すぎることを表す。
 	ErrInvalidChannelTitle = errors.New("youtubeaccount: invalid channel title")
 	// ErrNotFound は、資格情報の保管に YouTube の更新用の鍵が無い（つないでいない）ことを表す。

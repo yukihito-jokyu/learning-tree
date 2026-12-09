@@ -22,6 +22,15 @@ type YouTubeAccountOutput struct {
 	ChannelTitle string
 }
 
+// ConnectYouTubeAccountOutput は、つないだ結果。PreviousRevokeFailed は、別のチャンネルにつなぎ直したときに、
+// 前のチャンネルの更新用の鍵を Google の取り消しの窓口に送れなかったか（送れなくても新しい鍵は置く）。
+type ConnectYouTubeAccountOutput struct {
+	ClientSaved          bool
+	Connected            bool
+	ChannelTitle         string
+	PreviousRevokeFailed bool
+}
+
 // DisconnectYouTubeAccountOutput は、アカウントを外した結果。Revoked は Google の取り消しの窓口に鍵を送れたか。
 // 送れなくても手元の鍵は消す（設計書の「YouTubeのアカウントをつなぐ」の切断後の扱い）。
 type DisconnectYouTubeAccountOutput struct {
@@ -68,10 +77,11 @@ func (uc *YouTubeAccountUsecase) SaveClient(
 	return uc.output(ctx, true)
 }
 
-// Connect は、保管の OAuth クライアントで学習者に許可を求め、許可を得たら更新用の鍵とチャンネルの名前を youtube に置く。
-// クライアントが無ければブラウザーを開かずに youtubeaccount.ErrClientMissing を返す。許可の範囲が足りなければ
-// youtubeaccount.ErrScopeMissing を返す。どの失敗でも、前につないだアカウントは残す。
-func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*YouTubeAccountOutput, error) {
+// Connect は、保管の OAuth クライアントで学習者に許可を求め、許可を得たら更新用の鍵とチャンネルの ID と名前を youtube に置く。
+// クライアントが無ければブラウザーを開かずに youtubeaccount.ErrClientMissing を返す。許可の範囲が足りなければ、
+// チャンネルを読む前に、受け取った鍵を Google に取り消して youtubeaccount.ErrScopeMissing を返す（設計書の検査順）。
+// どの失敗でも、前につないだアカウントは残す。別のチャンネルにつなぎ直したときは、新しい鍵を置いてから前の鍵を取り消す。
+func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*ConnectYouTubeAccountOutput, error) {
 	client, err := uc.credentials.FindYouTubeClient(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find youtube client: %w", err)
@@ -82,21 +92,42 @@ func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*YouTubeAccountOu
 		return nil, fmt.Errorf("authorize youtube: %w", err)
 	}
 
-	title, err := uc.youtube.FindChannelTitle(ctx, grant.AccessToken)
+	if scopeErr := youtubeaccount.CheckScopes(grant.Scopes); scopeErr != nil {
+		// 使わない許可を Google に残さない。取り消せなくても、学習者に返すのは範囲が足りないこと
+		revoked := uc.youtube.Revoke(ctx, grant.RefreshToken) == nil
+
+		return nil, fmt.Errorf("check youtube scopes (revoked=%t): %w", revoked, scopeErr)
+	}
+
+	channel, err := uc.youtube.FindChannel(ctx, grant.AccessToken)
 	if err != nil {
 		return nil, fmt.Errorf("find youtube channel: %w", err)
 	}
 
-	account, err := youtubeaccount.New(grant.RefreshToken, grant.Scopes, title)
+	account, err := youtubeaccount.New(grant.RefreshToken, grant.Scopes, channel.ID, channel.Title)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("new youtube account: %w", err)
+	}
+
+	// 今つないでいるアカウント。つないでいなければ nil のまま
+	previous, err := uc.credentials.FindYouTubeAccount(ctx)
+	if err != nil && !errors.Is(err, youtubeaccount.ErrNotFound) {
+		return nil, fmt.Errorf("find youtube account: %w", err)
 	}
 
 	if err := uc.credentials.SaveYouTubeAccount(ctx, account); err != nil {
 		return nil, fmt.Errorf("save youtube account: %w", err)
 	}
 
-	return &YouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: account.ChannelTitle()}, nil
+	out := &ConnectYouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: account.ChannelTitle()}
+
+	// 同じチャンネル（同じ Google のアカウント）の前の鍵を取り消すと、Google はその許可ごと取り消し、新しい鍵も使えなくなる。
+	// なので、取り消すのは別のチャンネルにつなぎ直したときだけにする
+	if previous != nil && previous.ChannelID() != account.ChannelID() {
+		out.PreviousRevokeFailed = uc.youtube.Revoke(ctx, previous.RefreshToken()) != nil
+	}
+
+	return out, nil
 }
 
 // Disconnect は、Google の取り消しの窓口に更新用の鍵を送ってから、資格情報の保管の youtube を消す。

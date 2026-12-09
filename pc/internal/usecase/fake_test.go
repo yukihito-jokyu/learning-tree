@@ -2863,9 +2863,11 @@ type fakeCredentialStore struct {
 	client  *youtubeaccount.Client
 	account *youtubeaccount.Account
 	findErr error // 設定すると Find… がこのエラーを返す
-	saveErr error // 設定すると Save… がこのエラーを返す
-	delErr  error // 設定すると DeleteYouTubeAccount がこのエラーを返す
-	deleted int   // DeleteYouTubeAccount を呼んだ回数
+	// 設定すると FindYouTubeAccount だけがこのエラーを返す
+	accountErr error
+	saveErr    error // 設定すると Save… がこのエラーを返す
+	delErr     error // 設定すると DeleteYouTubeAccount がこのエラーを返す
+	deleted    int   // DeleteYouTubeAccount を呼んだ回数
 }
 
 func (s *fakeCredentialStore) FindYouTubeClient(_ context.Context) (*youtubeaccount.Client, error) {
@@ -2893,6 +2895,10 @@ func (s *fakeCredentialStore) SaveYouTubeClient(_ context.Context, client *youtu
 func (s *fakeCredentialStore) FindYouTubeAccount(_ context.Context) (*youtubeaccount.Account, error) {
 	if s.findErr != nil {
 		return nil, s.findErr
+	}
+
+	if s.accountErr != nil {
+		return nil, s.accountErr
 	}
 
 	if s.account == nil {
@@ -2929,12 +2935,14 @@ type fakeYouTubeClient struct {
 	readErr    error
 	grant      *YouTubeGrant
 	authErr    error
+	channelID  string
 	title      string
 	channelErr error
 	revokeErr  error
 
-	authorized []*youtubeaccount.Client // Authorize に渡されたクライアント
-	revoked    []string                 // Revoke に渡された更新用の鍵
+	authorized   []*youtubeaccount.Client // Authorize に渡されたクライアント
+	channelReads int                      // FindChannel を呼んだ回数
+	revoked      []string                 // Revoke に渡された更新用の鍵
 }
 
 func (c *fakeYouTubeClient) ReadClientFile(_ context.Context, _ string) (*youtubeaccount.Client, error) {
@@ -2954,12 +2962,13 @@ func (c *fakeYouTubeClient) Authorize(_ context.Context, client *youtubeaccount.
 	return c.grant, nil
 }
 
-func (c *fakeYouTubeClient) FindChannelTitle(_ context.Context, _ string) (string, error) {
+func (c *fakeYouTubeClient) FindChannel(_ context.Context, _ string) (*YouTubeChannel, error) {
+	c.channelReads++
 	if c.channelErr != nil {
-		return "", c.channelErr
+		return nil, c.channelErr
 	}
 
-	return c.title, nil
+	return &YouTubeChannel{ID: c.channelID, Title: c.title}, nil
 }
 
 func (c *fakeYouTubeClient) Revoke(_ context.Context, refreshToken string) error {

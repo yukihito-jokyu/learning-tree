@@ -75,6 +75,30 @@ func TestDescribeError(t *testing.T) {
 			wantCode:  "YOUTUBE_CANCELED",
 			wantKnown: true,
 		},
+		{
+			name:      "YouTube のアカウントの更新用の鍵の誤りは YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidRefreshToken),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_REFRESH_TOKEN",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントのチャンネルの IDの誤りは YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidChannelID),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_CHANNEL_ID",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントのチャンネルの名前の誤りは YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrInvalidChannelTitle),
+			wantCode:  "YOUTUBE_ACCOUNT_INVALID_CHANNEL_TITLE",
+			wantKnown: true,
+		},
+		{
+			name:      "YouTube のアカウントの鍵が無いことの誤りは YOUTUBE_ACCOUNT_NOT_FOUND",
+			err:       fmt.Errorf("new youtube account: %w", youtubeaccount.ErrNotFound),
+			wantCode:  "YOUTUBE_ACCOUNT_NOT_FOUND",
+			wantKnown: true,
+		},
 		{name: "表にないエラーは fallback", err: errFake, wantCode: "SAVE_FAILED"},
 	}
 

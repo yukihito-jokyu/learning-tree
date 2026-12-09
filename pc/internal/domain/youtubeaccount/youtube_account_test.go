@@ -66,15 +66,24 @@ func TestNew(t *testing.T) {
 		name         string
 		refreshToken string
 		scopes       []string
+		channelID    string
 		channelTitle string
 		wantTitle    string
 		wantErr      error
 	}{
-		{name: "2つの範囲を許可されていれば作れる", refreshToken: "r", scopes: both, channelTitle: "学習", wantTitle: "学習"},
+		{
+			name:         "2つの範囲を許可されていれば作れる",
+			refreshToken: "r",
+			scopes:       both,
+			channelID:    "UC1",
+			channelTitle: "学習",
+			wantTitle:    "学習",
+		},
 		{
 			name:         "ほかの範囲が混ざっていても作れる",
 			refreshToken: "r",
 			scopes:       []string{"openid", youtubeaccount.ScopeManage, youtubeaccount.ScopeUpload},
+			channelID:    "UC1",
 			channelTitle: " 学習 ",
 			wantTitle:    "学習",
 		},
@@ -82,6 +91,7 @@ func TestNew(t *testing.T) {
 			name:         "youtube.upload が無いと ErrScopeMissing",
 			refreshToken: "r",
 			scopes:       []string{youtubeaccount.ScopeManage},
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantErr:      youtubeaccount.ErrScopeMissing,
 		},
@@ -89,6 +99,7 @@ func TestNew(t *testing.T) {
 			name:         "youtube が無いと ErrScopeMissing",
 			refreshToken: "r",
 			scopes:       []string{youtubeaccount.ScopeUpload},
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantErr:      youtubeaccount.ErrScopeMissing,
 		},
@@ -96,6 +107,7 @@ func TestNew(t *testing.T) {
 			name:         "範囲を先に確かめる（鍵が空でも ErrScopeMissing）",
 			refreshToken: "",
 			scopes:       nil,
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantErr:      youtubeaccount.ErrScopeMissing,
 		},
@@ -103,6 +115,7 @@ func TestNew(t *testing.T) {
 			name:         "更新用の鍵が空だと ErrInvalidRefreshToken",
 			refreshToken: "",
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantErr:      youtubeaccount.ErrInvalidRefreshToken,
 		},
@@ -110,6 +123,7 @@ func TestNew(t *testing.T) {
 			name:         "更新用の鍵が1025文字だと ErrInvalidRefreshToken",
 			refreshToken: strings.Repeat("r", 1025),
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantErr:      youtubeaccount.ErrInvalidRefreshToken,
 		},
@@ -117,13 +131,39 @@ func TestNew(t *testing.T) {
 			name:         "更新用の鍵がちょうど1024文字なら作れる",
 			refreshToken: strings.Repeat("r", 1024),
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: "学習",
 			wantTitle:    "学習",
+		},
+		{
+			name:         "チャンネルの ID が空だと ErrInvalidChannelID",
+			refreshToken: "r",
+			scopes:       both,
+			channelID:    "",
+			channelTitle: "学習",
+			wantErr:      youtubeaccount.ErrInvalidChannelID,
+		},
+		{
+			name:         "チャンネルの ID がちょうど64文字なら作れる",
+			refreshToken: "r",
+			scopes:       both,
+			channelID:    strings.Repeat("c", 64),
+			channelTitle: "学習",
+			wantTitle:    "学習",
+		},
+		{
+			name:         "チャンネルの ID が65文字だと ErrInvalidChannelID",
+			refreshToken: "r",
+			scopes:       both,
+			channelID:    strings.Repeat("c", 65),
+			channelTitle: "学習",
+			wantErr:      youtubeaccount.ErrInvalidChannelID,
 		},
 		{
 			name:         "チャンネルの名前が空だと ErrInvalidChannelTitle",
 			refreshToken: "r",
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: " ",
 			wantErr:      youtubeaccount.ErrInvalidChannelTitle,
 		},
@@ -131,6 +171,7 @@ func TestNew(t *testing.T) {
 			name:         "チャンネルの名前がちょうど100文字なら作れる",
 			refreshToken: "r",
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: strings.Repeat("あ", 100),
 			wantTitle:    strings.Repeat("あ", 100),
 		},
@@ -138,6 +179,7 @@ func TestNew(t *testing.T) {
 			name:         "チャンネルの名前が101文字だと ErrInvalidChannelTitle",
 			refreshToken: "r",
 			scopes:       both,
+			channelID:    "UC1",
 			channelTitle: strings.Repeat("あ", 101),
 			wantErr:      youtubeaccount.ErrInvalidChannelTitle,
 		},
@@ -146,7 +188,7 @@ func TestNew(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := youtubeaccount.New(tt.refreshToken, tt.scopes, tt.channelTitle)
+			got, err := youtubeaccount.New(tt.refreshToken, tt.scopes, tt.channelID, tt.channelTitle)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -155,14 +197,49 @@ func TestNew(t *testing.T) {
 				return
 			}
 
-			if got.ChannelTitle() != tt.wantTitle || got.RefreshToken() != tt.refreshToken {
+			if got.ChannelTitle() != tt.wantTitle || got.RefreshToken() != tt.refreshToken ||
+				got.ChannelID() != tt.channelID {
 				t.Errorf(
-					"got (%q, %q), want (%q, %q)",
+					"got (%q, %q, %q), want (%q, %q, %q)",
 					got.RefreshToken(),
+					got.ChannelID(),
 					got.ChannelTitle(),
 					tt.refreshToken,
+					tt.channelID,
 					tt.wantTitle,
 				)
+			}
+		})
+	}
+}
+
+func TestCheckScopes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		scopes  []string
+		wantErr error
+	}{
+		{name: "2つの範囲があれば通る", scopes: []string{youtubeaccount.ScopeUpload, youtubeaccount.ScopeManage}},
+		{
+			name:    "youtube.upload だけだと ErrScopeMissing",
+			scopes:  []string{youtubeaccount.ScopeUpload},
+			wantErr: youtubeaccount.ErrScopeMissing,
+		},
+		{
+			name:    "youtube だけだと ErrScopeMissing",
+			scopes:  []string{youtubeaccount.ScopeManage},
+			wantErr: youtubeaccount.ErrScopeMissing,
+		},
+		{name: "何も無いと ErrScopeMissing", scopes: nil, wantErr: youtubeaccount.ErrScopeMissing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := youtubeaccount.CheckScopes(tt.scopes); !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}

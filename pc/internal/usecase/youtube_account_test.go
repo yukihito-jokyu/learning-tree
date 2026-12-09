@@ -29,7 +29,7 @@ func TestYouTubeAccountUsecase_Get(t *testing.T) {
 			name: "鍵があれば、つないだチャンネルの名前を返す",
 			store: &fakeCredentialStore{
 				client:  youtubeaccount.ReconstructClient("id", "secret"),
-				account: youtubeaccount.Reconstruct("refresh", "学習チャンネル"),
+				account: youtubeaccount.Reconstruct("refresh", "UC1", "学習チャンネル"),
 			},
 			want: YouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: "学習チャンネル"},
 		},
@@ -123,31 +123,80 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 	t.Parallel()
 
 	client := youtubeaccount.ReconstructClient("id", "secret")
-	previous := youtubeaccount.Reconstruct("old-refresh", "前のチャンネル")
+	previous := youtubeaccount.Reconstruct("old-refresh", "UC1", "前のチャンネル")
 	grant := &YouTubeGrant{RefreshToken: "refresh", AccessToken: "access", Scopes: youtubeScopes}
+	uploadOnly := &YouTubeGrant{
+		RefreshToken: "refresh",
+		AccessToken:  "access",
+		Scopes:       []string{youtubeaccount.ScopeUpload},
+	}
 	failed := &YouTubeError{Reason: "token exchange: status 400"}
+	forbidden := &YouTubeError{Reason: "channels.list: status 403"}
+	connected := ConnectYouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: "学習チャンネル"}
 
 	tests := []struct {
-		name           string
-		store          *fakeCredentialStore
-		youtube        *fakeYouTubeClient
-		want           YouTubeAccountOutput
-		wantAuthorized int
-		wantAccount    *youtubeaccount.Account
-		wantErr        error
+		name             string
+		store            *fakeCredentialStore
+		youtube          *fakeYouTubeClient
+		want             ConnectYouTubeAccountOutput
+		wantAuthorized   int
+		wantChannelReads int
+		wantRevoked      []string
+		wantAccount      *youtubeaccount.Account
+		wantErr          error
 	}{
 		{
-			name:           "許可を得たら鍵とチャンネルの名前を置く",
-			store:          &fakeCredentialStore{client: client},
-			youtube:        &fakeYouTubeClient{grant: grant, title: "学習チャンネル"},
-			want:           YouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: "学習チャンネル"},
-			wantAuthorized: 1,
-			wantAccount:    youtubeaccount.Reconstruct("refresh", "学習チャンネル"),
+			name:             "許可を得たら鍵とチャンネルの ID と名前を置く",
+			store:            &fakeCredentialStore{client: client},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
+			want:             connected,
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC2", "学習チャンネル"),
+		},
+		{
+			name:             "同じチャンネルにつなぎ直したら、前の鍵を取り消さずに置き換える",
+			store:            &fakeCredentialStore{client: client, account: previous},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC1", title: "学習チャンネル"},
+			want:             connected,
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC1", "学習チャンネル"),
+		},
+		{
+			name:             "別のチャンネルにつなぎ直したら、新しい鍵を置いてから前の鍵を取り消す",
+			store:            &fakeCredentialStore{client: client, account: previous},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
+			want:             connected,
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantRevoked:      []string{"old-refresh"},
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC2", "学習チャンネル"),
+		},
+		{
+			name:  "別のチャンネルで前の鍵を取り消せなくても新しい鍵は置き、PreviousRevokeFailed で知らせる",
+			store: &fakeCredentialStore{client: client, account: previous},
+			youtube: &fakeYouTubeClient{
+				grant:     grant,
+				channelID: "UC2",
+				title:     "学習チャンネル",
+				revokeErr: errFake,
+			},
+			want: ConnectYouTubeAccountOutput{
+				ClientSaved:          true,
+				Connected:            true,
+				ChannelTitle:         "学習チャンネル",
+				PreviousRevokeFailed: true,
+			},
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantRevoked:      []string{"old-refresh"},
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC2", "学習チャンネル"),
 		},
 		{
 			name:           "クライアントが無ければブラウザーを開かずに ErrClientMissing",
 			store:          &fakeCredentialStore{},
-			youtube:        &fakeYouTubeClient{grant: grant, title: "学習チャンネル"},
+			youtube:        &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
 			wantAuthorized: 0,
 			wantErr:        youtubeaccount.ErrClientMissing,
 		},
@@ -174,32 +223,56 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 			wantErr:        failed,
 		},
 		{
-			name:  "範囲が足りなければ ErrScopeMissing で、鍵を置かない",
-			store: &fakeCredentialStore{client: client},
-			youtube: &fakeYouTubeClient{
-				grant: &YouTubeGrant{
-					RefreshToken: "refresh",
-					AccessToken:  "access",
-					Scopes:       []string{youtubeaccount.ScopeUpload},
-				},
-				title: "学習チャンネル",
-			},
+			name:           "範囲が足りなければ、チャンネルを読まずに受け取った鍵を取り消して ErrScopeMissing",
+			store:          &fakeCredentialStore{client: client, account: previous},
+			youtube:        &fakeYouTubeClient{grant: uploadOnly, channelErr: forbidden},
 			wantAuthorized: 1,
+			wantRevoked:    []string{"refresh"},
+			wantAccount:    previous,
 			wantErr:        youtubeaccount.ErrScopeMissing,
 		},
 		{
-			name:           "チャンネルが無ければ ErrYouTubeNoChannel で、鍵を置かない",
+			name:           "範囲が足りず受け取った鍵を取り消せなくても ErrScopeMissing",
 			store:          &fakeCredentialStore{client: client},
-			youtube:        &fakeYouTubeClient{grant: grant, channelErr: ErrYouTubeNoChannel},
+			youtube:        &fakeYouTubeClient{grant: uploadOnly, revokeErr: errFake},
 			wantAuthorized: 1,
-			wantErr:        ErrYouTubeNoChannel,
+			wantRevoked:    []string{"refresh"},
+			wantErr:        youtubeaccount.ErrScopeMissing,
 		},
 		{
-			name:           "保管に書けなければエラーを包んで返す",
-			store:          &fakeCredentialStore{client: client, saveErr: errFake},
-			youtube:        &fakeYouTubeClient{grant: grant, title: "学習チャンネル"},
-			wantAuthorized: 1,
-			wantErr:        errFake,
+			name:             "チャンネルが無ければ ErrYouTubeNoChannel で、鍵を置かない",
+			store:            &fakeCredentialStore{client: client},
+			youtube:          &fakeYouTubeClient{grant: grant, channelErr: ErrYouTubeNoChannel},
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantErr:          ErrYouTubeNoChannel,
+		},
+		{
+			name:             "チャンネルの名前が空なら ErrInvalidChannelTitle を包んで返し、前のアカウントを残す",
+			store:            &fakeCredentialStore{client: client, account: previous},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: ""},
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      previous,
+			wantErr:          youtubeaccount.ErrInvalidChannelTitle,
+		},
+		{
+			name:             "前のアカウントを読めなければエラーを包んで返す",
+			store:            &fakeCredentialStore{client: client, account: previous, accountErr: errFake},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      previous,
+			wantErr:          errFake,
+		},
+		{
+			name:             "保管に書けなければエラーを包んで返し、前の鍵を取り消さない",
+			store:            &fakeCredentialStore{client: client, account: previous, saveErr: errFake},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      previous,
+			wantErr:          errFake,
 		},
 	}
 	for _, tt := range tests {
@@ -213,7 +286,8 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 
-			assertConnectCalls(t, tt.youtube, tt.wantAuthorized, tt.store.account, tt.wantAccount)
+			assertConnectCalls(t, tt.youtube, tt.wantAuthorized, tt.wantChannelReads, tt.wantRevoked)
+			assertAccount(t, tt.store.account, tt.wantAccount)
 
 			if tt.wantErr != nil {
 				return
@@ -240,14 +314,14 @@ func TestYouTubeAccountUsecase_Disconnect(t *testing.T) {
 	}{
 		{
 			name:        "鍵を Google に送ってから消す",
-			store:       &fakeCredentialStore{account: youtubeaccount.Reconstruct("refresh", "学習")},
+			store:       &fakeCredentialStore{account: youtubeaccount.Reconstruct("refresh", "UC1", "学習")},
 			want:        DisconnectYouTubeAccountOutput{Revoked: true},
 			wantRevoked: []string{"refresh"},
 			wantDeleted: 1,
 		},
 		{
 			name:        "Google に送れなくても手元の鍵は消し、Revoked を false で返す",
-			store:       &fakeCredentialStore{account: youtubeaccount.Reconstruct("refresh", "学習")},
+			store:       &fakeCredentialStore{account: youtubeaccount.Reconstruct("refresh", "UC1", "学習")},
 			revokeErr:   errFake,
 			want:        DisconnectYouTubeAccountOutput{Revoked: false},
 			wantRevoked: []string{"refresh"},
@@ -262,7 +336,7 @@ func TestYouTubeAccountUsecase_Disconnect(t *testing.T) {
 		{
 			name: "保管から消せなければエラーを包んで返す",
 			store: &fakeCredentialStore{
-				account: youtubeaccount.Reconstruct("refresh", "学習"),
+				account: youtubeaccount.Reconstruct("refresh", "UC1", "学習"),
 				delErr:  errFake,
 			},
 			wantRevoked: []string{"refresh"},
@@ -304,19 +378,34 @@ func TestYouTubeAccountUsecase_Disconnect(t *testing.T) {
 	}
 }
 
-// assertConnectCalls は、ブラウザーで許可を求めた回数と、保管に残ったアカウントを確かめる。
+// assertConnectCalls は、ブラウザーで許可を求めた回数と、チャンネルを読んだ回数と、取り消した鍵を確かめる。
 func assertConnectCalls(
-	t *testing.T, youtube *fakeYouTubeClient, wantAuthorized int, got, want *youtubeaccount.Account,
+	t *testing.T, youtube *fakeYouTubeClient, wantAuthorized, wantChannelReads int, wantRevoked []string,
 ) {
 	t.Helper()
 
-	if len(youtube.authorized) != wantAuthorized {
-		t.Errorf("authorized %d times, want %d", len(youtube.authorized), wantAuthorized)
+	if len(youtube.authorized) != wantAuthorized || youtube.channelReads != wantChannelReads {
+		t.Errorf(
+			"authorized %d, channel reads %d; want %d, %d",
+			len(youtube.authorized),
+			youtube.channelReads,
+			wantAuthorized,
+			wantChannelReads,
+		)
 	}
+
+	if !slices.Equal(youtube.revoked, wantRevoked) {
+		t.Errorf("revoked %v, want %v", youtube.revoked, wantRevoked)
+	}
+}
+
+// assertAccount は、保管に残ったアカウントを確かめる。
+func assertAccount(t *testing.T, got, want *youtubeaccount.Account) {
+	t.Helper()
 
 	same := got == want
 	if got != nil && want != nil {
-		same = got.RefreshToken() == want.RefreshToken() && got.ChannelTitle() == want.ChannelTitle()
+		same = *got == *want
 	}
 
 	if !same {
