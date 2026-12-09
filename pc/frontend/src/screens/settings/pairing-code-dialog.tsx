@@ -37,18 +37,7 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose }: PairingCo
         />
       );
     }
-    return (
-      <>
-        <div className="flex flex-col items-center gap-1.5 rounded-lg bg-background p-4.5">
-          <span className="text-title font-bold tracking-widest">{formatPairingCode(view.code)}</span>
-          <span className="text-label text-muted-foreground">あと{view.minutesLeft}分で切れます。</span>
-        </div>
-        <p className="flex items-center gap-2 text-label text-muted-foreground">
-          <LoaderCircleIcon className="size-4.5 motion-safe:animate-spin" />
-          スマホからの入力を待っています。
-        </p>
-      </>
-    );
+    return <span className="text-title font-bold tracking-widest">{formatPairingCode(view.code)}</span>;
   };
 
   return (
@@ -58,8 +47,26 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose }: PairingCo
           <li>スマホで学習ツリーのアプリを開き、「PCとつなぐ」を押します。</li>
           <li>次のコードを入れます。</li>
         </ol>
-        {/* コードと、作れなかった・期限が来たことは、変わったら読み上げる */}
-        <output className="flex flex-col gap-4">{body()}</output>
+        {/* コードと、作れなかった・期限が来たことは、変わったら読み上げる。残りの分は毎分変わるので、読み上げる範囲の外に置く。
+            読み上げる範囲を作り直さないよう、包む要素は状態によらず同じにし、コードのときだけ囲みの見た目にする */}
+        <div
+          className={
+            view.kind === "issued"
+              ? "flex flex-col items-center gap-1.5 rounded-lg bg-background p-4.5"
+              : "flex flex-col gap-4"
+          }
+        >
+          <output className="flex flex-col gap-4">{body()}</output>
+          {view.kind === "issued" && (
+            <span className="text-label text-muted-foreground">あと{view.minutesLeft}分で切れます。</span>
+          )}
+        </div>
+        {view.kind === "issued" && (
+          <p className="flex items-center gap-2 text-label text-muted-foreground">
+            <LoaderCircleIcon className="size-4.5 motion-safe:animate-spin" />
+            スマホからの入力を待っています。
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="outline" disabled={view.kind === "creating"} onClick={onRecreate}>
             コードを作り直す
