@@ -17,6 +17,9 @@ const (
 	typeIssueCode = "issue_code"
 	// codeDeviceLimit は、issue_code_result の code のうち、paired のスマホが5台あってコードを作らなかったこと（設計書）。
 	codeDeviceLimit = "DEVICE_LIMIT"
+	// codeInvalidInput は、issue_code_result の code のうち、取り次ぎ役が issue_code の形を誤りとしたこと
+	// （人が決めた（2026-12-09、PR #251 の質問で答えた））。
+	codeInvalidInput = "INVALID_INPUT"
 )
 
 // issueCode は、取り次ぎ役につなぎ込みのコードを作らせる1通（設計書の「つなぎ込みのコードを作る」の要求の項目）。
@@ -27,7 +30,7 @@ type issueCode struct {
 
 // IssueCode は、今の接続で issue_code を送り、同じ id の issue_code_result を answerTimeout まで待つ
 // （設計書の「つなぎ込みのコードを作る」）。答えの code が DEVICE_LIMIT なら usecase.ErrDeviceLimit を、
-// 6けたの数字と期限ならコードを返す。つないでいなければ usecase.ErrRelayOffline、
+// INVALID_INPUT なら usecase.ErrRelayInvalidInput を、6けたの数字と期限ならコードを返す。つないでいなければ usecase.ErrRelayOffline、
 // 答えが来ないか待つ間に接続が終わったら usecase.ErrRelayNoAnswer を返す。
 func (c *Client) IssueCode(ctx context.Context) (*pairingcode.PairingCode, error) {
 	s := c.current()
@@ -47,8 +50,11 @@ func (c *Client) IssueCode(ctx context.Context) (*pairingcode.PairingCode, error
 		return nil, err
 	}
 
-	if answer.Code == codeDeviceLimit {
+	switch answer.Code {
+	case codeDeviceLimit:
 		return nil, usecase.ErrDeviceLimit
+	case codeInvalidInput:
+		return nil, usecase.ErrRelayInvalidInput
 	}
 
 	if answer.ExpiresAt == nil {

@@ -12,4 +12,9 @@ export const pairingCodeMessages: Record<string, { title: string; description: s
     title: "取り次ぎ役からコードが届きませんでした。",
     description: "「コードを作り直す」を押してください。",
   },
+  // 取り次ぎ役が issue_code の形を誤りとした（PC と取り次ぎ役の版の食い違い。人が決めた（2026-12-09、PR #251 の質問で答えた））
+  INVALID_INPUT: {
+    title: "このアプリの版では、取り次ぎ役がコードを作れません。",
+    description: "配備の命令を実行し直して、取り次ぎ役をこのアプリの版に合わせてください。",
+  },
 };

@@ -50,6 +50,13 @@ func TestClient_IssueCodeFailed(t *testing.T) {
 			wantErr: usecase.ErrDeviceLimit,
 		},
 		{
+			name: "code が INVALID_INPUT なら、待たずに ErrRelayInvalidInput",
+			answer: func(id string) string {
+				return fmt.Sprintf(`{"type":"issue_code_result","id":%q,"code":"INVALID_INPUT"}`, id)
+			},
+			wantErr: usecase.ErrRelayInvalidInput,
+		},
+		{
 			name:    "答えが来なければ、待つ上限で ErrRelayNoAnswer",
 			answer:  func(string) string { return `{"type":"pong"}` },
 			wantErr: usecase.ErrRelayNoAnswer,
@@ -86,7 +93,8 @@ func TestClient_IssueCodeFailed(t *testing.T) {
 
 			_, err := issueCodeOnce(t, tt.answer)
 
-			known := errors.Is(err, usecase.ErrRelayNoAnswer) || errors.Is(err, usecase.ErrDeviceLimit)
+			known := errors.Is(err, usecase.ErrRelayNoAnswer) || errors.Is(err, usecase.ErrDeviceLimit) ||
+				errors.Is(err, usecase.ErrRelayInvalidInput)
 			if tt.wantErr == nil && (err == nil || known) {
 				t.Errorf("err = %v, want an unexpected answer error", err)
 			}

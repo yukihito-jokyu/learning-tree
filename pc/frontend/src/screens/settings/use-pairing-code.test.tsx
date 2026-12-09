@@ -124,6 +124,7 @@ describe("usePairingCode", () => {
     { code: "RELAY_OFFLINE", title: "取り次ぎ役とつながっていないので、コードを作れません。" },
     { code: "DEVICE_LIMIT", title: "つなげるスマホは5台までです。" },
     { code: "RESULT_UNKNOWN", title: "取り次ぎ役からコードが届きませんでした。" },
+    { code: "INVALID_INPUT", title: "このアプリの版では、取り次ぎ役がコードを作れません。" },
   ])("$code で作れなければ、その文を示す", async ({ code, title }) => {
     fake.state.answers = [appError(code)];
     const { result } = renderPairing();

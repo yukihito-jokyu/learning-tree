@@ -23,5 +23,9 @@ export const pcMessageSchema = z.discriminatedUnion("type", [z.object({ type: z.
 
 export type PcMessage = z.infer<typeof pcMessageSchema>;
 
+// 形の違う issue_code に INVALID_INPUT を返すために、id だけを読む（ほかのキーは見ない）。
+// UUID でなければ PC の待つ id ではないので読めないものとする（人が決めた（2026-12-09、PR #251 の質問で答えた））
+export const issueCodeIdSchema = z.object({ type: z.literal("issue_code"), id: z.uuid() });
+
 // 未知の type を記録するために、type だけを読む
 export const typedMessageSchema = z.object({ type: z.string() });

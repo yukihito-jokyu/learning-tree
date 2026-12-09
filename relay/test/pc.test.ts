@@ -159,11 +159,29 @@ describe("issue_code", () => {
     opened.ws.close(1000, "done");
   });
 
+  // 形の違う issue_code は、id が読めるときは INVALID_INPUT を返し、読めなければ記録だけにする
+  // （人が決めた（2026-12-09、PR #251 の質問で答えた））
   it.each([
     { name: "未知のキーがある", message: { type: "issue_code", id: issueId, pc_id: env.PC_ID } },
+    { name: "id のほかに未知のキーが2つある", message: { type: "issue_code", id: issueId, a: 1, b: "x" } },
+  ])("$name issue_code には、同じ id で INVALID_INPUT を返し、コードを作らない", async ({ message }) => {
+    const opened = await helloed();
+    const before = await pairingCodeRows();
+    opened.ws.send(JSON.stringify(message));
+    expect(JSON.parse(await opened.received.next())).toStrictEqual({
+      type: "issue_code_result",
+      id: issueId,
+      code: "INVALID_INPUT",
+    });
+    expect(await pairingCodeRows()).toStrictEqual(before);
+    opened.ws.close(1000, "done");
+  });
+
+  it.each([
     { name: "id が UUID でない", message: { type: "issue_code", id: "x" } },
     { name: "id が無い", message: { type: "issue_code" } },
-  ])("$name issue_code には答えず、コードを作らない", async ({ message }) => {
+    { name: "id が文字列でない", message: { type: "issue_code", id: 1 } },
+  ])("id の読めない $name issue_code には答えず、コードを作らない", async ({ message }) => {
     const opened = await helloed();
     const before = await pairingCodeRows();
     opened.ws.send(JSON.stringify(message));

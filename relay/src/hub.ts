@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { logEvent } from "./log";
 import { migrations } from "./migrations";
 import type { IssueCode } from "./schemas/pc";
-import { helloSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
@@ -119,11 +119,10 @@ export class PcRelay extends DurableObject<Env> {
     }
     const parsed = pcMessageSchema.safeParse(value);
     if (!parsed.success) {
-      // 未知の type の1通は記録して無視する（設計書「取り次ぎ役との常時の接続（PC）」の要求の欠落と未知項目）。
-      // 形の違う issue_code も INVALID_INPUT として記録し、答えない（PC は答えを待つ上限を過ぎて「作り直す」を示す）
+      // 未知の type の1通は記録して無視する（設計書「取り次ぎ役との常時の接続（PC）」の要求の欠落と未知項目）
       const typed = typedMessageSchema.safeParse(value);
       if (typed.success && typed.data.type === "issue_code") {
-        logEvent({ type: typed.data.type, code: "INVALID_INPUT" });
+        this.rejectIssueCode(ws, value);
         return;
       }
       logEvent({ type: typed.success ? typed.data.type : "unknown" });
@@ -206,6 +205,16 @@ export class PcRelay extends DurableObject<Env> {
     });
     ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
     logEvent({ type: "issue_code_result", id: message.id });
+  }
+
+  // 形の違う issue_code は、id が読めるときは同じ id で INVALID_INPUT を返し、読めなければ記録だけにする。
+  // どちらも接続は閉じない（人が決めた（2026-12-09、PR #251 の質問で答えた））
+  private rejectIssueCode(ws: WebSocket, value: unknown): void {
+    logEvent({ type: "issue_code", code: "INVALID_INPUT" });
+    const readable = issueCodeIdSchema.safeParse(value);
+    if (readable.success) {
+      ws.send(JSON.stringify({ type: "issue_code_result", id: readable.data.id, code: "INVALID_INPUT" }));
+    }
   }
 
   private reject(ws: WebSocket, code: "UNAUTHORIZED" | "VERSION_MISMATCH"): void {

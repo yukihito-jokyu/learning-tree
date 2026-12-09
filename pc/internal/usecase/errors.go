@@ -132,6 +132,10 @@ var (
 	// （設計書の切断後の扱いの「答えが届かなければ、画面は「作り直す」を示す」）。コードは「スマホの操作を取り次ぐ」の
 	// 答えが届かないときと同じ RESULT_UNKNOWN にする。
 	ErrRelayNoAnswer = errors.New("usecase: relay no answer")
+	// ErrRelayInvalidInput は、取り次ぎ役が issue_code の形を誤りとして INVALID_INPUT を返したことを表す。PC と取り次ぎ役の
+	// 版が食い違ったときに起きる。コードは取り次ぎ役の窓口のまま INVALID_INPUT にする
+	// （人が決めた（2026-12-09、PR #251 の質問で答えた）。コードの名前は作業役の案（人の確認待ち、#74））。
+	ErrRelayInvalidInput = errors.New("usecase: relay invalid input")
 )
 
 // DeployError は、wrangler の配備が失敗したことを表す（DEPLOY_FAILED）。Output は wrangler の出力の最後の20行で、秘密の値を入れない。
@@ -239,6 +243,7 @@ var errorCodes = []struct {
 	{err: ErrRelayOffline, code: "RELAY_OFFLINE"},
 	{err: ErrDeviceLimit, code: "DEVICE_LIMIT"},
 	{err: ErrRelayNoAnswer, code: "RESULT_UNKNOWN"},
+	{err: ErrRelayInvalidInput, code: "INVALID_INPUT"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。

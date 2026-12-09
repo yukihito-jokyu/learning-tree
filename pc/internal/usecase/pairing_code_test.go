@@ -40,6 +40,7 @@ func TestPairingCodeUsecase_CreateFailed(t *testing.T) {
 		{name: "つながっていなければ RELAY_OFFLINE", err: ErrRelayOffline, wantCode: "RELAY_OFFLINE"},
 		{name: "スマホが5台なら DEVICE_LIMIT", err: ErrDeviceLimit, wantCode: "DEVICE_LIMIT"},
 		{name: "答えが届かなければ RESULT_UNKNOWN", err: ErrRelayNoAnswer, wantCode: "RESULT_UNKNOWN"},
+		{name: "取り次ぎ役が形を誤りとしたら INVALID_INPUT", err: ErrRelayInvalidInput, wantCode: "INVALID_INPUT"},
 	}
 
 	for _, tt := range tests {
