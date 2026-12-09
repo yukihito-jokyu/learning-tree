@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import staticHeadersFile from "../../web/public/public/_headers?raw";
 import { errorResponse } from "../src/http";
 
 const notFoundStatus = 404;
@@ -27,5 +28,25 @@ describe("errorResponse", () => {
       "content-security-policy":
         "default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     });
+  });
+
+  // 静的ファイルの見出しは web/public/public/_headers に、窓口の答えの見出しは http.ts に別々に書いてあるので、
+  // 片方だけ変えてずれないよう突き合わせる（設計書「住所と経路で静的ファイルと窓口に振り分ける」：窓口の答えには同じ見出しと no-store）
+  it("窓口の答えの見出しは、静的ファイルの _headers の見出しに Content-Type と Cache-Control を足したものと同じ", () => {
+    const staticHeaders = Object.fromEntries(
+      staticHeadersFile
+        .split("\n")
+        .filter((line) => /^\s+\S/u.test(line))
+        .map((line) => {
+          const separator = line.indexOf(":");
+          return [line.slice(0, separator).trim().toLowerCase(), line.slice(separator + 1).trim()];
+        }),
+    );
+    const {
+      "content-type": _contentType,
+      "cache-control": _cacheControl,
+      ...endpointHeaders
+    } = Object.fromEntries(errorResponse("NOT_FOUND").headers);
+    expect(staticHeaders).toStrictEqual(endpointHeaders);
   });
 });
