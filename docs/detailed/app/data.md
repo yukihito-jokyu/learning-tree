@@ -828,7 +828,7 @@ erDiagram
 | durable_objects | JSON | false | なし | {bindings: [{name: 'RELAY', class_name: 'PcRelay'}]}。 | 参照先なし。 | 非該当 | — |
 | migrations | JSON | false | なし | [{tag: 'v1', new_sqlite_classes: ['PcRelay']}]。表を変えるときは新しいtagを足し、消したり書き換えたりしない。 | 参照先なし。 | 非該当 | — |
 | observability | JSON | false | {enabled: true} | Workersのログを残す（追加の提案）。 | 参照先なし。 | 非該当 | — |
-| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256']}。Workerが使う秘密の値（表relay_secrets）の名前。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTは知らせを送るissueで使うときに足す（requiredにある値を入れない配備をwranglerが止めるため）。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（作業役の案（人の確認待ち、#73））。 | 参照先なし。 | 非該当 | — |
+| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256']}。Workerが使う秘密の値（表relay_secrets）の名前（secrets.requiredを足すことは人が決めた（2026-12-09、#73 の質問で答えた））。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTは知らせを送るissueで使うときに足す（requiredにある値を入れない配備をwranglerが止めるため。作業役の案（人の確認待ち、#73））。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（人が決めた（2026-12-09、#73 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 
 #### relay_wrangler_config
 
