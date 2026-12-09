@@ -86,6 +86,7 @@ tasks:
       - dist/**/*
     deps:
       - task: install:frontend:deps
+      - task: build:deploy
       - task: generate:bindings
         vars:
           BUILD_FLAGS:
@@ -98,6 +99,13 @@ tasks:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
+
+  build:deploy:
+    summary: 配備の命令が同梱する取り次ぎ役のまとめた中身と公開ページを作る（adapter/wrangler が embed する）
+    run: once
+    cmds:
+      - pnpm --filter @learning-tree/public build
+      - task --dir .. build:deploy:bundle
 
   frontend:run:
     summary: Run a frontend script with selected runner

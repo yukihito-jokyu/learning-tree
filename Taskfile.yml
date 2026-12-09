@@ -28,6 +28,32 @@ tasks:
     cmds:
       - pnpm --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/public build
 
+  build:deploy:
+    desc: 配備の命令が同梱する取り次ぎ役のまとめた中身と公開ページを作る（公開ページのビルドの後に）
+    # lint:go と test:go の両方が待つので、check の中で1回だけ動かす
+    run: once
+    deps: [build:frontend]
+    cmds:
+      - task: build:deploy:bundle
+
+  build:deploy:bundle:
+    desc: web/public/dist と relay から、pc/internal/adapter/wrangler/dist を作る（公開ページはビルドしてある前提）
+    # 取り次ぎ役は wrangler deploy --dry-run でまとめる（上げない）。wrangler が全体の設定（計測の記録・ログ）を
+    # 学習者のホームに書かないよう、HOME を一時のフォルダにする
+    # pc の wails3 build（pc/build/Taskfile.yml の build:deploy）からも呼ぶ
+    cmds:
+      - |
+        set -euo pipefail
+        home=$(mktemp -d)
+        out=$(mktemp -d)
+        trap 'rm -rf "$home" "$out"' EXIT
+        (cd relay && HOME="$home" WRANGLER_SEND_METRICS=false node node_modules/wrangler/bin/wrangler.js deploy --dry-run --outdir "$out" >/dev/null)
+        dist=pc/internal/adapter/wrangler/dist
+        rm -rf "$dist"
+        mkdir -p "$dist/worker"
+        cp "$out/index.js" "$dist/worker/index.js"
+        cp -R web/public/dist "$dist/assets"
+
   lint:
     desc: lint を動かす（TypeScript・ワークフロー・Go・bindings）
     deps: [lint:go, lint:bindings]
@@ -40,7 +66,7 @@ tasks:
 
   lint:go:
     desc: Go の lint（画面をビルドしてから）
-    deps: [build:frontend]
+    deps: [build:deploy]
     env:
       CGO_ENABLED: "0"
     cmds:
@@ -81,8 +107,8 @@ tasks:
     # 直下の main は外す。cgo を有効にすると Linux では Wails が gtk4 と webkitgtk を求めて組めない。main にテストは無く、lint:go が CGO_ENABLED=0 で調べる
     # main にテストを足しても、ここでは回らない。足すときはこの行を見直す
     # go list に -e を付ける。付けないと1つの包みの誤りで一覧が空になり、go test が main だけを見て成功してしまう
-    # main が frontend/dist を embed するので、dist が無いと go list も通らない。画面のビルドを待つ
-    deps: [build:frontend]
+    # main が frontend/dist を、adapter/wrangler が dist を embed するので、無いと go list も通らない。画面と同梱するもののビルドを待つ
+    deps: [build:deploy]
     cmds:
       - cd pc && go test -race $(go list -e ./... | grep -v '/pc$')
       - cd mobile && go test -race $(go list -e ./... | grep -v '/mobile$')
