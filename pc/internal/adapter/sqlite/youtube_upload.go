@@ -100,13 +100,7 @@ func (r *YouTubeUploadRepository) ListCurrentByProject(
 			youtube_video_id
 	`
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q, projectID.String())
-	if err != nil {
-		return nil, fmt.Errorf("select current youtube uploads: %w", err)
-	}
-	defer rows.Close()
-
-	return scanAll(rows, scanYouTubeUpload)
+	return r.selectUploads(ctx, "current youtube uploads", q, projectID.String())
 }
 
 // FindByID は、YouTube の動画の ID の行を取る。無ければ youtubeupload.ErrNotFound を返す。
@@ -238,9 +232,42 @@ func (r *YouTubeUploadRepository) ListUnlistedByVideos(
 			youtube_video_id
 	`
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q, string(list))
+	return r.selectUploads(ctx, "unlisted youtube uploads", q, string(list))
+}
+
+// ListUnlistedByProject は、プロジェクトの、限定公開のままの行（今の行でないものと、動画の行が消えたものを含む）を、YouTube の
+// 動画の ID の順に返す。
+func (r *YouTubeUploadRepository) ListUnlistedByProject(
+	ctx context.Context, projectID project.ID,
+) ([]*youtubeupload.YouTubeUpload, error) {
+	const q = `
+		SELECT
+			youtube_video_id,
+			video_id,
+			project_id,
+			content_revision,
+			privacy,
+			current,
+			uploaded_at,
+			privacy_changed_at,
+			title
+		FROM youtube_uploads
+		WHERE privacy = 'unlisted'
+			AND project_id = ?
+		ORDER BY
+			youtube_video_id
+	`
+
+	return r.selectUploads(ctx, "unlisted youtube uploads of project", q, projectID.String())
+}
+
+// selectUploads は、行の全ての列を読む q を args で流し、YouTube に上げた動画を返す。what は誤りに付ける読んだものの名前。
+func (r *YouTubeUploadRepository) selectUploads(
+	ctx context.Context, what, q string, args ...any,
+) ([]*youtubeupload.YouTubeUpload, error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, fmt.Errorf("select unlisted youtube uploads: %w", err)
+		return nil, fmt.Errorf("select %s: %w", what, err)
 	}
 	defer rows.Close()
 

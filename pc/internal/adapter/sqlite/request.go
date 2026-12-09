@@ -410,9 +410,112 @@ func (r *RequestRepository) ListOpenByVideos(ctx context.Context, videoIDs []vid
 		return nil, fmt.Errorf("encode video ids: %w", err)
 	}
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q, string(list))
+	return r.selectRequests(ctx, "open requests", q, string(list))
+}
+
+// ListOpenYouTubeByProject は、プロジェクトの YouTube に上げる依頼と YouTube の設定を変える依頼のうち、待ち・作成中・取り消し中・
+// 失敗のものを、公開の処理の run に入っているかを問わず、待ちの並びの順で返す。
+func (r *RequestRepository) ListOpenYouTubeByProject(
+	ctx context.Context, projectID project.ID,
+) ([]*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.model,
+			r.instruction,
+			r.params_json,
+			r.result_json,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.project_id = ?
+			AND r.kind IN ('youtube_upload', 'youtube_update')
+			AND r.state IN ('waiting', 'running', 'canceling', 'failed')
+		ORDER BY
+			r.queue_position,
+			r.id
+	`
+
+	return r.selectRequests(ctx, "open youtube requests", q, projectID.String())
+}
+
+// ListByRun は、公開の処理 run の依頼を、状態を問わず待ちの並びの順で返す。
+func (r *RequestRepository) ListByRun(ctx context.Context, run publication.RunID) ([]*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.model,
+			r.instruction,
+			r.params_json,
+			r.result_json,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.publish_run_id = ?
+		ORDER BY
+			r.queue_position,
+			r.id
+	`
+
+	return r.selectRequests(ctx, "requests of run", q, run.String())
+}
+
+// AdoptRequests は、ids の依頼を公開の処理 run の依頼にする。ID の並びは JSON の配列にして1つの値で渡し、json_each で開く。
+func (r *RequestRepository) AdoptRequests(ctx context.Context, run publication.RunID, ids []request.ID) error {
+	const q = `
+		UPDATE requests
+		SET
+			publish_run_id = ?
+		WHERE id IN (SELECT value FROM json_each(?))
+	`
+
+	list, err := json.Marshal(ids)
 	if err != nil {
-		return nil, fmt.Errorf("select open requests: %w", err)
+		return fmt.Errorf("encode request ids: %w", err)
+	}
+
+	if _, err = conn(ctx, r.db).ExecContext(ctx, q, run.String(), string(list)); err != nil {
+		return fmt.Errorf("adopt requests: %w", err)
+	}
+
+	return nil
+}
+
+// selectRequests は、作成キューの1行と同じ列を読む q を args で流し、依頼を返す。what は誤りに付ける読んだものの名前。
+func (r *RequestRepository) selectRequests(
+	ctx context.Context,
+	what, q string,
+	args ...any,
+) ([]*request.Request, error) {
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("select %s: %w", what, err)
 	}
 
 	queued, err := scanAll(rows, scanQueuedRequest)

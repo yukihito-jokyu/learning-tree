@@ -10,6 +10,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -83,6 +84,12 @@ func failedNotice(name string) string {
 	return fmt.Sprintf("「%s」の公開の情報を取り次ぎ役に置けませんでした。取り次ぎ役につながったら続けます。", name)
 }
 
+// deleteFailedNotice は、公開をやめるときに取り次ぎ役の公開の情報を消せなかったときに学習者に知らせる文（公開の設計の回復
+// 「…stoppingで公開の情報の削除の答えが届かなかった」の「取り次ぎ役につながったら続けます」。文は作業役の案（人の確認待ち、#87））。
+func deleteFailedNotice(name string) string {
+	return fmt.Sprintf("「%s」の公開の情報を取り次ぎ役から消せませんでした。取り次ぎ役につながったら続けます。", name)
+}
+
 // Advance は、公開の処理を後で進めるよう頼んで、すぐ戻る。何度呼んでも、まだ見ていない頼みは1つにまとめる。
 func (w *PublicationWorker) Advance() {
 	select {
@@ -114,7 +121,7 @@ func (w *PublicationWorker) Run(ctx context.Context) error {
 	}
 }
 
-// AdvanceAll は、全ての準備中か反映中の公開を1回ずつ進める。進められなかった公開の理由をまとめて返す。
+// AdvanceAll は、全ての準備中・反映中・公開をやめている公開を1回ずつ進める。進められなかった公開の理由をまとめて返す。
 func (w *PublicationWorker) AdvanceAll(ctx context.Context) error {
 	pubs, err := w.records.Publications.List(ctx)
 	if err != nil {
@@ -124,7 +131,7 @@ func (w *PublicationWorker) AdvanceAll(ctx context.Context) error {
 	var errs []error
 
 	for _, listed := range pubs {
-		if !listed.InProgress() {
+		if !listed.InProgress() && !listed.Stopping() {
 			continue
 		}
 
@@ -135,14 +142,17 @@ func (w *PublicationWorker) AdvanceAll(ctx context.Context) error {
 				return fmt.Errorf("find publication: %w", findErr)
 			}
 
-			if !pub.InProgress() {
+			switch {
+			case pub.InProgress():
+				return w.advanceOne(ctx, pub)
+			case pub.Stopping():
+				return w.advanceStopping(ctx, pub)
+			default:
 				return nil
 			}
-
-			return w.advanceOne(ctx, pub)
 		})
 
-		w.report(ctx, listed.ProjectID(), advanceErr)
+		w.report(ctx, listed, advanceErr)
 
 		errs = append(errs, advanceErr)
 	}
@@ -191,9 +201,94 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 	return nil
 }
 
+// advanceStopping は、公開をやめている pub の公開の情報を取り次ぎ役から消し（何度送っても同じ結果なので、見るたびに送る）、
+// 1つのトランザクションで、run に非公開にする依頼の無い限定公開のアップロードに依頼を足すか、run の依頼が全て完了していれば遷移
+// 「stopping → unpublished（公開をやめ終えた）」で公開していないにして最後に反映した一覧を消す。取り次ぎ役をまだ配備していなければ
+// （資格情報が無い）、置いた公開の情報も無いので、消さずに進める（作業役の案（人の確認待ち、#87））。
+func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publication.Publication) error {
+	revision, err := deletePublicMap(ctx, w.clients.Maps, w.clients.Credentials, pub)
+	if errors.Is(err, relaycredential.ErrNotFound) {
+		revision, err = pub.MapRevision(), nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	var created int
+
+	finished := false
+
+	err = w.tx.Do(ctx, func(ctx context.Context) error {
+		current, findErr := w.records.Publications.FindByProject(ctx, pub.ProjectID())
+		if findErr != nil {
+			return fmt.Errorf("find publication: %w", findErr)
+		}
+
+		// 消している間に、もう一度「公開をやめる」が押されて run が替わっていたら、今の run で見直すのを待つ
+		if !current.Stopping() || current.RunID() != pub.RunID() {
+			return nil
+		}
+
+		var hideErr error
+
+		created, hideErr = enqueueStopHides(ctx, stopHideRecords{
+			requests: w.records.Requests, uploads: w.records.Uploads, videos: w.records.Videos,
+		}, current, w.now())
+		if hideErr != nil || created > 0 {
+			return hideErr
+		}
+
+		finished, findErr = w.finishStopping(ctx, current, revision)
+
+		return findErr
+	})
+	if err != nil {
+		return err
+	}
+
+	if created > 0 {
+		w.notifier.QueueChanged(ctx, "")
+		w.queue.Wake()
+	}
+
+	if finished {
+		w.notifier.PublicationChanged(ctx, pub.ProjectID().String())
+	}
+
+	return nil
+}
+
+// finishStopping は、トランザクションの中で、公開をやめている pub の run の依頼が全て完了していれば、公開の情報を revision で
+// 消したことを記録して公開していないにし、最後に反映した動画の一覧を消す。やめ終えたかを返す。
+func (w *PublicationWorker) finishStopping(
+	ctx context.Context, pub *publication.Publication, revision int64,
+) (bool, error) {
+	done, err := w.runDone(ctx, pub.RunID())
+	if err != nil || !done {
+		return false, err
+	}
+
+	if err = pub.FinishUnpublish(pub.RunID(), max(revision, pub.MapRevision())); err != nil {
+		return false, fmt.Errorf("finish unpublish: %w", err)
+	}
+
+	if err = w.records.Publications.Update(ctx, pub); err != nil {
+		return false, fmt.Errorf("save publication: %w", err)
+	}
+
+	if err = w.records.Publications.ReplacePublishedVideos(ctx, pub.ProjectID(), nil); err != nil {
+		return false, fmt.Errorf("clear published videos: %w", err)
+	}
+
+	return true, nil
+}
+
 // report は、公開を進めた結果を残す。進められなければ、その理由を、置けたときから後でまだ知らせていなければ知らせる。
 // 完了していない依頼を待つだけのときは err が nil で、知らせを初めからにする。
-func (w *PublicationWorker) report(ctx context.Context, id project.ID, err error) {
+func (w *PublicationWorker) report(ctx context.Context, listed *publication.Publication, err error) {
+	id := listed.ProjectID()
+
 	if err == nil {
 		w.mu.Lock()
 		delete(w.noticed, id)
@@ -208,7 +303,12 @@ func (w *PublicationWorker) report(ctx context.Context, id project.ID, err error
 		name = p.Name()
 	}
 
-	w.notice(ctx, id, failedNotice(name), err)
+	message := failedNotice(name)
+	if listed.Stopping() {
+		message = deleteFailedNotice(name)
+	}
+
+	w.notice(ctx, id, message, err)
 }
 
 // notice は、プロジェクト id について、置けたときから後でまだ知らせていない文なら、cause を付けて知らせる。
