@@ -99,14 +99,29 @@ tasks:
       - env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
 
   install:android:
-    desc: build:android で作った APK を、USB でつないだ端末に上書きで入れて起動する
+    desc: build:android で作った APK を、USB でつないだ端末に上書きで入れて起動し、前に出たかを確かめる
     # 消してから入れると端末の鍵の保管も消えるので、adb install -r で上書きする。2台以上つないだときは ANDROID_SERIAL で選ぶ
+    # adb install -r は、置き換えの知らせ（PACKAGE_REMOVED）の処理が終わる前に Success を返す。その処理がアプリを止め、直後に起動した画面も消すので、3秒待ってから起動する（#242）
+    # am start -W は画面が消されても Status: ok を返すので、前に出たかは dumpsys で確かめ、出ていなければ一度だけ起動し直す
     dir: mobile
     vars:
       ADB: '{{.ANDROID_HOME | default (print .HOME "/Library/Android/sdk")}}/platform-tools/adb'
+      ACTIVITY: tokyo.yukihi.learningtree/com.wails.app.MainActivity
     preconditions:
       - sh: test -f bin/learning-tree.apk
         msg: APK が無い。先に task build:android で作る
     cmds:
       - '"{{.ADB}}" install -r bin/learning-tree.apk'
-      - '"{{.ADB}}" shell am start -n tokyo.yukihi.learningtree/com.wails.app.MainActivity'
+      - sleep 3
+      - |
+        for attempt in 1 2; do
+          "{{.ADB}}" shell am start -W -n {{.ACTIVITY}}
+          sleep 2
+          if "{{.ADB}}" shell dumpsys activity activities | grep -q "ResumedActivity.*{{.ACTIVITY}}"; then
+            echo "アプリが前に出た（起動 ${attempt} 回目）"
+            exit 0
+          fi
+          echo "アプリが前に出ていない（起動 ${attempt} 回目）"
+        done
+        echo "起動し直してもアプリが前に出なかった。端末の画面のロックを外してから、もう一度 task install:android を流す" >&2
+        exit 1
