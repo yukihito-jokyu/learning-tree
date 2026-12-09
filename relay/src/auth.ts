@@ -30,6 +30,19 @@ export async function deviceKeyHash(request: Request): Promise<string | undefine
   return hash;
 }
 
+// スマホの鍵は256ビットの乱数を詰め物なしの base64url（32バイトで43文字）にする（設計書「コードでスマホをつなぐ」の
+// device_token）。表には SHA-256 の小文字16進（tokenHash）だけを置く
+const deviceTokenBytes = 32;
+
+export async function newDeviceToken(): Promise<{ token: string; tokenHash: string }> {
+  const bytes = crypto.getRandomValues(new Uint8Array(deviceTokenBytes));
+  const token = btoa(String.fromCodePoint(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+  return { token, tokenHash: await sha256Hex(token) };
+}
+
 export async function authorizePc(request: Request, env: Env): Promise<boolean> {
   const token = bearerToken(request);
   if (token === undefined) {

@@ -234,7 +234,7 @@ describe("POST /api/pair でつなぐ", () => {
     const expiresAt = Date.now() + pairingCodeLifetimeMs;
     await insertCode(code, "active", expiresAt);
     const result = await runInDurableObject(hub(), (instance) =>
-      instance.pair({ code, device_name: "スマホ" }, expiresAt + offset),
+      instance.pair({ code, name: "スマホ", tokenHash: "hash" }, expiresAt + offset),
     );
     expect(result).toMatchObject(want);
     expect(await codeRow(code)).toStrictEqual(wantRow);

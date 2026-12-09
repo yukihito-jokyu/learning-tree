@@ -710,7 +710,7 @@ erDiagram
 | 索引の採用理由 | 件数が少ないため索引は要らない。 |
 | 更新の単位 | 1行ずつ、PCごとのDurable Objectの中で順に更新する。 |
 | 削除の単位と順序 | 期限の1日後に消す。 |
-| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 表の版はrelay_devicesの移行手順のとおり表meta（k='schema'）に持ち、metaは列k（TEXTの主キー）とv（INTEGERの版）で作る。relay_pairing_codesを版1とし、relay_devicesは「コードでスマホをつなぐ」（#75）で版2として足す（人が決めた（2026-12-09、PR #251 の質問で答えた））。 |
+| 移行手順 | 取り次ぎ役の保管はDurable ObjectsのSQLiteとする（判断「取り次ぎ役と公開ページは学習者のCloudflareのアカウント…」）。wranglerの設定のnew_sqlite_classesで作り、表はDurable Objectの初回の起動で作る。作れなければ要求を断る。 表の版はrelay_devicesの移行手順のとおり表meta（k='schema'）に持ち、metaは列k（TEXTの主キー）とv（INTEGERの版）で作る。relay_pairing_codesを版1とし、relay_devicesは「コードでスマホをつなぐ」（#75）で足す（人が決めた（2026-12-09、PR #251 の質問で答えた））。版の番号はrelayのmigrations.tsの並びに足した順で決まる。PR #251 で決めた版2は、公開の情報の表（#86 のrelay_public_mapsとrelay_public_images）が先に版2・3を使ったので、relay_devicesは版4にずらした。 |
 
 #### 物理列
 
@@ -1059,7 +1059,7 @@ erDiagram
 | 索引の採用理由 | 主キーで引くだけのため、索引を足さない。 |
 | 更新の単位 | sentかskippedを返すときに1行を加える。 |
 | 削除の単位と順序 | 加えるたびに、7日より古い行を消す。 |
-| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#75 でrelay_devicesを版2にした。版3〜5に何を入れるかは決まっていないので、この表を足すissueで、そのときの並びの次の番号に直す（#74・#75 の引き継ぎ）。 |
+| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4にした。版5に何を入れるかは決まっていないので、この表を足すissueで、そのときの並びの次の番号に直す（#74・#75 の引き継ぎ）。 |
 
 #### 物理列
 

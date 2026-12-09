@@ -1,4 +1,4 @@
-import { deviceKeyHash } from "./auth";
+import { deviceKeyHash, newDeviceToken } from "./auth";
 import { errorResponse, fieldOf, jsonResponse, readJson } from "./http";
 import { pairRequestSchema, pairingCodePattern } from "./schemas/api";
 
@@ -17,11 +17,14 @@ async function handlePair(request: Request, env: Env): Promise<Response> {
   if (!pairingCodePattern.test(parsed.data.code)) {
     return errorResponse("INVALID_INPUT", { field: "code" });
   }
-  const result = await env.RELAY.getByName(env.PC_ID).pair(parsed.data, Date.now());
+  // スマホの鍵は1度だけ返し、取り次ぎ役にはハッシュだけを渡す
+  const { token, tokenHash } = await newDeviceToken();
+  const input = { code: parsed.data.code, name: parsed.data.device_name, tokenHash };
+  const result = await env.RELAY.getByName(env.PC_ID).pair(input, Date.now());
   if (!result.ok) {
     return errorResponse(result.code);
   }
-  return jsonResponse(result.value);
+  return jsonResponse({ device_id: result.value.device_id, device_token: token });
 }
 
 // POST /api/op と PUT /api/push。検査順の1つ目のスマホの鍵だけを確かめ、鍵が無いか、この PC の paired のスマホの鍵で

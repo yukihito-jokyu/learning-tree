@@ -3,19 +3,11 @@ import { DurableObject } from "cloudflare:workers";
 import type { ErrorCode } from "./http";
 import { logEvent } from "./log";
 import { migrations } from "./migrations";
-import type { PairRequest } from "./schemas/api";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
-import { findDevice, insertDevice, listDevice } from "./store/devices";
-import {
-  deletePairingCode,
-  findPairingCode,
-  insertPairingCode,
-  updatePairingCode,
-  updatePairingCodeFailedAttempts,
-  updatePairingCodeState,
-} from "./store/pairing-codes";
+import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction } from "./store/pairing";
+import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
 import { deletePublicImage, insertPublicImage, listPublicImage } from "./store/public-images";
 import { deletePublicMap, findPublicMap, insertPublicMap } from "./store/public-maps";
 
@@ -42,19 +34,9 @@ const pairingCodeDigits = 6;
 // 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
 const uint32Range = 0x1_00_00_00_00;
 const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
-// paired のスマホは5台まで、コードは5回間違えると無効にする（設計書「スマホとPCをつなぐ・外す」）
-const maxPairedDevices = 5;
-const maxFailedAttempts = 5;
-// スマホの鍵は256ビットの乱数の base64url（設計書「コードでスマホをつなぐ」の device_token）。表には SHA-256 の小文字16進だけを置く
-const deviceTokenBytes = 32;
-const hexRadix = 16;
-const hexDigitsPerByte = 2;
 
-// 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
-export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string };
-
-// つないだスマホへ1度だけ返す答え（設計書「コードでスマホをつなぐ」の paired）
-export type PairResult = { device_id: string; device_token: string };
+// つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
+export type PairInput = { code: string; name: string; tokenHash: string };
 
 // 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
@@ -93,58 +75,6 @@ function randomPairingCode(): string {
       return String(value % pairingCodeSpace).padStart(pairingCodeDigits, "0");
     }
   }
-}
-
-// 鍵は詰め物なしの base64url（32バイトで43文字）
-async function newDeviceToken(): Promise<{ token: string; tokenHash: string }> {
-  const bytes = crypto.getRandomValues(new Uint8Array(deviceTokenBytes));
-  const token = btoa(String.fromCodePoint(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  const tokenHash = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(hexRadix).padStart(hexDigitsPerByte, "0"))
-    .join("");
-  return { token, tokenHash };
-}
-
-function pairedDeviceCount(sql: SqlStorage, pcId: string): number {
-  return listDevice(sql, pcId).filter((device) => device.state === "paired").length;
-}
-
-type DeviceInput = { code: string; pcId: string; deviceId: string; tokenHash: string; name: string };
-
-// コードの有無と状態・期限・台数を検査順に見て、通れば使用済みにしてスマホの行を加える。トランザクションの中で呼ぶ。
-// 送られたコードがこの PC の active でなければ（無い・used・invalid）、この PC の active で期限前のコードの間違いを1増やし、
-// 5回で無効にする。active で期限切れのコードは無効にするが、間違いには数えない。DEVICE_LIMIT は記録を変えない
-// （主キーが (code, pc_id) なので、違う数字はどの行にも当たらない。設計書 C044 に合わせた数え方。人が決めた（2026-12-09、PR #254 の質問で答えた））
-function pairInTransaction(sql: SqlStorage, device: DeviceInput, now: number): HubResult<null> {
-  const row = findPairingCode(sql, device.code, device.pcId);
-  if (row?.state !== "active") {
-    updatePairingCodeFailedAttempts(sql, device.pcId, now, maxFailedAttempts);
-    return { ok: false, code: "CODE_INVALID" };
-  }
-  if (now >= row.expires_at) {
-    updatePairingCodeState(sql, device.code, device.pcId, "invalid");
-    return { ok: false, code: "CODE_INVALID" };
-  }
-  if (pairedDeviceCount(sql, device.pcId) >= maxPairedDevices) {
-    return { ok: false, code: "DEVICE_LIMIT" };
-  }
-  updatePairingCodeState(sql, device.code, device.pcId, "used");
-  insertDevice(sql, {
-    device_id: device.deviceId,
-    pc_id: device.pcId,
-    token_hash: device.tokenHash,
-    name: device.name,
-    state: "paired",
-    push_subscription_json: null,
-    notify_done: 1,
-    notify_failed: 1,
-    paired_at: now,
-  });
-  return { ok: true, value: null };
 }
 
 // 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。
@@ -234,28 +164,26 @@ export class PcRelay extends DurableObject<Env> {
     }
   }
 
-  // スマホをつなぐ（設計書「コードでスマホをつなぐ」）。形と6けたは窓口が確かめた。鍵の乱数とハッシュは先に作り、
-  // 検査と書き込みは1つのトランザクションで行う（同じコードを2台が同時に送っても1台だけがつなげる）。
-  // 確定の後に、hello を受けた接続へ paired を送る
   // スマホの鍵のハッシュが、この PC の paired のスマホのものか（外した revoked の鍵は使えない）
   isPairedDevice(tokenHash: string): boolean {
-    const row = findDevice(this.ctx.storage.sql, tokenHash);
-    return row?.pc_id === this.env.PC_ID && row.state === "paired";
+    return isPairedToken(this.ctx.storage.sql, this.env.PC_ID, tokenHash);
   }
 
-  async pair(input: PairRequest, now: number): Promise<HubResult<PairResult>> {
+  // スマホをつなぐ（設計書「コードでスマホをつなぐ」）。形と6けたは窓口が確かめ、鍵の乱数とハッシュも窓口が先に作った。
+  // 検査と書き込みは1つのトランザクションで行う（同じコードを2台が同時に送っても1台だけがつなげる）。
+  // 確定の後に、hello を受けた接続へ paired を送る
+  pair(input: PairInput, now: number): HubResult<{ device_id: string }> {
     const deviceId = crypto.randomUUID();
-    const { token, tokenHash } = await newDeviceToken();
     const { sql } = this.ctx.storage;
-    const device = { code: input.code, pcId: this.env.PC_ID, deviceId, tokenHash, name: input.device_name };
+    const device = { code: input.code, pcId: this.env.PC_ID, deviceId, tokenHash: input.tokenHash, name: input.name };
     const result = this.ctx.storage.transactionSync(() => pairInTransaction(sql, device, now));
     if (!result.ok) {
       logEvent({ type: "pair", code: result.code });
       return result;
     }
-    this.sendPaired(JSON.stringify({ type: "paired", device_id: deviceId, name: input.device_name, paired_at: now }));
+    this.sendPaired(JSON.stringify({ type: "paired", device_id: deviceId, name: input.name, paired_at: now }));
     logEvent({ type: "paired" });
-    return { ok: true, value: { device_id: deviceId, device_token: token } };
+    return { ok: true, value: { device_id: deviceId } };
   }
 
   // 送れなくても、つないだことは確定している。PC は次の hello_ok の一覧で加える（設計書「スマホとPCをつなぐ・外す」）
@@ -370,11 +298,7 @@ export class PcRelay extends DurableObject<Env> {
       }
     }
     // この PC の表 relay_devices の全ての行（paired と revoked）を返す
-    const devices = listDevice(this.ctx.storage.sql, this.env.PC_ID).map(({ device_id, name, state }) => ({
-      device_id,
-      name,
-      state,
-    }));
+    const devices = deviceSummaries(this.ctx.storage.sql, this.env.PC_ID);
     ws.send(JSON.stringify({ type: "hello_ok", devices }));
     logEvent({ type: "hello_ok" });
   }
@@ -385,7 +309,7 @@ export class PcRelay extends DurableObject<Env> {
   private issueCode(ws: WebSocket, message: IssueCode, now: number): void {
     const { sql } = this.ctx.storage;
     const pcId = this.env.PC_ID;
-    if (pairedDeviceCount(sql, pcId) >= maxPairedDevices) {
+    if (!hasDeviceRoom(sql, pcId)) {
       ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" }));
       logEvent({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" });
       return;
