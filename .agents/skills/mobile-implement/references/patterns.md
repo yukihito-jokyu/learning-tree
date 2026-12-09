@@ -70,7 +70,7 @@ rules 7.2 の「まだ確かめていないこと」を、書く前に全部ユ�
 2. `build/android/app/src/main/java/` に、トークンと知らせを `WailsBridge.emitEvent` で送る Java を書く
 3. Go の `main.go` で `push_token` を受け、`PushUsecase.Register` を呼ぶ
 4. 画面の `__root.tsx` で `push_received` を受け、対応するキーを `invalidateQueries` する
-5. `wails3 task android:run` で、エミュレーターに知らせが届き、画面が取り直すことを確かめる
+5. `wails3 task android:run` で、エミュレーターに知らせが届き、画面が取り直すことを確かめる（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた））
 
 ---
 

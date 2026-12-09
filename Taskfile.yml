@@ -90,3 +90,23 @@ tasks:
   check:
     desc: 検証一式（完了前に必須）
     deps: [fmt:check, lint, test]
+
+  build:android:
+    desc: スマホアプリ（APK）を作る。Nix の既定の環境（nix develop）で動かす
+    # macOS 向けの cgo の値は、Android の NDK の clang では誤りになるので外す
+    dir: mobile
+    cmds:
+      - env -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package
+
+  install:android:
+    desc: build:android で作った APK を、USB でつないだ端末に上書きで入れて起動する
+    # 消してから入れると端末の鍵の保管も消えるので、adb install -r で上書きする。2台以上つないだときは ANDROID_SERIAL で選ぶ
+    dir: mobile
+    vars:
+      ADB: '{{.ANDROID_HOME | default (print .HOME "/Library/Android/sdk")}}/platform-tools/adb'
+    preconditions:
+      - sh: test -f bin/learning-tree.apk
+        msg: APK が無い。先に task build:android で作る
+    cmds:
+      - '"{{.ADB}}" install -r bin/learning-tree.apk'
+      - '"{{.ADB}}" shell am start -n tokyo.yukihi.learningtree/com.wails.app.MainActivity'
