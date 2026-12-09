@@ -427,6 +427,8 @@ func prepare(
 			YouTubeUploads: youtubeUploadRepo,
 			// 取り消しより先に上げ終えた動画を非公開にする依頼を入れる
 			YouTubeUpdateRequests: requestRepo,
+			// YouTube で消えた動画を上げ直す依頼を、同じ公開の処理の run に入れる
+			Reuploads: requestRepo,
 			// 説明文に入れる公開ページの住所を読む
 			Publications: publicationRepo,
 		},

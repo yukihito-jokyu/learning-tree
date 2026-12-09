@@ -300,6 +300,14 @@ type RequestEnqueueRepository interface {
 	Create(ctx context.Context, r *request.Request) error
 }
 
+// RunRequestCreator は、依頼を、ほかの依頼と同じ公開の処理の run の依頼として足す（YouTube で消えた動画を上げ直す依頼）。
+type RunRequestCreator interface {
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	// CreateInRunOf は、依頼 of と同じ run の依頼として r を足す。of が run に入っていなければ run に入れない。
+	CreateInRunOf(ctx context.Context, r *request.Request, of request.ID) error
+}
+
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
 type QueuedRequest struct {
 	Request *request.Request

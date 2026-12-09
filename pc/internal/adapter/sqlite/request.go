@@ -45,6 +45,30 @@ func (r *RequestRepository) CreateInRun(ctx context.Context, req *request.Reques
 	return r.insert(ctx, req, run)
 }
 
+// CreateInRunOf は、依頼 of と同じ公開の処理の run の依頼として（of が run に入っていなければ run に入れずに）、依頼の行を1つ足す
+// （YouTube で消えた動画を上げ直す依頼を、限定公開に戻す依頼と同じ run で待つため）。of が無ければ request.ErrNotFound を返す。
+func (r *RequestRepository) CreateInRunOf(ctx context.Context, req *request.Request, of request.ID) error {
+	const q = `
+		SELECT
+			publish_run_id
+		FROM requests
+		WHERE id = ?
+	`
+
+	var run sql.Null[string]
+
+	err := conn(ctx, r.db).QueryRowContext(ctx, q, of.String()).Scan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return request.ErrNotFound
+	}
+
+	if err != nil {
+		return fmt.Errorf("select publish run of request: %w", err)
+	}
+
+	return r.insert(ctx, req, publication.RunID(run.V))
+}
+
 // ListStatesByRun は、公開の処理 run の依頼の状態を、待ちの並びの順に返す（重ねない）。
 func (r *RequestRepository) ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error) {
 	const q = `

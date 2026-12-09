@@ -180,6 +180,51 @@ func TestRequestRepository_PublishRun(t *testing.T) {
 	}
 }
 
+// 依頼を、ほかの依頼と同じ公開の処理の run の依頼として足せ、run の外の依頼と同じなら run に入れず、無い依頼なら ErrNotFound を
+// 返すことを確かめる（YouTube で消えた動画を上げ直す依頼）。
+func TestRequestRepository_CreateInRunOf(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.December, 9, 0, 0, 0, 0, time.UTC)
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	v := readyVideo(t, db, base)
+	repo := NewRequestRepository(db)
+
+	newUpload := func(position int64) *request.Request {
+		r, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: v, QueuePosition: position}, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return r
+	}
+
+	inRun, outside := newUpload(1), newUpload(2)
+
+	err := errors.Join(repo.CreateInRun(t.Context(), inRun, "run-1"), repo.Create(t.Context(), outside))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(
+		repo.CreateInRunOf(t.Context(), newUpload(3), inRun.ID()),
+		repo.CreateInRunOf(t.Context(), newUpload(4), outside.ID()),
+	)
+	if err != nil {
+		t.Fatalf("CreateInRunOf() error = %v", err)
+	}
+
+	if states, err := repo.ListStatesByRun(t.Context(), "run-1"); err != nil || len(states) != 2 {
+		t.Errorf("ListStatesByRun(run-1) = %v, %v, want 2本", states, err)
+	}
+
+	if err := repo.CreateInRunOf(t.Context(), newUpload(5), request.NewID()); !errors.Is(err, request.ErrNotFound) {
+		t.Errorf("CreateInRunOf(無い依頼) error = %v, want ErrNotFound", err)
+	}
+}
+
 func checkPublication(t *testing.T, got, want *publication.Publication, plain string) {
 	t.Helper()
 

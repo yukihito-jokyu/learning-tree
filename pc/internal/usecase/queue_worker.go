@@ -71,6 +71,8 @@ type QueueWorkerRecords struct {
 	YouTubeUploads YouTubeUploadRepository
 	// YouTubeUpdateRequests は、取り消しより先に上げ終えた動画を非公開にする依頼を作るのに使う
 	YouTubeUpdateRequests RequestEnqueueRepository
+	// Reuploads は、限定公開に戻す依頼か題を変える依頼で YouTube に動画が無かったときに、上げ直す依頼を同じ run に足すのに使う
+	Reuploads RunRequestCreator
 	// Publications は、YouTube の説明文に入れる公開ページの住所（slug）を読むのに使う
 	Publications PublicationRepository
 }
@@ -150,6 +152,8 @@ type outcome struct {
 	privacy youtubeupload.Privacy
 	// retitled は、YouTube の設定を変える依頼で、題を変え終えたか
 	retitled bool
+	// reupload は、YouTube の設定を変える依頼で動画が無かったので、上げ直す依頼に切り替えるか
+	reupload bool
 	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
 	narration *voice.Selection
 }

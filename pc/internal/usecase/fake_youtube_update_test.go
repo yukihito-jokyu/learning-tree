@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
@@ -156,4 +157,34 @@ func (c *fakeYouTubeUpdateClient) sent() []YouTubeVideoChange {
 	defer c.mu.Unlock()
 
 	return slices.Clone(c.changes)
+}
+
+// fakeReuploads は、上げ直す依頼を、ほかの依頼と同じ run の依頼として足す記録の手書きの差し替え。
+type fakeReuploads struct {
+	mu          sync.Mutex
+	maxPosition int64
+	created     []reuploadRequest
+}
+
+// reuploadRequest は、足した依頼と、同じ run にした依頼の ID と、トランザクションの中で足したか。
+type reuploadRequest struct {
+	request *request.Request
+	of      request.ID
+	inTx    bool
+}
+
+func (r *fakeReuploads) MaxQueuePosition(context.Context) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.maxPosition, nil
+}
+
+func (r *fakeReuploads) CreateInRunOf(ctx context.Context, req *request.Request, of request.ID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.created = append(r.created, reuploadRequest{request: req, of: of, inTx: inTx(ctx)})
+
+	return nil
 }

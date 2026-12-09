@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
@@ -264,6 +265,97 @@ func TestQueueWorker_drain_youtubeUpdateCanceled(t *testing.T) {
 	}
 
 	checkYouTubePrivacy(t, run, youtubeupload.PrivacyPrivate, workerNow)
+}
+
+// TestQueueWorker_drain_youtubeUpdateReupload は、限定公開に戻す依頼か題を変える依頼で YouTube に動画が無ければ（YouTube で
+// 消された）、その動画を YouTube に上げ直す依頼を同じ公開の処理の run に入れて完了にすることを確かめる（同じ依頼を作り直して
+// 抜け出せなくならないように。人が決めた（2026-12-09、PR #253 の質問で答えた））。
+func TestQueueWorker_drain_youtubeUpdateReupload(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		change request.YouTubeChange
+		// noVideo は、依頼が動画を持たない（30日後の掃除の後）か
+		noVideo       bool
+		wantState     request.State
+		wantSummary   string
+		wantReuploads int
+	}{
+		{
+			name:      "限定公開に戻す依頼で動画が無ければ、上げ直す依頼を同じ run に入れて完了にする",
+			change:    request.YouTubeChange{Privacy: youtubeupload.PrivacyUnlisted, Title: "select"},
+			wantState: request.StateDone, wantReuploads: 1,
+		},
+		{
+			name:      "題を変える依頼で動画が無くても、上げ直す",
+			change:    request.YouTubeChange{Title: "select"},
+			wantState: request.StateDone, wantReuploads: 1,
+		},
+		{
+			name:      "依頼が動画を持たなければ上げ直せないので、これまでどおり失敗にする",
+			change:    request.YouTubeChange{Privacy: youtubeupload.PrivacyUnlisted},
+			noVideo:   true,
+			wantState: request.StateFailed, wantSummary: summaryYouTubeVideoNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			run, r, v := newReuploadRun(t, tt.change, tt.noVideo)
+			run.update.err = ErrYouTubeVideoNotFound
+
+			run.w.drain(t.Context())
+
+			got := run.requests.get(r.ID())
+			if got.State() != tt.wantState || got.ErrorSummary() != tt.wantSummary {
+				t.Fatalf("依頼 = %q %q, want %q %q", got.State(), got.ErrorSummary(), tt.wantState, tt.wantSummary)
+			}
+
+			if len(run.reuploads.created) != tt.wantReuploads {
+				t.Fatalf("上げ直す依頼 = %d 本, want %d", len(run.reuploads.created), tt.wantReuploads)
+			}
+
+			if tt.wantReuploads == 0 {
+				return
+			}
+
+			c := run.reuploads.created[0]
+			if c.request.Kind() != request.KindYouTubeUpload || c.request.VideoID() != v.ID() || c.of != r.ID() ||
+				c.request.QueuePosition() != 7 || !c.inTx {
+				t.Errorf("上げ直す依頼 = %s %s（並び %d・run は %s と同じ・トランザクションの中 %v）, want 上げる依頼",
+					c.request.Kind(), c.request.VideoID(), c.request.QueuePosition(), c.of, c.inTx)
+			}
+		})
+	}
+}
+
+// newReuploadRun は、完了の動画 v の YouTube の動画 updatedID（非公開）の設定を change に変える待ちの依頼を置いた処理役を作る。
+// noVideo なら、依頼は動画を持たない。
+func newReuploadRun(
+	t *testing.T, change request.YouTubeChange, noVideo bool,
+) (*workerRun, *request.Request, *video.Video) {
+	t.Helper()
+
+	run, r := newUpdateRun(t, youtubeupload.PrivacyPrivate, change, workerNow)
+	v := video.Reconstruct(video.Record{
+		ID: video.NewID(), ProjectID: run.project.ID(), Title: "select", FolderName: "videos/v1",
+		State: video.StateReady, DurationMs: 1000, ContentRevision: 2, CreatedAt: workerNow, UpdatedAt: workerNow,
+	})
+	run.videos.videos = []*video.Video{v}
+
+	if noVideo {
+		return run, r, v
+	}
+
+	rec := recordOf(r)
+	rec.VideoID = v.ID()
+	r = request.Reconstruct(rec)
+	run.requests.requests = []*request.Request{r}
+
+	return run, r, v
 }
 
 // newUpdateRun は、YouTube の動画 updatedID の行（公開の設定 from。空なら行を置かない）と、その設定を change に変える待ちの依頼を

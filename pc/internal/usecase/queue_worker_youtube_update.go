@@ -8,6 +8,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
@@ -61,6 +62,11 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 
 			return outcome{kind: outcomeDone}
 		}
+	} else if errors.Is(err, ErrYouTubeVideoNotFound) && w.reuploadable(ctx, r) {
+		w.logQuietly(ctx, r.ID(), requestlog.LevelWarn,
+			"YouTubeに動画が見つからないため、上げ直す依頼に切り替えた: "+change.YouTubeVideoID.String())
+
+		return outcome{kind: outcomeDone, reupload: true}
 	}
 
 	if err != nil {
@@ -79,6 +85,47 @@ func (w *QueueWorker) runYouTubeUpdate(ctx context.Context, r *request.Request) 
 	}
 
 	return outcome{kind: outcomeDone, privacy: parsed, retitled: retitled}
+}
+
+// reuploadable は、YouTube で消えた動画の設定を変える依頼 r の代わりに、上げ直す依頼を作れるか（r が完了の動画を持つか）を返す。
+func (w *QueueWorker) reuploadable(ctx context.Context, r *request.Request) bool {
+	if r.VideoID() == "" {
+		return false
+	}
+
+	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+
+	return err == nil && v.State() == video.StateReady
+}
+
+// enqueueReupload は、YouTube で消えた動画の設定を変える依頼 r の代わりに、その動画を YouTube に上げ直す依頼を、r と同じ公開の
+// 処理の run の依頼として待ちの最後に足す（限定公開に戻す依頼を作り直し続けて抜け出せなくならないように。人が決めた
+// （2026-12-09、PR #253 の質問で答えた））。呼び手のトランザクションの中で呼ぶ。切り替えなければ何もしない。
+func (w *QueueWorker) enqueueReupload(ctx context.Context, r *request.Request, o outcome, now time.Time) error {
+	if !o.reupload {
+		return nil
+	}
+
+	v, err := w.records.Videos.FindByID(ctx, r.VideoID())
+	if err != nil {
+		return fmt.Errorf("find video to reupload: %w", err)
+	}
+
+	position, err := w.records.Reuploads.MaxQueuePosition(ctx)
+	if err != nil {
+		return fmt.Errorf("max queue position: %w", err)
+	}
+
+	upload, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: v, QueuePosition: position + 1}, now)
+	if err != nil {
+		return fmt.Errorf("new reupload request: %w", err)
+	}
+
+	if err = w.records.Reuploads.CreateInRunOf(ctx, upload, r.ID()); err != nil {
+		return fmt.Errorf("create reupload request: %w", err)
+	}
+
+	return nil
 }
 
 // hideSkipped は、非公開にする依頼の誤り err が、隠さずに完了にしてよいもの（動画が無い、持ち主でない）なら、ログの文を返す。
@@ -117,12 +164,20 @@ func (w *QueueWorker) settleYouTubeUpdate(ctx context.Context, r *request.Reques
 		return err
 	}
 
+	if err := w.enqueueReupload(ctx, r, o, now); err != nil {
+		return err
+	}
+
 	if err := r.Complete(now); err != nil {
 		return err
 	}
 
 	message := "YouTubeの題を変えた"
-	if o.privacy != "" {
+
+	switch {
+	case o.reupload:
+		message = "YouTubeに動画が無いため、上げ直す依頼を入れた"
+	case o.privacy != "":
 		message = "YouTubeの公開の設定を変えた: " + string(o.privacy)
 	}
 

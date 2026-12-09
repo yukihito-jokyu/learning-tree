@@ -46,6 +46,8 @@ type workerRun struct {
 	// YouTube の設定を変える依頼で使う。hides は、取り消しより先に上がった動画を非公開にする依頼を入れる記録
 	update *fakeYouTubeUpdateClient
 	hides  *fakeRequestRepository
+	// reuploads は、YouTube で動画が消えていたときに、同じ run に入れた上げ直す依頼の記録
+	reuploads *fakeReuploads
 	// publications と relay は説明文の公開ページの住所を、publisher は上げ終えた後に起こした公開の処理役を見る
 	publications *fakePublicationRepository
 	relay        *fakeRelayCredentials
@@ -621,8 +623,9 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{
 			{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}, {ID: 3, Name: "ずんだもん", Style: "ノーマル"},
 		}},
-		update: &fakeYouTubeUpdateClient{},
-		hides:  &fakeRequestRepository{},
+		update:    &fakeYouTubeUpdateClient{},
+		hides:     &fakeRequestRepository{},
+		reuploads: &fakeReuploads{maxPosition: 6},
 	}
 
 	var waiting []waitingRequest
@@ -657,6 +660,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			Publications:   run.publications,
 
 			YouTubeUpdateRequests: run.hides,
+			Reuploads:             run.reuploads,
 		},
 		QueueWorkerClients{
 			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
@@ -664,7 +668,7 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox, YouTubeUpdate: run.update,
 			Relay: run.relay, Publisher: run.publisher,
 		},
-		fakeTxManager{},
+		recordingTxManager{},
 		run.notifier,
 	)
 	run.w.now = func() time.Time { return workerNow }
