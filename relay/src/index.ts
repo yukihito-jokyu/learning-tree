@@ -1,6 +1,7 @@
 import { handleApi } from "./api";
 import { errorResponse } from "./http";
 import { handlePc } from "./pc";
+import { handlePub } from "./pub";
 import { routeRequest } from "./route";
 
 export { PcRelay } from "./hub";
@@ -18,7 +19,9 @@ export default {
     if (route.kind === "endpoint" && route.area === "pc") {
       return handlePc(request, env);
     }
-    // 窓口（pub.ts）は、その issue で route.area に足す。それまでは無い窓口として断る
+    if (route.kind === "endpoint" && route.area === "pub") {
+      return handlePub(request, env);
+    }
     return errorResponse("NOT_FOUND");
   },
 } satisfies ExportedHandler<Env>;

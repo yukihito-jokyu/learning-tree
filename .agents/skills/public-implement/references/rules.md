@@ -38,7 +38,7 @@ web/public/
 ## 2 見るだけにする
 
 - 作成・編集・削除・付け替え・切り出しの操作を置かない（設計書の「表示状態」）
-- 画面の上に「このページは見るだけです。動画の作成と編集は、持ち主のPCアプリで行います。」を示す
+- どの画面にも、デザイン（`WebHome.dc.html`）のとおりページの下の枠に「このページは見るだけです。動画の作成と編集は、持ち主のPCアプリで行います。」を示す（人が決めた（2026-12-10、PR #263 の質問で答えた））
 - 端末に何も保存しない。`localStorage`・`sessionStorage`・`document.cookie`・IndexedDB を使わない（設計書の `phone_storage`）。合言葉は画面の `useState` にだけ持ち、住所にも入れない
 - 明と暗は、端末の設定（`prefers-color-scheme`）だけに従い、切り替えの操作を置かない（人が決めた（2026-12-07、PR #209））。`main.tsx` で `@learning-tree/ui/lib/system-theme` の `watchSystemTheme()` を1回呼び、開いている間に端末の明暗が変わっても追う。最初の描画の前は、`index.html` の `<head>` の `<script src="/theme.js">`（`public/theme.js`）で同じ値を当てる。CSP の `script-src 'self'` がインラインの script を止めるので、`index.html` に script を直接書かない
 

@@ -10,7 +10,14 @@ import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } f
 import type { PutMapRequest } from "./schemas/pc-publish";
 import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
-import { deleteMapInTransaction, putImage, putMapInTransaction, staleMapRevision } from "./store/publish";
+import type { PublicMapSummaryRow } from "./store/publish";
+import {
+  deleteMapInTransaction,
+  listPublicMap,
+  putImage,
+  putMapInTransaction,
+  staleMapRevision,
+} from "./store/publish";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
@@ -40,6 +47,9 @@ const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pair
 
 // つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
 export type PairInput = { code: string; name: string; tokenHash: string };
+
+// 窓口が一覧の行の型を store/ から直に import しないよう、ここから書き出す
+export type { PublicMapSummaryRow };
 
 // 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
@@ -239,6 +249,16 @@ export class PcRelay extends DurableObject<Env> {
   putImage(slug: string, imageHash: string, bytes: ArrayBuffer, now: number): HubResult<{ image_hash: string }> {
     putImage(this.ctx.storage.sql, { slug, imageHash, bytes, now });
     return { ok: true, value: { image_hash: imageHash } };
+  }
+
+  // 公開中のプロジェクトの一覧（設計書「公開中のプロジェクトの一覧を取る」）。誰でも見られるものだけを載せる。
+  // 置いた map_json を読めなければ FAILED を返す
+  listPublicProjects(): HubResult<PublicMapSummaryRow[]> {
+    try {
+      return { ok: true, value: listPublicMap(this.ctx.storage.sql) };
+    } catch {
+      return { ok: false, code: "FAILED" };
+    }
   }
 
   // 検査順は設計書のとおり、hello の形、pc_id の一致、protocol_version の一致の順にする。
