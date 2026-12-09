@@ -11,11 +11,14 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
-// listedVideo は、videos.list が返す今の動画。送らない項目（tags・embeddable・読むだけの uploadStatus）も持つ。
+// listedVideo は、videos.list が返す今の動画。変えない書ける項目（tags・embeddable）と、読むだけの項目（publishedAt・
+// thumbnails・localized・uploadStatus・madeForKids など）も持つ。
 const listedVideo = `{"items":[{"id":"dQw4w9WgXcQ",` +
-	`"snippet":{"title":"前の題","description":"Go の並行","categoryId":"27","tags":["go"]},` +
-	`"status":{"privacyStatus":"unlisted","embeddable":true,"uploadStatus":"processed",` +
-	`"selfDeclaredMadeForKids":false}}]}`
+	`"snippet":{"publishedAt":"2026-12-01T00:00:00Z","channelId":"UC1","title":"前の題","description":"Go の並行",` +
+	`"thumbnails":{"default":{"url":"https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg"}},"channelTitle":"学習",` +
+	`"categoryId":"27","tags":["go"],"liveBroadcastContent":"none","localized":{"title":"前の題"}},` +
+	`"status":{"uploadStatus":"processed","failureReason":"","rejectionReason":"","privacyStatus":"unlisted",` +
+	`"embeddable":true,"madeForKids":false,"selfDeclaredMadeForKids":false}}]}`
 
 // fakeVideos は、YouTube Data API の videos.list と videos.update の代わり。listStatus・listBody と updateStatus・updateBody で
 // 答える（updateBody が空なら、届いた本文をそのまま返す）。dropUpdate が真なら、videos.update の本文を読んでから答えずに切る。
@@ -93,18 +96,19 @@ func TestClient_UpdateVideo(t *testing.T) {
 		wantReason  string
 	}{
 		{
-			name:        "公開の設定だけなら、今の status をそろえて privacyStatus と selfDeclaredMadeForKids=false を送る",
+			name: "公開の設定だけなら、今の status の書ける項目をそろえて privacyStatus と selfDeclaredMadeForKids=false を送り、" +
+				"読むだけの項目は送らない",
 			videos:      &fakeVideos{listStatus: http.StatusOK, listBody: listedVideo, updateStatus: http.StatusOK},
 			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},
 			want:        "private",
 			wantQueries: []string{"GET status dQw4w9WgXcQ", "PUT status"},
 			wantStatus: map[string]any{
-				"privacyStatus": "private", "embeddable": true, "uploadStatus": "processed",
+				"privacyStatus": "private", "embeddable": true,
 				"selfDeclaredMadeForKids": false,
 			},
 		},
 		{
-			name:        "題だけなら、今の snippet の説明文・分類・タグを残して題を送り、公開の設定は返さない",
+			name:        "題だけなら、今の snippet の説明文・分類・タグを残して題を送り、読むだけの項目は送らず、公開の設定は返さない",
 			videos:      &fakeVideos{listStatus: http.StatusOK, listBody: listedVideo, updateStatus: http.StatusOK},
 			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Title: "chan＜- と ＜-ch"},
 			wantQueries: []string{"GET snippet dQw4w9WgXcQ", "PUT snippet"},
@@ -122,7 +126,7 @@ func TestClient_UpdateVideo(t *testing.T) {
 				"title": "題", "description": "Go の並行", "categoryId": "27", "tags": []any{"go"},
 			},
 			wantStatus: map[string]any{
-				"privacyStatus": "unlisted", "embeddable": true, "uploadStatus": "processed",
+				"privacyStatus": "unlisted", "embeddable": true,
 				"selfDeclaredMadeForKids": false,
 			},
 		},
@@ -142,7 +146,7 @@ func TestClient_UpdateVideo(t *testing.T) {
 			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},
 			wantQueries: []string{"GET status dQw4w9WgXcQ", "PUT status"},
 			wantStatus: map[string]any{
-				"privacyStatus": "private", "embeddable": true, "uploadStatus": "processed",
+				"privacyStatus": "private", "embeddable": true,
 				"selfDeclaredMadeForKids": false,
 			},
 			wantErr: usecase.ErrYouTubeVideoNotFound,
@@ -182,7 +186,7 @@ func TestClient_UpdateVideo(t *testing.T) {
 			change:      usecase.YouTubeVideoChange{ID: "dQw4w9WgXcQ", Privacy: "private"},
 			wantQueries: []string{"GET status dQw4w9WgXcQ", "PUT status"},
 			wantStatus: map[string]any{
-				"privacyStatus": "private", "embeddable": true, "uploadStatus": "processed",
+				"privacyStatus": "private", "embeddable": true,
 				"selfDeclaredMadeForKids": false,
 			},
 			wantErr: usecase.ErrYouTubeResultUnknown,

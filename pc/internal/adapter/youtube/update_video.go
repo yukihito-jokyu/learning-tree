@@ -22,13 +22,23 @@ type videoList struct {
 	Items []videoResource `json:"items"`
 }
 
-// videoResource は、YouTube の動画1本の、id と snippet と status。snippet と status は、読んだ全ての項目をそのまま持って送り返す
-// （videos.update は、送った部分のうち送らなかった項目を消すため。設計書の「YouTubeの設定を変える」の要求の欠落と未知項目）。
+// videoResource は、YouTube の動画1本の、id と snippet と status。snippet と status は、読んだ項目のうち読むだけの項目
+// （readOnlySnippet・readOnlyStatus）を除いて送り返す（videos.update は、送った部分のうち送らなかった項目を消すため。設計書の
+// 「YouTubeの設定を変える」の要求の欠落と未知項目）。
 type videoResource struct {
 	ID      string                     `json:"id"`
 	Snippet map[string]json.RawMessage `json:"snippet,omitempty"`
 	Status  map[string]json.RawMessage `json:"status,omitempty"`
 }
+
+// readOnlySnippet と readOnlyStatus は、Video のリソースの資料で「Output only.」の項目（videos.update の資料では「can't be
+// set」）。送り返さない。
+var (
+	readOnlySnippet = []string{
+		"publishedAt", "channelId", "thumbnails", "channelTitle", "liveBroadcastContent", "localized",
+	}
+	readOnlyStatus = []string{"uploadStatus", "failureReason", "rejectionReason", "madeForKids"}
+)
 
 // UpdateVideo は、videos.list で今の snippet か status を読み、変える項目だけを置き換えて videos.update で送る（設計書の
 // 「YouTubeに上げる・YouTubeの設定を変える」の4）。公開の設定を変えるときは status を、題を変えるときは snippet を送り、両方なら
@@ -161,13 +171,15 @@ func changedVideo(current videoResource, change usecase.YouTubeVideoChange) ([]b
 	var err error
 
 	if change.Title != "" {
-		if out.Snippet, err = withField(current.Snippet, "title", change.Title); err != nil {
+		snippet := writable(current.Snippet, readOnlySnippet)
+		if out.Snippet, err = withField(snippet, "title", change.Title); err != nil {
 			return nil, err
 		}
 	}
 
 	if change.Privacy != "" {
-		if out.Status, err = withField(current.Status, "privacyStatus", change.Privacy); err != nil {
+		status := writable(current.Status, readOnlyStatus)
+		if out.Status, err = withField(status, "privacyStatus", change.Privacy); err != nil {
 			return nil, err
 		}
 
@@ -182,6 +194,16 @@ func changedVideo(current videoResource, change usecase.YouTubeVideoChange) ([]b
 	}
 
 	return body, nil
+}
+
+// writable は、part の写しから、読むだけの項目 readOnly を除いたものを返す（part は変えない）。
+func writable(part map[string]json.RawMessage, readOnly []string) map[string]json.RawMessage {
+	out := maps.Clone(part)
+	for _, name := range readOnly {
+		delete(out, name)
+	}
+
+	return out
 }
 
 // withField は、part の写しの name を value にしたものを返す（part は変えない）。
