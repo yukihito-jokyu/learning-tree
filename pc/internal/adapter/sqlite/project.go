@@ -223,13 +223,13 @@ func (r *ProjectRepository) Delete(ctx context.Context, id project.ID) error {
 }
 
 // ListNamesByDefaultTemplate は、ID のテンプレートを元の動画か派生の既定にしているプロジェクトの名前を、
-// 名前の順（同じ名前なら id の順）に返す。どれの既定でもなければ空を返す。削除中のプロジェクトは数えない。
+// 名前の順（同じ名前なら id の順）に返す。どれの既定でもなければ空を返す。
 func (r *ProjectRepository) ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error) {
 	const q = `
 		SELECT name
 		FROM projects
-		WHERE (default_root_template_id = ? OR default_derive_template_id = ?)
-			AND deleting_at IS NULL
+		WHERE default_root_template_id = ?
+			OR default_derive_template_id = ?
 		ORDER BY
 			name,
 			id

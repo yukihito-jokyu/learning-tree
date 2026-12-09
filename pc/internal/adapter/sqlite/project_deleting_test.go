@@ -8,6 +8,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
 // TestProjectRepository_UpdateDeletingAt は、削除中の印を書くと、ID で読めば印が戻り、一覧と開いた時刻の更新からは隠れることを
@@ -59,14 +60,14 @@ func TestProjectRepository_UpdateDeletingAt(t *testing.T) {
 	}
 }
 
-// TestProjectRepository_DeletingNotDefault は、削除中のプロジェクトを、テンプレートの既定にしているプロジェクトに数えないことを
-// 確かめる（一覧に無いプロジェクトの名前を挙げてテンプレートの削除を断らないため。行が消えるときの ON DELETE SET NULL と同じ結果に
-// する。作業役の案（人の確認待ち、#259））。
-func TestProjectRepository_DeletingNotDefault(t *testing.T) {
+// TestProjectRepository_DeletingStillDefault は、削除中のプロジェクトの既定のテンプレートを消そうとすると、外部キーを有効にした
+// 記録で、プロジェクトの名前を挙げて TEMPLATE_IS_DEFAULT で断ることを確かめる（projects の既定のテンプレートの列は
+// ON DELETE RESTRICT なので、行が消えるまでは数えないと削除が参照の制約で落ちる。作業役の案（人の確認待ち、#259））。
+func TestProjectRepository_DeletingStillDefault(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	db := openDB(t, 0)
+	db := openDBWithForeignKeys(t)
 	migrateApp(t, db)
 
 	repo := NewProjectRepository(db)
@@ -81,25 +82,27 @@ func TestProjectRepository_DeletingNotDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, id := range []template.ID{defaults.Root(), defaults.Derive()} {
-		names, err := repo.ListNamesByDefaultTemplate(t.Context(), id)
-		if err != nil {
-			t.Fatalf("ListNamesByDefaultTemplate() error = %v", err)
-		}
+	templates := NewTemplateRepository(db)
+	uc := usecase.NewTemplateUsecase(templates, repo, NewTxManager(db))
 
-		if len(names) != 0 {
-			t.Errorf("ListNamesByDefaultTemplate(%s) = %v, want 削除中を数えない", id, names)
+	for _, id := range []template.ID{defaults.Root(), defaults.Derive()} {
+		err := uc.Delete(t.Context(), usecase.DeleteTemplateInput{TemplateID: id.String()})
+
+		var defaultErr *template.DefaultError
+		if !errors.As(err, &defaultErr) || !errors.Is(err, template.ErrTemplateIsDefault) ||
+			!slices.Equal(defaultErr.ProjectNames, []string{p.Name()}) {
+			t.Errorf("Delete(%s) error = %v, want TEMPLATE_IS_DEFAULT（%s）", id, err, p.Name())
 		}
 	}
 
-	usages, err := NewTemplateRepository(db).ListUsages(t.Context())
+	usages, err := templates.ListUsages(t.Context())
 	if err != nil {
 		t.Fatalf("ListUsages() error = %v", err)
 	}
 
 	for _, u := range usages {
-		if u.IsDefault {
-			t.Errorf("ListUsages() の %s = 既定, want 削除中を数えない", u.TemplateID)
+		if !u.IsDefault {
+			t.Errorf("ListUsages() の %s = 既定でない, want 削除中も既定に数える", u.TemplateID)
 		}
 	}
 }
