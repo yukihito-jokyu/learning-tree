@@ -279,7 +279,8 @@ func (p *Publication) Unpublish() error {
 }
 
 // FinishUnpublish は、run の公開の情報を mapRevision で消し、非公開にする依頼が全て完了したことを記録し、遷移
-// 「stopping → unpublished（公開をやめ終えた）」で公開していないにする。run_id を外す。公開をやめていないか、run が今の run_id で
+// 「stopping → unpublished（公開をやめ終えた）」で公開していないにする。run_id と最後に反映した時刻を外す（最後に反映した一覧も
+// 消えるので、公開していない行に前の日時を出さない。作業役の案（人の確認待ち、#87））。公開をやめていないか、run が今の run_id で
 // ないか、mapRevision が置いた版より古ければ ErrInvalidTransition を返す。
 func (p *Publication) FinishUnpublish(run RunID, mapRevision int64) error {
 	if p.state != StateStopping || p.runID != run || mapRevision < p.mapRevision {
@@ -289,6 +290,7 @@ func (p *Publication) FinishUnpublish(run RunID, mapRevision int64) error {
 	p.state = StateUnpublished
 	p.runID = ""
 	p.mapRevision = mapRevision
+	p.lastReflectedAt = time.Time{}
 	p.revision++
 
 	return nil

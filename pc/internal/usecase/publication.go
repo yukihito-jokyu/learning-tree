@@ -76,7 +76,8 @@ type PublicationClients struct {
 	Notifier  PublicationNotifier
 }
 
-// PublicationUsecase は、プロジェクトの公開の操作（公開の設計の「公開する・反映する・公開をやめる」のうち、公開と反映）。
+// PublicationUsecase は、プロジェクトの公開の操作（公開の設計の「公開する・反映する・公開をやめる」）。公開をやめるは
+// publication_unpublish.go にある。
 type PublicationUsecase struct {
 	records PublicationRecords
 	clients PublicationClients

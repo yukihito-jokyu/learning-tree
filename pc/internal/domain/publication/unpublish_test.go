@@ -3,6 +3,7 @@ package publication_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 )
@@ -73,8 +74,14 @@ func TestPublication_FinishUnpublish(t *testing.T) {
 			t.Parallel()
 
 			p := publication.Reconstruct(publication.Record{
-				ProjectID: projectID, State: tt.state, Scope: publication.ScopeAll, Viewer: publication.ViewerLink,
-				Slug: "abcdefghijkl", RunID: "run-1", MapRevision: 2,
+				ProjectID:       projectID,
+				State:           tt.state,
+				Scope:           publication.ScopeAll,
+				Viewer:          publication.ViewerLink,
+				Slug:            "abcdefghijkl",
+				RunID:           "run-1",
+				MapRevision:     2,
+				LastReflectedAt: time.UnixMilli(1_700_000_000_000),
 			})
 
 			err := p.FinishUnpublish(tt.run, tt.mapRevision)
@@ -87,7 +94,7 @@ func TestPublication_FinishUnpublish(t *testing.T) {
 			}
 
 			if p.State() != publication.StateUnpublished || p.RunID() != "" || p.MapRevision() != tt.mapRevision ||
-				p.Revision() != 1 {
+				p.Revision() != 1 || !p.LastReflectedAt().IsZero() {
 				t.Errorf(
 					"FinishUnpublish = 状態 %s・run %s・版 %d・置いた版 %d",
 					p.State(),

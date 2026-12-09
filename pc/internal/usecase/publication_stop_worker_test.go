@@ -26,12 +26,14 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 		stillUnlisted bool
 		maps          *fakePublicMapClient
 		noCredential  bool
-		wantDeleted   []int64
-		wantState     publication.State
-		wantRevision  int64
-		wantHidden    []youtubeupload.ID
-		wantErr       bool
-		wantNotices   []string
+		// neverPut は、公開の情報を一度も置いていない（置いた版が 0）か
+		neverPut     bool
+		wantDeleted  []int64
+		wantState    publication.State
+		wantRevision int64
+		wantHidden   []youtubeupload.ID
+		wantErr      bool
+		wantNotices  []string
 	}{
 		{
 			name:         "非公開にする依頼が全て完了し、消せたら公開していないにする",
@@ -85,8 +87,15 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 			wantRevision:  4,
 		},
 		{
-			name: "取り次ぎ役をまだ配備していなければ、消すものが無いのでやめ終える", hide: request.StateDone,
-			maps: &fakePublicMapClient{}, noCredential: true, wantState: publication.StateUnpublished, wantRevision: 3,
+			name: "公開の情報を置いたことがあるのに資格情報が無ければ、公開をやめているのままエラーを返し、知らせる",
+			hide: request.StateDone, maps: &fakePublicMapClient{}, noCredential: true,
+			wantState: publication.StateStopping, wantRevision: 3, wantErr: true,
+			wantNotices: []string{deleteFailedNotice("Go")},
+		},
+		{
+			name: "公開の情報を一度も置いていない（取り次ぎ役をまだ配備していない）なら、消すものが無いのでやめ終える",
+			hide: request.StateDone, maps: &fakePublicMapClient{}, noCredential: true, neverPut: true,
+			wantState: publication.StateUnpublished,
 		},
 	}
 
@@ -97,10 +106,7 @@ func TestPublicationWorker_AdvanceAllStopping(t *testing.T) {
 			f := newPublishFixture()
 			f.prepareStopping(tt.hide, tt.stillUnlisted)
 
-			w := newTestPublicationWorker(f, tt.maps, newImagesOf(f.project, f.videos.videos))
-			if tt.noCredential {
-				w.clients.Credentials = &fakeRelayCredentials{err: relaycredential.ErrNotFound}
-			}
+			w := newStoppingWorker(f, tt.maps, tt.noCredential, tt.neverPut)
 
 			before := len(f.requests.requests)
 
@@ -154,7 +160,8 @@ func (f *publishFixture) prepareStopping(hide request.State, stillUnlisted bool)
 }
 
 // TestPublicationWorker_UnpublishEscapesStuckPublish は、STALE でない失敗が続いて準備中のまま進めない公開から、「公開をやめる」で
-// 抜けられることを確かめる（PR #253 から引き継いだ件。人が決めた（2026-12-09、#87 の引き継ぎで答えた））。
+// 抜けられることを確かめる（設計書の遷移「preparing → stopping（公開をやめる）」。#87 に引き継ぐことは人が決めた（2026-12-09、
+// PR #253 の見直しで答えた））。
 func TestPublicationWorker_UnpublishEscapesStuckPublish(t *testing.T) {
 	t.Parallel()
 
@@ -308,4 +315,22 @@ func checkStuck(t *testing.T, f *publishFixture, w *PublicationWorker, wantErr b
 	if pub := f.publications.find(f.project.ID()); pub.State() != publication.StatePreparing {
 		t.Fatalf("状態 = %s, want 準備中のまま進めない", pub.State())
 	}
+}
+
+// newStoppingWorker は、公開をやめている途中の f を見る処理役を作る。noCredential なら取り次ぎ役の資格情報を無くし、neverPut なら
+// 公開の情報を一度も置いていないことにする（置いた版を 0 にする）。
+func newStoppingWorker(f *publishFixture, maps *fakePublicMapClient, noCredential, neverPut bool) *PublicationWorker {
+	if neverPut {
+		f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+			ProjectID: f.project.ID(), State: publication.StateStopping, Scope: publication.ScopeAll,
+			Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-2",
+		})}
+	}
+
+	w := newTestPublicationWorker(f, maps, newImagesOf(f.project, f.videos.videos))
+	if noCredential {
+		w.clients.Credentials = &fakeRelayCredentials{err: relaycredential.ErrNotFound}
+	}
+
+	return w
 }

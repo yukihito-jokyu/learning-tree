@@ -37,8 +37,9 @@ type PublicationWorkerRecords struct {
 }
 
 // PublicationWorker は、準備中か反映中の公開の処理を、run の依頼が全て完了した後に進める処理役（公開の設計の
-// 「公開する・反映する・公開をやめる」の4）。画像と公開の情報を取り次ぎ役に置き、置けたら公開中にする。アプリに1つだけ置く。
-// 起動したときと、頼まれたとき（Advance）に、全ての準備中か反映中の公開を見る（回復「公開の処理で、run_idの依頼が全てdoneに
+// 「公開する・反映する・公開をやめる」の4）。画像と公開の情報を取り次ぎ役に置き、置けたら公開中にする。公開をやめている公開は、
+// 公開の情報を消し、非公開にする依頼が全て完了したら公開していないにする（同じ6）。アプリに1つだけ置く。
+// 起動したときと、頼まれたとき（Advance）に、全ての準備中・反映中・公開をやめている公開を見る（回復「公開の処理で、run_idの依頼が全てdoneに
 // なった後、画像や…」）。置けなければ、1秒から2倍ずつ、最大60秒の間隔で送り直す。
 type PublicationWorker struct {
 	records  PublicationWorkerRecords
@@ -203,11 +204,12 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 
 // advanceStopping は、公開をやめている pub の公開の情報を取り次ぎ役から消し（何度送っても同じ結果なので、見るたびに送る）、
 // 1つのトランザクションで、run に非公開にする依頼の無い限定公開のアップロードに依頼を足すか、run の依頼が全て完了していれば遷移
-// 「stopping → unpublished（公開をやめ終えた）」で公開していないにして最後に反映した一覧を消す。取り次ぎ役をまだ配備していなければ
-// （資格情報が無い）、置いた公開の情報も無いので、消さずに進める（作業役の案（人の確認待ち、#87））。
+// 「stopping → unpublished（公開をやめ終えた）」で公開していないにして最後に反映した一覧を消す。取り次ぎ役の資格情報が無く、
+// 公開の情報を一度も置いていなければ（置いた版が 0。まだ配備していないまま公開しようとした）、消すものが無いので消さずに進める
+// （作業役の案（人の確認待ち、#87））。置いたことがあれば、資格情報が戻るまで公開をやめているのままにする。
 func (w *PublicationWorker) advanceStopping(ctx context.Context, pub *publication.Publication) error {
 	revision, err := deletePublicMap(ctx, w.clients.Maps, w.clients.Credentials, pub)
-	if errors.Is(err, relaycredential.ErrNotFound) {
+	if errors.Is(err, relaycredential.ErrNotFound) && pub.MapRevision() == 0 {
 		revision, err = pub.MapRevision(), nil
 	}
 
