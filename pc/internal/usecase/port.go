@@ -290,9 +290,9 @@ type RequestDeletionRepository interface {
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 
-// RequestExportRepository は、書き出しを頼むときに使う依頼の記録（設計書の「書き出しを頼む」）。YouTube の設定を変える依頼を
-// 入れる30日後の掃除と処理役も、同じ2つのメソッドで使う。
-type RequestExportRepository interface {
+// RequestEnqueueRepository は、待ちの最後に依頼を入れるときに使う依頼の記録。書き出しを頼む動画の usecase と、YouTube の
+// 設定を変える依頼を入れる30日後の掃除と処理役が使う。
+type RequestEnqueueRepository interface {
 	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
 	MaxQueuePosition(ctx context.Context) (int64, error)
 	Create(ctx context.Context, r *request.Request) error

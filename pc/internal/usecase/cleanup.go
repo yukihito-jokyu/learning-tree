@@ -17,7 +17,7 @@ type CleanupRecords struct {
 	Projects ProjectRepository
 	// YouTubeUploads と Requests は、消す動画の限定公開のままの YouTube の動画を非公開にする依頼を作るのに使う
 	YouTubeUploads YouTubeUploadRepository
-	Requests       RequestExportRepository
+	Requests       RequestEnqueueRepository
 }
 
 // Cleanup は、削除から30日たった動画を消す30日後の掃除（設計書の「題を変える・削除する・元に戻す・30日後に消す」の5）。

@@ -70,7 +70,7 @@ type QueueWorkerRecords struct {
 	// YouTubeUploads は、上げ終えた動画と、設定を変えた後の公開の設定を記録するのに使う
 	YouTubeUploads YouTubeUploadRepository
 	// YouTubeUpdateRequests は、取り消しより先に上げ終えた動画を非公開にする依頼を作るのに使う
-	YouTubeUpdateRequests RequestExportRepository
+	YouTubeUpdateRequests RequestEnqueueRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
