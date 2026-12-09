@@ -273,8 +273,8 @@ func TestRelayCredentialUsecase_Deploy_DeleteNextFails(t *testing.T) {
 	}
 }
 
-// TestRelayCredentialUsecase_Deploy_PCIDChanged は、配備した pc_id が保管の relay と違うときだけ PCIDChanged になることを確かめる。
-// 1回目の配備が失敗して relay_next に同じ pc_id が残ったやり直しでも、取り次ぎ役の記録は空なので PCIDChanged にする。
+// TestRelayCredentialUsecase_Deploy_PCIDChanged は、dry-run でなく、pc_id を今回新しく作ったときだけ PCIDChanged になることを
+// 確かめる。relay_next に残っていた pc_id を使う配備（1回目の配備が失敗した後のやり直し、relay_next へ移す前の配備し直し）は外さない。
 func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 	t.Parallel()
 
@@ -293,11 +293,17 @@ func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 	}{
 		{name: "初めての配備", input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}, want: true},
 		{
-			name:     "1回目の配備が失敗した後のやり直しは、同じ pc_id でも新しい取り次ぎ役",
+			name:     "1回目の配備が失敗した後のやり直しは、relay_next の pc_id を使うので外さない",
 			next:     failedFirst,
 			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
-			want:     true,
 			wantPCID: "id-first",
+		},
+		{
+			name:     "relay_next へ移す前に配備し直しても、relay_next の pc_id を使うので外さない",
+			relay:    same,
+			next:     relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-next", "key-next"),
+			input:    DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantPCID: "id-next",
 		},
 		{
 			name:  "relay が別の住所なら新しい取り次ぎ役",
@@ -348,7 +354,7 @@ func TestRelayCredentialUsecase_Deploy_PCIDChanged(t *testing.T) {
 }
 
 // TestRelayCredentialUsecase_Deploy_RetryAfterFailure は、初めての配備が失敗して relay_next が残った後のやり直しが、
-// 同じ pc_id を使い、取り次ぎ役の記録が空なので PCIDChanged になることを、2回の Deploy で確かめる。
+// relay_next の同じ pc_id を使い、pc_id を新しく作らないので PCIDChanged にならないことを、2回の Deploy で確かめる。
 func TestRelayCredentialUsecase_Deploy_RetryAfterFailure(t *testing.T) {
 	t.Parallel()
 
@@ -376,8 +382,8 @@ func TestRelayCredentialUsecase_Deploy_RetryAfterFailure(t *testing.T) {
 		t.Fatalf("2回目の Deploy: %v", err)
 	}
 
-	if out.PCID != firstPCID || out.FreshPCID || !out.PCIDChanged {
-		t.Errorf("2回目 = pc_id %q FreshPCID %v PCIDChanged %v, want %q false true",
+	if out.PCID != firstPCID || out.FreshPCID || out.PCIDChanged {
+		t.Errorf("2回目 = pc_id %q FreshPCID %v PCIDChanged %v, want pc_id %q FreshPCID false PCIDChanged false",
 			out.PCID, out.FreshPCID, out.PCIDChanged, firstPCID)
 	}
 }

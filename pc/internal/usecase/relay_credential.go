@@ -31,10 +31,9 @@ type RelayCredentialOutput struct {
 	FreshPCID bool
 	// RelayNextKept は、relay と同じ relay_next を配備の後に消せず、残ったか。次の配備は秘密の値を送り直す。
 	RelayNextKept bool
-	// PCIDChanged は、dry-run でなく、配備した pc_id が保管の relay の pc_id と違う（relay が無いを含む）か。新しい pc_id の
-	// 取り次ぎ役は記録が空なので、配備の命令は PC のスマホを全て外す（設計書の「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2）。
-	// FreshPCID と違い、1回目の配備が失敗して relay_next に同じ pc_id が残ったやり直しでも true になる。--rekey は pc_id が
-	// 変わらないので false
+	// PCIDChanged は、dry-run でなく、pc_id を今回新しく作ったか（FreshPCID）。新しい pc_id の取り次ぎ役は記録が空なので、
+	// 配備の命令は PC のスマホを全て外す（設計書の「取り次ぎ役と画面を配備し、PCの鍵を作り直す」の2）。relay_next に残っていた
+	// pc_id を使う配備（1回目の配備が失敗した後のやり直しなど）と --rekey は false。人が決めた（2026-12-09、PR #254 の質問で答えた）
 	PCIDChanged bool
 }
 
@@ -111,6 +110,8 @@ func (uc *RelayCredentialUsecase) Deploy(
 		kept = uc.credentials.DeleteRelayNext(ctx) != nil
 	}
 
+	fresh, changed := newPCID(in, current, next, cred)
+
 	return &RelayCredentialOutput{
 		RelayNextKept: kept,
 		VersionID:     versionID,
@@ -118,8 +119,8 @@ func (uc *RelayCredentialUsecase) Deploy(
 		PCID:          cred.PCID(),
 		Secrets:       slices.Sorted(maps.Keys(secrets)),
 		DryRun:        in.DryRun,
-		FreshPCID:     !sameID(current, cred) && !sameID(next, cred),
-		PCIDChanged:   pcIDChanged(in, current, cred),
+		FreshPCID:     fresh,
+		PCIDChanged:   changed,
 	}, nil
 }
 
@@ -141,9 +142,12 @@ func (uc *RelayCredentialUsecase) findCredentials(
 	return current, next, nil
 }
 
-// pcIDChanged は、dry-run でなく、配備した cred の pc_id が保管の relay（current）と違う（relay が無いを含む）かを返す。
-func pcIDChanged(in DeployRelayCredentialInput, current, cred *relaycredential.Credential) bool {
-	return !in.DryRun && !sameID(current, cred)
+// newPCID は、配備した cred の pc_id を今回新しく作ったか（保管の relay とも relay_next とも違う）と、dry-run でなく新しく
+// 作ったか（配備の命令がスマホを外すか）を返す。
+func newPCID(in DeployRelayCredentialInput, current, next, cred *relaycredential.Credential) (bool, bool) {
+	fresh := !sameID(current, cred) && !sameID(next, cred)
+
+	return fresh, fresh && !in.DryRun
 }
 
 // sameID は、保管にあった資格情報 have が cred と同じ pc_id かを返す。have が無ければ false。
