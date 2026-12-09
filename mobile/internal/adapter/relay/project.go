@@ -18,13 +18,15 @@ type listProjectsResponse struct {
 	NextCursor *string       `json:"next_cursor"`
 }
 
-// projectItem は list_projects の1件。
+// projectItem は list_projects の1件。default_root_template_id・default_derive_template_id は、選んでいなければ null。
 type projectItem struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	VideoCount  int64  `json:"video_count"`
-	Making      bool   `json:"making"`
+	ID                      string  `json:"id"`
+	Name                    string  `json:"name"`
+	Description             string  `json:"description"`
+	VideoCount              int64   `json:"video_count"`
+	Making                  bool    `json:"making"`
+	DefaultRootTemplateID   *string `json:"default_root_template_id"`
+	DefaultDeriveTemplateID *string `json:"default_derive_template_id"`
 }
 
 // ListProjects は、PC のプロジェクトの一覧の1回分を頼む。
@@ -43,10 +45,15 @@ func (c *Client) ListProjects(
 		NextCursor: stringOf(res.NextCursor),
 	}
 	for _, item := range res.Items {
-		out.Items = append(
-			out.Items,
-			usecase.ProjectSummary(item),
-		)
+		out.Items = append(out.Items, usecase.ProjectSummary{
+			ID:                      item.ID,
+			Name:                    item.Name,
+			Description:             item.Description,
+			VideoCount:              item.VideoCount,
+			Making:                  item.Making,
+			DefaultRootTemplateID:   stringOf(item.DefaultRootTemplateID),
+			DefaultDeriveTemplateID: stringOf(item.DefaultDeriveTemplateID),
+		})
 	}
 
 	return out, nil

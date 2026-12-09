@@ -2,16 +2,19 @@ package usecase
 
 import (
 	"context"
-	"fmt"
+
+	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
 )
 
-// ProjectOutput は、スマホのプロジェクトの一覧の1件。
+// ProjectOutput は、スマホのプロジェクトの一覧の1件。ProjectSummary と同じ項目。
 type ProjectOutput struct {
-	ID          string
-	Name        string
-	Description string
-	VideoCount  int64
-	Making      bool
+	ID                      string
+	Name                    string
+	Description             string
+	VideoCount              int64
+	Making                  bool
+	DefaultRootTemplateID   string
+	DefaultDeriveTemplateID string
 }
 
 // ProjectListOutput は、PC のプロジェクトの一覧（最近開いた順）。
@@ -32,27 +35,20 @@ func NewProjectUsecase(store DeviceStore, pc PCClient) *ProjectUsecase {
 
 // List は、PC のプロジェクトを list_projects で全て読む。つないでいなければ device.ErrNotPaired を返し、送らない。
 func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) {
-	d, err := uc.store.Load(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load device: %w", err)
+	read := func(d *device.Device, cursor string) (listPage[ProjectSummary], error) {
+		return uc.pc.ListProjects(ctx, d, ListProjectsParams{Cursor: cursor})
 	}
 
-	items, err := readAllPages(func(cursor string) ([]ProjectSummary, string, error) {
-		res, listErr := uc.pc.ListProjects(ctx, d, ListProjectsParams{Cursor: cursor})
-		if listErr != nil {
-			return nil, "", fmt.Errorf("list projects: %w", forgetIfUnauthorized(ctx, uc.store, listErr))
-		}
-
-		return res.Items, res.NextCursor, nil
-	}, func(p ProjectSummary) string { return p.ID })
+	items, err := listAll(
+		ctx,
+		uc.store,
+		"list projects",
+		read,
+		func(p ProjectSummary) ProjectOutput { return ProjectOutput(p) },
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	out := &ProjectListOutput{Items: make([]ProjectOutput, 0, len(items))}
-	for _, p := range items {
-		out.Items = append(out.Items, ProjectOutput(p))
-	}
-
-	return out, nil
+	return &ProjectListOutput{Items: items}, nil
 }

@@ -2,7 +2,8 @@ package usecase
 
 import (
 	"context"
-	"fmt"
+
+	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
 )
 
 // ListVideoInput は、動画の一覧を見るプロジェクト。
@@ -42,27 +43,20 @@ func NewVideoUsecase(store DeviceStore, pc PCClient) *VideoUsecase {
 
 // List は、プロジェクトの動画を list_videos で全て読む。つないでいなければ device.ErrNotPaired を返し、送らない。
 func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoListOutput, error) {
-	d, err := uc.store.Load(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load device: %w", err)
+	read := func(d *device.Device, cursor string) (listPage[VideoSummary], error) {
+		return uc.pc.ListVideos(ctx, d, ListVideosParams{ProjectID: in.ProjectID, Cursor: cursor})
 	}
 
-	items, err := readAllPages(func(cursor string) ([]VideoSummary, string, error) {
-		res, listErr := uc.pc.ListVideos(ctx, d, ListVideosParams{ProjectID: in.ProjectID, Cursor: cursor})
-		if listErr != nil {
-			return nil, "", fmt.Errorf("list videos: %w", forgetIfUnauthorized(ctx, uc.store, listErr))
-		}
-
-		return res.Items, res.NextCursor, nil
-	}, func(v VideoSummary) string { return v.ID })
+	items, err := listAll(
+		ctx,
+		uc.store,
+		"list videos",
+		read,
+		func(v VideoSummary) VideoOutput { return VideoOutput(v) },
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	out := &VideoListOutput{Items: make([]VideoOutput, 0, len(items))}
-	for _, v := range items {
-		out.Items = append(out.Items, VideoOutput(v))
-	}
-
-	return out, nil
+	return &VideoListOutput{Items: items}, nil
 }
