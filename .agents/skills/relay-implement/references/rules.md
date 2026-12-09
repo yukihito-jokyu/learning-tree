@@ -221,6 +221,7 @@ export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode
 - `hub.ts` のコンストラクタが、`schema_migrations` の表で何番まで流したかを見て、残りを番号の順に `transactionSync` の中で流す。作れなければ、例外のまま起動を止める（設計書の「作れなければ要求を断る」）
 - 表と列の名前・制約は `docs/detailed/app/data.md` の `relay_` の表どおりにする。表には `STRICT` を付ける
 - 型の対応は pc と同じ：ID は `TEXT`、日時は `INTEGER`（UTC のミリ秒）、状態は `TEXT` と `CHECK (x IN (…))`
+- 版は、設計書 data.md の relay_devices の移行手順のとおり、`schema_migrations` ではなく表 `meta`（`k = 'schema'`、列 `v` が版）に持ち、コンストラクタの `blockConcurrencyWhile` の中で、足りない版を1つの `transactionSync` でまとめて当てる（`hub.ts` の `migrate`。作業役の案（人の確認待ち、#74））
 
 ```ts
 // migrations.ts

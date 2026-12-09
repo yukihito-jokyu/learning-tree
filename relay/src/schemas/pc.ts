@@ -11,9 +11,15 @@ export const helloSchema = z.object({
 
 export type Hello = z.infer<typeof helloSchema>;
 
-// hello の後に受ける1通。今は ping だけで、op_result などは取り次ぐ issue で足す。
-// 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来るのは空白などで文字列が違う ping だけ
-export const pcMessageSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("ping") })]);
+// つなぎ込みのコードを作る（設計書「つなぎ込みのコードを作る」）。id は対応付けの UUID。
+// 未知のキーは無視せず拒否する（設計書の要求の欠落と未知項目）ので strictObject にする
+export const issueCodeSchema = z.strictObject({ type: z.literal("issue_code"), id: z.uuid() });
+
+export type IssueCode = z.infer<typeof issueCodeSchema>;
+
+// hello の後に受ける1通。今は ping と issue_code で、op_result などは取り次ぐ issue で足す。
+// 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来る ping は空白などで文字列が違うものだけ
+export const pcMessageSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("ping") }), issueCodeSchema]);
 
 export type PcMessage = z.infer<typeof pcMessageSchema>;
 
