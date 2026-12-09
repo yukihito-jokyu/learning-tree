@@ -5,6 +5,22 @@ const twoDigits = 2;
 
 type VideoTextInput = { state: string; term: string | null; cutTimeMs: number | null; durationMs: number };
 
+// 動画の行の札。作成中は「作成中」、作成の依頼が失敗した作成中は「失敗」（ui.md のツリーの帯と同じ。人が決めた（2026-12-09、
+// PR #260 の質問で答えた））
+export type VideoBadge = "making" | "failed" | null;
+
+export function videoBadge(video: { state: string; failed: boolean }): VideoBadge {
+  if (video.state !== "making") {
+    return null;
+  }
+  return video.failed ? "failed" : "making";
+}
+
+// プロジェクトの行の補足（デザインの「動画 N本」。人が決めた（2026-12-09、PR #260 の質問で答えた））
+export function projectMeta(project: { videoCount: number }): string {
+  return `動画 ${project.videoCount}本`;
+}
+
 function minutesAndSeconds(ms: number): { minutes: number; seconds: string } {
   const total = Math.floor(ms / msPerSecond);
   return {

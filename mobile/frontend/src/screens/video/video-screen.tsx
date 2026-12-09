@@ -6,11 +6,23 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import { YouTubePlayer } from "@learning-tree/ui/player/youtube-player";
 import { videoListQueryOptions } from "../../queries/video";
 import { LoadError } from "../app-shell/load-error";
-import { videoMeta } from "../project/video-text";
+import type { VideoBadge } from "../project/video-text";
+import { videoBadge, videoMeta } from "../project/video-text";
+
+// YouTube で見られないときの帯の文。失敗の文は作業役の案（人の確認待ち、#78）
+const unavailableTexts = {
+  failed: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
+  making: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },
+  none: { title: "PCで公開すると見られます", description: "PCでこのプロジェクトを公開すると、ここで再生できます。" },
+} as const;
+
+function unavailableText(badge: VideoBadge) {
+  return unavailableTexts[badge ?? "none"];
+}
 
 // スマホアプリの動画の画面（ui.md の「スマホアプリ プロジェクトと動画」の動画の画面の再生の枠）。プロジェクトの動画の一覧から読む。
 // YouTube に上がっていない動画は「PCで公開すると見られます」と示す（同じ節の表示状態）。
-// 「派生を頼む」は #77、「手直し」はまだ持ち主の issue が無いので置かない（作業役の案（人の確認待ち、#78））
+// 「派生を頼む」は #77、「手直し」は #80 で、この画面に入口を足す（人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function VideoScreen() {
   const { projectId, videoId } = useParams({ from: "/projects/$projectId/videos/$videoId" });
   const navigate = useNavigate();
@@ -35,15 +47,7 @@ export function VideoScreen() {
     return (
       <>
         {video.youTubeVideoId === null ? (
-          <Banner
-            kind="warning"
-            title={video.state === "making" ? "作成中です" : "PCで公開すると見られます"}
-            description={
-              video.state === "making"
-                ? "できあがってPCで公開すると、ここで見られます。"
-                : "PCでこのプロジェクトを公開すると、ここで再生できます。"
-            }
-          />
+          <Banner kind="warning" {...unavailableText(videoBadge(video))} />
         ) : (
           <YouTubePlayer videoId={video.youTubeVideoId} title={video.title} />
         )}
