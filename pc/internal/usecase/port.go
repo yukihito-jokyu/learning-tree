@@ -653,6 +653,9 @@ type MotionDeckClient interface {
 	// NarrationHash は、deck の narration/scenes/<scene>.json の motion.hash を返す。.json か同じ名前の .wav が無いか、
 	// hash を読めなければ空を返す。
 	NarrationHash(ctx context.Context, deck, scene string) (string, error)
+	// NarrationVoices は、deck の timeline.js のシーンの順に、各シーンの narration/scenes/<scene>.json の motion.voice
+	// （声を作った声の参照）を返す。.json か同じ名前の .wav が無いか、voice を読めないシーンは空にする。
+	NarrationVoices(ctx context.Context, deck string) ([]string, error)
 	// PlaceNarration は、n の WAV を deck の narration/scenes/<シーンのID>.wav に写し、最後に speak の JSON に motion の欄を
 	// 足した .json を書く。どちらも一時のファイルに書いてから名前を変え、デッキの外には書かない。
 	PlaceNarration(ctx context.Context, deck string, n DeckNarration) error

@@ -176,7 +176,7 @@ func (v *Video) MarkReady(durationMs int64, now time.Time) error {
 }
 
 // NarrateWith は、ナレーションを声 sel で作ったことを記録する（設計書の videos.voice。YouTube の説明文の VOICEVOX の表記に使う）。
-// 完了にするとき（MarkReady）と声を作り直したとき（MarkVoiceRemade）に、同じ書き込みで保存する。版と最後に変えた時刻は、
+// 完了にするとき（MarkReady）、声を作り直したとき（MarkVoiceRemade）、指示で手直ししたとき（MarkInstructFixed）に、同じ書き込みで保存する。版と最後に変えた時刻は、
 // その操作が変える。sel は検証済みの選び方なので、誤りは起きない。
 func (v *Video) NarrateWith(sel voice.Selection) {
 	v.voice = sel.Ref()

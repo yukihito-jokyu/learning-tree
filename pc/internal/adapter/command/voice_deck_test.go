@@ -141,6 +141,61 @@ func TestClient_NarrationHash(t *testing.T) {
 	}
 }
 
+func TestClient_NarrationVoices(t *testing.T) {
+	t.Parallel()
+
+	const twoScenes = `window.MOTION_TIMELINE = {"fps": 30, "scenes": [{"id": "intro"}, {"id": "body"}]};` + "\n"
+
+	tests := []struct {
+		name     string
+		timeline string            // 空なら timeline.js を置かない
+		files    map[string]string // narration/scenes の中のファイル
+		want     []string
+		wantErr  bool
+	}{
+		{
+			name: "timeline.js のシーンの順に motion.voice を返す", timeline: twoScenes,
+			files: map[string]string{
+				"intro.wav": "RIFF", "intro.json": `{"motion":{"hash":"a","voice":"voicevox:3"}}`,
+				"body.wav": "RIFF", "body.json": `{"motion":{"hash":"b","voice":"voicevox:8"}}`,
+				"old.wav": "RIFF", "old.json": `{"motion":{"hash":"c","voice":"voicevox:1"}}`,
+			},
+			want: []string{"voicevox:3", "voicevox:8"},
+		},
+		{
+			name: "WAV か印の .json が無いか、読めないシーンは空", timeline: twoScenes,
+			files: map[string]string{
+				"intro.json": `{"motion":{"voice":"voicevox:3"}}`, "body.wav": "RIFF", "body.json": `{`,
+			},
+			want: []string{"", ""},
+		},
+		{name: "timeline.js が無ければ失敗にする", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixture(t, nil)
+			deck := filepath.Join(f.dir, "deck")
+			mkdirDeck(t, deck)
+
+			if tt.timeline != "" {
+				writeFile(t, filepath.Join(deck, "timeline.js"), tt.timeline)
+			}
+
+			for name, body := range tt.files {
+				writeFile(t, filepath.Join(deck, "narration", "scenes", name), body)
+			}
+
+			got, err := f.client().NarrationVoices(t.Context(), deck)
+			if (err != nil) != tt.wantErr || !slices.Equal(got, tt.want) {
+				t.Errorf("NarrationVoices() = %q, %v, want %q (err %v)", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestClient_PlaceNarration(t *testing.T) {
 	t.Parallel()
 

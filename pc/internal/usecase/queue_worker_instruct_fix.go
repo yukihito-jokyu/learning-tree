@@ -3,9 +3,12 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
 // runInstructFix は、指示での手直しを、直す動画のフォルダを作業の場所にした、依頼の作成の AI の新しいセッションで行う
@@ -38,5 +41,39 @@ func (w *QueueWorker) runInstructFix(ctx context.Context, shutdown <-chan struct
 		return o
 	}
 
-	return w.inspectFixed(ctx, r.ID(), folder)
+	o = w.inspectFixed(ctx, r.ID(), folder)
+	if o.kind == outcomeDone {
+		o.narration = w.deckVoice(ctx, r.ID(), folder)
+	}
+
+	return o
+}
+
+// deckVoice は、指示で直したデッキのシーンごとの声の記録（motion.voice）を読み、全てのシーンが同じ声なら、完了にするときに
+// 動画へ記録する声として返す（指示そのものは声を変えないが、作成の AI が deck_voice で作り直した声は記録に合わせる）。
+// 読めないか、声の記録が無いシーンがあるか、声がシーンでそろっていなければ、ログに残して nil を返す（前の記録のまま）。
+// そろっていないときの扱いは作業役の案（人の確認待ち、#64）。
+func (w *QueueWorker) deckVoice(ctx context.Context, id request.ID, folder string) *voice.Selection {
+	voices, err := w.clients.Decks.NarrationVoices(ctx, folder)
+	if err != nil {
+		w.logQuietly(ctx, id, requestlog.LevelWarn, "シーンの声の記録を読めないため、動画の声の記録を変えない: "+err.Error())
+
+		return nil
+	}
+
+	differs := func(v string) bool { return v != voices[0] }
+	if len(voices) == 0 || voices[0] == "" || slices.ContainsFunc(voices, differs) {
+		w.logQuietly(ctx, id, requestlog.LevelWarn, "シーンの声がそろっていないため、動画の声の記録を変えない")
+
+		return nil
+	}
+
+	sel, err := voice.NewSelectionFromRef(voices[0], voice.DefaultVoicevoxURL)
+	if err != nil {
+		w.logQuietly(ctx, id, requestlog.LevelWarn, "シーンの声の記録が読めない形のため、動画の声の記録を変えない: "+voices[0])
+
+		return nil
+	}
+
+	return &sel
 }

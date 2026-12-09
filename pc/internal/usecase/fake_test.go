@@ -2309,6 +2309,7 @@ type fakeMotionDeckClient struct {
 	err         error // 設定すると全メソッドがこのエラーを返す
 	ssml        []DeckSSML
 	hashes      map[string]string
+	voices      []string // NarrationVoices の答え
 	stepErrs    map[string]error
 	ssmlOut     string
 	ssmlReadErr error
@@ -2369,6 +2370,10 @@ func (c *fakeMotionDeckClient) SSMLDeck(_ context.Context, deck string) ([]DeckS
 
 func (c *fakeMotionDeckClient) NarrationHash(_ context.Context, _, scene string) (string, error) {
 	return c.hashes[scene], c.err
+}
+
+func (c *fakeMotionDeckClient) NarrationVoices(_ context.Context, _ string) ([]string, error) {
+	return c.voices, c.err
 }
 
 func (c *fakeMotionDeckClient) PlaceNarration(_ context.Context, deck string, n DeckNarration) error {

@@ -631,3 +631,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 「YouTubeに上げる」 | 作成キューの依頼の種類の札 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
 | `EmbedPathPrefix`（`/embed/`）・`EmbedHandler`・`NewEmbedHandler`・`youtube-bridge.js`・`embedCSP`・`embedStyle`・`VideoResponse.EmbedURL`（`embedUrl`）・`VideoOutput.YouTubeVideoID`・`VideoRecords.YouTubeUploads`・`NewVideoService` の `embedRoot`・`frameOf` の `embedded`・`sandbox`（`htmlSandbox`・`embedSandbox`） | 127.0.0.1 で配る YouTube の埋め込みだけのページと、それを開く再生の枠。知らせは HTML の動画と同じ `motion:*` を使う | `/embed/` は設計書のまま。ほかは人が決めた（2026-12-09、PR #246 の質問で答えた） |
 | `Video.NarrateWith`・`Video.Voice`・`video.Record.Voice` | 動画の、最後にナレーションを作った声（videos.voice）を記録する操作と読む値 | 人が決めた（2026-12-09、PR #246 の質問で答えた） |
+| `MotionDeckClient.NarrationVoices`・`QueueWorker.deckVoice` | デッキのシーンごとの声の記録（motion.voice）を読む操作と、指示での手直しの後にそろった声を選ぶ処理 | 作業役の案（人の確認待ち、#64） |
