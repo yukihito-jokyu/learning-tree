@@ -48,3 +48,19 @@ func TestNotifier_QueueChanged(t *testing.T) {
 		})
 	}
 }
+
+func TestNotifier_RelayConnectionChanged(t *testing.T) {
+	t.Parallel()
+
+	events := &recordEmitter{}
+	NewNotifier(events).RelayConnectionChanged(t.Context(), "connected")
+
+	if events.name != eventConnectionChanged || len(events.data) != 1 {
+		t.Fatalf("送った知らせ = %q %v, want %q と data 1つ", events.name, events.data, eventConnectionChanged)
+	}
+
+	want := map[string]string{"state": "connected"}
+	if got, ok := events.data[0].(map[string]string); !ok || !maps.Equal(got, want) {
+		t.Errorf("data = %#v, want %#v", events.data[0], want)
+	}
+}

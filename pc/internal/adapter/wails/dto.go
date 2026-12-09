@@ -468,6 +468,14 @@ type AgentConnectionListResponse struct {
 	Items []AgentConnectionResponse `json:"items"`
 }
 
+// RelayConnectionResponse は画面に返す、取り次ぎ役とのつながり。State は disconnected・connecting・connected、
+// Reason はつながっていない理由（not_deployed・unauthorized・version_mismatch・replaced・failed）で、つながっているときは空。
+// つなぎ直している間（connecting）は前の理由を残す。
+type RelayConnectionResponse struct {
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+}
+
 // VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。
 type VoiceSelection struct {
 	Engine      string `json:"engine"`

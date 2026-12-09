@@ -195,6 +195,10 @@ func config(host relaycredential.Host) map[string]any {
 			"bindings": []any{map[string]any{keyName: "RELAY", "class_name": "PcRelay"}},
 		},
 		"migrations": []any{map[string]any{"tag": "v1", "new_sqlite_classes": []string{"PcRelay"}}},
+		// 秘密の値（表 relay_secrets）。初めての配備は --secrets-file で入れ、2回目からは Worker にあるものを引き継ぐ
+		"secrets": map[string]any{
+			"required": []string{relaycredential.NamePCID, relaycredential.NamePCKeySHA256},
+		},
 	}
 }
 

@@ -8,7 +8,8 @@ import { addNotice } from "./notices";
 const refetchKeys: Record<string, readonly QueryKey[]> = {
   queue_changed: [["request"], ["request-log"], ["queue-control"]],
   map_changed: [["video"]],
-  connection_changed: [["agent-connection"]],
+  // 作成の AI と取り次ぎ役のどちらのつながりが変わっても、同じ名前で届く
+  connection_changed: [["agent-connection"], ["relay-connection"]],
   publication_changed: [["publication"]],
 };
 

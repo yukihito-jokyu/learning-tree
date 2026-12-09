@@ -1,0 +1,274 @@
+// Package relay は、取り次ぎ役（Cloudflare Workers と Durable Objects）との常時の接続を、coder/websocket で保つ
+// （設計書の「取り次ぎ役との常時の接続（PC）」）。
+package relay
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
+)
+
+const (
+	connectPath = "/pc/connect"
+	// protocolVersion は取り決めの版（設計書の hello の protocol_version。1固定）。
+	protocolVersion = 1
+	// maxMessageBytes は、受ける1通の上限（設計書の最大サイズ。この設計では1通を1MiB以下にする）。
+	maxMessageBytes = 1 << 20
+
+	// handshakeTimeout は、つなぐときと hello_ok を待つときの上限（#11 の試しから決めた）。
+	handshakeTimeout = 10 * time.Second
+	// pingInterval は ping を送る間隔、pongTimeout は ping の後に pong を待つ上限（設計書）。
+	pingInterval = 30 * time.Second
+	pongTimeout  = 10 * time.Second
+
+	// pingText は取り次ぎ役への ping。取り次ぎ役は文字列がぴったり同じときだけ、Durable Object を起こさずに pong を返すので、
+	// 空白なしで送る。
+	pingText = `{"type":"ping"}`
+)
+
+// 取り次ぎ役からの1通の type（設計書）。
+const (
+	typeHello    = "hello"
+	typeHelloOK  = "hello_ok"
+	typeRejected = "rejected"
+	typePong     = "pong"
+)
+
+// rejected の code（設計書）。
+const (
+	codeUnauthorized    = "UNAUTHORIZED"
+	codeVersionMismatch = "VERSION_MISMATCH"
+)
+
+var errUnexpectedMessage = errors.New("relay: unexpected message")
+
+var _ usecase.RelayClient = (*Client)(nil)
+
+// Client は、取り次ぎ役との常時の接続。
+type Client struct {
+	httpClient *http.Client
+	// 待つ長さ。テストが短くするために差し替える
+	handshakeTimeout time.Duration
+	pingInterval     time.Duration
+	pongTimeout      time.Duration
+}
+
+// hello は、つないだ後に最初に送る1通（設計書の要求の項目）。
+type hello struct {
+	Type            string `json:"type"`
+	PCID            string `json:"pc_id"`
+	ProtocolVersion int    `json:"protocol_version"`
+}
+
+// message は、取り次ぎ役からの1通のうち、ここで読む項目。hello_ok の devices はスマホをつなぐ issue（#75・#76）で読む。
+type message struct {
+	Type string `json:"type"`
+	Code string `json:"code"`
+}
+
+// NewClient は Client を作る。httpClient は WebSocket にするまでの HTTP に使う。
+func NewClient(httpClient *http.Client) *Client {
+	return &Client{
+		httpClient:       httpClient,
+		handshakeTimeout: handshakeTimeout,
+		pingInterval:     pingInterval,
+		pongTimeout:      pongTimeout,
+	}
+}
+
+// Connect は、cred の住所の /pc/connect に cred の鍵でつなぎ、hello を送って hello_ok を待つ。
+// つなぐのと hello_ok を待つのは合わせて handshakeTimeout まで。つながったら、ping を送り続けて接続を保ち、
+// 終わったら理由を1つ送るチャネルを返す。
+func (c *Client) Connect(
+	ctx context.Context,
+	cred *relaycredential.Credential,
+) (<-chan relayconnection.Reason, error) {
+	conn, err := c.handshake(ctx, cred)
+	if err != nil {
+		return nil, err
+	}
+
+	ended := make(chan relayconnection.Reason, 1)
+
+	go func() {
+		ended <- c.keep(ctx, conn)
+	}()
+
+	return ended, nil
+}
+
+// handshake は、WebSocket にして hello を送り、hello_ok を受けるまでを行う。
+func (c *Client) handshake(ctx context.Context, cred *relaycredential.Credential) (*websocket.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.handshakeTimeout)
+	defer cancel()
+
+	header := http.Header{}
+	header.Set("Authorization", "Bearer "+cred.PCKey())
+
+	//nolint:bodyclose // 答えの本文は Dial が閉じる（coder/websocket の資料）
+	conn, resp, err := websocket.Dial(ctx, cred.RelayURL()+connectPath, &websocket.DialOptions{
+		HTTPClient: c.httpClient,
+		HTTPHeader: header,
+	})
+	if err != nil {
+		// 鍵の誤りは、WebSocket にする前に 401 で断られる（設計書）
+		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+			return nil, &relayconnection.ConnectError{Reason: relayconnection.ReasonUnauthorized, Err: err}
+		}
+
+		return nil, &relayconnection.ConnectError{
+			Reason: relayconnection.ReasonFailed,
+			Err:    fmt.Errorf("dial: %w", err),
+		}
+	}
+
+	conn.SetReadLimit(maxMessageBytes)
+
+	reason, err := sendHello(ctx, conn, cred.PCID())
+	if err != nil {
+		return nil, &relayconnection.ConnectError{Reason: reason, Err: errors.Join(err, conn.CloseNow())}
+	}
+
+	return conn, nil
+}
+
+// sendHello は、hello を送って最初の答えを読む。hello_ok でなければ、理由とエラーを返す。
+func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) (relayconnection.Reason, error) {
+	data, err := json.Marshal(hello{Type: typeHello, PCID: pcID, ProtocolVersion: protocolVersion})
+	if err != nil {
+		return relayconnection.ReasonFailed, fmt.Errorf("encode hello: %w", err)
+	}
+
+	if writeErr := conn.Write(ctx, websocket.MessageText, data); writeErr != nil {
+		return relayconnection.ReasonFailed, fmt.Errorf("write hello: %w", writeErr)
+	}
+
+	_, raw, err := conn.Read(ctx)
+	if err != nil {
+		return relayconnection.ReasonFailed, fmt.Errorf("read hello answer: %w", err)
+	}
+
+	var m message
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return relayconnection.ReasonFailed, fmt.Errorf("decode hello answer: %w", err)
+	}
+
+	switch {
+	case m.Type == typeHelloOK:
+		return relayconnection.ReasonNone, nil
+	case m.Type == typeRejected && m.Code == codeUnauthorized:
+		return relayconnection.ReasonUnauthorized, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
+	case m.Type == typeRejected && m.Code == codeVersionMismatch:
+		return relayconnection.ReasonVersionMismatch, fmt.Errorf("rejected %s: %w", m.Code, errUnexpectedMessage)
+	default:
+		return relayconnection.ReasonFailed, fmt.Errorf("type %q: %w", m.Type, errUnexpectedMessage)
+	}
+}
+
+// keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
+// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。
+func (c *Client) keep(ctx context.Context, conn *websocket.Conn) relayconnection.Reason {
+	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
+	defer conn.CloseNow()
+
+	pongs := make(chan struct{}, 1)
+	readErr := make(chan error, 1)
+
+	go func() {
+		readErr <- read(ctx, conn, pongs)
+	}()
+
+	ticker := time.NewTicker(c.pingInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return relayconnection.ReasonNone
+		case err := <-readErr:
+			return endReason(ctx, closeReason(err))
+		case <-ticker.C:
+			if !c.ping(ctx, conn, pongs, readErr) {
+				return endReason(ctx, relayconnection.ReasonFailed)
+			}
+		}
+	}
+}
+
+// endReason は、止められて読みや ping が失敗したときに理由なしを返す。止めると読みも ctx で失敗し、
+// select がどちらを先に選ぶかで理由が変わらないようにする。
+func endReason(ctx context.Context, reason relayconnection.Reason) relayconnection.Reason {
+	if ctx.Err() != nil {
+		return relayconnection.ReasonNone
+	}
+
+	return reason
+}
+
+// ping は ping を送り、pong を待つ。pong が来たら true を返す。読みが先に終わったら、その誤りを readErr に戻して false を返す。
+func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan struct{}, readErr chan error) bool {
+	// 前の ping への遅れた pong は捨てる
+	select {
+	case <-pongs:
+	default:
+	}
+
+	if err := conn.Write(ctx, websocket.MessageText, []byte(pingText)); err != nil {
+		return false
+	}
+
+	timer := time.NewTimer(c.pongTimeout)
+	defer timer.Stop()
+
+	select {
+	case <-pongs:
+		return true
+	case err := <-readErr:
+		readErr <- err
+
+		return true
+
+	case <-timer.C:
+		return false
+	case <-ctx.Done():
+		return true
+	}
+}
+
+// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせる。ほかの type は、取り次ぐ issue で読むまで捨てる。
+func read(ctx context.Context, conn *websocket.Conn, pongs chan<- struct{}) error {
+	for {
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			return fmt.Errorf("read: %w", err)
+		}
+
+		var m message
+		if json.Unmarshal(raw, &m) != nil || m.Type != typePong {
+			continue
+		}
+
+		select {
+		case pongs <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// closeReason は、読みの誤りから終わった理由を返す。取り次ぎ役が 1012（replaced）で閉じたら ReasonReplaced にする。
+func closeReason(err error) relayconnection.Reason {
+	if websocket.CloseStatus(err) == websocket.StatusServiceRestart {
+		return relayconnection.ReasonReplaced
+	}
+
+	return relayconnection.ReasonFailed
+}

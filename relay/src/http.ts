@@ -1,4 +1,6 @@
 const statusByCode = {
+  INVALID_INPUT: 400,
+  UNAUTHORIZED: 401,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
 } as const;
@@ -18,6 +20,7 @@ const responseHeaders = {
     "default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com data:; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
 };
 
-export function errorResponse(code: ErrorCode): Response {
-  return new Response(JSON.stringify({ code }), { status: statusByCode[code], headers: responseHeaders });
+// エラーの答えは {"code": "<コード>"} に、設計書が決めた項目（field など）だけを足す
+export function errorResponse(code: ErrorCode, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify({ code, ...extra }), { status: statusByCode[code], headers: responseHeaders });
 }
