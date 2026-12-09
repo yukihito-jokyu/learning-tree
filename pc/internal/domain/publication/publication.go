@@ -216,7 +216,7 @@ func (p *Publication) Rerun() error {
 }
 
 // SameSettings は、in が今の範囲・選んだ元の動画（順は見ない）・見られる人を変えず、合言葉の作り直しも頼まないかを返す。
-// 準備中・反映中に送られた入力が設定を変えるなら、呼び手は始め直さずに断る（入力を黙って捨てないため。作業役の案（人の確認待ち、#86））。
+// 準備中・反映中に送られた入力が設定を変えるなら、呼び手は始め直さずに断る（入力を黙って捨てないため。人が決めた（2026-12-09、PR #253 の質問で答えた））。
 func (p *Publication) SameSettings(in Start) bool {
 	if in.Scope != p.scope || in.Viewer != p.viewer || in.NewPassphrase {
 		return false

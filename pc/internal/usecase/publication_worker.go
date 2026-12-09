@@ -326,7 +326,7 @@ func (w *PublicationWorker) reflect(
 
 // hideUnreflected は、前に反映した動画 before とプロジェクトの今の動画の、限定公開のアップロード（今のものでない前のアップロードを
 // 含む）のうち、今回載せた entries に無いものを非公開にする依頼を作成キューの最後に入れ、入れた本数を返す（公開の設計の
-// 「公開する・反映する・公開をやめる」の5）。依頼は公開の処理の run に入れない（作業役の案（人の確認待ち、#86））。
+// 「公開する・反映する・公開をやめる」の5）。依頼は公開の処理の run に入れない（人が決めた（2026-12-09、PR #253 の質問で答えた））。
 func (w *PublicationWorker) hideUnreflected(
 	ctx context.Context, id project.ID, before []publication.PublishedVideo, entries []mapEntry,
 ) (int, error) {

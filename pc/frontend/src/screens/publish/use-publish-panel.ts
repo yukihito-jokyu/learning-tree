@@ -37,7 +37,7 @@ function scopeTextOf(scope: string, pickedTitles: string[], readyCount: number):
 }
 
 // 準備中・反映中に範囲・見られる人・合言葉を変えて断られたとき（STATE_CONFLICT）の文。中核は始め直さずに断る
-// （作業役の案（人の確認待ち、#86））
+// （人が決めた（2026-12-09、PR #253 の質問で答えた））
 const inProgressText: ErrorText = {
   title: "公開の処理が終わるまで、設定を変えられません。",
   description: "今の設定で公開の処理を進めています。終わってから、変えた設定で「反映する」を押してください。",
