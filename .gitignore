@@ -12,3 +12,7 @@ __pycache__/
 dist/
 .wrangler/
 .gradle/
+# スマホアプリの署名の鍵をリポジトリに入れない（#85）
+*.jks
+*.keystore
+*.p12
