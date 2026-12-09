@@ -1,0 +1,20 @@
+import { z } from "zod";
+
+// PC から取り次ぎ役への1通の形（設計書「取り次ぎ役との常時の接続（PC）」の要求の項目）。
+// protocol_version は整数だけを形で確かめ、版の一致は hub.ts で見る（違えば VERSION_MISMATCH を返すため）
+export const helloSchema = z.object({
+  type: z.literal("hello"),
+  pc_id: z.string(),
+  protocol_version: z.number().int(),
+});
+
+export type Hello = z.infer<typeof helloSchema>;
+
+// hello の後に受ける1通。今は ping だけで、op_result などは取り次ぐ issue で足す。
+// 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来るのは空白などで文字列が違う ping だけ
+export const pcMessageSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("ping") })]);
+
+export type PcMessage = z.infer<typeof pcMessageSchema>;
+
+// 未知の type を記録するために、type だけを読む
+export const typedMessageSchema = z.object({ type: z.string() });

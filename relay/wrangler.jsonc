@@ -19,4 +19,7 @@
     "bindings": [{ "name": "RELAY", "class_name": "PcRelay" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PcRelay"] }],
+  // 秘密の値（設計書の表 relay_secrets）。配備の命令が --secrets-file で入れる。
+  // FCM_SERVICE_ACCOUNT は知らせを送る issue で使うときに足す（必須にすると、入れていない配備が止まるため）
+  "secrets": { "required": ["PC_ID", "PC_KEY_SHA256"] },
 }
