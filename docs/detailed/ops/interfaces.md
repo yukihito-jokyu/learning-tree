@@ -223,10 +223,10 @@ sequenceDiagram
 | --- | --- |
 | 呼出し元 | 開発者（学習者のPCの端末） |
 | 呼出し先 | Taskfile（build:androidとinstall:android）、Wails v3のandroid:package、adb |
-| 通信経路 | task build:android（mobileでenv -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package）とtask install:android（adb install -rと起動）。install:androidは、adb install -rがSuccessを返してから3秒待って am start -W で起動し、2秒後にdumpsys activity activitiesでアプリが前（ResumedActivity）にあるかを確かめ、無ければ一度だけ起動し直す。adb install -rは置き換えの知らせ（PACKAGE_REMOVED）の処理が終わる前に返り、その処理がアプリを止めて直後に起動した画面も消すためである。am start -Wは画面が消されてもStatus: okを返すので、確かめには使わない（作業役の案（人の確認待ち、#242））。install:androidはAPKを作り直さず、mobile/bin/learning-tree.apkが無ければadbを呼ぶ前に止まる。adbは$ANDROID_HOME（無ければ~/Library/Android/sdk）のplatform-tools/adbを使う（人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
+| 通信経路 | task build:android（mobileでenv -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package）とtask install:android（adb install -rと起動）。install:androidは、adb install -rがSuccessを返してから3秒待って am start -W で起動し、2秒後にdumpsys activity activitiesでアプリが前（ResumedActivity）にあるかを確かめ、無ければ一度だけ起動し直す。adb install -rは置き換えの知らせ（PACKAGE_REMOVED）の処理が終わる前に返り、その処理がアプリを止めて直後に起動した画面も消すためである。am start -Wは画面が消されてもStatus: okを返すので、確かめには使わない（人が決めた（2026-12-09、PR #243 の質問で答えた））。install:androidはAPKを作り直さず、mobile/bin/learning-tree.apkが無ければadbを呼ぶ前に止まる。adbは$ANDROID_HOME（無ければ~/Library/Android/sdk）のplatform-tools/adbを使う（人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
 | 入力と制約 | Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 |
 | 出力 | mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 |
-| エラーと終了値 | NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。入れた後、起動し直してもアプリが前に出ない（画面がロックされているなど）ときは、画面のロックを外して入れ直すよう示し、0以外で終わる（作業役の案（人の確認待ち、#242））。 |
+| エラーと終了値 | NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。入れた後、起動し直してもアプリが前に出ない（画面がロックされているなど）ときは、画面のロックを外して入れ直すよう示し、0以外で終わる（人が決めた（2026-12-09、PR #243 の質問で答えた））。 |
 | 最大サイズ | APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
 | 検査順 | 道具、画面の作成、Goの部品、Gradle、adb、の順とする。 |
 | 再送・重複 | 同じ署名のAPKを何度でも上書きで入れられる。 |
