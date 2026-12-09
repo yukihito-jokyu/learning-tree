@@ -23,8 +23,11 @@ const (
 
 // twoProjects は、testProjects(2) の list_projects の result。p000 は testVideos（失敗した作成中は作成中に数えない）、
 // p001 は作成中の動画が1本。
-const twoProjects = `{"items":[{"id":"p000","name":"名前0","description":"","video_count":4,"making":false},` +
-	`{"id":"p001","name":"名前1","description":"","video_count":1,"making":true}],"next_cursor":null}`
+// default_root_template_id・default_derive_template_id はプロジェクトの既定のテンプレートで、p001 だけが持つ。
+const twoProjects = `{"items":[{"id":"p000","name":"名前0","description":"","video_count":4,"making":false,` +
+	`"default_root_template_id":null,"default_derive_template_id":null},` +
+	`{"id":"p001","name":"名前1","description":"","video_count":1,"making":true,` +
+	`"default_root_template_id":"tr","default_derive_template_id":"td"}],"next_cursor":null}`
 
 // pagedAnswer は、一覧の op_result のうち、TestClient_OpPaging が見る項目。
 type pagedAnswer struct {
@@ -196,7 +199,7 @@ func TestClient_Op(t *testing.T) {
 		},
 		{
 			name:    "まだ作っていない op は INVALID_INPUT（field=op）",
-			op:      "create_request",
+			op:      "list_queue",
 			payload: `{}`,
 			want:    rejected("INVALID_INPUT", `{"field":"op"}`),
 		},
@@ -206,9 +209,12 @@ func TestClient_Op(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			projects := testProjects(2)
+			projects[1].DefaultRootTemplateID, projects[1].DefaultDeriveTemplateID = "tr", "td"
+
 			ops := Ops{
 				Devices:  fakeDeviceAuthorizer{err: tt.authorizeErr},
-				Projects: fakeProjectLister{items: testProjects(2)},
+				Projects: fakeProjectLister{items: projects},
 				Videos: fakeVideoLister{byProject: map[string][]usecase.VideoOutput{
 					"pj":   testVideos,
 					"p000": testVideos,
