@@ -26,7 +26,8 @@
 
     <!-- スマホの鍵は端末の暗号化した保管（EncryptedSharedPreferences）に置き、その暗号の鍵は Android Keystore にあって
          バックアップに入らない。バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるので、バックアップを止める
-         （data.md の phone_storage。人が決めた（2026-12-09、PR #254 の質問で答えた）） -->
+         （data.md の phone_storage。人が決めた（2026-12-09、PR #254 の質問で答えた））。targetSdk 31 以上では、これで止まるのは
+         クラウドへのバックアップだけで、端末から端末への移し替えは止まらない（dataExtractionRules が要る。人の確認待ち、#75） -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
