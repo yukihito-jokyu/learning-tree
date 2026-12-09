@@ -4,6 +4,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 )
 
@@ -55,9 +56,9 @@ func (p Passphrase) Iterations() int { return p.iterations }
 // Hash はハッシュ（32バイト）を返す。
 func (p Passphrase) Hash() []byte { return p.hash }
 
-// Matches は、plain が合言葉と合うかを返す（テストと確かめのため）。
+// Matches は、plain が合言葉と合うかを返す（テストと確かめのため）。比べる時間から一致した長さが漏れないよう、定数時間で比べる。
 func (p Passphrase) Matches(plain string) bool {
 	hash, err := pbkdf2.Key(sha256.New, plain, p.salt, p.iterations, hashBytes)
 
-	return err == nil && string(hash) == string(p.hash)
+	return err == nil && subtle.ConstantTimeCompare(hash, p.hash) == 1
 }
