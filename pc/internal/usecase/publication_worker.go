@@ -38,6 +38,8 @@ type PublicationWorkerRecords struct {
 	// FolderDeletions と Folders は、削除中のプロジェクトの動画を非公開にし終えたときに、行を消してフォルダを消すのに使う
 	FolderDeletions FolderDeletionRepository
 	Folders         FolderClient
+	// RequestStates は、削除中のプロジェクトの行を消す前に、進行中の依頼が無いかを見るのに使う
+	RequestStates RequestStateRepository
 }
 
 // PublicationWorker は、準備中か反映中の公開の処理を、run の依頼が全て完了した後に進める処理役（公開の設計の
@@ -378,7 +380,7 @@ func (w *PublicationWorker) stillStopping(
 // finishStopping は、トランザクションの中で、公開をやめている pub の run の依頼が全て完了していれば、公開の情報を revision で
 // 消したことを記録して公開していないにし、最後に反映した動画の一覧を消す。やめ終えたかを返す。
 // プロジェクトが削除中なら、公開していないにせずに、同じトランザクションでプロジェクトの行を消してフォルダを後で消すフォルダに入れ
-// （公開の行は参照の制約で一緒に消える）、コミットの後に消すフォルダを返す。非公開にし終えてから行を消すことは人が決めた
+// （公開の行は参照の制約で一緒に消える）、コミットの後に消すフォルダを返す。進行中の依頼があれば消さずに待つ（deleteIdleProject）。非公開にし終えてから行を消すことは人が決めた
 // （2026-12-09、#259 の質問で答えた）。この処理役が消すことは作業役の案（人の確認待ち、#259）。
 func (w *PublicationWorker) finishStopping(
 	ctx context.Context, pub *publication.Publication, revision int64,
@@ -394,9 +396,7 @@ func (w *PublicationWorker) finishStopping(
 	}
 
 	if p.Deleting() {
-		deletion, deleteErr := deleteProjectRows(ctx, w.records.Projects, w.records.FolderDeletions, p, w.now())
-
-		return deletion, deleteErr == nil, deleteErr
+		return w.deleteIdleProject(ctx, p)
 	}
 
 	if err = pub.FinishUnpublish(pub.RunID(), max(revision, pub.MapRevision())); err != nil {
@@ -412,6 +412,26 @@ func (w *PublicationWorker) finishStopping(
 	}
 
 	return nil, true, nil
+}
+
+// deleteIdleProject は、トランザクションの中で、削除中のプロジェクト p に待ち・作成中・取り消し中の依頼が無ければ、行を消して
+// フォルダを後で消すフォルダに入れ、消すフォルダと消したかを返す。進行中の依頼があれば、消える行やフォルダに書かれないよう、
+// 消さずに次に起こされるのを待つ（作業役の案（人の確認待ち、#259））。
+func (w *PublicationWorker) deleteIdleProject(
+	ctx context.Context, p *project.Project,
+) (*folderdeletion.FolderDeletion, bool, error) {
+	states, err := w.records.RequestStates.ListStatesByProject(ctx, p.ID())
+	if err != nil {
+		return nil, false, fmt.Errorf("list request states: %w", err)
+	}
+
+	if slices.ContainsFunc(states, func(s request.State) bool { return s.IsActive() }) {
+		return nil, false, nil
+	}
+
+	deletion, err := deleteProjectRows(ctx, w.records.Projects, w.records.FolderDeletions, p, w.now())
+
+	return deletion, err == nil, err
 }
 
 // report は、公開を進めた結果を残す。進められなければ、その理由を、置けたときから後でまだ知らせていなければ知らせる。

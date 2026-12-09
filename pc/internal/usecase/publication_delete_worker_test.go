@@ -20,7 +20,9 @@ func TestPublicationWorker_AdvanceAllDeleting(t *testing.T) {
 		name string
 		// hide は run-2 の uploaded0001 を非公開にする依頼の状態
 		hide request.State
-		maps *fakePublicMapClient
+		// create は run の外の作成の依頼の状態（空なら無い）
+		create request.State
+		maps   *fakePublicMapClient
 		// wantGone は行とフォルダを消したか
 		wantGone bool
 		// wantRerun は、run を作り直して非公開にする依頼を新しい run で入れ直したか
@@ -31,6 +33,18 @@ func TestPublicationWorker_AdvanceAllDeleting(t *testing.T) {
 		{
 			name: "非公開にする依頼が全て完了し、公開の情報を消せたら、行とフォルダを消す",
 			hide: request.StateDone, maps: &fakePublicMapClient{}, wantGone: true,
+		},
+		{
+			name: "非公開にし終えても、作成の依頼が作成中なら行を残す",
+			hide: request.StateDone, create: request.StateRunning, maps: &fakePublicMapClient{},
+		},
+		{
+			name: "非公開にし終えても、作成の依頼が取り消し中なら行を残す",
+			hide: request.StateDone, create: request.StateCanceling, maps: &fakePublicMapClient{},
+		},
+		{
+			name: "非公開にし終え、作成の依頼が失敗なら、行とフォルダを消す",
+			hide: request.StateDone, create: request.StateFailed, maps: &fakePublicMapClient{}, wantGone: true,
 		},
 		{
 			name: "非公開にする依頼が待ちなら、行を残す",
@@ -58,6 +72,10 @@ func TestPublicationWorker_AdvanceAllDeleting(t *testing.T) {
 			f := newPublishFixture()
 			f.project = deletingCopy(f.project)
 			f.prepareStopping(tt.hide, false)
+
+			if tt.create != "" {
+				f.addCreate(tt.create)
+			}
 
 			w := newStoppingWorker(f, tt.maps, false, false)
 			fakes := deleteFakes{

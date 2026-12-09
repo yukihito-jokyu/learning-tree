@@ -111,7 +111,7 @@ func newDeletePublicationFixture(state publication.State, badPath bool) (*publis
 
 	f.addRunRequests("run-1", []request.State{request.StateFailed})
 
-	failedCreate := f.addFailedCreate()
+	failedCreate := f.addCreate(request.StateFailed)
 
 	if badPath {
 		f.project = withFolderPath(f.project, "/r/not-the-id")
@@ -176,11 +176,11 @@ func checkDeleting(t *testing.T, f *publishFixture, projects *fakeProjectReposit
 	}
 }
 
-// addFailedCreate は、作成に失敗した元の動画の依頼を run の外に足す。
-func (f *publishFixture) addFailedCreate() *request.Request {
+// addCreate は、状態が state の元の動画の作成の依頼を run の外に足す。
+func (f *publishFixture) addCreate(state request.State) *request.Request {
 	r := request.Reconstruct(request.Record{
 		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.ready.ID(), Kind: request.KindRootCreate,
-		State: request.StateFailed,
+		State: state,
 	})
 	f.requests.requests = append(f.requests.requests, runRequest{request: r})
 

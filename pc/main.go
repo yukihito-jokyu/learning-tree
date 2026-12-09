@@ -455,6 +455,7 @@ func prepare(
 			// 削除中のプロジェクトの動画を非公開にし終えたら、行を消してフォルダを消す
 			FolderDeletions: folderDeletionRepo,
 			Folders:         folders,
+			RequestStates:   requestRepo,
 		},
 		publicMaps,
 		sqlite.NewTxManager(db),

@@ -252,6 +252,8 @@ func newTestPublicationWorker(
 			Videos:       f.videos,
 			Uploads:      f.uploads,
 			Hides:        &fakeRequestRepository{},
+			// 削除中のプロジェクトの行を消す前に、run の外の依頼も見る
+			RequestStates: f.requests,
 		},
 		PublicMapClients{Maps: maps, Credentials: &fakeRelayCredentials{current: testRelayCredential}, Images: images},
 		recordingTxManager{},

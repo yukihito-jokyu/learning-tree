@@ -887,6 +887,13 @@ type PublishRequestRepository interface {
 	ListFailedByProject(ctx context.Context, projectID project.ID) ([]*request.Request, error)
 }
 
+// RequestStateRepository は、プロジェクトの依頼の状態の記録（公開の処理役が、削除中のプロジェクトの行を消す前に、進行中の依頼が
+// 無いかを見る）。
+type RequestStateRepository interface {
+	// ListStatesByProject は、プロジェクトの依頼の状態を、重ねずに名前の順で返す。
+	ListStatesByProject(ctx context.Context, projectID project.ID) ([]request.State, error)
+}
+
 // PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。
 // Passphrase は見られる人が link なら nil。
 type PublicMap struct {
