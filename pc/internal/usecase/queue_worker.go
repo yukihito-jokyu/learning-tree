@@ -1074,10 +1074,10 @@ func (w *QueueWorker) finishCancel(ctx context.Context, r *request.Request, now 
 	return folder, nil
 }
 
-// advancePublication は、YouTube に上げる依頼が完了したら、run の依頼が全て完了したかを公開の処理役に見てもらう
+// advancePublication は、YouTube に上げる依頼か設定を変える依頼が完了したら、run の依頼が全て完了したかを公開の処理役に見てもらう
 // （公開の設計の「公開する・反映する・公開をやめる」の4）。
 func (w *QueueWorker) advancePublication(r *request.Request, o outcome) {
-	if o.kind == outcomeDone && r.Kind() == request.KindYouTubeUpload {
+	if o.kind == outcomeDone && (r.Kind() == request.KindYouTubeUpload || r.Kind() == request.KindYouTubeUpdate) {
 		w.clients.Publisher.Advance()
 	}
 }

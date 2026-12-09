@@ -851,6 +851,9 @@ type PublishRequestRepository interface {
 	AdoptOpenYouTubeUploads(
 		ctx context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
 	) ([]video.ID, error)
+	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す
+	// （範囲に戻した動画に、非公開にする依頼が待っているかを見る）。
+	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
 }
 
 // PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。
@@ -903,6 +906,8 @@ type PublicationWaker interface {
 // PublicationNotifier は、プロジェクトの公開が変わったことを画面へ知らせる（publication_changed）。
 type PublicationNotifier interface {
 	PublicationChanged(ctx context.Context, projectID string)
+	// QueueChanged は作成キューが変わったことを知らせる（反映で非公開にする依頼を入れたとき）。requestID は空にする。
+	QueueChanged(ctx context.Context, requestID string)
 	// Notice は、学習者に伝える1文を知らせる（公開の処理役が進めなかった理由など）。cause は知らせのもとになった誤りで、
 	// 実装はこれを記録に残す（ログを出すのは adapter/wails だけのため）。無ければ nil。
 	Notice(ctx context.Context, message string, cause error)

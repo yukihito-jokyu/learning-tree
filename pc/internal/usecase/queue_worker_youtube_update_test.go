@@ -161,6 +161,11 @@ func TestQueueWorker_drain_youtubeUpdate(t *testing.T) {
 			}
 
 			checkYouTubePrivacy(t, run, tt.wantPrivacy, tt.wantChanged)
+
+			// 設定を変え終えたら、題だけの変更か限定公開に戻した公開の処理の run が進むか、公開の処理役に見てもらう
+			if got, want := run.publisher.count > 0, tt.wantState == request.StateDone; got != want {
+				t.Errorf("公開の処理役を起こした = %v, want %v", got, want)
+			}
 		})
 	}
 }

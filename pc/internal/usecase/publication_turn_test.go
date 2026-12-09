@@ -41,8 +41,9 @@ func TestPublicMapTurn_WorkerAndCleanup(t *testing.T) {
 	worker := NewPublicationWorker(
 		PublicationWorkerRecords{
 			Publications: pubs, Requests: &fakePublishRequests{}, Projects: projects, Videos: videos, Uploads: uploads,
+			Hides: &fakeRequestRepository{},
 		},
-		clients, fakeTxManager{}, &fakePublicationNotifier{},
+		clients, fakeTxManager{}, &fakePublicationNotifier{}, &fakeQueueWaker{},
 	)
 	cleanup := NewCleanup(
 		CleanupRecords{

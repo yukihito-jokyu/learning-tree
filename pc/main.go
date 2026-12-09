@@ -396,7 +396,9 @@ func prepare(
 		Images:      commands,
 		Turn:        &usecase.PublicMapTurn{},
 	}
-	// 公開の処理役。run の依頼が全て完了したら、画像と公開の情報を取り次ぎ役に置き、公開中にする
+	// 公開の処理役。run の依頼が全て完了したら、画像と公開の情報を取り次ぎ役に置き、公開中にする。反映では、外れた動画と
+	// 前のアップロードを非公開にする依頼を入れて作成の処理役を起こす（作成の処理役は公開の処理役を使うので、後で結ぶ）
+	queueLater := &queueWakerLater{}
 	publisher := usecase.NewPublicationWorker(
 		usecase.PublicationWorkerRecords{
 			Publications: publicationRepo,
@@ -404,10 +406,12 @@ func prepare(
 			Projects:     projectRepo,
 			Videos:       videoRepo,
 			Uploads:      youtubeUploadRepo,
+			Hides:        requestRepo,
 		},
 		publicMaps,
 		sqlite.NewTxManager(db),
 		notifier,
+		queueLater,
 	)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
@@ -447,6 +451,7 @@ func prepare(
 		sqlite.NewTxManager(db),
 		notifier,
 	)
+	queueLater.worker.Store(worker)
 
 	connections := usecase.NewAgentConnectionUsecase(agents, notifier, worker)
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
@@ -831,4 +836,17 @@ func (r *resources) close(ctx context.Context) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// queueWakerLater は、公開の処理役が作成の処理役を起こすのに使う。作成の処理役は公開の処理役を受け取って作るので、作った後で
+// worker に入れる。入れる前に起こされたら何もしない（処理役はどちらも、入れた後で動かし始める）。
+type queueWakerLater struct {
+	worker atomic.Pointer[usecase.QueueWorker]
+}
+
+// Wake は、入れた作成の処理役を起こす。
+func (q *queueWakerLater) Wake() {
+	if w := q.worker.Load(); w != nil {
+		w.Wake()
+	}
 }

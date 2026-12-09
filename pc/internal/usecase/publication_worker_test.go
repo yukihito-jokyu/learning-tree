@@ -10,6 +10,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 // TestPublicationWorker_AdvanceAll は、run の依頼が全て完了したら画像と公開の情報を置いて公開中にし、そうでなければ
@@ -144,6 +145,48 @@ func TestPublicationWorker_AdvanceAllNotice(t *testing.T) {
 	}
 }
 
+// TestPublicationWorker_AdvanceAllHides は、反映で公開の情報を置けたら、最後に反映した一覧を置き換えるのと同じトランザクションで、
+// 範囲から外れた動画と上げ直した動画の前のアップロードを非公開にする依頼を入れ、作成の処理役を起こすことを確かめる
+// （遷移「updating → published（公開の情報を置けた）」、確かめ方 C021）。
+func TestPublicationWorker_AdvanceAllHides(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		state publication.State
+		// wantHidden は、非公開にする依頼を入れた YouTube の動画の ID（入れた順）
+		wantHidden []youtubeupload.ID
+	}{
+		{
+			name: "反映では、外れた動画と前のアップロードの限定公開のものだけを非公開にする", state: publication.StateUpdating,
+			wantHidden: []youtubeupload.ID{"removed00001", "uploadedold1"},
+		},
+		{name: "初めての公開では非公開にしない", state: publication.StatePreparing},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newPublishFixture()
+			hides := f.prepareReflect(tt.state)
+
+			w := newTestPublicationWorker(f, &fakePublicMapClient{}, newImagesOf(f.project, f.videos.videos))
+			w.records.Hides = hides
+
+			if err := w.AdvanceAll(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			if pub := f.publications.find(f.project.ID()); pub.State() != publication.StatePublished {
+				t.Fatalf("状態 = %s, want published", pub.State())
+			}
+
+			checkHidden(t, f, hides, tt.wantHidden)
+		})
+	}
+}
+
 func newTestPublicationWorker(
 	f *publishFixture,
 	maps *fakePublicMapClient,
@@ -156,10 +199,12 @@ func newTestPublicationWorker(
 			Projects:     &fakeProjectRepository{projects: []*project.Project{f.project}},
 			Videos:       f.videos,
 			Uploads:      f.uploads,
+			Hides:        &fakeRequestRepository{},
 		},
 		PublicMapClients{Maps: maps, Credentials: &fakeRelayCredentials{current: testRelayCredential}, Images: images},
-		fakeTxManager{},
+		recordingTxManager{},
 		f.notifier,
+		f.queue,
 	)
 	w.now = func() time.Time { return publishNow }
 
@@ -204,5 +249,56 @@ func checkWorkerNotices(
 
 	if !slices.Equal(maps.deleted, wantDeleted) || !slices.Equal(notifier.notices, wantNotices) {
 		t.Errorf("消した版 = %v・知らせ = %q, want %v・%q", maps.deleted, notifier.notices, wantDeleted, wantNotices)
+	}
+}
+
+// prepareReflect は、上げ済みの動画だけを範囲にして state で公開を進めている途中にし、前の反映で外れる動画（ready）と上げ済みの
+// 動画を載せていたことにする。外れる動画の限定公開のアップロードと、上げ済みの動画の前の限定公開と非公開のアップロードを足し、
+// 非公開にする依頼を入れる記録を返す。
+func (f *publishFixture) prepareReflect(state publication.State) *fakeRequestRepository {
+	f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+		ProjectID: f.project.ID(), State: state, Scope: publication.ScopeSelected, Roots: []video.ID{f.uploaded.ID()},
+		Viewer: publication.ViewerLink, Slug: "abcdefghijkl", RunID: "run-1", MapRevision: 1,
+	})}
+	f.publications.published = map[project.ID][]publication.PublishedVideo{f.project.ID(): {
+		{VideoID: f.ready.ID(), YouTubeVideoID: "removed00001", Title: "chan", ContentRevision: 1},
+		{VideoID: f.uploaded.ID(), YouTubeVideoID: "uploadedold1", Title: "select", ContentRevision: 1},
+	}}
+
+	for _, r := range []youtubeupload.Record{
+		{ID: "removed00001", VideoID: f.ready.ID(), Privacy: youtubeupload.PrivacyUnlisted, Current: true},
+		{ID: "uploadedold1", VideoID: f.uploaded.ID(), Privacy: youtubeupload.PrivacyUnlisted},
+		{ID: "hidden000001", VideoID: f.uploaded.ID(), Privacy: youtubeupload.PrivacyPrivate},
+	} {
+		r.ProjectID, r.ContentRevision, r.UploadedAt = f.project.ID(), 1, publishNow
+		f.uploads.uploads = append(f.uploads.uploads, youtubeupload.Reconstruct(r))
+	}
+
+	return &fakeRequestRepository{maxPosition: 7}
+}
+
+// checkHidden は、want の YouTube の動画を、この順に待ちの最後（並び 8 から）へ非公開にする依頼をトランザクションの中で入れ、
+// 入れたときだけ作成キューが変わったことを知らせて作成の処理役を起こしたことを確かめる。
+func checkHidden(t *testing.T, f *publishFixture, hides *fakeRequestRepository, want []youtubeupload.ID) {
+	t.Helper()
+
+	var hidden []youtubeupload.ID
+
+	for i, r := range hides.requests {
+		c := r.YouTubeChange()
+		if !c.Hides() || r.QueuePosition() != int64(8+i) {
+			t.Errorf("依頼 = %+v（並び %d）, want 非公開にする・並び %d", c, r.QueuePosition(), 8+i)
+		}
+
+		hidden = append(hidden, c.YouTubeVideoID)
+	}
+
+	if !slices.Equal(hidden, want) || hides.createdOutsideTx != 0 {
+		t.Errorf("非公開にした = %v（トランザクションの外 %d 本）, want %v", hidden, hides.createdOutsideTx, want)
+	}
+
+	wantWoken := min(len(want), 1)
+	if f.queue.count() != wantWoken || f.notifier.queueChangedCount() != wantWoken {
+		t.Errorf("起こした回数 = %d・知らせ = %d, want %d", f.queue.count(), f.notifier.queueChangedCount(), wantWoken)
 	}
 }

@@ -298,6 +298,66 @@ func TestPublicationUsecase_PublishNarrowedScope(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_PublishYouTubeUpdates は、今の内容の版を上げ済みの動画には上げ直さず、非公開なら限定公開に戻す依頼を、
+// 題だけを変えたなら題を変える依頼を、run の依頼として入れることを確かめる（公開の設計の「公開する・反映する・公開をやめる」の
+// 3・7、確かめ方 C022・C055）。
+func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// privacy は上げ済みの動画の今のアップロードの公開の設定、published は最後に反映した題（空なら反映していない）、
+		// title は上げ済みの動画の今の題、hiding は非公開にする待ちの依頼があるか
+		privacy   youtubeupload.Privacy
+		published string
+		title     string
+		hiding    bool
+		// wantChange は上げ済みの動画への依頼で送る値（ゼロなら依頼を入れない）
+		wantChange request.YouTubeChange
+	}{
+		{
+			name: "公開をやめて非公開になった動画は、上げ直さずに限定公開に戻し、今の題もそろえる", privacy: "private",
+			title: "select",
+			wantChange: request.YouTubeChange{
+				YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyUnlisted, Title: "select",
+			},
+		},
+		{
+			name: "題だけを変えた動画は、YouTube の題を変える（「<」と「>」は全角にする）", privacy: "unlisted",
+			published: "select", title: "chan<- と <-ch",
+			wantChange: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Title: "chan＜- と ＜-ch"},
+		},
+		{
+			name: "題も設定も変わらない動画には依頼を入れない", privacy: "unlisted", published: "select", title: "select",
+		},
+		{
+			name: "非公開にする依頼が待っている動画を範囲に戻したら、その後で限定公開に戻す", privacy: "unlisted",
+			published: "select", title: "select", hiding: true,
+			wantChange: request.YouTubeChange{
+				YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyUnlisted, Title: "select",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newPublishFixture()
+			f.prepareUploaded(tt.privacy, tt.published, tt.title, tt.hiding)
+
+			out, err := f.usecase().Publish(t.Context(), PublishPublicationInput{
+				ProjectID: f.project.ID().String(), Scope: "all", Viewer: "link",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			checkUploadedUpdate(t, f, out, tt.wantChange)
+		})
+	}
+}
+
 func inProgress(id project.ID, run publication.RunID) *publication.Publication {
 	return publication.Reconstruct(publication.Record{
 		ProjectID: id, State: publication.StatePreparing, Scope: publication.ScopeAll,
@@ -387,5 +447,76 @@ func (f *publishFixture) addRunRequests(run publication.RunID, states []request.
 			}),
 			run: run,
 		})
+	}
+}
+
+// prepareUploaded は、上げ済みの動画の今のアップロードを privacy にし、題を title に変える。published が空でなければ、その題で
+// 公開中にして最後に反映した一覧に載せる。hiding なら、そのアップロードを非公開にする待ちの依頼を run の外に置く。
+func (f *publishFixture) prepareUploaded(privacy youtubeupload.Privacy, published, title string, hiding bool) {
+	f.uploaded = video.Reconstruct(video.Record{
+		ID: f.uploaded.ID(), ProjectID: f.project.ID(), Title: title, State: video.StateReady, ContentRevision: 2,
+		DurationMs: 30_000,
+	})
+	f.videos.videos[1] = f.uploaded
+	f.uploads.uploads[0] = youtubeupload.Reconstruct(youtubeupload.Record{
+		ID: "uploaded0001", VideoID: f.uploaded.ID(), ProjectID: f.project.ID(), ContentRevision: 2,
+		Privacy: privacy, Current: true, UploadedAt: publishNow,
+	})
+
+	if published != "" {
+		f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+			ProjectID: f.project.ID(), State: publication.StatePublished, Scope: publication.ScopeAll,
+			Viewer: publication.ViewerLink, Slug: "abcdefghijkl", MapRevision: 1,
+		})}
+		f.publications.published = map[project.ID][]publication.PublishedVideo{f.project.ID(): {{
+			VideoID: f.uploaded.ID(), YouTubeVideoID: "uploaded0001", Title: published, ContentRevision: 2,
+			ReflectedAt: publishNow,
+		}}}
+	}
+
+	if !hiding {
+		return
+	}
+
+	hide, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+		ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), QueuePosition: 7,
+		Change: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyPrivate},
+	}, publishNow)
+	if err != nil {
+		panic(err)
+	}
+
+	f.requests.requests = append(f.requests.requests, runRequest{request: hide})
+}
+
+// checkUploadedUpdate は、公開の処理 out の run で、上げ済みの動画に want を送る設定を変える依頼を待ちの最後に1本だけ入れたこと
+// （want がゼロなら入れなかったこと）と、上げていない動画の YouTube に上げる依頼と合わせた本数を返したことを確かめる。
+func checkUploadedUpdate(t *testing.T, f *publishFixture, out *PublishPublicationOutput, want request.YouTubeChange) {
+	t.Helper()
+
+	var got []*request.Request
+
+	for _, rr := range f.requests.requests {
+		if rr.request.VideoID() == f.uploaded.ID() && rr.run.String() == out.RunID {
+			got = append(got, rr.request)
+		}
+	}
+
+	wantCount := 0
+	if want != (request.YouTubeChange{}) {
+		wantCount = 1
+	}
+
+	if len(got) != wantCount || out.RequestCount != 1+wantCount {
+		t.Fatalf("上げ済みの動画の依頼 = %d 本（RequestCount %d）, want %d 本", len(got), out.RequestCount, wantCount)
+	}
+
+	if wantCount == 0 {
+		return
+	}
+
+	if r := got[0]; r.Kind() != request.KindYouTubeUpdate || r.YouTubeChange() != want || r.QueuePosition() <= 8 {
+		t.Errorf("依頼 = %s %+v（並び %d）, want YouTube の設定を変える %+v・待ちの最後",
+			r.Kind(), r.YouTubeChange(), r.QueuePosition(), want)
 	}
 }

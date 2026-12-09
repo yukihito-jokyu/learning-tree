@@ -31,6 +31,8 @@ type PublicationWorkerRecords struct {
 	Projects     ProjectRepository
 	Videos       VideoRepository
 	Uploads      YouTubeUploadRepository
+	// Hides は、反映で外れた動画と上げ直した動画の前のアップロードを非公開にする依頼を入れるのに使う
+	Hides RequestEnqueueRepository
 }
 
 // PublicationWorker は、準備中か反映中の公開の処理を、run の依頼が全て完了した後に進める処理役（公開の設計の
@@ -42,6 +44,7 @@ type PublicationWorker struct {
 	clients  PublicMapClients
 	tx       TxManager
 	notifier PublicationNotifier
+	queue    QueueWaker
 	now      func() time.Time
 	after    func(d time.Duration) <-chan time.Time
 	wake     chan struct{}
@@ -59,12 +62,14 @@ func NewPublicationWorker(
 	clients PublicMapClients,
 	tx TxManager,
 	notifier PublicationNotifier,
+	queue QueueWaker,
 ) *PublicationWorker {
 	return &PublicationWorker{
 		records:  records,
 		clients:  clients,
 		tx:       tx,
 		notifier: notifier,
+		queue:    queue,
 		now:      time.Now,
 		after:    time.After,
 		wake:     make(chan struct{}, 1),
@@ -176,14 +181,24 @@ func (w *PublicationWorker) advanceOne(ctx context.Context, pub *publication.Pub
 		return err
 	}
 
+	hidden := 0
+
 	err = w.tx.Do(ctx, func(ctx context.Context) error {
-		return w.reflect(ctx, pub, revision, in.entries)
+		n, reflectErr := w.reflect(ctx, pub, revision, in.entries)
+		hidden = n
+
+		return reflectErr
 	})
 	if err != nil {
 		return err
 	}
 
 	w.notifier.PublicationChanged(ctx, pub.ProjectID().String())
+
+	if hidden > 0 {
+		w.notifier.QueueChanged(ctx, "")
+		w.queue.Wake()
+	}
 
 	return nil
 }
@@ -277,28 +292,36 @@ func (w *PublicationWorker) mapInput(ctx context.Context, pub *publication.Publi
 }
 
 // reflect は、トランザクションの中で、pub の run の公開の情報を revision で置けたことを記録し、最後に反映した動画の一覧を
-// entries に置き換える。置いている間に公開の処理が始め直されていたら、この run では進めず、今の run で置き直すのを待つ
-// （並行制御「公開の処理の各段階は、run_idが今のrun_idと等しいときだけ進める」）。
+// entries に置き換える。反映（updating）なら、外れた動画と上げ直した動画の前のアップロードを非公開にする依頼も入れ、その本数を
+// 返す（遷移「updating → published（公開の情報を置けた）」）。置いている間に公開の処理が始め直されていたら、この run では進めず、
+// 今の run で置き直すのを待つ（並行制御「公開の処理の各段階は、run_idが今のrun_idと等しいときだけ進める」）。
 func (w *PublicationWorker) reflect(
 	ctx context.Context, pub *publication.Publication, revision int64, entries []mapEntry,
-) error {
+) (int, error) {
 	current, err := w.records.Publications.FindByProject(ctx, pub.ProjectID())
 	if err != nil {
-		return fmt.Errorf("find publication: %w", err)
+		return 0, fmt.Errorf("find publication: %w", err)
 	}
 
 	if !current.InProgress() || current.RunID() != pub.RunID() {
-		return nil
+		return 0, nil
+	}
+
+	updating := current.State() == publication.StateUpdating
+
+	before, err := w.records.Publications.ListPublishedVideos(ctx, pub.ProjectID())
+	if err != nil {
+		return 0, fmt.Errorf("list published videos: %w", err)
 	}
 
 	now := w.now()
 
 	if err = current.Reflect(pub.RunID(), revision, now); err != nil {
-		return fmt.Errorf("reflect publication: %w", err)
+		return 0, fmt.Errorf("reflect publication: %w", err)
 	}
 
 	if err = w.records.Publications.Update(ctx, current); err != nil {
-		return fmt.Errorf("save publication: %w", err)
+		return 0, fmt.Errorf("save publication: %w", err)
 	}
 
 	published := make([]publication.PublishedVideo, 0, len(entries))
@@ -313,10 +336,73 @@ func (w *PublicationWorker) reflect(
 	}
 
 	if err = w.records.Publications.ReplacePublishedVideos(ctx, pub.ProjectID(), published); err != nil {
-		return fmt.Errorf("replace published videos: %w", err)
+		return 0, fmt.Errorf("replace published videos: %w", err)
 	}
 
-	return nil
+	if !updating {
+		return 0, nil
+	}
+
+	return w.hideUnreflected(ctx, pub.ProjectID(), before, entries)
+}
+
+// hideUnreflected は、前に反映した動画 before とプロジェクトの今の動画の、限定公開のアップロード（今のものでない前のアップロードを
+// 含む）のうち、今回載せた entries に無いものを非公開にする依頼を作成キューの最後に入れ、入れた本数を返す（公開の設計の
+// 「公開する・反映する・公開をやめる」の5）。依頼は公開の処理の run に入れない（作業役の案（人の確認待ち、#86））。
+func (w *PublicationWorker) hideUnreflected(
+	ctx context.Context, id project.ID, before []publication.PublishedVideo, entries []mapEntry,
+) (int, error) {
+	videos, err := w.records.Videos.ListByProject(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("list videos: %w", err)
+	}
+
+	ids := make([]video.ID, 0, len(before)+len(videos))
+	for _, pv := range before {
+		ids = append(ids, pv.VideoID)
+	}
+
+	for _, v := range videos {
+		if !slices.Contains(ids, v.ID()) {
+			ids = append(ids, v.ID())
+		}
+	}
+
+	unlisted, err := w.records.Uploads.ListUnlistedByVideos(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("list unlisted youtube uploads: %w", err)
+	}
+
+	position, err := w.records.Hides.MaxQueuePosition(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("max queue position: %w", err)
+	}
+
+	count := 0
+
+	for _, u := range unlisted {
+		if slices.ContainsFunc(entries, func(e mapEntry) bool { return e.youtubeVideoID == u.ID() }) {
+			continue
+		}
+
+		position++
+
+		r, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+			ProjectID: id, VideoID: u.VideoID(), QueuePosition: position,
+			Change: request.YouTubeChange{YouTubeVideoID: u.ID(), Privacy: youtubeupload.PrivacyPrivate},
+		}, w.now())
+		if err != nil {
+			return 0, err
+		}
+
+		if err = w.records.Hides.Create(ctx, r); err != nil {
+			return 0, fmt.Errorf("create youtube hide request: %w", err)
+		}
+
+		count++
+	}
+
+	return count, nil
 }
 
 // runEntries は、載せる動画のうち、限定公開の今のアップロードがある動画を、公開の情報に載せる形にする。

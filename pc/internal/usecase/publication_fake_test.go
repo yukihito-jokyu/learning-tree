@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -233,6 +234,29 @@ func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
 	return ids, nil
 }
 
+// ListOpenByVideos は、videoIDs の動画の待ち・作成中・取り消し中・失敗の依頼を、待ちの並びの順で返す。
+func (r *fakePublishRequests) ListOpenByVideos(_ context.Context, videoIDs []video.ID) ([]*request.Request, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	var open []*request.Request
+
+	for _, rr := range r.requests {
+		s := rr.request.State()
+		if (s.IsActive() || s == request.StateFailed) && slices.Contains(videoIDs, rr.request.VideoID()) {
+			open = append(open, rr.request)
+		}
+	}
+
+	slices.SortFunc(open, func(a, b *request.Request) int { return cmp.Compare(a.QueuePosition(), b.QueuePosition()) })
+
+	return open, nil
+}
+
 // fakePublicMapClient は、取り次ぎ役の公開の情報のつなぎの手書きの差し替え。
 type fakePublicMapClient struct {
 	mu      sync.Mutex
@@ -340,6 +364,14 @@ type fakePublicationNotifier struct {
 	changed []string
 	notices []string // Notice の文
 	causes  []error  // Notice のもとになった誤り
+	queues  int      // QueueChanged を呼んだ回数
+}
+
+func (n *fakePublicationNotifier) QueueChanged(context.Context, string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.queues++
 }
 
 func (n *fakePublicationNotifier) Notice(_ context.Context, message string, cause error) {
@@ -355,6 +387,13 @@ func (n *fakePublicationNotifier) PublicationChanged(_ context.Context, projectI
 	defer n.mu.Unlock()
 
 	n.changed = append(n.changed, projectID)
+}
+
+func (n *fakePublicationNotifier) queueChangedCount() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return n.queues
 }
 
 var testRelayCredential = relaycredential.Reconstruct(

@@ -105,7 +105,8 @@ func (c *Cleanup) cleanGroup(ctx context.Context, group video.DeleteGroupID, cut
 	}
 
 	// 公開の処理役と削除と同じ次の revision を取り合わないよう、順番の中で置き直す
-	if err := c.records.Publishing.Maps.Turn.Exclusive(func() error { return c.unpublish(ctx, p, videos) }); err != nil {
+	err = c.records.Publishing.Maps.Turn.Exclusive(func() error { return c.unpublish(ctx, p, videos) })
+	if err != nil {
 		return fmt.Errorf("unpublish delete group %s: %w", group, err)
 	}
 

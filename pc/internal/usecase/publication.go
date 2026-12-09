@@ -276,8 +276,8 @@ func (uc *PublicationUsecase) checkRoots(ctx context.Context, id project.ID, in 
 	return nil
 }
 
-// enqueueUploads は、載せる動画のうち、今の内容の版を限定公開で上げておらず、続きの依頼も無い動画に、YouTube に上げる依頼を
-// 作成キューの最後に足し、足した本数を返す。
+// enqueueUploads は、載せる動画のうち、続きの依頼が無い動画に、YouTube に上げる依頼か設定を変える依頼を作成キューの最後に足し、
+// 足した本数を返す（公開の設計の「公開する・反映する・公開をやめる」の3・7）。
 func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publication.Publication) (int, error) {
 	videos, err := uc.records.Videos.ListByProject(ctx, pub.ProjectID())
 	if err != nil {
@@ -297,9 +297,9 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 		return 0, fmt.Errorf("adopt open youtube uploads: %w", err)
 	}
 
-	uploads, err := uc.records.Uploads.ListCurrentByProject(ctx, pub.ProjectID())
+	plan, err := uc.youtubePlan(ctx, pub.ProjectID(), targetIDs)
 	if err != nil {
-		return 0, fmt.Errorf("list youtube uploads: %w", err)
+		return 0, err
 	}
 
 	position, err := uc.records.Requests.MaxQueuePosition(ctx)
@@ -310,27 +310,50 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 	count := 0
 
 	for _, v := range targets {
-		if slices.Contains(adopted, v.ID()) || slices.ContainsFunc(uploads, func(u *youtubeupload.YouTubeUpload) bool {
-			return u.Embeddable(v)
-		}) {
+		if slices.Contains(adopted, v.ID()) {
 			continue
 		}
 
-		position++
-
-		r, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: v, QueuePosition: position}, uc.now())
+		r, ok, err := plan.request(v, position+1, uc.now())
 		if err != nil {
 			return 0, err
 		}
 
-		if err := uc.records.Requests.CreateInRun(ctx, r, pub.RunID()); err != nil {
-			return 0, fmt.Errorf("create youtube upload request: %w", err)
+		if !ok {
+			continue
 		}
 
+		if err := uc.records.Requests.CreateInRun(ctx, r, pub.RunID()); err != nil {
+			return 0, fmt.Errorf("create youtube request: %w", err)
+		}
+
+		position++
 		count++
 	}
 
 	return count, nil
+}
+
+// youtubePlan は、載せる動画 targetIDs に入れる依頼を決めるのに使う記録を読む。
+func (uc *PublicationUsecase) youtubePlan(
+	ctx context.Context, id project.ID, targetIDs []video.ID,
+) (youtubePlan, error) {
+	uploads, err := uc.records.Uploads.ListCurrentByProject(ctx, id)
+	if err != nil {
+		return youtubePlan{}, fmt.Errorf("list youtube uploads: %w", err)
+	}
+
+	published, err := uc.records.Publications.ListPublishedVideos(ctx, id)
+	if err != nil {
+		return youtubePlan{}, fmt.Errorf("list published videos: %w", err)
+	}
+
+	open, err := uc.records.Requests.ListOpenByVideos(ctx, targetIDs)
+	if err != nil {
+		return youtubePlan{}, fmt.Errorf("list open requests: %w", err)
+	}
+
+	return youtubePlan{uploads: uploads, published: published, open: open}, nil
 }
 
 // output は、プロジェクト proj の公開 pub（まだ無ければ nil）を画面に出す形にする。cred は取り次ぎ役の資格情報で、無ければ nil。
@@ -426,4 +449,63 @@ func pendingCount(targets []*video.Video, published []publication.PublishedVideo
 // pageURLOf は、取り次ぎ役の資格情報 cred と slug から公開ページの住所を作る。
 func pageURLOf(cred *relaycredential.Credential, slug publication.Slug) string {
 	return cred.RelayURL() + slug.PagePath()
+}
+
+// youtubePlan は、載せる動画ごとに入れる YouTube の依頼を決めるのに使う記録。uploads はプロジェクトの動画ごとの今のアップロード、
+// published は最後に反映した動画の一覧、open は載せる動画の待ち・作成中・取り消し中・失敗の依頼。
+type youtubePlan struct {
+	uploads   []*youtubeupload.YouTubeUpload
+	published []publication.PublishedVideo
+	open      []*request.Request
+}
+
+// request は、動画 v に入れる依頼を、待ちの並び position で作る。今の内容の版のアップロードが無ければ YouTube に上げる依頼を、
+// あれば change が決める設定を変える依頼を作る。入れなくてよければ ok を false にする。
+func (p youtubePlan) request(v *video.Video, position int64, now time.Time) (*request.Request, bool, error) {
+	i := slices.IndexFunc(p.uploads, func(u *youtubeupload.YouTubeUpload) bool {
+		return u.VideoID() == v.ID() && u.Current() && u.ContentRevision() == v.ContentRevision()
+	})
+	if i < 0 {
+		r, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: v, QueuePosition: position}, now)
+
+		return r, err == nil, err
+	}
+
+	change, ok := p.change(v, p.uploads[i])
+	if !ok {
+		return nil, false, nil
+	}
+
+	r, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
+		ProjectID: v.ProjectID(), VideoID: v.ID(), Change: change, QueuePosition: position,
+	}, now)
+
+	return r, err == nil, err
+}
+
+// change は、今の内容の版を上げ済みの動画 v（アップロード u）に送る設定の変更を決める。
+//   - 非公開（公開をやめた後など）か、非公開にする依頼が待っている（範囲から外して反映し、その依頼が動く前に範囲に戻した）なら、
+//     上げ直さずに限定公開に戻す（確かめ方 C022）。公開をやめると最後に反映した一覧が消え、その間に変えた題が分からないので、
+//     今の題もそろえる（作業役の案（人の確認待ち、#86））。待っている非公開にする依頼より後に並ぶので、その後で戻る。
+//   - 限定公開で、最後に反映した題と今の題が違えば、題だけを変える（公開の設計の7）。
+func (p youtubePlan) change(v *video.Video, u *youtubeupload.YouTubeUpload) (request.YouTubeChange, bool) {
+	hiding := slices.ContainsFunc(p.open, func(r *request.Request) bool {
+		c := r.YouTubeChange()
+
+		return r.Kind() == request.KindYouTubeUpdate && c.YouTubeVideoID == u.ID() && c.Hides()
+	})
+	if u.Privacy() != youtubeupload.PrivacyUnlisted || hiding {
+		return request.YouTubeChange{
+			YouTubeVideoID: u.ID(), Privacy: youtubeupload.PrivacyUnlisted, Title: v.Title(),
+		}, true
+	}
+
+	retitled := slices.ContainsFunc(p.published, func(pv publication.PublishedVideo) bool {
+		return pv.VideoID == v.ID() && pv.YouTubeVideoID == u.ID() && pv.Title != v.Title()
+	})
+	if retitled {
+		return request.YouTubeChange{YouTubeVideoID: u.ID(), Title: v.Title()}, true
+	}
+
+	return request.YouTubeChange{}, false
 }
