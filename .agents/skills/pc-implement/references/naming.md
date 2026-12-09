@@ -148,6 +148,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | PCアプリで再生した範囲 | `watched_ranges` | `watched_range` | pc |
 | YouTube のアカウント（設計書の os_credentials の `youtube_client` と `youtube`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `youtube_account` | pc |
 | 取り次ぎ役への接続の資格情報（設計書の os_credentials の `relay` と `relay_next`。人が決めた（2026-12-09、PR #241 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `relay_credential` | pc |
+| 取り次ぎ役が作ったつなぎ込みのコード（設計書の「つなぎ込みのコードを作る」の issued。コードと期限は取り次ぎ役の表 relay_pairing_codes が持ち、PC は示すために受けるだけ。作業役の案（人の確認待ち、#74）） | なし（PC は保存しない） | `pairing_code` | pc |
 
 ### 2.2 機能
 
@@ -223,6 +224,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 記録を読み取る（`op=fix_content`。完了の動画の場面ごとの文字とナレーションの文と内容の版。`op=map` の `List` と分けるため `ListFixContent` にした。人が決めた（2026-12-08、PR #220 の質問で答えた）） | `video` | `ListFixContent` | —（`videoFixContentQueryOptions` で読む） |
 | 手直しを保存する（画面で直す）（動詞は 1.3 の「直す・保存する（中身を書き換える）」。人が決めた（2026-12-08、PR #220 の質問で答えた）） | `video` | `Update` | `useUpdateVideoMutation` |
 | 起動時に、画面での手直しの保存の途中で止まった動画の置き換えを終える（設計書の回復の「画面での手直しの保存で…」。動詞は 1.3 の「（起動時に）片付ける」。人が決めた（2026-12-08、PR #220 の質問で答えた）） | `video` | `VideoUsecase.Recover` | — |
+| つなぎ込みのコードを作る（動詞は 1.3 の「作る」。取り次ぎ役への1通は設計書の `issue_code` のまま。port は `PairingCodeClient.IssueCode`、答えは `PairingCodeOutput`・`PairingCodeResponse`。作業役の案（人の確認待ち、#74）） | `pairing_code` | `Create` | `useCreatePairingCodeMutation` |
 
 ### 2.3 画面
 
