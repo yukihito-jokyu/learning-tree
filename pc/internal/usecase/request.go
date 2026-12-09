@@ -20,6 +20,8 @@ import (
 // ParentVideoID・CutTimeMs・Term は derive だけ、VideoID・Instruction は instruct_fix だけで使い、ほかの kind では見ない。
 // CutTimeMs は nil なら切り出し点が無いとして断る。
 // Agent は nil なら設定の既定にする。Model は nil なら「指定しない」にする。
+// DeviceID・ClientRequestID は、スマホから「スマホの操作を取り次ぐ」で頼んだときだけ入れ、PC の画面からは空にする。
+// スマホからは Model を送らず、PC の設定のそのAIの既定にする。
 type CreateRequestInput struct {
 	Kind          string
 	ProjectID     string
@@ -33,12 +35,20 @@ type CreateRequestInput struct {
 	Instruction   string
 	Agent         *string
 	Model         *string
+	// DeviceID は取り次ぎ役が付けたスマホの ID、ClientRequestID はスマホが作った依頼の UUID
+	DeviceID        string
+	ClientRequestID string
+
+	// source は、Create が DeviceID・ClientRequestID から決めた頼み手。依頼を作るときに使う
+	source request.Source
 }
 
-// CreateRequestOutput は、作った依頼と動画の ID。
+// CreateRequestOutput は、作った依頼と動画の ID。Duplicate は、同じスマホが同じ client_request_id で前に頼んだ依頼を
+// 返し、新しく作らなかったこと（設計書の「作成キューに入れる依頼を作る」の duplicate）。
 type CreateRequestOutput struct {
 	RequestID string
 	VideoID   string
+	Duplicate bool
 }
 
 // RequestOutput は、作成キューの一覧の1件（設計書の「記録を読み取る」の op=queue の依頼）。
@@ -134,6 +144,8 @@ type RetryRequestOutput struct {
 // RequestUsecase は作成の依頼の操作。
 type RequestUsecase struct {
 	requests  RequestRepository
+	sources   RequestSourceReader
+	agents    AgentStateReader
 	open      OpenRequestReader
 	videos    VideoRepository
 	projects  ProjectRepository
@@ -163,6 +175,8 @@ type RequestClients struct {
 	Folders FolderClient
 	// Models は、頼むときに、選んだモデルが作成の AI の今の一覧にあるかを確かめるのに読む。
 	Models AgentModelReader
+	// Agents は、スマホから頼むときに、判定に使う作成の AI とつながっているかを読む。
+	Agents AgentStateReader
 	// Cues は、派生を頼むときに、切り出し元の字幕を読む。
 	Cues DeckCueReader
 	// Files は、指示での手直しを頼むときに、対象の動画の完了していない依頼の写しが残っていないかを読む。
@@ -173,6 +187,8 @@ type RequestClients struct {
 // 依頼を作るときは、動画・プロジェクト・テンプレート・設定の記録も使うので、引数を1つにまとめる。
 type RequestRecords struct {
 	Requests RequestRepository
+	// Sources は、スマホから頼むときに、同じスマホの同じ client_request_id の依頼を探す。
+	Sources RequestSourceReader
 	// Open は、指示での手直しを頼むときに、対象の動画の進行中の依頼を読む。
 	Open      OpenRequestReader
 	Videos    VideoRepository
@@ -190,6 +206,7 @@ func NewRequestUsecase(
 ) *RequestUsecase {
 	return &RequestUsecase{
 		requests:  records.Requests,
+		sources:   records.Sources,
 		open:      records.Open,
 		videos:    records.Videos,
 		projects:  records.Projects,
@@ -198,6 +215,7 @@ func NewRequestUsecase(
 		tx:        tx,
 		notifier:  notifier,
 		waker:     clients.Waker,
+		agents:    clients.Agents,
 		progress:  clients.Progress,
 		canceler:  clients.Canceler,
 		folders:   clients.Folders,
@@ -211,6 +229,10 @@ func NewRequestUsecase(
 // Create は、依頼を作って作成キューに入れる（設計書の「作成キューに入れる依頼を作る」）。kind ごとに作り方を分ける。
 // 作った後は、どの kind でも、確定の後に作成キューとマップが変わったことを知らせ、処理役を起こす。
 // スマホから頼んだときも PC の画面が取り直せるようにするため。
+// スマホから頼んだとき（DeviceID がある）は、先に同じスマホの同じ client_request_id の依頼を探し、あればそれを返して作らない。
+// 続けて判定に使う作成の AI とつながっているかを確かめ、つながっていなければ ErrAgentOffline を返す（設計書の「スマホの操作を
+// 取り次ぐ」の検査順で、AI の接続は境界の検査より先）。重複を AI の接続より先に見るのは、答えを受け取れなかったスマホの送り直しを、
+// その間に AI が切れても前の依頼で答えるため（作業役の案（人の確認待ち、#77））。
 func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*CreateRequestOutput, error) {
 	kind, err := request.ParseKind(in.Kind)
 	if err != nil {
@@ -220,6 +242,19 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 	projectID, err := project.ParseID(in.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+
+	if in.DeviceID != "" {
+		duplicate, phoneIn, phoneErr := uc.preparePhone(ctx, in)
+		if phoneErr != nil {
+			return nil, phoneErr
+		}
+
+		if duplicate != nil {
+			return duplicate, nil
+		}
+
+		in = phoneIn
 	}
 
 	var out *CreateRequestOutput
@@ -235,6 +270,11 @@ func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*C
 
 	if err != nil {
 		return nil, err
+	}
+
+	// トランザクションの中で同じ組の依頼が見つかったときは、何も足していないので知らせない
+	if out.Duplicate {
+		return out, nil
 	}
 
 	uc.notifier.QueueChanged(ctx, out.RequestID)
@@ -496,6 +536,72 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 	uc.waker.Wake()
 
 	return &RetryRequestOutput{QueuePosition: position}, nil
+}
+
+// preparePhone は、スマホからの依頼の頼み手を決め、同じ組の依頼があればそれを返す（duplicate）。無ければ、判定に使う作成の AI
+// （頼んだ AI か設定の既定）とつながっているかを確かめ、AI とモデルを決めた入力を返す。モデルはスマホから受けず、PC の設定の
+// そのAIの既定にし（無いか空なら指定しない）、PC の画面から送った値と同じ決まりで照らす（設計書の「作成キューに入れる依頼を作る」の
+// model）。
+func (uc *RequestUsecase) preparePhone(
+	ctx context.Context,
+	in CreateRequestInput,
+) (*CreateRequestOutput, CreateRequestInput, error) {
+	source, err := request.NewPhoneSource(in.DeviceID, in.ClientRequestID)
+	if err != nil {
+		return nil, in, err
+	}
+
+	duplicate, found, err := uc.findDuplicate(ctx, source)
+	if err != nil {
+		return nil, in, err
+	}
+
+	if found {
+		return &duplicate, in, nil
+	}
+
+	if in.Model != nil {
+		return nil, in, request.ErrInvalidModel
+	}
+
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return nil, in, fmt.Errorf("list app settings: %w", err)
+	}
+
+	agent, err := request.ResolveAgent(in.Agent, findSetting(settings, appsetting.KeyDefaultAgent))
+	if err != nil {
+		return nil, in, err
+	}
+
+	if !uc.agents.Connected(agentconnection.Agent(agent)) {
+		return nil, in, ErrAgentOffline
+	}
+
+	chosen := string(agent)
+	in.Agent = &chosen
+
+	if model := findSetting(settings, appsetting.DefaultModelKey(chosen)); model != "" {
+		in.Model = &model
+	}
+
+	in.source = source
+
+	return nil, in, nil
+}
+
+// findDuplicate は、source のスマホが同じ client_request_id で頼んだ依頼があれば、その依頼と動画の ID と true を返す。
+func (uc *RequestUsecase) findDuplicate(ctx context.Context, source request.Source) (CreateRequestOutput, bool, error) {
+	r, err := uc.sources.FindBySource(ctx, source)
+	if errors.Is(err, request.ErrNotFound) {
+		return CreateRequestOutput{}, false, nil
+	}
+
+	if err != nil {
+		return CreateRequestOutput{}, false, fmt.Errorf("find request by source: %w", err)
+	}
+
+	return CreateRequestOutput{RequestID: r.ID().String(), VideoID: r.VideoID().String(), Duplicate: true}, true, nil
 }
 
 // checkParentKept は、対象の動画が要る種類の依頼の対象の動画と、派生の作成ならその切り出し元が、残っているかを確かめる。
@@ -791,6 +897,7 @@ func (uc *RequestUsecase) newRootCreate(
 		Agent:         agent,
 		Model:         model,
 		QueuePosition: maxPosition + 1,
+		Source:        in.source,
 	}, now)
 	if err != nil {
 		return nil, nil, err
@@ -883,43 +990,64 @@ func (uc *RequestUsecase) createRoot(
 		return nil, err
 	}
 
-	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+	return uc.saveCreated(ctx, in.source, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		return uc.newRootCreate(ctx, projectID, templateID, in)
 	})
 }
 
 // saveCreated は、1つのトランザクションの中で、build で作成中の動画と待ちの依頼を作って足す。
 // 指示での手直しは動画を作らないので、build は動画に nil を返し、答えの動画の ID は依頼の対象の動画にする。
+// スマホからの依頼は、トランザクションの中でも同じ組の依頼を探し、あれば足さずにそれを返す（前に探した後に、並んで届いた
+// 送り直しが先に足したとき。一意の制約に当てて誤りにしないため）。
 func (uc *RequestUsecase) saveCreated(
 	ctx context.Context,
+	source request.Source,
 	build func(ctx context.Context) (*request.Request, *video.Video, error),
 ) (*CreateRequestOutput, error) {
 	var out CreateRequestOutput
 
 	err := uc.tx.Do(ctx, func(ctx context.Context) error {
-		r, v, txErr := build(ctx)
-		if txErr != nil {
-			return txErr
-		}
+		if source.Origin() == request.OriginPhone {
+			duplicate, found, findErr := uc.findDuplicate(ctx, source)
+			if findErr != nil || found {
+				out = duplicate
 
-		// 指示での手直しは動画を作らない（v は nil。完了の動画を直す）
-		if v != nil {
-			if txErr = uc.videos.Create(ctx, v); txErr != nil {
-				return fmt.Errorf("create video: %w", txErr)
+				return findErr
 			}
 		}
 
-		if txErr = uc.requests.Create(ctx, r); txErr != nil {
-			return fmt.Errorf("create request: %w", txErr)
-		}
+		created, txErr := uc.insertCreated(ctx, build)
+		out = created
 
-		out = CreateRequestOutput{RequestID: r.ID().String(), VideoID: r.VideoID().String()}
-
-		return nil
+		return txErr
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	return &out, nil
+}
+
+// insertCreated は、build で作った作成中の動画と待ちの依頼を足し、その ID を返す。トランザクションの中で呼ぶ。
+func (uc *RequestUsecase) insertCreated(
+	ctx context.Context,
+	build func(ctx context.Context) (*request.Request, *video.Video, error),
+) (CreateRequestOutput, error) {
+	r, v, err := build(ctx)
+	if err != nil {
+		return CreateRequestOutput{}, err
+	}
+
+	// 指示での手直しは動画を作らない（v は nil。完了の動画を直す）
+	if v != nil {
+		if err = uc.videos.Create(ctx, v); err != nil {
+			return CreateRequestOutput{}, fmt.Errorf("create video: %w", err)
+		}
+	}
+
+	if err = uc.requests.Create(ctx, r); err != nil {
+		return CreateRequestOutput{}, fmt.Errorf("create request: %w", err)
+	}
+
+	return CreateRequestOutput{RequestID: r.ID().String(), VideoID: r.VideoID().String()}, nil
 }

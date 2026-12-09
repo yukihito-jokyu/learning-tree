@@ -67,7 +67,7 @@ func (uc *RequestUsecase) createDerive(
 		return nil, err
 	}
 
-	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+	return uc.saveCreated(ctx, in.source, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		return uc.newDeriveCreate(ctx, target, templateID, cues, in)
 	})
 }
@@ -211,6 +211,7 @@ func (uc *RequestUsecase) newDeriveCreate(
 		Agent:          agent,
 		Model:          model,
 		QueuePosition:  maxPosition + 1,
+		Source:         in.source,
 	}, now)
 	if err != nil {
 		return nil, nil, err

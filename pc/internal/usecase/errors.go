@@ -31,6 +31,10 @@ var ErrRequestCanceled = errors.New("usecase: request canceled")
 // 切り出し元が削除済みか無いことも表す（設計書の「削除した動画を元に戻す」の PARENT_DELETED）。
 var ErrParentDeleted = errors.New("usecase: parent deleted")
 
+// ErrAgentOffline は、スマホからの作成の依頼で、判定に使う作成の AI とつながっていないことを表す
+// （設計書の「スマホの操作を取り次ぐ」の AGENT_OFFLINE。PC の画面からの依頼は、つながっていなくても待ちに入れる）。
+var ErrAgentOffline = errors.New("usecase: agent offline")
+
 // ErrCycle は、派生の新しい切り出し元が、その派生自身か子孫であることを表す（設計書の「切り出し元を付け替える」の CYCLE）。
 var ErrCycle = errors.New("usecase: cycle")
 
@@ -250,6 +254,7 @@ var errorCodes = []struct {
 	{err: request.ErrInvalidInstruction, code: "REQUEST_INVALID_INSTRUCTION"},
 	{err: request.ErrInvalidFormats, code: "REQUEST_INVALID_FORMATS"},
 	{err: request.ErrNotFound, code: "REQUEST_NOT_FOUND"},
+	{err: request.ErrInvalidClientRequestID, code: "REQUEST_INVALID_CLIENT_REQUEST_ID"},
 	{err: video.ErrInvalidVideoID, code: "VIDEO_INVALID_VIDEO_ID"},
 	{err: video.ErrInvalidTitle, code: "VIDEO_INVALID_TITLE"},
 	{err: video.ErrNotFound, code: "VIDEO_NOT_FOUND"},
@@ -282,6 +287,7 @@ var errorCodes = []struct {
 	{err: template.ErrTemplateIsDefault, code: "TEMPLATE_IS_DEFAULT"},
 	{err: ErrRevisionConflict, code: "REVISION_CONFLICT"},
 	{err: ErrParentDeleted, code: "PARENT_DELETED"},
+	{err: ErrAgentOffline, code: "AGENT_OFFLINE"},
 	{err: ErrCycle, code: "CYCLE"},
 	{err: publication.ErrInvalidScope, code: "PUBLICATION_INVALID_SCOPE"},
 	{err: publication.ErrInvalidViewer, code: "PUBLICATION_INVALID_VIEWER"},

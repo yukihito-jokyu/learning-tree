@@ -58,7 +58,7 @@ func (uc *RequestUsecase) createInstructFix(
 		return nil, err
 	}
 
-	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+	return uc.saveCreated(ctx, in.source, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		r, buildErr := uc.newInstructFix(ctx, projectID, videoID, in)
 
 		return r, nil, buildErr
@@ -100,6 +100,7 @@ func (uc *RequestUsecase) newInstructFix(
 		Agent:         agent,
 		Model:         model,
 		QueuePosition: maxPosition + 1,
+		Source:        in.source,
 	}, uc.now())
 }
 

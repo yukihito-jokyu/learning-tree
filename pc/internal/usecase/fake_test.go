@@ -1633,6 +1633,30 @@ type fakeRequestRepository struct {
 	stateErr error
 	// savedStates は UpdateState で書いた状態と版。依頼の ID ごとに最後に書いたもの
 	savedStates map[request.ID]savedState
+	// raceOnFindBySource を設定すると、初めの FindBySource の後にこの依頼を足す（確かめの後に同じ組の依頼が足される競合）
+	raceOnFindBySource *request.Request
+}
+
+// FindBySource は、requests のうち、同じスマホの同じ client_request_id の依頼を返す。
+func (r *fakeRequestRepository) FindBySource(_ context.Context, source request.Source) (*request.Request, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	defer func() {
+		if r.raceOnFindBySource != nil {
+			r.requests = append(r.requests, r.raceOnFindBySource)
+			r.raceOnFindBySource = nil
+		}
+	}()
+
+	for _, req := range r.requests {
+		if req.Source() == source {
+			return req, nil
+		}
+	}
+
+	return nil, request.ErrNotFound
 }
 
 // savedState は、UpdateState で書いた状態と版と待ちの並びと、トランザクションの中で書いたか。
@@ -2673,6 +2697,11 @@ func (r *fakeCollapsedBranchRepository) Remove(ctx context.Context, b *collapsed
 
 	return nil
 }
+
+// fakeAgentStates は、作成の AI ごとに、つながっているかを決める。無い AI はつながっていない。
+type fakeAgentStates map[agentconnection.Agent]bool
+
+func (s fakeAgentStates) Connected(agent agentconnection.Agent) bool { return s[agent] }
 
 // fakeAgentModelReader は、作成の AI ごとの今のモデルの一覧の値を決める。表示名は値と同じにする。
 type fakeAgentModelReader map[agentconnection.Agent][]string
