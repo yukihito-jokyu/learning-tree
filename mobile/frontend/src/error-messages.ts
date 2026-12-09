@@ -27,6 +27,31 @@ const messages: Record<string, ErrorText> = {
     title: "このアプリの版では、PCとつなげません。",
     description: "アプリを新しい版にしてからお試しください。",
   },
+  // つないでいないのに PC の記録を読もうとした。文は作業役の案（人の確認待ち、#78）
+  DEVICE_NOT_PAIRED: {
+    title: "PCとつないでいません。",
+    description: "設定で、PCに出るコードを入れてつないでください。",
+  },
+  // PC からこのスマホを外した。文は作業役の案（人の確認待ち、#78）
+  UNAUTHORIZED: {
+    title: "このスマホはPCから外されています。",
+    description: "設定で、PCに出るコードを入れてつなぎ直してください。",
+  },
+  // 題は デザインの帯の「PCとつながっていません」、説明は ui.md の「設定からつなぐ方法を示す」に合わせた作業役の案（人の確認待ち、#78）
+  PC_OFFLINE: {
+    title: "PCとつながっていません。",
+    description: "PCでアプリを起動し、設定で取り次ぎ役とつながっていることを確かめてください。",
+  },
+  // 待ち時間を過ぎた。読取りは何度送ってもよいので、読み直しを勧める。文は作業役の案（人の確認待ち、#78）
+  RESULT_UNKNOWN: {
+    title: "PCから答えが届きませんでした。",
+    description: "しばらくしてからもう一度読み込んでください。",
+  },
+  // PC の画面と同じ文
+  PROJECT_NOT_FOUND: {
+    title: "プロジェクトが見つかりませんでした。",
+    description: "プロジェクトの一覧から選び直してください。",
+  },
 };
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
