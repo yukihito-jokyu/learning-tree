@@ -97,6 +97,35 @@ func TestCredentialStore_DeleteRelayNext(t *testing.T) {
 	}
 }
 
+func TestCredentialStore_PromoteRelayNext(t *testing.T) {
+	t.Parallel()
+
+	mockMu.Lock()
+	defer mockMu.Unlock()
+
+	store := newSeededStore(
+		t,
+		"promote",
+		accountRelay,
+		`{"relay_url":"https://a.example.com","pc_id":"id","pc_key":"old"}`,
+	)
+	next := relaycredential.Reconstruct("https://a.example.com", "id", "new")
+	mustDo(t, store.SaveRelayNext(t.Context(), next))
+	mustDo(t, store.PromoteRelayNext(t.Context(), next))
+
+	got, err := store.FindRelay(t.Context())
+	if err != nil || *got != *next {
+		t.Errorf("FindRelay = %+v, %v, want %+v", got, err, *next)
+	}
+
+	if _, err := store.FindRelayNext(t.Context()); !errors.Is(err, relaycredential.ErrNotFound) {
+		t.Errorf("FindRelayNext err = %v, want ErrNotFound", err)
+	}
+
+	// relay_next が無くても成功する
+	mustDo(t, store.PromoteRelayNext(t.Context(), next))
+}
+
 // saveRelayNext は、cred が nil でなければ relay_next に書き、relay_next に書いても relay は変わらないことを確かめる。
 func saveRelayNext(t *testing.T, store *CredentialStore, cred *relaycredential.Credential) {
 	t.Helper()

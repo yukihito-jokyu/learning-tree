@@ -18,6 +18,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
@@ -3082,4 +3083,94 @@ func (c *fakeWranglerClient) Deploy(_ context.Context, d WranglerDeployment) (st
 	}
 
 	return c.versionID, nil
+}
+
+// fakeRelayCredentials は、資格情報の保管の relay と relay_next。nil なら無い。err があれば読むときに返す。
+// PromoteRelayNext は、移した資格情報を promoted に残し、relay を置き換えて relay_next を消す。
+type fakeRelayCredentials struct {
+	current  *relaycredential.Credential
+	next     *relaycredential.Credential
+	err      error
+	promoted []*relaycredential.Credential
+}
+
+func (f *fakeRelayCredentials) FindRelay(context.Context) (*relaycredential.Credential, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	if f.current == nil {
+		return nil, relaycredential.ErrNotFound
+	}
+
+	return f.current, nil
+}
+
+func (f *fakeRelayCredentials) FindRelayNext(context.Context) (*relaycredential.Credential, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	if f.next == nil {
+		return nil, relaycredential.ErrNotFound
+	}
+
+	return f.next, nil
+}
+
+func (f *fakeRelayCredentials) PromoteRelayNext(_ context.Context, cred *relaycredential.Credential) error {
+	f.promoted = append(f.promoted, cred)
+	f.current = cred
+	f.next = nil
+
+	return nil
+}
+
+// fakeRelayStep は、Connect の1回の結果。reason が空でなければ、その理由の ConnectError でつなげなかったことにする。
+// 空なら、つながったあと ended の理由で終わったことにする。
+type fakeRelayStep struct {
+	reason relayconnection.Reason
+	ended  relayconnection.Reason
+}
+
+// fakeRelayClient は、steps を順に返し、つないだ住所と鍵を「<住所> <鍵>」の形で dialed に残す。
+// steps を使い切ったら stop を呼んで止め、つなげなかったことにする。
+type fakeRelayClient struct {
+	steps  []fakeRelayStep
+	dialed []string
+	stop   context.CancelFunc
+}
+
+func (f *fakeRelayClient) Connect(
+	_ context.Context,
+	cred *relaycredential.Credential,
+) (<-chan relayconnection.Reason, error) {
+	f.dialed = append(f.dialed, cred.RelayURL()+" "+cred.PCKey())
+
+	if len(f.steps) == 0 {
+		f.stop()
+
+		return nil, errors.New("stopped")
+	}
+
+	step := f.steps[0]
+	f.steps = f.steps[1:]
+
+	if step.reason != relayconnection.ReasonNone {
+		return nil, &relayconnection.ConnectError{Reason: step.reason}
+	}
+
+	ended := make(chan relayconnection.Reason, 1)
+	ended <- step.ended
+
+	return ended, nil
+}
+
+// fakeRelayNotifier は、知らせた取り次ぎ役とのつながりの状態を順に残す。
+type fakeRelayNotifier struct {
+	states []string
+}
+
+func (n *fakeRelayNotifier) RelayConnectionChanged(_ context.Context, state string) {
+	n.states = append(n.states, state)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/requestlog"
@@ -756,6 +757,31 @@ type RelayCredentialStore interface {
 	SaveRelayNext(ctx context.Context, cred *relaycredential.Credential) error
 	// DeleteRelayNext は relay_next を消す。無くても成功とする。
 	DeleteRelayNext(ctx context.Context) error
+}
+
+// RelayConnectionCredentials は、取り次ぎ役につなぐときに読む資格情報の保管（表 os_credentials）の relay と relay_next。
+type RelayConnectionCredentials interface {
+	// FindRelay は relay を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelay(ctx context.Context) (*relaycredential.Credential, error)
+	// FindRelayNext は relay_next を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelayNext(ctx context.Context) (*relaycredential.Credential, error)
+	// PromoteRelayNext は、relay_next を relay へ移して relay_next を消す（新しい鍵で hello_ok を受けたとき）。
+	PromoteRelayNext(ctx context.Context, cred *relaycredential.Credential) error
+}
+
+// RelayClient は、取り次ぎ役との常時の接続（設計書の「取り次ぎ役との常時の接続（PC）」）。
+type RelayClient interface {
+	// Connect は、cred の住所の /pc/connect に cred の鍵でつなぎ、hello を送って hello_ok を待つ。
+	// つながったら、接続が終わると、終わった理由を1つ送るチャネルを返す（取り次ぎ役が 1012 で閉じたら ReasonReplaced、
+	// ほかは ReasonFailed、ctx を止めたら ReasonNone）。ctx を止めると接続を閉じる。
+	// つなげなかったときは、理由を持つ *relayconnection.ConnectError を返す。
+	Connect(ctx context.Context, cred *relaycredential.Credential) (<-chan relayconnection.Reason, error)
+}
+
+// RelayConnectionNotifier は、取り次ぎ役とのつながりが変わったことを画面へ知らせる（知らせ connection_changed）。
+type RelayConnectionNotifier interface {
+	// RelayConnectionChanged は、取り次ぎ役とのつながりが変わったことを知らせる。state は変わった後の状態。
+	RelayConnectionChanged(ctx context.Context, state string)
 }
 
 // WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。

@@ -212,6 +212,19 @@ func TestCredential_Equal(t *testing.T) {
 	}
 }
 
+// TestCredential_KeyHash は、PC の鍵の文字列の SHA-256 の16進を確かめる。取り次ぎ役のテスト（relay/vitest.config.ts の
+// PC_KEY_SHA256）と同じ値で、両側が同じ形でハッシュにすることを保つ。
+func TestCredential_KeyHash(t *testing.T) {
+	t.Parallel()
+
+	cred := relaycredential.Reconstruct("https://a.example.com", "id", strings.Repeat("0", 64))
+
+	const want = "60e05bd1b195af2f94112fa7197a5c88289058840ce7c6df9693756bc6250f55"
+	if got := cred.KeyHash(); got != want {
+		t.Errorf("KeyHash() = %s, want %s", got, want)
+	}
+}
+
 func checkValue(t *testing.T, name, got, want string, pattern *regexp.Regexp) {
 	t.Helper()
 

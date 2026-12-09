@@ -24,7 +24,10 @@ const (
 	keyPCKey    = "pc_key"
 )
 
-var _ usecase.RelayCredentialStore = (*CredentialStore)(nil)
+var (
+	_ usecase.RelayCredentialStore       = (*CredentialStore)(nil)
+	_ usecase.RelayConnectionCredentials = (*CredentialStore)(nil)
+)
 
 // FindRelay は relay を読む。無いか、形が違うか、項目が空なら relaycredential.ErrNotFound を返す。
 func (s *CredentialStore) FindRelay(_ context.Context) (*relaycredential.Credential, error) {
@@ -43,6 +46,20 @@ func (s *CredentialStore) SaveRelayNext(_ context.Context, cred *relaycredential
 		keyPCID:     cred.PCID(),
 		keyPCKey:    cred.PCKey(),
 	})
+}
+
+// PromoteRelayNext は、cred（relay_next から読んだもの）を relay に書き、relay_next を消す。relay_next が無くても成功とする。
+func (s *CredentialStore) PromoteRelayNext(ctx context.Context, cred *relaycredential.Credential) error {
+	err := s.write(accountRelay, map[string]string{
+		keyRelayURL: cred.RelayURL(),
+		keyPCID:     cred.PCID(),
+		keyPCKey:    cred.PCKey(),
+	})
+	if err != nil {
+		return err
+	}
+
+	return s.DeleteRelayNext(ctx)
 }
 
 // DeleteRelayNext は relay_next を消す。無くても成功とする。
