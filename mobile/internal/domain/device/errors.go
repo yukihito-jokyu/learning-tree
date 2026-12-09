@@ -8,6 +8,7 @@ var (
 	ErrInvalidDeviceID    = errors.New("device: invalid device id")
 	ErrInvalidDeviceToken = errors.New("device: invalid device token")
 	ErrNotPaired          = errors.New("device: not paired")
+	ErrUnauthorized       = errors.New("device: unauthorized")
 	ErrCodeInvalid        = errors.New("device: code invalid")
 	ErrDeviceLimit        = errors.New("device: device limit")
 )

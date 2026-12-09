@@ -27,6 +27,15 @@ func TestToAppError(t *testing.T) {
 			input:    fmt.Errorf("pair: %w: %w", device.ErrInvalidDeviceID, usecase.ErrRelayUnavailable),
 			wantCode: "RELAY_UNAVAILABLE",
 		},
+		{name: "つないでいない", input: fmt.Errorf("load device: %w", device.ErrNotPaired), wantCode: "DEVICE_NOT_PAIRED"},
+		{name: "鍵を断られた", input: fmt.Errorf("op: %w", device.ErrUnauthorized), wantCode: "UNAUTHORIZED"},
+		{name: "PC がつながっていない", input: fmt.Errorf("op: %w", usecase.ErrPCOffline), wantCode: "PC_OFFLINE"},
+		{name: "答えが分からない", input: fmt.Errorf("op: %w", usecase.ErrResultUnknown), wantCode: "RESULT_UNKNOWN"},
+		{
+			name:     "PC が断ったコードはそのまま",
+			input:    fmt.Errorf("list videos: %w", &usecase.RejectedError{Code: "PROJECT_NOT_FOUND"}),
+			wantCode: "PROJECT_NOT_FOUND",
+		},
 		{name: "表にないエラー（端末の保管が使えないなど）", input: errors.New("secure storage is not supported"), wantCode: "INTERNAL"},
 	}
 
