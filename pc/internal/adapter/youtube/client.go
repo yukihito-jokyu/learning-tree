@@ -48,6 +48,7 @@ type channelList struct {
 
 // channelItem は、channels.list の答えの1つのチャンネル。
 type channelItem struct {
+	ID      string         `json:"id"`
 	Snippet channelSnippet `json:"snippet"`
 }
 
@@ -101,8 +102,8 @@ func (*Client) ReadClientFile(_ context.Context, path string) (*youtubeaccount.C
 	return youtubeaccount.NewClient(id, secret)
 }
 
-// FindChannelTitle は、channels.list（mine=true）で許可したアカウントのチャンネルの名前を読む。
-func (c *Client) FindChannelTitle(ctx context.Context, accessToken string) (string, error) {
+// FindChannel は、channels.list（mine=true）で許可したアカウントのチャンネルの ID と名前を読む。
+func (c *Client) FindChannel(ctx context.Context, accessToken string) (*usecase.YouTubeChannel, error) {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
@@ -110,21 +111,21 @@ func (c *Client) FindChannelTitle(ctx context.Context, accessToken string) (stri
 		http.NoBody,
 	)
 	if err != nil {
-		return "", fmt.Errorf("new channels request: %w", err)
+		return nil, fmt.Errorf("new channels request: %w", err)
 	}
 
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 
 	var body channelList
 	if err := c.do(req, "channels.list", &body); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	if len(body.Items) == 0 {
-		return "", usecase.ErrYouTubeNoChannel
+		return nil, usecase.ErrYouTubeNoChannel
 	}
 
-	return body.Items[0].Snippet.Title, nil
+	return &usecase.YouTubeChannel{ID: body.Items[0].ID, Title: body.Items[0].Snippet.Title}, nil
 }
 
 // Revoke は、Google の取り消しの窓口に更新用の鍵を送る。鍵は URL に入れず、本文で送る（ログに URL が残っても鍵が出ないように）。

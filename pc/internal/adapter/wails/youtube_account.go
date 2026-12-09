@@ -10,7 +10,7 @@ import (
 type youTubeAccountUsecase interface {
 	Get(ctx context.Context) (*usecase.YouTubeAccountOutput, error)
 	SaveClient(ctx context.Context, in usecase.SaveClientYouTubeAccountInput) (*usecase.YouTubeAccountOutput, error)
-	Connect(ctx context.Context) (*usecase.YouTubeAccountOutput, error)
+	Connect(ctx context.Context) (*usecase.ConnectYouTubeAccountOutput, error)
 	Disconnect(ctx context.Context) (*usecase.DisconnectYouTubeAccountOutput, error)
 }
 
@@ -49,13 +49,18 @@ func (s *YouTubeAccountService) SaveClient(
 
 // Connect は、ブラウザーで学習者に許可を求め、許可を得たらつないだチャンネルを返す。画面が呼び出しを取り消すと
 // （ctx が止まると）YOUTUBE_CANCELED を返す。
-func (s *YouTubeAccountService) Connect(ctx context.Context) (*YouTubeAccountResponse, error) {
+func (s *YouTubeAccountService) Connect(ctx context.Context) (*ConnectYouTubeAccountResponse, error) {
 	out, err := s.uc.Connect(ctx)
 	if err != nil {
 		return nil, toAppError(ctx, err, fallbackInternal)
 	}
 
-	return newYouTubeAccountResponse(out), nil
+	return &ConnectYouTubeAccountResponse{
+		ClientSaved:          out.ClientSaved,
+		Connected:            out.Connected,
+		ChannelTitle:         out.ChannelTitle,
+		PreviousRevokeFailed: out.PreviousRevokeFailed,
+	}, nil
 }
 
 // Disconnect は、Google に鍵の取り消しを送ってから、手元の鍵を消す。送れたかを revoked で返す。

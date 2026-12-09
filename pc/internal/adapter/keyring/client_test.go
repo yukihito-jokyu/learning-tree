@@ -49,6 +49,12 @@ func TestCredentialStore_YouTubeClient(t *testing.T) {
 			stored:  `{"client_id":"id"}`,
 			wantErr: youtubeaccount.ErrClientMissing,
 		},
+		{
+			name:       "置いた値は検査し直さずに復元する",
+			stored:     `{"client_id":" id ","client_secret":"secret"}`,
+			wantID:     " id ",
+			wantSecret: "secret",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,27 +93,30 @@ func TestCredentialStore_YouTubeAccount(t *testing.T) {
 		save      *youtubeaccount.Account
 		delete    bool
 		wantToken string
+		wantID    string
 		wantTitle string
 		wantErr   error
 	}{
 		{name: "置いていなければ ErrNotFound", wantErr: youtubeaccount.ErrNotFound},
 		{
-			name:      "置いた鍵とチャンネルの名前を読める",
-			save:      youtubeaccount.Reconstruct("refresh", "学習チャンネル"),
+			name:      "置いた鍵とチャンネルの ID と名前を読める",
+			save:      youtubeaccount.Reconstruct("refresh", "UC1", "学習チャンネル"),
 			wantToken: "refresh",
+			wantID:    "UC1",
 			wantTitle: "学習チャンネル",
 		},
 		{
 			name:      "設計書の形の JSON を読める",
-			stored:    `{"refresh_token":"refresh","channel_title":"学習"}`,
+			stored:    `{"refresh_token":"refresh","channel_id":"UC1","channel_title":"学習"}`,
 			wantToken: "refresh",
+			wantID:    "UC1",
 			wantTitle: "学習",
 		},
 		{name: "更新用の鍵が無ければ ErrNotFound", stored: `{"channel_title":"学習"}`, wantErr: youtubeaccount.ErrNotFound},
 		{name: "JSON でなければ ErrNotFound", stored: "not json", wantErr: youtubeaccount.ErrNotFound},
 		{
 			name:    "消したら ErrNotFound",
-			save:    youtubeaccount.Reconstruct("refresh", "学習"),
+			save:    youtubeaccount.Reconstruct("refresh", "UC1", "学習"),
 			delete:  true,
 			wantErr: youtubeaccount.ErrNotFound,
 		},
@@ -132,12 +141,15 @@ func TestCredentialStore_YouTubeAccount(t *testing.T) {
 				return
 			}
 
-			if got.RefreshToken() != tt.wantToken || got.ChannelTitle() != tt.wantTitle {
+			if got.RefreshToken() != tt.wantToken || got.ChannelID() != tt.wantID ||
+				got.ChannelTitle() != tt.wantTitle {
 				t.Errorf(
-					"got (%q, %q), want (%q, %q)",
+					"got (%q, %q, %q), want (%q, %q, %q)",
 					got.RefreshToken(),
+					got.ChannelID(),
 					got.ChannelTitle(),
 					tt.wantToken,
+					tt.wantID,
 					tt.wantTitle,
 				)
 			}

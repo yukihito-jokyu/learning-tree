@@ -25,6 +25,7 @@ const (
 	keyClientID     = "client_id"
 	keyClientSecret = "client_secret"
 	keyRefreshToken = "refresh_token"
+	keyChannelID    = "channel_id"
 	keyChannelTitle = "channel_title"
 )
 
@@ -43,7 +44,8 @@ func NewCredentialStore(service string) *CredentialStore {
 	return &CredentialStore{service: service}
 }
 
-// FindYouTubeClient は youtube_client を読む。無いか形が違えば youtubeaccount.ErrClientMissing を返す。
+// FindYouTubeClient は youtube_client を読む。無いか形が違うか、ID か秘密の値が空なら youtubeaccount.ErrClientMissing を返す。
+// 置いた値は NewClient で確かめたものなので、検査し直さずに復元する。
 func (s *CredentialStore) FindYouTubeClient(_ context.Context) (*youtubeaccount.Client, error) {
 	values, err := s.read(accountYouTubeClient)
 	if errors.Is(err, gokeyring.ErrNotFound) || errors.Is(err, errMalformed) {
@@ -54,12 +56,11 @@ func (s *CredentialStore) FindYouTubeClient(_ context.Context) (*youtubeaccount.
 		return nil, err
 	}
 
-	client, err := youtubeaccount.NewClient(values[keyClientID], values[keyClientSecret])
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", accountYouTubeClient, err)
+	if values[keyClientID] == "" || values[keyClientSecret] == "" {
+		return nil, fmt.Errorf("read %s: %w", accountYouTubeClient, youtubeaccount.ErrClientMissing)
 	}
 
-	return client, nil
+	return youtubeaccount.ReconstructClient(values[keyClientID], values[keyClientSecret]), nil
 }
 
 // SaveYouTubeClient は youtube_client を置き換える。
@@ -79,13 +80,14 @@ func (s *CredentialStore) FindYouTubeAccount(_ context.Context) (*youtubeaccount
 		return nil, err
 	}
 
-	return youtubeaccount.Reconstruct(values[keyRefreshToken], values[keyChannelTitle]), nil
+	return youtubeaccount.Reconstruct(values[keyRefreshToken], values[keyChannelID], values[keyChannelTitle]), nil
 }
 
 // SaveYouTubeAccount は youtube を置き換える。
 func (s *CredentialStore) SaveYouTubeAccount(_ context.Context, account *youtubeaccount.Account) error {
 	return s.write(accountYouTube, map[string]string{
 		keyRefreshToken: account.RefreshToken(),
+		keyChannelID:    account.ChannelID(),
 		keyChannelTitle: account.ChannelTitle(),
 	})
 }

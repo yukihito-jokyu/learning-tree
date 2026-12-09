@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -220,23 +221,23 @@ func TestClient_Authorize(t *testing.T) {
 	}
 }
 
-func TestClient_FindChannelTitle(t *testing.T) {
+func TestClient_FindChannel(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name       string
 		google     fakeGoogle
-		want       string
+		want       *usecase.YouTubeChannel
 		wantErr    error
 		wantReason string
 	}{
 		{
-			name: "最初のチャンネルの名前を返す",
+			name: "最初のチャンネルの ID と名前を返す",
 			google: fakeGoogle{
 				channelStatus: http.StatusOK,
 				channelBody:   `{"items":[{"id":"UC1","snippet":{"title":"学習チャンネル"}}]}`,
 			},
-			want: "学習チャンネル",
+			want: &usecase.YouTubeChannel{ID: "UC1", Title: "学習チャンネル"},
 		},
 		{
 			name:    "チャンネルが無ければ ErrYouTubeNoChannel",
@@ -256,7 +257,7 @@ func TestClient_FindChannelTitle(t *testing.T) {
 			google := tt.google
 			c := NewClient(http.DefaultClient, google.serve(t), nil)
 
-			got, err := c.FindChannelTitle(t.Context(), "access")
+			got, err := c.FindChannel(t.Context(), "access")
 
 			assertYouTubeErr(t, err, tt.wantErr, tt.wantReason)
 
@@ -264,8 +265,36 @@ func TestClient_FindChannelTitle(t *testing.T) {
 				t.Errorf("Authorization = %q", google.bearer)
 			}
 
-			if got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestClient_Authorize_PageBeforeClose は、本物のブラウザーのように openURL がすぐ返り、別の流れで受け口に戻るとき、
+// 拒否や state の不一致ですぐ受け口を閉じても、ブラウザーに文が届き切ることを確かめる（閉じる時との競り合いを何度も試す）。
+func TestClient_Authorize_PageBeforeClose(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		answer   func(state string) url.Values
+		wantPage string
+	}{
+		{name: "拒否", answer: deniedWith(errorAccessDenied), wantPage: pageDone},
+		{
+			name:     "state の不一致",
+			answer:   func(string) url.Values { return url.Values{"state": {"other"}, "code": {"c"}} },
+			wantPage: pageFailed,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for range 200 {
+				assertPageArrives(t, tt.answer, tt.wantPage)
 			}
 		})
 	}
@@ -453,4 +482,50 @@ func writeClientFile(t *testing.T, content string) string {
 	}
 
 	return path
+}
+
+// assertPageArrives は、すぐ返る openURL で1回つなぎ、Authorize が返った後にブラウザーが受け取った文を確かめる。
+func assertPageArrives(t *testing.T, answer func(state string) url.Values, wantPage string) {
+	t.Helper()
+
+	pages := make(chan string, 1)
+	open := func(raw string) error {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return fmt.Errorf("parse auth url: %w", err)
+		}
+
+		q := u.Query()
+		back := q.Get("redirect_uri") + "/?" + answer(q.Get("state")).Encode()
+
+		go func() {
+			res, err := http.Get(back) //nolint:gosec,noctx // テストの中で手元の受け口に戻るだけ
+			if err != nil {
+				pages <- "error: " + err.Error()
+
+				return
+			}
+			defer res.Body.Close()
+
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				pages <- "error: " + err.Error()
+
+				return
+			}
+
+			pages <- string(body)
+		}()
+
+		return nil
+	}
+
+	c := NewClient(http.DefaultClient, Endpoints{Auth: "https://accounts.example.test/auth"}, open)
+	if _, err := c.Authorize(t.Context(), youtubeaccount.ReconstructClient("id", "secret")); err == nil {
+		t.Fatal("Authorize succeeded, want an error")
+	}
+
+	if got := <-pages; got != wantPage {
+		t.Fatalf("page = %q, want %q", got, wantPage)
+	}
 }

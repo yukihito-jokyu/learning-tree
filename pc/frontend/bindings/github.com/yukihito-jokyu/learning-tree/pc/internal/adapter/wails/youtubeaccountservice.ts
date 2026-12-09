@@ -19,7 +19,7 @@ import * as $models from "./models.js";
  * Connect は、ブラウザーで学習者に許可を求め、許可を得たらつないだチャンネルを返す。画面が呼び出しを取り消すと
  * （ctx が止まると）YOUTUBE_CANCELED を返す。
  */
-export function Connect(): $CancellablePromise<$models.YouTubeAccountResponse | null> {
+export function Connect(): $CancellablePromise<$models.ConnectYouTubeAccountResponse | null> {
     return $Call.ByID(4202357055);
 }
 

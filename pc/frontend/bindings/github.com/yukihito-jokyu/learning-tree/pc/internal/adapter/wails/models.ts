@@ -114,6 +114,18 @@ export interface CollapseBranchRequest {
 }
 
 /**
+ * ConnectYouTubeAccountResponse は画面に返す、つないだ結果。previousRevokeFailed が true なら、別のチャンネルに
+ * つなぎ直したが前のチャンネルの許可を Google に取り消せなかったので、前の Google のアカウントの「サードパーティのアクセス」
+ * からも外すよう示す。
+ */
+export interface ConnectYouTubeAccountResponse {
+    "clientSaved": boolean;
+    "connected": boolean;
+    "channelTitle": string;
+    "previousRevokeFailed": boolean;
+}
+
+/**
  * CreateProjectRequest はプロジェクトを作るときの入力。
  * DefaultRootTemplateID と DefaultDeriveTemplateID は種類ごとの既定のテンプレートで、null は選んでいない。
  * Voice は声の参照で、null は選んでいない（既定の声にする。設計書の voice の「無しなら app_settings.default_voice」）。

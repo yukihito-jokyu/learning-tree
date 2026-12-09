@@ -42,6 +42,7 @@ export type {
     CheckRecordingResponse,
     CollapseAllBranchesRequest,
     CollapseBranchRequest,
+    ConnectYouTubeAccountResponse,
     CreateProjectRequest,
     CreateProjectResponse,
     CreateRequestRequest,
