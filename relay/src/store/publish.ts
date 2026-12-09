@@ -159,7 +159,8 @@ export function findViewerMap(sql: SqlStorage, slug: string, clientKey: string, 
 export type PassphraseAttemptInput = { slug: string; clientKey: string; matched: boolean; now: number };
 
 // 照合の結果を記録する。照合の間に別の要求が止めたかもしれないので、止めているかを読み直してから数える。
-// 正しければ行を消し、間違いなら数え、5回目で止める。期限を過ぎた行は0から数え直す
+// 正しければ行を消し、間違いなら数え、5回目で止める。期限を過ぎた行は0から数え直す。
+// 5回目の間違いの答えは、確認条件 C043 の「5回目から RATE_LIMITED」に合わせて RATE_LIMITED にする（作業役の案（人の確認待ち、#89））
 export function recordPassphraseAttemptInTransaction(
   sql: SqlStorage,
   input: PassphraseAttemptInput,

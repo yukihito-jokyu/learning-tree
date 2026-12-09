@@ -53,27 +53,32 @@ async function verifyPassphrase(
   return mapResponse(map);
 }
 
+// Durable Object から見る人の向けの公開の情報を取る。届かなければ FAILED（作業役の案（人の確認待ち、#89））
+async function findMap(env: Env, slug: string, key: string): Promise<HubResult<ViewerMap>> {
+  try {
+    return await env.RELAY.getByName(env.PC_ID).findViewerMap(slug, key, Date.now());
+  } catch {
+    return { ok: false, code: "FAILED" };
+  }
+}
+
 // POST /pub/maps/{slug}。検査順は設計書のとおり、slug の有無、合言葉の要否、見る人の住所の止める期限、合言葉の照合の順にする。
-// slug の形が違えば NOT_FOUND、本文の形が違えば（未知のキーを含む）間違いに数えずに INVALID_INPUT を返す
+// slug の形が違えば NOT_FOUND。本文の形の誤り（未知のキーを含む）は slug の有無の後に見て、間違いに数えずに INVALID_INPUT を返す
+// （INVALID_INPUT は設計書のこの窓口のエラーに無いので、作業役の案（人の確認待ち、#89））
 async function handleGetMap(request: Request, env: Env, rawSlug: string): Promise<Response> {
   const slug = slugSchema.safeParse(rawSlug);
   if (!slug.success) {
     return errorResponse("NOT_FOUND");
   }
   const read = await readJson(request, maxMapRequestBytes);
+  const key = await clientKey(request);
+  const result = await findMap(env, slug.data, key);
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
   const parsed = mapRequestSchema.safeParse(read.tooLarge ? undefined : read.value);
   if (!parsed.success) {
     return errorResponse("INVALID_INPUT", { field: fieldOf(parsed.error) });
-  }
-  const key = await clientKey(request);
-  let result: HubResult<ViewerMap>;
-  try {
-    result = await env.RELAY.getByName(env.PC_ID).findViewerMap(slug.data, key, Date.now());
-  } catch {
-    result = { ok: false, code: "FAILED" };
-  }
-  if (!result.ok) {
-    return errorResponse(result.code);
   }
   if (result.value.viewer === "link") {
     return mapResponse(result.value);

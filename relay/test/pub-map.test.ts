@@ -231,6 +231,16 @@ describe("POST /pub/maps/{slug} の合言葉の間違いの記録", () => {
     expect(await countAttempts(slug)).toBe(0);
   });
 
+  it("置いていない slug で本文の形も違えば、先の検査の NOT_FOUND を返す（検査順は slug の有無が先）", async () => {
+    await expectAnswer(await getMap("yyyyyyyyyyyy", { extra: 1 }), 404, { code: "NOT_FOUND" });
+  });
+
+  it("誰でも見られるプロジェクトでも、未知のキーは INVALID_INPUT で断る", async () => {
+    const slug = newSlug();
+    await putMap(slug, "link");
+    await expectAnswer(await getMap(slug, { extra: 1 }), 400, { code: "INVALID_INPUT", field: "" });
+  });
+
   it("POST でなければ METHOD_NOT_ALLOWED を返す", async () => {
     const response = await exports.default.fetch(`${base}/pub/maps/${newSlug()}`);
     expect(response.status).toBe(405);
