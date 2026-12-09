@@ -3,6 +3,7 @@ package youtubeupload
 
 import (
 	"time"
+	"unicode/utf8"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -14,6 +15,9 @@ const maxIDLength = 64
 
 // MaxContentRevision は、上げた内容の版の上限。手直しで1ずつ上がる版がここまで届くことは無いので、読み違いとして断る。
 const MaxContentRevision = 1_000_000_000
+
+// maxTitleLength は、YouTube の題の文字数の上限（設計書の「YouTubeの設定を変える」の snippet.title の 100 文字）。
+const maxTitleLength = 100
 
 // ID は、YouTube が返した動画の ID（設計書の youtube_uploads.youtube_video_id）。
 type ID string
@@ -39,6 +43,7 @@ type YouTubeUpload struct {
 	current          bool
 	uploadedAt       time.Time
 	privacyChangedAt time.Time
+	title            string
 }
 
 // Record は、保存した1行の値。Reconstruct に渡す。PrivacyChangedAt は、変えていなければゼロの値にする。
@@ -51,6 +56,8 @@ type Record struct {
 	Current          bool
 	UploadedAt       time.Time
 	PrivacyChangedAt time.Time
+	// Title は YouTube に最後に送った題（「<」と「>」を全角にしたもの）。記録していなければ空。
+	Title string
 }
 
 // New は、プロジェクト projectID の動画 videoID の、内容の版 contentRevision の MP4 を上げ終えたことを、限定公開で今の行
@@ -90,6 +97,7 @@ func Reconstruct(r Record) *YouTubeUpload {
 		current:          r.Current,
 		uploadedAt:       r.UploadedAt,
 		privacyChangedAt: r.PrivacyChangedAt,
+		title:            r.Title,
 	}
 }
 
@@ -137,6 +145,19 @@ func (u *YouTubeUpload) ChangePrivacy(to Privacy, now time.Time) error {
 	return nil
 }
 
+// ChangeTitle は、YouTube に送った題 title（「<」と「>」を全角にしたもの）を記録する（上げたときと、題を変える依頼が
+// 変え終えたとき）。反映で、今の題と YouTube の題を比べて、題を変える依頼を作るのに使う（記録する所を含めて人が決めた（2026-12-09、
+// PR #253 の質問で答えた））。空か 100 文字を超えれば ErrInvalidTitle を返し、変えない。
+func (u *YouTubeUpload) ChangeTitle(title string) error {
+	if title == "" || utf8.RuneCountInString(title) > maxTitleLength {
+		return ErrInvalidTitle
+	}
+
+	u.title = title
+
+	return nil
+}
+
 // ID は YouTube の動画の ID を返す。
 func (u *YouTubeUpload) ID() ID { return u.id }
 
@@ -157,6 +178,9 @@ func (u *YouTubeUpload) Current() bool { return u.current }
 
 // UploadedAt は上げ終えた時刻を返す。
 func (u *YouTubeUpload) UploadedAt() time.Time { return u.uploadedAt }
+
+// Title は、YouTube に最後に送った題を返す。記録していなければ空。
+func (u *YouTubeUpload) Title() string { return u.title }
 
 // PrivacyChangedAt は公開の設定を最後に変えた時刻を返す。変えていなければゼロの値。
 func (u *YouTubeUpload) PrivacyChangedAt() time.Time { return u.privacyChangedAt }

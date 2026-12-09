@@ -198,6 +198,7 @@ erDiagram
 | current | INTEGER | false | 1 | 0か1。動画ごとに最新の1行だけが1。 | 参照先なし。 | 非該当 | — |
 | uploaded_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
 | privacy_changed_at | INTEGER | true | NULL | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
+| title | TEXT | true | NULL | YouTubeに最後に送った題（「<」と「>」を全角にしたもの、100文字以下）。上げたときと題を変え終えたときに書き、反映で今の題と比べる。人が決めた（2026-12-09、PR #253 の質問で答えた）。 | 参照先なし。 | 非該当 | — |
 
 #### youtube_uploads
 
@@ -216,6 +217,7 @@ erDiagram
     INTEGER current "current: INTEGER"
     INTEGER uploaded_at "uploaded_at: INTEGER"
     INTEGER privacy_changed_at "privacy_changed_at: INTEGER"
+    TEXT title "title: TEXT"
   }
 ```
 

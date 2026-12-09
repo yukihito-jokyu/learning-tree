@@ -1,10 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 
+import type { ErrorCode } from "./http";
 import { logEvent } from "./log";
 import { migrations } from "./migrations";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
+import { deletePublicImage, insertPublicImage, listPublicImage } from "./store/public-images";
+import { deletePublicMap, findPublicMap, insertPublicMap } from "./store/public-maps";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
@@ -29,6 +33,10 @@ const pairingCodeDigits = 6;
 // 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
 const uint32Range = 0x1_00_00_00_00;
 const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
+
+// 窓口から呼ぶメソッドの答え。RPC を越えると例外の型が消えるので、例外を投げずに返す
+// STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
+export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
 // 接続ごとの値。休止で消えないように serializeAttachment に置く
 type Attachment = { hello: boolean };
@@ -83,6 +91,19 @@ function migrate(storage: DurableObjectStorage): void {
       migrations.length,
     );
   });
+}
+
+// マップが指す画像のハッシュ（重ねない）
+function imageHashesOf(map: PublicMap): Set<string> {
+  const hashes = new Set<string>();
+  for (const video of map.videos) {
+    for (const hash of [video.start_image_hash, video.cut_image_hash]) {
+      if (hash !== null) {
+        hashes.add(hash);
+      }
+    }
+  }
+  return hashes;
 }
 
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
@@ -147,6 +168,70 @@ export class PcRelay extends DurableObject<Env> {
     } catch {
       // もう閉じている
     }
+  }
+
+  // 置いてある公開の情報より古い revision なら、置いてある revision を返す（設計書「公開の情報を置く・消す」の検査順の revision の大小）
+  staleRevision(slug: string, revision: number): number | undefined {
+    const row = findPublicMap(this.ctx.storage.sql, slug);
+    return row !== undefined && row.revision > revision ? row.revision : undefined;
+  }
+
+  // 公開の情報の全体を置き換える。同じ revision の再送は同じ結果にし、古い revision は STALE で無視する。
+  // マップが置いていない画像を指せば FAILED（field=map）で断り、置けたら新しいマップが指さない同じ slug の画像を消す
+  putMap(slug: string, input: PutMapRequest, now: number): HubResult<{ revision: number }> {
+    const { sql } = this.ctx.storage;
+    return this.ctx.storage.transactionSync((): HubResult<{ revision: number }> => {
+      const row = findPublicMap(sql, slug);
+      if (row !== undefined && row.revision > input.revision) {
+        return { ok: false, code: "STALE", revision: row.revision };
+      }
+      const stored = new Set(listPublicImage(sql, slug));
+      const wanted = imageHashesOf(input.map);
+      if ([...wanted].some((hash) => !stored.has(hash))) {
+        return { ok: false, code: "FAILED", field: "map" };
+      }
+      insertPublicMap(sql, {
+        slug,
+        pc_id: this.env.PC_ID,
+        revision: input.revision,
+        viewer: input.viewer,
+        passphrase_json: input.passphrase === null ? null : JSON.stringify(input.passphrase),
+        map_json: JSON.stringify(input.map),
+        updated_at: now,
+      });
+      for (const hash of stored) {
+        if (!wanted.has(hash)) {
+          deletePublicImage(sql, slug, hash);
+        }
+      }
+      return { ok: true, value: { revision: input.revision } };
+    });
+  }
+
+  // 公開の情報と slug の画像を全て消す。無くても成功にする。置いてある公開の情報より古い revision は STALE で無視する
+  deleteMap(slug: string, revision: number): HubResult<Record<string, never>> {
+    const { sql } = this.ctx.storage;
+    return this.ctx.storage.transactionSync((): HubResult<Record<string, never>> => {
+      const row = findPublicMap(sql, slug);
+      if (row !== undefined && row.revision > revision) {
+        return { ok: false, code: "STALE", revision: row.revision };
+      }
+      deletePublicMap(sql, slug);
+      deletePublicImage(sql, slug);
+      return { ok: true, value: {} };
+    });
+  }
+
+  // 画像を1枚置く。同じハッシュの再送も成功にする（本体とハッシュが合うことは窓口が確かめた）
+  putImage(slug: string, imageHash: string, bytes: ArrayBuffer, now: number): HubResult<{ image_hash: string }> {
+    insertPublicImage(this.ctx.storage.sql, {
+      slug,
+      image_hash: imageHash,
+      content_type: "image/jpeg",
+      bytes,
+      created_at: now,
+    });
+    return { ok: true, value: { image_hash: imageHash } };
   }
 
   // 検査順は設計書のとおり、hello の形、pc_id の一致、protocol_version の一致の順にする。

@@ -3327,6 +3327,7 @@ func youtubeUploadRecord(u *youtubeupload.YouTubeUpload) youtubeupload.Record {
 	return youtubeupload.Record{
 		ID: u.ID(), VideoID: u.VideoID(), ProjectID: u.ProjectID(), ContentRevision: u.ContentRevision(),
 		Privacy: u.Privacy(), Current: u.Current(), UploadedAt: u.UploadedAt(), PrivacyChangedAt: u.PrivacyChangedAt(),
+		Title: u.Title(),
 	}
 }
 

@@ -250,3 +250,43 @@ func TestYouTubeUpload_ChangePrivacy(t *testing.T) {
 		})
 	}
 }
+
+// TestYouTubeUpload_ChangeTitle は、YouTube に送った題を記録し、空か 100 文字を超える題を断ることを確かめる
+// （反映の後に題を変えても、YouTube の題と比べて題を変える依頼を作るため。PR #253 の見直しの指摘4）。
+func TestYouTubeUpload_ChangeTitle(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		title     string
+		wantTitle string
+		wantErr   error
+	}{
+		{name: "送った題を記録する", title: "chan＜- と ＜-ch", wantTitle: "chan＜- と ＜-ch"},
+		{name: "100 文字ちょうどは記録する", title: strings.Repeat("あ", 100), wantTitle: strings.Repeat("あ", 100)},
+		{name: "空なら ErrInvalidTitle", title: "", wantTitle: "前の題", wantErr: youtubeupload.ErrInvalidTitle},
+		{
+			name: "101 文字なら ErrInvalidTitle", title: strings.Repeat("あ", 101), wantTitle: "前の題",
+			wantErr: youtubeupload.ErrInvalidTitle,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := youtubeupload.Reconstruct(youtubeupload.Record{
+				ID: "abc", VideoID: video.NewID(), ProjectID: project.NewID(), ContentRevision: 1,
+				Privacy: youtubeupload.PrivacyUnlisted, Current: true, Title: "前の題",
+			})
+
+			if err := u.ChangeTitle(tt.title); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ChangeTitle() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if u.Title() != tt.wantTitle {
+				t.Errorf("Title() = %q, want %q", u.Title(), tt.wantTitle)
+			}
+		})
+	}
+}

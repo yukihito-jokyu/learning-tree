@@ -71,6 +71,10 @@ type QueueWorkerRecords struct {
 	YouTubeUploads YouTubeUploadRepository
 	// YouTubeUpdateRequests は、取り消しより先に上げ終えた動画を非公開にする依頼を作るのに使う
 	YouTubeUpdateRequests RequestEnqueueRepository
+	// Reuploads は、限定公開に戻す依頼か題を変える依頼で YouTube に動画が無かったときに、上げ直す依頼を同じ run に足すのに使う
+	Reuploads RunRequestCreator
+	// Publications は、YouTube の説明文に入れる公開ページの住所（slug）を読むのに使う
+	Publications PublicationRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -90,6 +94,10 @@ type QueueWorkerClients struct {
 	Voicevox    VoicevoxClient
 	// YouTubeUpdate は YouTube の設定を変えるのに使う（アクセスの鍵は YouTube の Refresh で得る）
 	YouTubeUpdate YouTubeUpdateClient
+	// Relay は公開ページの住所の取り次ぎ役の住所を読むのに、Publisher は YouTube に上げ終えた後に公開の処理を進めるよう
+	// 公開の処理役に頼むのに使う
+	Relay     PublicMapCredentials
+	Publisher PublicationWaker
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -142,6 +150,10 @@ type outcome struct {
 	contentRevision int64
 	// privacy は、YouTube の設定を変える依頼で、YouTube が返した変えた後の公開の設定。題だけを変えたときは空
 	privacy youtubeupload.Privacy
+	// retitled は、YouTube の設定を変える依頼で、題を変え終えたか
+	retitled bool
+	// reupload は、YouTube の設定を変える依頼で動画が無かったので、上げ直す依頼に切り替えるか
+	reupload bool
 	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
 	narration *voice.Selection
 }
@@ -904,6 +916,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		w.notifier.MapChanged(ctx, projectID)
 		w.noticeExported(ctx, claimed, o)
 		w.wantImages(claimed, o, projectID)
+		w.advancePublication(claimed, o)
 
 	case outcomeCanceled:
 		w.notifier.MapChanged(ctx, projectID)
@@ -1039,7 +1052,7 @@ func (w *QueueWorker) settleOrCancel(
 	}
 
 	// 取り消しより先に YouTube の設定を変え終えていたら、記録も変える（YouTube と記録が食い違わないように）
-	if err := w.recordYouTubePrivacy(ctx, r, o, now); err != nil {
+	if err := w.recordYouTubeChange(ctx, r, o, now); err != nil {
 		return o, "", err
 	}
 
@@ -1065,6 +1078,14 @@ func (w *QueueWorker) finishCancel(ctx context.Context, r *request.Request, now 
 	}
 
 	return folder, nil
+}
+
+// advancePublication は、YouTube に上げる依頼か設定を変える依頼が完了したら、run の依頼が全て完了したかを公開の処理役に見てもらう
+// （公開の設計の「公開する・反映する・公開をやめる」の4）。
+func (w *QueueWorker) advancePublication(r *request.Request, o outcome) {
+	if o.kind == outcomeDone && (r.Kind() == request.KindYouTubeUpload || r.Kind() == request.KindYouTubeUpdate) {
+		w.clients.Publisher.Advance()
+	}
 }
 
 // stopIdleVoiceServer は、作成の AI の作成か画面での手直しの反映が終わったときに、待ちと実行中の依頼が無ければ音声のサーバーを止める

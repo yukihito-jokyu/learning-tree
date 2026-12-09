@@ -318,9 +318,11 @@ func TestProjectUsecase_Create(t *testing.T) {
 					Settings:        settings,
 					FolderDeletions: deletions,
 				},
-				folders,
-				&fakeLocalTTSClient{status: &LocalTTSStatus{Voices: tt.ttsVoices}, err: tt.ttsErr},
-				&fakeVoicevoxClient{speakers: tt.speakers, err: tt.voicevoxErr},
+				ProjectClients{
+					Folders:  folders,
+					TTS:      &fakeLocalTTSClient{status: &LocalTTSStatus{Voices: tt.ttsVoices}, err: tt.ttsErr},
+					Voicevox: &fakeVoicevoxClient{speakers: tt.speakers, err: tt.voicevoxErr},
+				},
 				recordingTxManager{commitErr: tt.commitErr},
 			)
 			uc.now = func() time.Time { return now }
@@ -379,7 +381,9 @@ func TestProjectUsecase_Open(t *testing.T) {
 			t.Parallel()
 
 			projects := &fakeProjectRepository{projects: []*project.Project{p}, err: tt.repoErr}
-			uc := NewProjectUsecase(ProjectRecords{Projects: projects}, &fakeFolderClient{}, nil, nil, fakeTxManager{})
+			uc := NewProjectUsecase(
+				ProjectRecords{Projects: projects}, ProjectClients{Folders: &fakeFolderClient{}}, fakeTxManager{},
+			)
 			uc.now = func() time.Time { return now }
 
 			err := uc.Open(t.Context(), OpenProjectInput{ProjectID: tt.projectID})
@@ -436,9 +440,7 @@ func TestProjectUsecase_List(t *testing.T) {
 					Settings:        &fakeAppSettingRepository{},
 					FolderDeletions: &fakeFolderDeletionRepository{},
 				},
-				&fakeFolderClient{},
-				nil,
-				nil,
+				ProjectClients{Folders: &fakeFolderClient{}},
 				fakeTxManager{},
 			)
 
@@ -635,9 +637,7 @@ func TestProjectUsecase_Update(t *testing.T) {
 					Settings:        &fakeAppSettingRepository{},
 					FolderDeletions: &fakeFolderDeletionRepository{},
 				},
-				&fakeFolderClient{},
-				nil,
-				nil,
+				ProjectClients{Folders: &fakeFolderClient{}},
 				fakeTxManager{},
 			)
 			uc.now = func() time.Time { return now }
@@ -729,9 +729,7 @@ func TestProjectUsecase_PreviewDelete(t *testing.T) {
 					Videos:          &fakeVideoRepository{roots: 2, derived: 5, err: tt.videosErr},
 					Requests:        &fakeRequestRepository{},
 				},
-				folders,
-				nil,
-				nil,
+				ProjectClients{Folders: folders},
 				fakeTxManager{},
 			)
 
@@ -914,10 +912,9 @@ func TestProjectUsecase_Delete(t *testing.T) {
 					FolderDeletions: deletions,
 					Videos:          &fakeVideoRepository{},
 					Requests:        &fakeRequestRepository{states: tt.requestStates, err: tt.requestsErr},
+					Publications:    &fakePublicationRepository{},
 				},
-				folders,
-				nil,
-				nil,
+				ProjectClients{Folders: folders},
 				fakeTxManager{},
 			)
 			uc.now = func() time.Time { return now }

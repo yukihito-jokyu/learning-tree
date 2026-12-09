@@ -404,6 +404,46 @@ export interface ProjectResponse {
 }
 
 /**
+ * PublicationResponse は、Web公開の管理に出すプロジェクトごとの公開。State は公開の状態（unpublished・preparing・published・
+ * updating・stopping）。PageURL は公開リンクで、まだ公開していないか取り次ぎ役を配備していなければ空。LastReflectedAt は
+ * 最後に反映した時刻（UTC ミリ秒）で、反映していなければ null。PendingCount はまだ載っていない本数。
+ */
+export interface PublicationResponse {
+    "projectId": string;
+    "projectName": string;
+    "state": string;
+    "scope": string;
+    "rootVideoIDs": string[] | null;
+    "viewer": string;
+    "hasPassphrase": boolean;
+    "pageUrl": string;
+    "lastReflectedAt": number | null;
+    "pendingCount": number;
+}
+
+/**
+ * PublishPublicationRequest は、公開する・反映するの入力（公開の設計の「公開する・反映する」の project_id・scope・
+ * root_video_ids・viewer・new_passphrase）。
+ */
+export interface PublishPublicationRequest {
+    "projectId": string;
+    "scope": string;
+    "rootVideoIDs": string[] | null;
+    "viewer": string;
+    "renewPassphrase": boolean;
+}
+
+/**
+ * PublishPublicationResponse は、公開の処理を始めた結果（started の run_id・request_count・passphrase）。
+ * Passphrase は新しく作った合言葉で、作らなかったときは null。画面で1度だけ示す。
+ */
+export interface PublishPublicationResponse {
+    "runId": string;
+    "requestCount": number;
+    "passphrase": string | null;
+}
+
+/**
  * QueueControlResponse は、作成キューの運転の状態（設計書の「作成キューを止める・再開する」の応答の run_state）。
  * active・stopping・stopped のどれか。
  */

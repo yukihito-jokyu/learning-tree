@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -20,6 +21,7 @@ import (
 var (
 	_ usecase.RequestRepository         = (*RequestRepository)(nil)
 	_ usecase.RequestDeletionRepository = (*RequestRepository)(nil)
+	_ usecase.PublishRequestRepository  = (*RequestRepository)(nil)
 )
 
 // RequestRepository は作成の依頼の記録の SQLite での実装。
@@ -35,68 +37,92 @@ func NewRequestRepository(db *sql.DB) *RequestRepository {
 // Create は依頼の行を1つ足す。結果・開始と終了の時刻など、待ちの間に持たない列は表の既定値にする。
 // 種類ごとの引数（書き出しの形式）は params_json に書く。
 func (r *RequestRepository) Create(ctx context.Context, req *request.Request) error {
-	params, err := encodeParams(req)
-	if err != nil {
-		return err
-	}
+	return r.insert(ctx, req, "")
+}
 
+// CreateInRun は、公開の処理 run の依頼（requests.publish_run_id）として、依頼の行を1つ足す。
+func (r *RequestRepository) CreateInRun(ctx context.Context, req *request.Request, run publication.RunID) error {
+	return r.insert(ctx, req, run)
+}
+
+// CreateInRunOf は、依頼 of と同じ公開の処理の run の依頼として（of が run に入っていなければ run に入れずに）、依頼の行を1つ足す
+// （YouTube で消えた動画を上げ直す依頼を、限定公開に戻す依頼と同じ run で待つため）。of が無ければ request.ErrNotFound を返す。
+func (r *RequestRepository) CreateInRunOf(ctx context.Context, req *request.Request, of request.ID) error {
 	const q = `
-		INSERT INTO requests (
-			id,
-			project_id,
-			video_id,
-			kind,
-			origin,
-			template_id,
-			agent,
-			model,
-			instruction,
-			params_json,
-			state,
-			queue_position,
-			revision,
-			created_at
-		)
-		VALUES (
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?,
-			?
-		)
+		SELECT
+			publish_run_id
+		FROM requests
+		WHERE id = ?
 	`
 
-	_, err = conn(ctx, r.db).ExecContext(ctx, q,
-		req.ID().String(),
-		req.ProjectID().String(),
-		nullIfEmpty(req.VideoID().String()),
-		string(req.Kind()),
-		string(req.Origin()),
-		nullIfEmpty(req.TemplateID().String()),
-		nullIfEmpty(string(req.Agent())),
-		nullIfEmpty(req.Model()),
-		// 指示文は作成の AI が要る依頼だけが持ち、ほかの依頼（書き出し）は NULL にする（data.md の requests.instruction）
-		sql.Null[string]{V: req.Instruction(), Valid: req.NeedsAgent()},
-		params,
-		string(req.State()),
-		req.QueuePosition(),
-		req.Revision(),
-		req.CreatedAt().UnixMilli(),
-	)
-	if err != nil {
-		return fmt.Errorf("insert request: %w", err)
+	var run sql.Null[string]
+
+	err := conn(ctx, r.db).QueryRowContext(ctx, q, of.String()).Scan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return request.ErrNotFound
 	}
 
-	return nil
+	if err != nil {
+		return fmt.Errorf("select publish run of request: %w", err)
+	}
+
+	return r.insert(ctx, req, publication.RunID(run.V))
+}
+
+// ListStatesByRun は、公開の処理 run の依頼の状態を、待ちの並びの順に返す（重ねない）。
+func (r *RequestRepository) ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error) {
+	const q = `
+		SELECT state
+		FROM requests
+		WHERE publish_run_id = ?
+		ORDER BY
+			queue_position,
+			id
+	`
+
+	states, err := selectTexts[request.State](ctx, r.db, q, run.String())
+	if err != nil {
+		return nil, fmt.Errorf("select request states of run: %w", err)
+	}
+
+	return states, nil
+}
+
+// AdoptOpenYouTubeRequests は、プロジェクトの videoIDs の動画の、YouTube に上げる依頼と、公開の処理の run の YouTube の設定を
+// 変える依頼のうち、待ち・作成中・取り消し中・失敗のものを、公開の処理 run の依頼にし、その動画の ID を重ねずに返す（公開の処理を
+// 始め直したとき、前の run の続きの依頼を新しい run で待ち、同じ動画に依頼を二重に作らないため）。run の外の非公開にする依頼と、
+// 載せる範囲の外の動画の依頼は移さない（範囲の外の失敗で、新しい run が進まなくならないように）。
+// ID の並びは JSON の配列にして1つの値で渡し、json_each で開く。
+func (r *RequestRepository) AdoptOpenYouTubeRequests(
+	ctx context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
+) ([]video.ID, error) {
+	const q = `
+		UPDATE requests
+		SET
+			publish_run_id = ?
+		WHERE project_id = ?
+			AND (
+				kind = 'youtube_upload'
+				OR (kind = 'youtube_update' AND publish_run_id IS NOT NULL)
+			)
+			AND state IN ('waiting', 'running', 'canceling', 'failed')
+			AND video_id IN (SELECT value FROM json_each(?))
+		RETURNING video_id
+	`
+
+	list, err := json.Marshal(videoIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode video ids: %w", err)
+	}
+
+	ids, err := selectTexts[video.ID](ctx, r.db, q, run.String(), projectID.String(), string(list))
+	if err != nil {
+		return nil, fmt.Errorf("adopt open youtube requests: %w", err)
+	}
+
+	slices.Sort(ids)
+
+	return slices.Compact(ids), nil
 }
 
 // MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
@@ -621,4 +647,73 @@ func encodeResult(req *request.Request) (string, error) {
 	}
 
 	return string(b), nil
+}
+
+// insert は依頼の行を1つ足す。run が空でなければ、公開の処理の依頼（publish_run_id）にする。
+func (r *RequestRepository) insert(ctx context.Context, req *request.Request, run publication.RunID) error {
+	params, err := encodeParams(req)
+	if err != nil {
+		return err
+	}
+
+	const q = `
+		INSERT INTO requests (
+			id,
+			project_id,
+			video_id,
+			kind,
+			origin,
+			template_id,
+			agent,
+			model,
+			instruction,
+			params_json,
+			state,
+			queue_position,
+			publish_run_id,
+			revision,
+			created_at
+		)
+		VALUES (
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?,
+			?
+		)
+	`
+
+	_, err = conn(ctx, r.db).ExecContext(ctx, q,
+		req.ID().String(),
+		req.ProjectID().String(),
+		nullIfEmpty(req.VideoID().String()),
+		string(req.Kind()),
+		string(req.Origin()),
+		nullIfEmpty(req.TemplateID().String()),
+		nullIfEmpty(string(req.Agent())),
+		nullIfEmpty(req.Model()),
+		// 指示文は作成の AI が要る依頼だけが持ち、ほかの依頼（書き出し）は NULL にする（data.md の requests.instruction）
+		sql.Null[string]{V: req.Instruction(), Valid: req.NeedsAgent()},
+		params,
+		string(req.State()),
+		req.QueuePosition(),
+		nullIfEmpty(run.String()),
+		req.Revision(),
+		req.CreatedAt().UnixMilli(),
+	)
+	if err != nil {
+		return fmt.Errorf("insert request: %w", err)
+	}
+
+	return nil
 }

@@ -288,7 +288,7 @@ sequenceDiagram
 | 通信経路 | HTTPS（PUTとDELETE /pc/maps/{slug}、PUT /pc/images/{slug}/{image_hash}）。AuthorizationでPCの鍵を送る。 取り次ぎ役の住所は公開の住所である（本体の「住所と経路で静的ファイルと窓口に振り分ける」）。 |
 | 入力と制約 | 公開の情報の全体を置き換えるか、消す。画像は公開の情報を置く前に1枚ずつ置く。 |
 | 出力 | 置いたrevisionを返す。 |
-| エラーと終了値 | UNAUTHORIZED、STALE（より新しいrevisionがある）、FAILED、RESULT_UNKNOWN。 |
+| エラーと終了値 | UNAUTHORIZED、STALE（より新しいrevisionがある。答えに取り次ぎ役の今のrevisionを入れる。features.md の11）、FAILED、RESULT_UNKNOWN。 |
 | 最大サイズ | 1回の公開の情報は1MiB以下、画像は1枚204800バイト以下のJPEGとする（Durable ObjectsのSQLiteの1つの値の上限は8MB）。 mapが置いていない画像のハッシュを指すとFAILED（field=map）で断り、PUTが成功したら新しいmapが指さない同じslugの画像を消す（根拠「detailed-design/research.md の192行目」）。 |
 | 検査順 | PCの鍵、slugの形、revisionの大小、項目、の順とする。 |
 | 再送・重複 | 同じrevisionの再送は同じ結果になる。古いrevisionはstaleで無視する。PUT_IMAGEは同じハッシュの再送を成功とする。 |

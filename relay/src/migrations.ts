@@ -9,4 +9,24 @@ export const migrations: readonly string[] = [
     failed_attempts INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (code, pc_id)
   ) STRICT`,
+  // 公開の情報（設計書 publish/data.md の relay_public_maps）
+  `CREATE TABLE relay_public_maps (
+    slug            TEXT    NOT NULL PRIMARY KEY CHECK (length(slug) = 12),
+    pc_id           TEXT    NOT NULL,
+    revision        INTEGER NOT NULL,
+    viewer          TEXT    NOT NULL CHECK (viewer IN ('link', 'passphrase')),
+    passphrase_json TEXT,
+    map_json        TEXT    NOT NULL,
+    updated_at      INTEGER NOT NULL
+  ) STRICT`,
+  // 公開ページの画像（設計書 publish/data.md の relay_public_images）。画像は公開の情報より先に置くので、
+  // slug は relay_public_maps への参照の制約にしない（初めての公開では、まだ公開の情報の行が無い）
+  `CREATE TABLE relay_public_images (
+    slug         TEXT    NOT NULL,
+    image_hash   TEXT    NOT NULL CHECK (length(image_hash) = 64),
+    content_type TEXT    NOT NULL CHECK (content_type = 'image/jpeg'),
+    bytes        BLOB    NOT NULL CHECK (length(bytes) BETWEEN 1 AND 204800),
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (slug, image_hash)
+  ) STRICT`,
 ];

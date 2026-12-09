@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -297,6 +298,14 @@ type RequestEnqueueRepository interface {
 	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
 	MaxQueuePosition(ctx context.Context) (int64, error)
 	Create(ctx context.Context, r *request.Request) error
+}
+
+// RunRequestCreator は、依頼を、ほかの依頼と同じ公開の処理の run の依頼として足す（YouTube で消えた動画を上げ直す依頼）。
+type RunRequestCreator interface {
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	// CreateInRunOf は、依頼 of と同じ run の依頼として r を足す。of が run に入っていなければ run に入れない。
+	CreateInRunOf(ctx context.Context, r *request.Request, of request.ID) error
 }
 
 // QueuedRequest は、作成キューに出す依頼と、その依頼で作る動画の題。動画が無いときは題を空にする。
@@ -799,6 +808,8 @@ type YouTubeUploadRepository interface {
 	// UpdatePrivacy は、u の行の公開の設定と、それを変えた時刻を書き換える（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の4）。
 	// 行が無ければ youtubeupload.ErrNotFound を返す。
 	UpdatePrivacy(ctx context.Context, u *youtubeupload.YouTubeUpload) error
+	// UpdateTitle は、u の行の YouTube に送った題を書き換える。行が無ければ youtubeupload.ErrNotFound を返す。
+	UpdateTitle(ctx context.Context, u *youtubeupload.YouTubeUpload) error
 	// ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す
 	// （30日後の掃除で非公開にする動画を選ぶ）。
 	ListUnlistedByVideos(ctx context.Context, videoIDs []video.ID) ([]*youtubeupload.YouTubeUpload, error)
@@ -819,6 +830,101 @@ type YouTubeVideoChange struct {
 	ID      string
 	Privacy string
 	Title   string
+}
+
+// PublicationRepository は、プロジェクトの公開の記録（公開の設計の publications・publication_roots・published_videos）。
+type PublicationRepository interface {
+	// FindByProject は、プロジェクトの公開を取る。無ければ publication.ErrNotFound を返す。
+	FindByProject(ctx context.Context, id project.ID) (*publication.Publication, error)
+	// List は、全てのプロジェクトの公開を返す。
+	List(ctx context.Context) ([]*publication.Publication, error)
+	// Create は、公開の行と範囲の元の動画を加える。
+	Create(ctx context.Context, p *publication.Publication) error
+	// Update は、保存した版が p.Revision() - 1 のときだけ書き換える。版が違えば ErrRevisionConflict を返す。
+	Update(ctx context.Context, p *publication.Publication) error
+	// ListPublishedVideos は、最後に反映した動画の一覧を返す。
+	ListPublishedVideos(ctx context.Context, id project.ID) ([]publication.PublishedVideo, error)
+	// ReplacePublishedVideos は、最後に反映した動画の一覧を videos に置き換える。
+	ReplacePublishedVideos(ctx context.Context, id project.ID, videos []publication.PublishedVideo) error
+}
+
+// PublishRequestRepository は、公開の処理の依頼（requests.publish_run_id）の記録。
+type PublishRequestRepository interface {
+	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
+	MaxQueuePosition(ctx context.Context) (int64, error)
+	// CreateInRun は、公開の処理 run の依頼として、依頼の行を1つ足す。
+	CreateInRun(ctx context.Context, r *request.Request, run publication.RunID) error
+	// ListStatesByRun は、公開の処理 run の依頼の状態を返す。
+	ListStatesByRun(ctx context.Context, run publication.RunID) ([]request.State, error)
+	// AdoptOpenYouTubeRequests は、プロジェクトの videoIDs の動画の、YouTube に上げる依頼と run の YouTube の設定を変える依頼のうち、
+	// 待ち・作成中・取り消し中・失敗のものを run の依頼にし、その動画の ID を返す（載せる範囲の外の動画の依頼と、run の外の
+	// 非公開にする依頼は移さない）。
+	AdoptOpenYouTubeRequests(
+		ctx context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
+	) ([]video.ID, error)
+	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す
+	// （範囲に戻した動画に、非公開にする依頼が待っているかを見る）。
+	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える
+	// （範囲に戻した動画の、待ちか失敗の非公開にする依頼を取り消す）。版が違えば ErrRevisionConflict を返す。
+	UpdateState(ctx context.Context, r *request.Request) error
+}
+
+// PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。
+// Passphrase は見られる人が link なら nil。
+type PublicMap struct {
+	Revision   int64
+	Viewer     publication.Viewer
+	Passphrase *publication.Passphrase
+	Name       string
+	Videos     []PublicMapVideo
+}
+
+// PublicMapVideo は、公開の情報の動画1本。元の動画は ParentVideoID が空で、CutTimeMs と Term を持たない。
+// 画像のハッシュは、先に PutImage で置いた画像の SHA-256 の16進で、画像が無ければ空。
+type PublicMapVideo struct {
+	ID             video.ID
+	Title          string
+	ParentVideoID  video.ID
+	CutTimeMs      int64
+	Term           string
+	DurationMs     int64
+	YouTubeVideoID youtubeupload.ID
+	StartImageHash string
+	CutImageHash   string
+}
+
+// PublicMapClient は、取り次ぎ役に公開の情報と画像を置き、消す（公開の設計の「公開の情報を置く・消す」）。
+// cred は取り次ぎ役の住所と PC の鍵。より新しい revision があれば ErrPublicMapStale で包んで返す。
+type PublicMapClient interface {
+	// PutImage は、公開ページの画像（JPEG）を1枚置く。同じ画像の再送も成功にする。
+	PutImage(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, jpeg []byte) error
+	// PutMap は、公開の情報の全体を置き換える。
+	PutMap(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, m PublicMap) error
+	// DeleteMap は、公開の情報と画像を消す。無くても成功にする。
+	DeleteMap(ctx context.Context, cred *relaycredential.Credential, slug publication.Slug, revision int64) error
+}
+
+// PublicMapCredentials は、公開の情報を置くときと、公開ページの住所を作るときに読む資格情報の保管。
+type PublicMapCredentials interface {
+	// FindRelay は relay を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
+	FindRelay(ctx context.Context) (*relaycredential.Credential, error)
+}
+
+// PublicationWaker は、公開の処理役に、公開の処理を進めるよう頼む（公開の処理の依頼が終わったときなど）。処理役を直接持たずにこれで呼ぶ。
+type PublicationWaker interface {
+	// Advance は、公開の処理を後で進めるよう頼んで、すぐ戻る。
+	Advance()
+}
+
+// PublicationNotifier は、プロジェクトの公開が変わったことを画面へ知らせる（publication_changed）。
+type PublicationNotifier interface {
+	PublicationChanged(ctx context.Context, projectID string)
+	// QueueChanged は作成キューが変わったことを知らせる（反映で非公開にする依頼を入れたとき）。requestID は空にする。
+	QueueChanged(ctx context.Context, requestID string)
+	// Notice は、学習者に伝える1文を知らせる（公開の処理役が進めなかった理由など）。cause は知らせのもとになった誤りで、
+	// 実装はこれを記録に残す（ログを出すのは adapter/wails だけのため）。無ければ nil。
+	Notice(ctx context.Context, message string, cause error)
 }
 
 // YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。
