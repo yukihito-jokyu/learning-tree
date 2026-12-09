@@ -10,11 +10,13 @@ export type UnpublishOptions = {
   publication: PublicationResponse;
 };
 
+// unpublishable は、「公開をやめる」を出す公開の状態。
+const unpublishable = new Set(["published", "preparing", "updating"]);
+
 // 選んだプロジェクトの欄の「公開をやめる」の判断（publish/ui.md の「Web公開の管理」の「公開をやめるは「公開をやめる」（確認の後）を
 // 呼ぶ」）。確かめのモーダル（やめるに先に移る）を開き、確かめたら送る。
-// 公開していないとき以外は出す。準備中・反映中で進めなくなった公開から抜けるのにも使い、公開をやめている間は止まった依頼を
-// 作り直すのに使う（設計書の許可状態と遷移「preparing → stopping」「updating → stopping」。デザインは公開中だけに出す。
-// 作業役の案（人の確認待ち、#87））
+// 公開中・準備中・反映中に出す。準備中・反映中で進めなくなった公開から抜けるのにも使う（設計書の遷移「preparing → stopping」
+// 「updating → stopping」）。公開をやめている間は出さず、札で示す（人が決めた（2026-12-09、PR #257 の質問で答えた））
 export function useUnpublish({ publication }: UnpublishOptions) {
   const mutation = useUnpublishPublicationMutation();
   const [asking, setAsking] = useState(false);
@@ -24,7 +26,8 @@ export function useUnpublish({ publication }: UnpublishOptions) {
     setError(null);
     try {
       await mutation.mutateAsync({ projectId: publication.projectId });
-      // やめ終えるのは、取り次ぎ役から消して動画を非公開にした後なので、始めたことを知らせる
+      // やめ終えるのは、取り次ぎ役から消して動画を非公開にした後なので、始めたことを知らせる（デザインの「公開をやめました」から
+      // 替えた。人が決めた（2026-12-09、PR #257 の質問で答えた））
       showToast({ message: `「${publication.projectName}」の公開をやめる処理を始めました` });
     } catch (error_) {
       setError(error_);
@@ -35,7 +38,7 @@ export function useUnpublish({ publication }: UnpublishOptions) {
   const banner: ErrorText | null = error === null ? null : errorMessage(error);
 
   return {
-    canUnpublish: publication.state !== "unpublished",
+    canUnpublish: unpublishable.has(publication.state),
     asking,
     ask: () => {
       setError(null);
