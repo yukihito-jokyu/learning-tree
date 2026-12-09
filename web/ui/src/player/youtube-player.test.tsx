@@ -23,4 +23,16 @@ describe("YouTubePlayer", () => {
     // 画面全体の移動（allow-top-navigation）は許さない
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-presentation allow-popups");
   });
+
+  it.each([
+    {
+      name: "始める時刻を秒に切り捨てて start に入れ、押して選んだので自動で再生する",
+      startMs: 134_900,
+      want: "?start=134&autoplay=1",
+    },
+    { name: "0ミリ秒からでも自動で再生する", startMs: 0, want: "?start=0&autoplay=1" },
+  ])("$name", ({ startMs, want }) => {
+    render(<YouTubePlayer videoId="dQw4w9WgXcQ" title="第1回 fmt" startMs={startMs} />);
+    expect(screen.getByTitle("第1回 fmt").getAttribute("src")).toBe(`https://www.youtube.com/embed/dQw4w9WgXcQ${want}`);
+  });
 });
