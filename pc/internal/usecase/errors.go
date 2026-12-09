@@ -133,8 +133,8 @@ var (
 	// 答えが届かないときと同じ RESULT_UNKNOWN にする。
 	ErrRelayNoAnswer = errors.New("usecase: relay no answer")
 	// ErrRelayInvalidInput は、取り次ぎ役が issue_code の形を誤りとして INVALID_INPUT を返したことを表す。PC と取り次ぎ役の
-	// 版が食い違ったときに起きる。コードは取り次ぎ役の窓口のまま INVALID_INPUT にする
-	// （人が決めた（2026-12-09、PR #251 の質問で答えた）。コードの名前は作業役の案（人の確認待ち、#74））。
+	// 版が食い違ったときに起きる。取り次ぎ役が INVALID_INPUT を返すことと、画面にも INVALID_INPUT のまま返すことと、
+	// このエラーの名前は人が決めた（2026-12-09、PR #251 の質問で答えた）。
 	ErrRelayInvalidInput = errors.New("usecase: relay invalid input")
 )
 

@@ -31,7 +31,7 @@ const (
 	pingInterval = 30 * time.Second
 	pongTimeout  = 10 * time.Second
 	// answerTimeout は、issue_code などの1通を送ってから、同じ id の答えを待つ上限。設計書の「つなぎ込みのコードを作る」に
-	// 値が無いので、「スマホの操作を取り次ぐ」の op_result を待つ上限（15秒）にそろえる（作業役の案（人の確認待ち、#74））。
+	// 値が無いので、「スマホの操作を取り次ぐ」の op_result を待つ上限（15秒）にそろえる（人が決めた（2026-12-09、PR #251 の質問で答えた））。
 	answerTimeout = 15 * time.Second
 
 	// pingText は取り次ぎ役への ping。取り次ぎ役は文字列がぴったり同じときだけ、Durable Object を起こさずに pong を返すので、
