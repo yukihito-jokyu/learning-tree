@@ -9,8 +9,54 @@ export interface DeviceResponse {
 }
 
 /**
+ * ListVideoRequest は、動画の一覧を見るプロジェクト。
+ */
+export interface ListVideoRequest {
+    "projectId": string;
+}
+
+/**
  * PairDeviceRequest は、コードでスマホをつなぐときの入力。
  */
 export interface PairDeviceRequest {
     "code": string;
+}
+
+/**
+ * ProjectListResponse は、画面に返すプロジェクトの一覧（PC で最近開いた順）。
+ */
+export interface ProjectListResponse {
+    "items": ProjectResponse[] | null;
+}
+
+/**
+ * ProjectResponse は、画面に返すプロジェクトの一覧の1件。
+ */
+export interface ProjectResponse {
+    "id": string;
+    "name": string;
+    "description": string;
+}
+
+/**
+ * VideoListResponse は、画面に返す動画の一覧（親の下に派生が続く順）。
+ */
+export interface VideoListResponse {
+    "items": VideoResponse[] | null;
+}
+
+/**
+ * VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
+ * YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。
+ */
+export interface VideoResponse {
+    "id": string;
+    "title": string;
+    "state": string;
+    "parentVideoId": string | null;
+    "cutTimeMs": number | null;
+    "term": string | null;
+    "durationMs": number;
+    "depth": number;
+    "youTubeVideoId": string | null;
 }

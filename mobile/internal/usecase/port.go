@@ -13,12 +13,77 @@ var (
 	ErrInvalidInput = errors.New("usecase: invalid input")
 	// ErrRelayUnavailable は、取り次ぎ役の住所が無い・つながらない・答えが読めないことを表す。
 	ErrRelayUnavailable = errors.New("usecase: relay unavailable")
+	// ErrPCOffline は、PC が取り次ぎ役とつながっていないこと（503 PC_OFFLINE）を表す。
+	ErrPCOffline = errors.New("usecase: pc offline")
+	// ErrResultUnknown は、待ち時間を過ぎて PC で処理されたかが分からないこと（504 RESULT_UNKNOWN）を表す。
+	ErrResultUnknown = errors.New("usecase: result unknown")
 )
+
+// RejectedError は、PC の境界が操作を断ったこと（409 の rejected）を表す。Code は PC の AppError のコード、
+// Detail は補足の field（無ければ空）。
+type RejectedError struct {
+	Code   string
+	Detail string
+}
+
+func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
 
 // DeviceStore は、このスマホのつなぎ込みを端末の暗号化した保管に置く。
 type DeviceStore interface {
 	Load(ctx context.Context) (*device.Device, error)
 	Save(ctx context.Context, d *device.Device) error
+	// Delete は、つなぎ込みを保管から消す（設計書の phone_storage の削除の単位。鍵を断られたとき）。
+	Delete(ctx context.Context) error
+}
+
+// PCClient は、取り次ぎ役を通して PC の中核に操作を送る（設計書の「スマホの操作を取り次ぐ」の op ごとに1つ）。
+type PCClient interface {
+	ListProjects(ctx context.Context, d *device.Device, p ListProjectsParams) (*ListProjectsResult, error)
+	ListVideos(ctx context.Context, d *device.Device, p ListVideosParams) (*ListVideosResult, error)
+}
+
+// ListProjectsParams は list_projects の入力。Cursor は前の答えの続きの位置で、空は始めから。
+type ListProjectsParams struct {
+	Cursor string
+}
+
+// ListProjectsResult は list_projects の答えの1回分。NextCursor は続きの位置で、続きが無ければ空。
+type ListProjectsResult struct {
+	Items      []ProjectSummary
+	NextCursor string
+}
+
+// ProjectSummary はプロジェクトの一覧の1件。
+type ProjectSummary struct {
+	ID          string
+	Name        string
+	Description string
+}
+
+// ListVideosParams は list_videos の入力。
+type ListVideosParams struct {
+	ProjectID string
+	Cursor    string
+}
+
+// ListVideosResult は list_videos の答えの1回分。Items は親の下に派生が続く順に並ぶ。
+type ListVideosResult struct {
+	Items      []VideoSummary
+	NextCursor string
+}
+
+// VideoSummary は動画の一覧の1件。元の動画では ParentVideoID・Term が空で CutTimeMs が0、YouTube に上がっていなければ
+// YouTubeVideoID が空。Depth は元の動画を0とした深さ。
+type VideoSummary struct {
+	ID             string
+	Title          string
+	State          string
+	ParentVideoID  string
+	CutTimeMs      int64
+	Term           string
+	DurationMs     int64
+	Depth          int64
+	YouTubeVideoID string
 }
 
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。

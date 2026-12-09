@@ -18,6 +18,7 @@ var _ usecase.DeviceStore = (*Store)(nil)
 type secureStorage interface {
 	SecureSet(key, value string) error
 	SecureGet(key string) (value string, found bool, err error)
+	SecureDelete(key string) error
 }
 
 // Store は、このスマホのつなぎ込みを端末の暗号化した保管に1つの JSON で置く。
@@ -69,6 +70,15 @@ func (s *Store) Save(_ context.Context, d *device.Device) error {
 
 	if err := s.storage.SecureSet(keyDevice, string(value)); err != nil {
 		return fmt.Errorf("secure set: %w", err)
+	}
+
+	return nil
+}
+
+// Delete は、つなぎ込みを保管から消す（設計書の phone_storage の削除の単位）。無くても成功にする。
+func (s *Store) Delete(_ context.Context) error {
+	if err := s.storage.SecureDelete(keyDevice); err != nil {
+		return fmt.Errorf("secure delete: %w", err)
 	}
 
 	return nil

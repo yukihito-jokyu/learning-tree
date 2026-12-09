@@ -94,6 +94,45 @@ func TestStore_Load_brokenJSON(t *testing.T) {
 	}
 }
 
+func (s *fakeStorage) SecureDelete(key string) error {
+	if s.err != nil {
+		return s.err
+	}
+
+	delete(s.values, key)
+
+	return nil
+}
+
+func TestStore_Delete(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		storage *fakeStorage
+		wantErr error
+	}{
+		{name: "置いてあるつなぎ込みを消す", storage: &fakeStorage{values: map[string]string{keyDevice: storedJSON("")}}},
+		{name: "無くても成功にする", storage: &fakeStorage{values: map[string]string{}}},
+		{name: "保管のエラーは包んで返す", storage: &fakeStorage{err: errBroken}, wantErr: errBroken},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := New(tt.storage).Delete(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if _, found := tt.storage.values[keyDevice]; found {
+				t.Errorf("%s がまだある", keyDevice)
+			}
+		})
+	}
+}
+
 func TestStore_Save(t *testing.T) {
 	t.Parallel()
 

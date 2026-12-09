@@ -32,7 +32,7 @@ func (c *Client) Pair(ctx context.Context, code device.Code, deviceName string) 
 	var res pairResponse
 
 	req := pairRequest{Code: code.String(), DeviceName: deviceName}
-	if err := c.do(ctx, pairEndpoint, req, &res); err != nil {
+	if err := c.do(ctx, pairEndpoint, "", req, &res); err != nil {
 		return nil, fmt.Errorf("pair: %w", err)
 	}
 

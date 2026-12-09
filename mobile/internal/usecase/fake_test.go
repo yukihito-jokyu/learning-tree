@@ -7,9 +7,10 @@ import (
 )
 
 type fakeDeviceStore struct {
-	device *device.Device // 置いてあるつなぎ込み。nil なら無い
-	err    error          // 設定すると全メソッドがこのエラーを返す
-	saved  []*device.Device
+	device  *device.Device // 置いてあるつなぎ込み。nil なら無い
+	err     error          // 設定すると全メソッドがこのエラーを返す
+	saved   []*device.Device
+	deleted int // Delete を呼んだ回数
 }
 
 func (s *fakeDeviceStore) Load(_ context.Context) (*device.Device, error) {
@@ -48,4 +49,50 @@ func (c *fakeRelayClient) Pair(_ context.Context, code device.Code, deviceName s
 	}
 
 	return c.device, nil
+}
+
+func (s *fakeDeviceStore) Delete(_ context.Context) error {
+	if s.err != nil {
+		return s.err
+	}
+
+	s.device = nil
+	s.deleted++
+
+	return nil
+}
+
+// fakePCClient は、PC への操作の差し替え。cursor ごとの答えを返し、受けた入力を順に残す。
+type fakePCClient struct {
+	projects map[string]*ListProjectsResult // cursor ごとの list_projects の答え
+	videos   map[string]*ListVideosResult   // cursor ごとの list_videos の答え
+	err      error                          // 設定すると全メソッドがこのエラーを返す
+	tokens   []string                       // 操作に付けたスマホの鍵を順に残す
+	sent     []string                       // 送った操作を「<op> <project_id> <cursor>」で順に残す
+}
+
+func (c *fakePCClient) ListProjects(
+	_ context.Context,
+	d *device.Device,
+	p ListProjectsParams,
+) (*ListProjectsResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "list_projects - "+p.Cursor)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.projects[p.Cursor], nil
+}
+
+func (c *fakePCClient) ListVideos(_ context.Context, d *device.Device, p ListVideosParams) (*ListVideosResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "list_videos "+p.ProjectID+" "+p.Cursor)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.videos[p.Cursor], nil
 }
