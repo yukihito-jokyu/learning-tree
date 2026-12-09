@@ -15,8 +15,8 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
 beforeEach(resetDeviceFakes);
 afterEach(cleanup);
 
-// 2026年11月14日 10:12（日本の時刻）を UTC のミリ秒で
-const at = Date.parse("2026-11-14T01:12:00Z");
+// 2026年11月14日 10:12。表示は手元の時刻で整えるので、時差を付けない文字で手元の時刻として作る（CI は UTC で動く）
+const at = new Date("2026-11-14T10:12:00").getTime();
 const phone: DeviceResponse = { id: "d1", name: "iPhone", pairedAt: at, lastSeenAt: null };
 
 type DeviceList = ReturnType<typeof useDeviceList>;
