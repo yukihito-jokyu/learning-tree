@@ -223,10 +223,10 @@ sequenceDiagram
 | --- | --- |
 | 呼出し元 | 開発者（学習者のPCの端末） |
 | 呼出し先 | Taskfile（build:androidとinstall:android）、Wails v3のandroid:package、adb |
-| 通信経路 | task build:android（mobileでenv -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package）とtask install:android（adb install -rと起動）。install:androidはAPKを作り直さず、mobile/bin/learning-tree.apkが無ければadbを呼ぶ前に止まる。adbは$ANDROID_HOME（無ければ~/Library/Android/sdk）のplatform-tools/adbを使う（人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
+| 通信経路 | task build:android（mobileでenv -u CGO_CFLAGS -u CGO_LDFLAGS -u MACOSX_DEPLOYMENT_TARGET task android:package）とtask install:android（adb install -rと起動）。install:androidは、adb install -rがSuccessを返してから3秒待って am start -W で起動し、2秒後にdumpsys activity activitiesでアプリが前（ResumedActivity）にあるかを確かめ、無ければ一度だけ起動し直す。adb install -rは置き換えの知らせ（PACKAGE_REMOVED）の処理が終わる前に返り、その処理がアプリを止めて直後に起動した画面も消すためである。am start -Wは画面が消されてもStatus: okを返すので、確かめには使わない（作業役の案（人の確認待ち、#242））。install:androidはAPKを作り直さず、mobile/bin/learning-tree.apkが無ければadbを呼ぶ前に止まる。adbは$ANDROID_HOME（無ければ~/Library/Android/sdk）のplatform-tools/adbを使う（人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
 | 入力と制約 | Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 |
 | 出力 | mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 |
-| エラーと終了値 | NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。 |
+| エラーと終了値 | NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。入れた後、起動し直してもアプリが前に出ない（画面がロックされているなど）ときは、画面のロックを外して入れ直すよう示し、0以外で終わる（作業役の案（人の確認待ち、#242））。 |
 | 最大サイズ | APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
 | 検査順 | 道具、画面の作成、Goの部品、Gradle、adb、の順とする。 |
 | 再送・重複 | 同じ署名のAPKを何度でも上書きで入れられる。 |
@@ -235,7 +235,7 @@ sequenceDiagram
 | 担当する責務 | [学習者のPC](common.md#M001) — PCアプリ（中核、作成のAIとのつなぎ、local-ttsとmotion-deck）、アプリの記録、OSの資格情報の保管（取り次ぎ役の住所・pc_id・PCの鍵）、配備の命令とwrangler、Androidの開発の道具（SDK・NDK・adb）を持つ。取り次ぎ役へは外向きにだけつなぐ。<br>[学習者のスマホ](common.md#M005) — Wails v3で作ったAndroidのアプリ（tokyo.yukihi.learningtree）と、FCMを受けるGoogle Play開発者サービスを持つ。スマホの鍵は端末の暗号化した保管に置く。 |
 | 要求の項目 | 項目パス: android_home<br>型: string<br>必須: false<br>NULL可否: false<br>制約: 既定は~/Library/Android/sdk。<br>項目パス: device<br>型: string<br>必須: true<br>NULL可否: false<br>制約: adb devicesでdeviceと出る1台。 |
 | 要求の欠落と未知項目 | 端末が2台以上あるときはadbの選び方に従う（基盤では1台）。選ぶときは環境変数ANDROID_SERIALに端末の番号を入れる（人が決めた（2026-12-09、PR #239 の質問で答えた））。 |
-| 応答の種類と項目 | 名前: installed<br>意味と条件: 入れて起動した。<br>項目: なし<br>名前: failed<br>意味と条件: 作成か入れるのが失敗した。<br>項目: なし |
+| 応答の種類と項目 | 名前: installed<br>意味と条件: 入れて起動し、アプリが前に出た。<br>項目: なし<br>名前: failed<br>意味と条件: 作成か入れるのが失敗した。または、起動し直してもアプリが前に出なかった。<br>項目: なし |
 | 応答と状態の対応 | なし |
 | 許可状態と権利と副作用 | 状態を持たない。 |
 
@@ -250,9 +250,9 @@ sequenceDiagram
   participant A as 開発者（学習者のPCの端末）
   participant B as Taskfile（build:androidとinstall:android）、Wails v3のandroid:package、adb
   A->>B: Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。
-  alt installed 入れて起動した。
+  alt installed 入れて起動し、アプリが前に出た。
     B-->>A: installed
-  else failed 作成か入れるのが失敗した。
+  else failed 作成か入れるのが失敗した。または、起動し直してもアプリが前に出なかった。
     B-->>A: failed
   end
 ```

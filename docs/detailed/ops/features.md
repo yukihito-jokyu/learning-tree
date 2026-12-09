@@ -604,12 +604,12 @@ OAuthが失敗するか鍵が無いと、知らせは状態値0のfailedにな�
 MacにAndroidのSDKとNDK（26.3）とJDKがある。
 スマホのUSBデバッグを有効にし、このMacを許可してある。
 google-services.jsonがある（「Firebaseを用意してFCMの鍵を入れる」）。
-[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動した。 () / failed: 作成か入れるのが失敗した。 () / 最大サイズ: APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。
+[スマホアプリを作って入れる命令](interfaces.md#IF005) — Androidのsdkの場所（既定は~/Library/Android/sdk）と、USBでつないだ端末を受ける。 / mobile/bin/learning-tree.apkを作り、端末に入れて起動する。 / NDKが無い、端末が無い（adbにdeviceが出ない）、署名が違って上書きできない。入れた後、起動し直してもアプリが前に出ないときは0以外で終わる（作業役の案（人の確認待ち、#242））。 / 入力: android_home: string 任意 NULL不可, 既定は~/Library/Android/sdk。 / device: string 必須 NULL不可, adb devicesでdeviceと出る1台。 / 応答: installed: 入れて起動し、アプリが前に出た。 () / failed: 作成か入れるのが失敗した。または、起動し直してもアプリが前に出なかった。 () / 最大サイズ: APKは約25MB（libwails.soが圧縮されずに入るため。人が決めた（2026-12-09、PR #239 の質問で答えた））。
 
 ### 処理の流れ
 
 1. task build:androidでAPKを作る。画面を作り、Goの部品をNDKでAndroid向けに作り、GradleでFirebaseの部品と一緒にまとめる。ルートの作業の設定のmacOS向けのcgoの値は外して作る。
-2. task install:androidで、adbで上書きして入れ、起動する。
+2. task install:androidで、adbで上書きして入れ、起動する。置き換えが落ち着くのを待ってから起動し、アプリが前に出たかを確かめ、出なければ一度だけ起動し直す（作業役の案（人の確認待ち、#242））。
 3. アプリは起動すると知らせのチャンネルを作り、Android 13以上では知らせの許可を求め、FCMのトークンをアプリの中のGoに渡す。Goはつないであれば取り次ぎ役に置く。
 4. APKは開発の署名（debugの鍵）で署名する。同じMacで作ったAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）。
 5. iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成の結果を一覧で示す（学習者が決めた。無料のアカウントではFCMに要るAppleの知らせを使えない見込みのため）。
@@ -627,7 +627,7 @@ google-services.jsonがある（「Firebaseを用意してFCMの鍵を入れる�
 flowchart TD
   n0["開始: MacにAndroidのSDKとNDK（26.3）とJDKがある。 / スマホのUSBデバッグを有効にし、このMacを許可してある。 / google-services.jsonがある…"]
   n1["task build:androidでAPKを作る。画面を作り、Goの部品をNDKでAndroid向けに作り、GradleでFirebaseの部品と一緒にまとめる。ルートの作業の設定のmacO…"]
-  n2["task install:androidで、adbで上書きして入れ、起動する。"]
+  n2["task install:androidで、adbで上書きして入れ、起動する。置き換えが落ち着くのを待ってから起動し、アプリが前に出たかを確かめ、出なければ一度だけ起動し直す…"]
   n3["アプリは起動すると知らせのチャンネルを作り、Android 13以上では知らせの許可を求め、FCMのトークンをアプリの中のGoに渡す。Goはつないであれば取り次ぎ役に置く。"]
   n4["APKは開発の署名（debugの鍵）で署名する。同じMacで作ったAPKなら上書きで入れられ、鍵は残る見込みである（未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」）…"]
   n5["iPhoneのアプリは同じ画面とGoで作れる形を保つが、実機には入れない（判断「スマホアプリはWails v3で作り、ストアに出さない」）。iPhone版は知らせの登録をせず、開いたときに作成…"]
