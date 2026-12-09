@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appError, queryWrapper, resetFakes, shownToasts } from "./settings-fakes";
+import { appError, queryWrapper } from "./settings-fakes";
 import { formatPairingCode, minutesLeft, usePairingCode } from "./use-pairing-code";
 
 // 中核の PairingCodeService.Create の差し替え。answers を前から順に返す（Error なら失敗にする）
@@ -24,9 +24,6 @@ const fake = vi.hoisted(() => {
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", () => ({
   PairingCodeService: fake.service,
 }));
-vi.mock("@learning-tree/ui/components/toast", async () => ({
-  showToast: (await import("./settings-fakes")).fakeShowToast,
-}));
 
 const minuteMs = 60_000;
 // コードの期限までの分（取り次ぎ役が作った時刻 + 10分）
@@ -36,7 +33,6 @@ const lifetimeMs = lifetimeMinutes * minuteMs;
 const start = Date.parse("2026-12-09T01:00:00Z");
 
 beforeEach(() => {
-  resetFakes();
   fake.state.answers = [];
   fake.state.calls = 0;
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
@@ -89,12 +85,22 @@ describe("usePairingCode", () => {
     expect(result.current.open).toBe(true);
     expect(result.current.view).toEqual({ kind: "creating" });
     await settle();
-    expect(result.current.view).toEqual({ kind: "issued", code: "048291", minutesLeft: lifetimeMinutes });
+    expect(result.current.view).toEqual({
+      kind: "issued",
+      code: "048291",
+      minutesLeft: lifetimeMinutes,
+      recreated: false,
+    });
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(minuteMs);
     });
-    expect(result.current.view).toEqual({ kind: "issued", code: "048291", minutesLeft: lifetimeMinutes - 1 });
+    expect(result.current.view).toEqual({
+      kind: "issued",
+      code: "048291",
+      minutesLeft: lifetimeMinutes - 1,
+      recreated: false,
+    });
 
     // 期限と等しい時刻で期限切れにする
     await act(async () => {
@@ -102,7 +108,9 @@ describe("usePairingCode", () => {
     });
     expect(result.current.view).toEqual({ kind: "expired" });
   });
+});
 
+describe("usePairingCode の作り直し・失敗・閉じる", () => {
   it("作り直すと、もう一度作らせて新しいコードを示す", async () => {
     const answers = [
       { code: "048291", expiresAt: start + lifetimeMs },
@@ -114,19 +122,18 @@ describe("usePairingCode", () => {
       result.current.start();
     });
     await settle();
-    expect(result.current.view).toMatchObject({ kind: "issued", code: "048291" });
+    // 最初に作ったときは作り直したと示さず、作り直せたときだけデザインの「コードを作り直しました」を示す
+    expect(result.current.view).toMatchObject({ kind: "issued", code: "048291", recreated: false });
 
     act(() => {
       result.current.recreate();
     });
     await settle();
-    expect(result.current.view).toMatchObject({ kind: "issued", code: "731004" });
+    expect(result.current.view).toMatchObject({ kind: "issued", code: "731004", recreated: true });
     expect(fake.state.calls).toBe(answers.length);
-    // 最初に作ったときは知らせず、作り直せたときだけデザインの「コードを作り直しました」を出す
-    expect(shownToasts).toStrictEqual(["コードを作り直しました"]);
   });
 
-  it("作り直せなかったときは「コードを作り直しました」を出さず、その文を示す", async () => {
+  it("作り直せなかったときは、作り直したとは示さずにその文を示す", async () => {
     fake.state.answers = [{ code: "048291", expiresAt: start + lifetimeMs }, appError("RESULT_UNKNOWN")];
     const { result } = renderPairing();
     act(() => {
@@ -141,7 +148,32 @@ describe("usePairingCode", () => {
       kind: "failed",
       error: { title: "取り次ぎ役からコードが届きませんでした。" },
     });
-    expect(shownToasts).toStrictEqual([]);
+  });
+
+  it("作り直した後に閉じて開き直すと、作り直したとは示さない", async () => {
+    fake.state.answers = [
+      { code: "048291", expiresAt: start + lifetimeMs },
+      { code: "731004", expiresAt: start + lifetimeMs },
+      { code: "550123", expiresAt: start + lifetimeMs },
+    ];
+    const { result } = renderPairing();
+    act(() => {
+      result.current.start();
+    });
+    await settle();
+    act(() => {
+      result.current.recreate();
+    });
+    await settle();
+    expect(result.current.view).toMatchObject({ code: "731004", recreated: true });
+    act(() => {
+      result.current.close();
+    });
+    act(() => {
+      result.current.start();
+    });
+    await settle();
+    expect(result.current.view).toMatchObject({ code: "550123", recreated: false });
   });
 
   it.each([

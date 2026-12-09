@@ -1,6 +1,7 @@
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Button } from "@learning-tree/ui/components/button";
 import { FormDialog } from "@learning-tree/ui/components/form-dialog";
+import { CheckIcon } from "@learning-tree/ui/icons/check";
 import { LoaderCircleIcon } from "@learning-tree/ui/icons/loader-circle";
 import { formatPairingCode } from "./use-pairing-code";
 import type { PairingCodeView } from "./use-pairing-code";
@@ -37,7 +38,17 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose }: PairingCo
         />
       );
     }
-    return <span className="text-title font-bold tracking-widest">{formatPairingCode(view.code)}</span>;
+    return (
+      <>
+        <span className="text-title font-bold tracking-widest">{formatPairingCode(view.code)}</span>
+        {view.recreated && (
+          <span className="inline-flex items-center gap-1 text-label font-bold text-success">
+            <CheckIcon className="size-4.5" />
+            コードを作り直しました。
+          </span>
+        )}
+      </>
+    );
   };
 
   return (
@@ -56,7 +67,9 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose }: PairingCo
               : "flex flex-col gap-4"
           }
         >
-          <output className="flex flex-col gap-4">{body()}</output>
+          <output className={view.kind === "issued" ? "flex flex-col items-center gap-1.5" : "flex flex-col gap-4"}>
+            {body()}
+          </output>
           {view.kind === "issued" && (
             <span className="text-label text-muted-foreground">あと{view.minutesLeft}分で切れます。</span>
           )}

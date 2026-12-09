@@ -1,4 +1,3 @@
-import { showToast } from "@learning-tree/ui/components/toast";
 import { useState, useSyncExternalStore } from "react";
 import { getClock, subscribeClock, subscribeNothing } from "../../clock";
 import { errorMessage } from "../../error-messages";
@@ -9,10 +8,10 @@ const minuteMs = 60_000;
 // コードを空けて示す位置（6けたを3けたずつ）
 const pairingCodeGroupLength = 3;
 
-// 窓に出す中身。作っている・作った（コードと期限までの残りの分）・期限が来た・作れなかった
+// 窓に出す中身。作っている・作った（コードと期限までの残りの分と、作り直したコードか）・期限が来た・作れなかった
 export type PairingCodeView =
   | { kind: "creating" }
-  | { kind: "issued"; code: string; minutesLeft: number }
+  | { kind: "issued"; code: string; minutesLeft: number; recreated: boolean }
   | { kind: "expired" }
   | { kind: "failed"; error: ErrorText };
 
@@ -30,6 +29,7 @@ export function formatPairingCode(code: string): string {
 // 残りの分は1秒ごとに進む時計で数え直す。期限が来たら作り直しを促す。閉じると答えを捨てる
 export function usePairingCode() {
   const [open, setOpen] = useState(false);
+  const [recreated, setRecreated] = useState(false);
   const mutation = useCreatePairingCodeMutation();
   const issued = open ? mutation.data : undefined;
   const now = useSyncExternalStore(issued === undefined ? subscribeNothing : subscribeClock, getClock);
@@ -44,25 +44,29 @@ export function usePairingCode() {
     if (issued === undefined || issued.expiresAt <= now) {
       return { kind: "expired" };
     }
-    return { kind: "issued", code: issued.code, minutesLeft: minutesLeft(issued.expiresAt, now) };
+    return { kind: "issued", code: issued.code, minutesLeft: minutesLeft(issued.expiresAt, now), recreated };
   };
 
   const start = () => {
     setOpen(true);
+    setRecreated(false);
     mutation.mutate();
   };
 
-  // 作り直せたら、デザインの「コードを作り直しました」を出す（似た数字に替わっても作り直せたと分かるように）
+  // 作り直せたら、デザインの「コードを作り直しました」を窓の中に示す（似た数字に替わっても作り直せたと分かるように）。
+  // 窓は showModal で開くので、窓の外の通知は覆いの下になり、押せず読み上げられない。そのため窓の中の読み上げる範囲に出す
   const recreate = () => {
+    setRecreated(false);
     mutation.mutate(undefined, {
       onSuccess: () => {
-        showToast({ message: "コードを作り直しました" });
+        setRecreated(true);
       },
     });
   };
 
   const close = () => {
     setOpen(false);
+    setRecreated(false);
     mutation.reset();
   };
 
