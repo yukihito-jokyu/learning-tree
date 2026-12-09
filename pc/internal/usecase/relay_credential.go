@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -20,12 +21,14 @@ type DeployRelayCredentialInput struct {
 
 // RelayCredentialOutput は、配備の結果。VersionID は Workers の版の ID で、DryRun のときは空。
 // Secrets は今回 Worker に入れた秘密の値の名前（値は入れない）で、入れなければ空。
+// FreshPCID は、pc_id を今回新しく作ったか（初めての配備）。DryRun で新しく作った pc_id は保管に書かないので、本番の配備では別に作る。
 type RelayCredentialOutput struct {
 	VersionID string
 	PublicURL string
 	PCID      string
 	Secrets   []string
 	DryRun    bool
+	FreshPCID bool
 }
 
 // RelayCredentialUsecase は、取り次ぎ役と画面を配備し、取り次ぎ役への接続の資格情報を relay_next に置く。
@@ -65,15 +68,9 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, ErrDomainNotFound
 	}
 
-	// 無い（ErrNotFound）ときは nil のままにし、初めての配備として扱う
-	current, err := uc.credentials.FindRelay(ctx)
-	if err != nil && !errors.Is(err, relaycredential.ErrNotFound) {
-		return nil, fmt.Errorf("find relay: %w: %w", ErrKeyringFailed, err)
-	}
-
-	next, err := uc.credentials.FindRelayNext(ctx)
-	if err != nil && !errors.Is(err, relaycredential.ErrNotFound) {
-		return nil, fmt.Errorf("find relay_next: %w: %w", ErrKeyringFailed, err)
+	current, next, err := uc.findCredentials(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	cred, sendSecrets, err := relaycredential.Plan(host, current, next, in.Rekey, uc.random)
@@ -81,7 +78,9 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, fmt.Errorf("plan relay credential: %w", err)
 	}
 
-	if !in.DryRun {
+	// 秘密の値を送らないとき（relay をそのまま使い、relay_next が無いとき）は、変えるものが無いので relay_next を書かない。
+	// 書くと次の配備が relay_next を見て、送らなくてよい秘密の値を送り直すことになる（設計書の「2回目からは空」）
+	if !in.DryRun && sendSecrets {
 		if saveErr := uc.credentials.SaveRelayNext(ctx, cred); saveErr != nil {
 			return nil, fmt.Errorf("save relay_next: %w: %w", ErrKeyringFailed, saveErr)
 		}
@@ -97,18 +96,35 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, fmt.Errorf("deploy: %w", err)
 	}
 
-	names := make([]string, 0, len(secrets))
-	for name := range secrets {
-		names = append(names, name)
-	}
-
-	slices.Sort(names)
-
 	return &RelayCredentialOutput{
 		VersionID: versionID,
 		PublicURL: host.URL(),
 		PCID:      cred.PCID(),
-		Secrets:   names,
+		Secrets:   slices.Sorted(maps.Keys(secrets)),
 		DryRun:    in.DryRun,
+		FreshPCID: !sameID(current, cred) && !sameID(next, cred),
 	}, nil
+}
+
+// findCredentials は、資格情報の保管の relay と relay_next を読む。無い（ErrNotFound）ものは nil にし、初めての配備として扱う。
+// 読めなければ ErrKeyringFailed で包む。
+func (uc *RelayCredentialUsecase) findCredentials(
+	ctx context.Context,
+) (*relaycredential.Credential, *relaycredential.Credential, error) {
+	current, err := uc.credentials.FindRelay(ctx)
+	if err != nil && !errors.Is(err, relaycredential.ErrNotFound) {
+		return nil, nil, fmt.Errorf("find relay: %w: %w", ErrKeyringFailed, err)
+	}
+
+	next, err := uc.credentials.FindRelayNext(ctx)
+	if err != nil && !errors.Is(err, relaycredential.ErrNotFound) {
+		return nil, nil, fmt.Errorf("find relay_next: %w: %w", ErrKeyringFailed, err)
+	}
+
+	return current, next, nil
+}
+
+// sameID は、保管にあった資格情報 have が cred と同じ pc_id かを返す。have が無ければ false。
+func sameID(have, cred *relaycredential.Credential) bool {
+	return have != nil && have.PCID() == cred.PCID()
 }

@@ -50,7 +50,12 @@ func printDeployed(out *usecase.RelayCredentialOutput, stdout io.Writer) {
 		_, _ = fmt.Fprintf(stdout, "version_id: %s\n", out.VersionID)
 	}
 
-	_, _ = fmt.Fprintf(stdout, "public_url: %s\npc_id: %s\nsecrets: %s\n", out.PublicURL, out.PCID, names)
+	pcID := out.PCID
+	if out.DryRun && out.FreshPCID {
+		pcID += "（dry-run の仮の値。本番の配備では新しく作る）"
+	}
+
+	_, _ = fmt.Fprintf(stdout, "public_url: %s\npc_id: %s\nsecrets: %s\n", out.PublicURL, pcID, names)
 }
 
 // parseDeployArgs は、配備の命令の引数を読む。知らない引数・余った引数・公開の住所が無いときは、使い方を出して false を返す。

@@ -20,6 +20,7 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 	other := relaycredential.Reconstruct("https://old.yukihi.tokyo", "id-other", "key-other")
 
 	allSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "deploy"}
+	// dry-run と、秘密の値を送らないときは relay_next を書かない
 	dryRunSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "deploy"}
 
 	tests := []struct {
@@ -42,11 +43,11 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 			wantCalls:   allSteps,
 		},
 		{
-			name:      "同じ住所の relay があれば使い続け、秘密の値は送らない",
+			name:      "同じ住所の relay があれば使い続け、秘密の値を送らず relay_next も書かない",
 			relay:     same,
 			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
 			wantPCID:  "id-current",
-			wantCalls: allSteps,
+			wantCalls: dryRunSteps,
 		},
 		{
 			name:        "relay が別の住所なら初めての配備として新しく作る",
@@ -154,6 +155,55 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 	}
 }
 
+// TestRelayCredentialUsecase_Deploy_Repeat は、同じ住所へ3回続けて配備したとき、秘密の値を送るのは初めての1回だけで、
+// 2回目と3回目は送らず relay_next も書かないことを確かめる（設計書の「2回目からは空」）。
+// 1回目と2回目の間に、PC アプリが新しい鍵でつながって relay_next を relay へ移す。
+func TestRelayCredentialUsecase_Deploy_Repeat(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{}
+	store := &fakeRelayCredentialStore{calls: &calls}
+	wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+	uc := NewRelayCredentialUsecase(store, wrangler)
+	uc.random = bytes.NewReader(bytes.Repeat([]byte{0x22}, 64))
+
+	in := DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}
+
+	var pcIDs []string
+
+	for run := 1; run <= 3; run++ {
+		out, err := uc.Deploy(t.Context(), in)
+		if err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+
+		pcIDs = append(pcIDs, out.PCID)
+
+		if run == 1 {
+			// PC アプリが relay_next でつながり、relay へ移して消す
+			store.relay, store.next = store.next, nil
+		}
+	}
+
+	for run, d := range wrangler.deployed {
+		if wantSecrets := run == 0; (len(d.Secrets) > 0) != wantSecrets {
+			t.Errorf("run %d: secrets = %v, want sent=%v", run+1, d.Secrets, wantSecrets)
+		}
+	}
+
+	if len(store.saved) != 1 {
+		t.Errorf("relay_next written %d times, want only the first run", len(store.saved))
+	}
+
+	if store.next != nil {
+		t.Errorf("relay_next = %+v, want none after the PC moved it", store.next)
+	}
+
+	if pcIDs[0] != pcIDs[1] || pcIDs[1] != pcIDs[2] {
+		t.Errorf("pc_id changed: %v", pcIDs)
+	}
+}
+
 // checkDeployFailedKeepsNext は、配備が失敗したときに relay_next が書かれたまま残ることを確かめる。
 func checkDeployFailedKeepsNext(t *testing.T, wantErr error, store *fakeRelayCredentialStore) {
 	t.Helper()
@@ -179,6 +229,10 @@ func checkDeployOutput(
 
 	if got.VersionID != wantVersion || got.PublicURL != "https://study.yukihi.tokyo" || got.DryRun != in.DryRun {
 		t.Errorf("got %+v", *got)
+	}
+
+	if got.FreshPCID != (wantPCID == "") {
+		t.Errorf("FreshPCID = %v, want %v", got.FreshPCID, wantPCID == "")
 	}
 
 	if wantPCID != "" && got.PCID != wantPCID {
@@ -213,9 +267,9 @@ func checkDeployed(
 		t.Errorf("secrets = %v, want none", deployed[0].Secrets)
 	}
 
-	if in.DryRun {
+	if in.DryRun || len(got.Secrets) == 0 {
 		if len(store.saved) != 0 {
-			t.Errorf("saved = %d, want 0 on dry-run", len(store.saved))
+			t.Errorf("saved = %d, want 0 on dry-run or when no secret is sent", len(store.saved))
 		}
 
 		return

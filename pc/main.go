@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -130,7 +132,11 @@ func runDeploy(args []string, stdout, stderr io.Writer) int {
 		wrangler.NewClient(cfg.DeployDir, node, config.Environ(), hc, cloudflareAPI),
 	)
 
-	out, err := uc.Deploy(context.Background(), in)
+	// Ctrl-C と SIGTERM で ctx を止め、wrangler を止めて秘密の値の一時のファイルを消してから終わる
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	out, err := uc.Deploy(ctx, in)
 	if err != nil {
 		return reportDeployError(err, in.PublicHost, stderr)
 	}
