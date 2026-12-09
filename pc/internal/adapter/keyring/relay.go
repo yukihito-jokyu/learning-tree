@@ -48,7 +48,10 @@ func (s *CredentialStore) SaveRelayNext(_ context.Context, cred *relaycredential
 	})
 }
 
-// PromoteRelayNext は、cred（relay_next から読んだもの）を relay に書き、relay_next を消す。relay_next が無くても成功とする。
+// PromoteRelayNext は、cred（relay_next から読んでつながったもの）を relay に書き、relay_next が cred と同じときだけ消す。
+// 読んでからつながるまでの間に配備の命令（--rekey）が relay_next を書き換えていたら、新しい鍵を残す（配備が終われば、
+// 取り次ぎ役はその鍵になるため）。保管には比べて消す操作が無いので、読み直してから消すまでの短い間の書き換えは防げない。
+// relay_next が無くても成功とする。
 func (s *CredentialStore) PromoteRelayNext(ctx context.Context, cred *relaycredential.Credential) error {
 	err := s.write(accountRelay, map[string]string{
 		keyRelayURL: cred.RelayURL(),
@@ -57,6 +60,19 @@ func (s *CredentialStore) PromoteRelayNext(ctx context.Context, cred *relaycrede
 	})
 	if err != nil {
 		return err
+	}
+
+	next, err := s.FindRelayNext(ctx)
+	if errors.Is(err, relaycredential.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if !cred.Equal(next) {
+		return nil
 	}
 
 	return s.DeleteRelayNext(ctx)

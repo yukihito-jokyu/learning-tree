@@ -765,7 +765,7 @@ type RelayConnectionCredentials interface {
 	FindRelay(ctx context.Context) (*relaycredential.Credential, error)
 	// FindRelayNext は relay_next を読む。無いか形が違えば relaycredential.ErrNotFound を返す。
 	FindRelayNext(ctx context.Context) (*relaycredential.Credential, error)
-	// PromoteRelayNext は、relay_next を relay へ移して relay_next を消す（新しい鍵で hello_ok を受けたとき）。
+	// PromoteRelayNext は、cred を relay へ移し、relay_next が cred と同じときだけ消す（relay_next の鍵で hello_ok を受けたとき）。
 	PromoteRelayNext(ctx context.Context, cred *relaycredential.Credential) error
 }
 

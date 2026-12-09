@@ -131,7 +131,10 @@ func (uc *RelayConnectionUsecase) connectOnce(ctx context.Context) (relayconnect
 		ended, connectErr := uc.relay.Connect(ctx, cand.cred)
 		if connectErr == nil {
 			if cand.next {
-				//nolint:errcheck // 移せなくても接続は使える。relay_next が残り、次につなぐときにまた試して移す
+				// 移せなくても接続は使える。relay に書けなかったときは relay_next が残り、次につなぐときにまた試して移す。
+				// relay に書けて relay_next を消せなかったときは、住所が同じなら次は relay（同じ鍵）が先に通るので、
+				// relay_next は次の配備まで残る。次の配備の Plan が秘密の値を送り直して消すので、害は無い
+				//nolint:errcheck // 上の2つの場合とも、接続を止める理由にならない
 				uc.credentials.PromoteRelayNext(ctx, cand.cred)
 			}
 
