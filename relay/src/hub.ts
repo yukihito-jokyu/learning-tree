@@ -13,7 +13,7 @@ import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCod
 import type { PublicMapSummaryRow } from "./store/publish";
 import {
   deleteMapInTransaction,
-  listLinkProjects,
+  listPublicMap,
   putImage,
   putMapInTransaction,
   staleMapRevision,
@@ -255,7 +255,7 @@ export class PcRelay extends DurableObject<Env> {
   // 置いた map_json を読めなければ FAILED を返す
   listPublicProjects(): HubResult<PublicMapSummaryRow[]> {
     try {
-      return { ok: true, value: listLinkProjects(this.ctx.storage.sql) };
+      return { ok: true, value: listPublicMap(this.ctx.storage.sql) };
     } catch {
       return { ok: false, code: "FAILED" };
     }
