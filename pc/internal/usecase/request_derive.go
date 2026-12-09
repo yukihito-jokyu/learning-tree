@@ -163,9 +163,9 @@ func (uc *RequestUsecase) newDeriveCreate(
 	cues []request.Cue,
 	in CreateRequestInput,
 ) (*request.Request, *video.Video, error) {
-	p, err := uc.projects.FindByID(ctx, target.projectID)
+	p, err := uc.findOpenProject(ctx, target.projectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("find project: %w", err)
+		return nil, nil, err
 	}
 
 	parent, err := uc.findCuttable(ctx, target)

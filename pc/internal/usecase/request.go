@@ -844,6 +844,21 @@ func (uc *RequestUsecase) editInstruction(
 	return &UpdateRequestOutput{Revision: r.Revision(), QueuePosition: r.QueuePosition()}, nil
 }
 
+// findOpenProject は、依頼を入れるプロジェクトを読む。削除中なら、無いものとして project.ErrNotFound を返す（削除中は
+// 一覧に出ず、開けない。依頼が入ると、公開の処理役が行を消せなくなるため。#259 からの引き継ぎ）。
+func (uc *RequestUsecase) findOpenProject(ctx context.Context, projectID project.ID) (*project.Project, error) {
+	p, err := uc.projects.FindByID(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("find project: %w", err)
+	}
+
+	if p.Deleting() {
+		return nil, fmt.Errorf("project %s is deleting: %w", projectID, project.ErrNotFound)
+	}
+
+	return p, nil
+}
+
 // newRootCreate は、記録を読んで、作成中の元の動画と待ちの依頼を作る（まだ保存しない）。
 func (uc *RequestUsecase) newRootCreate(
 	ctx context.Context,
@@ -851,9 +866,9 @@ func (uc *RequestUsecase) newRootCreate(
 	templateID template.ID,
 	in CreateRequestInput,
 ) (*request.Request, *video.Video, error) {
-	p, err := uc.projects.FindByID(ctx, projectID)
+	p, err := uc.findOpenProject(ctx, projectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("find project: %w", err)
+		return nil, nil, err
 	}
 
 	t, err := uc.findTemplate(ctx, templateID)

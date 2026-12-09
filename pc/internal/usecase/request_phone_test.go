@@ -207,6 +207,57 @@ func TestRequestUsecase_CreateFromPhone(t *testing.T) {
 	}
 }
 
+// TestRequestUsecase_CreateOnDeletingProject は、削除中のプロジェクト（公開を止めてから消すのを待っている）への依頼を、
+// スマホからでも PC からでも project.ErrNotFound で断り、足さないことを確かめる（#259 からの引き継ぎ。消えるはずの行が
+// 残らないように）。
+func TestRequestUsecase_CreateOnDeletingProject(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	root := template.Reconstruct(template.Record{
+		ID: template.NewID(), Kind: template.KindRoot, Name: "回", LengthLabel: "3分", Body: "{動画の題}",
+		State: template.StateSaved, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	})
+
+	tests := []struct {
+		name     string
+		deviceID string
+		clientID string
+	}{
+		{name: "スマホから", deviceID: phoneDeviceID, clientID: phoneClientRequestID},
+		{name: "PC から"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := reconstructProject(project.NewID(), "線形代数", now, now)
+			if err := p.StartDeleting(now); err != nil {
+				t.Fatal(err)
+			}
+
+			requests := &fakeRequestRepository{}
+			notifier := &fakeNotifier{}
+			uc := newPhoneRequestUsecase(phoneRequestFakes{
+				project: p, template: root, connected: []agentconnection.Agent{agentconnection.AgentClaudeCode},
+				requests: requests, notifier: notifier,
+			})
+			uc.now = func() time.Time { return now }
+
+			_, err := uc.Create(t.Context(), CreateRequestInput{
+				Kind: "root", ProjectID: p.ID().String(), TemplateID: root.ID().String(), Title: "固有値",
+				DeviceID: tt.deviceID, ClientRequestID: tt.clientID,
+			})
+			if !errors.Is(err, project.ErrNotFound) {
+				t.Fatalf("Create() error = %v, want %v", err, project.ErrNotFound)
+			}
+
+			checkNotAdded(t, requests, notifier, nil)
+		})
+	}
+}
+
 // phoneRequestFakes は、スマホからの依頼のテストで RequestUsecase に渡す差し替え。connected の AI だけがつながっている。
 type phoneRequestFakes struct {
 	project   *project.Project
