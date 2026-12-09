@@ -1376,7 +1376,7 @@ flowchart TD
 
 | 項目 | 内容 |
 | --- | --- |
-| 未決の内容 | 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 |
+| 未決の内容 | 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（作業役の案（人の確認待ち、#72））。 |
 | 検証内容・状態 | リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
 | 採用できる結果 | 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 |
 | 独立して進める範囲 | 手元の検査と配備の命令は動いている。 |
@@ -1392,7 +1392,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   n0["CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…"]
-  n1["未決の内容: 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler…"]
+  n1["未決の内容: 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwr…"]
   n2["検証内容・状態: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができ…"]
   n3["採用できる結果: 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。"]
   n4["影響する設計: 判断「開発はdevelopで行い、developへのpushとプルリク…」 開発はdevelopで行い、developへのpushとプルリクエストでは検査だけを、mainへのp…"]

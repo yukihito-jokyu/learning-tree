@@ -35,9 +35,9 @@
 
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| CLOUDFLARE_API_TOKEN | TEXT | false | なし | 秘密の値。Workersの編集の権限だけのAPIトークン。 | 参照先なし。 | 非該当 | — |
-| CLOUDFLARE_ACCOUNT_ID | TEXT | false | なし | 秘密の値。CloudflareのアカウントのID。 | 参照先なし。 | 非該当 | — |
-| LT_PUBLIC_HOST | TEXT | false | なし | 変数。公開の住所（公開ページ・PC・スマホアプリの窓口）。 | 参照先なし。 | 非該当 | — |
+| CLOUDFLARE_API_TOKEN | TEXT | false | なし | 秘密の値。Workersの編集の権限だけのAPIトークン。environmentではなくリポジトリの秘密の値に置く（人が決めた（2026-12-09、PR #250 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| CLOUDFLARE_ACCOUNT_ID | TEXT | false | なし | 秘密の値。CloudflareのアカウントのID。environmentではなくリポジトリの秘密の値に置く（人が決めた（2026-12-09、PR #250 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| LT_PUBLIC_HOST | TEXT | false | なし | 変数。公開の住所（公開ページ・PC・スマホアプリの窓口）。PCの配備の命令で使った住所と同じ値（小文字の住所だけ）にし、住所を変えたら変数も変える（作業役の案（人の確認待ち、#72））。 | 参照先なし。 | 非該当 | — |
 
 #### github_settings
 

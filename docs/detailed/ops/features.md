@@ -343,13 +343,13 @@ flowchart TD
 
 ### 開始条件と入力
 
-リポジトリの秘密の値CLOUDFLARE_API_TOKENとCLOUDFLARE_ACCOUNT_ID、変数LT_PUBLIC_HOSTがある（表github_settings）。
+リポジトリの秘密の値CLOUDFLARE_API_TOKENとCLOUDFLARE_ACCOUNT_ID、変数LT_PUBLIC_HOSTがある（表github_settings）。秘密の値はenvironmentではなくリポジトリに置き、environmentの秘密の値と配備できる枝の制限は必須にしない（人が決めた（2026-12-09、PR #250 の質問で答えた））。LT_PUBLIC_HOSTはPCの配備の命令で使った公開の住所と同じ値（小文字の住所だけ。https://や/を付けない）にし、住所を変えたら変数も変える。違うと、mainへのpushのたびにcustom domainがCIの住所に付け替わる（作業役の案（人の確認待ち、#72））。
 初めての配備を「ドメインと住所を用意して取り次ぎ役を配備する」で済ませてある（秘密の値がCloudflareにある）。
 [CIのワークフロー](interfaces.md#IF002) — 枝（developかmain）と出来事（pushかプルリクエスト）を受ける。 / 検査の結果と、mainへのpushなら配備の結果をActionsの記録に残す。 / 検査の失敗、配備の失敗（APIトークンが無い・権限が足りない・住所の変数が無い）。 / 入力: ref: string 必須 NULL不可, refs/heads/developかrefs/heads/main。 / event_name: string 必須 NULL不可, pushかpull_request。 / 応答: checked: 検査だけを行った（developかプルリクエスト）。 () / deployed: 検査が通り、mainのコードを配備した。 () / failed: 検査か配備が失敗した。配備の仕事は検査が通らないと動かない。 () / 最大サイズ: 非該当。
 
 ### 処理の流れ
 
-1. developへのpushとプルリクエストではci、mainへのpushではdeploy-productionが、検査の仕事（Ubuntu）を動かす：Nixで道具を入れ、pnpmの部品を入れ、task check（整形・lint・型・試験、画面の作成を含む）を通す。検査の仕事は2つのワークフローが同じ再利用ワークフロー（reusable-check）を呼ぶ。配備をciに入れないのは、プルリクエストで動くワークフローに配備の秘密の値を持たせないためである（作業役の案（人の確認待ち、#72））。
+1. developへのpushとプルリクエストではci、mainへのpushではdeploy-productionが、検査の仕事（Ubuntu）を動かす（作業役の案（人の確認待ち、#72））：Nixで道具を入れ、pnpmの部品を入れ、task check（整形・lint・型・試験、画面の作成を含む）を通す。検査の仕事は2つのワークフローが同じ再利用ワークフロー（reusable-check）を呼ぶ（作業役の案（人の確認待ち、#72））。配備をciに入れないのは、プルリクエストで動くワークフローに配備の秘密の値を持たせないためである（作業役の案（人の確認待ち、#72））。
 2. mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、変数LT_PUBLIC_HOSTが空なら配備せずに止め、relayの版のwranglerでwrangler deploy --domain 公開の住所を行う（relay/wrangler.jsoncに公開の住所をcustom domainとして足す。配備の命令が書く設定と同じroutesになる）。wrangler-actionは使ってよい外のアクションの表に無いため使わず、設定のファイルも作らない（作業役の案（人の確認待ち、#72））。秘密の値は渡さない。手動の実行（workflow_dispatch）でもmain以外の枝からは配備しない（作業役の案（人の確認待ち、#72））。
 3. 同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。
 4. 取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためである。
@@ -430,7 +430,7 @@ mainのコードがCloudflareの新しい版になり、秘密の値は前のま
 
 検査が失敗すると配備の仕事は動かず、Cloudflareは前の版のままである。配備の仕事が失敗しても同じで、学習者はActionsの記録で理由を見て直す。
 [CIの配備の仕事が途中で失敗した](recovery.md#RC002) — Actionsで動かし直すか、直したコードをmainへ入れる。前の版に戻すときはwrangler rollbackを使う。 / Actionsの記録に失敗の理由が出る。
-[CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。
+[CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（作業役の案（人の確認待ち、#72））。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。
 
 ### 確認方法
 
