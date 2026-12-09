@@ -514,6 +514,7 @@ type UnpublishPublicationResponse struct {
 // PublicationResponse は、Web公開の管理に出すプロジェクトごとの公開。State は公開の状態（unpublished・preparing・published・
 // updating・stopping）。PageURL は公開リンクで、まだ公開していないか取り次ぎ役を配備していなければ空。LastReflectedAt は
 // 最後に反映した時刻（UTC ミリ秒）で、反映していなければ null。PendingCount はまだ載っていない本数。
+// StopStalled は、公開をやめている run に取り消しか失敗の依頼があり、「公開をやめる」でやり直せるか。
 type PublicationResponse struct {
 	ProjectID       string   `json:"projectId"`
 	ProjectName     string   `json:"projectName"`
@@ -525,6 +526,7 @@ type PublicationResponse struct {
 	PageURL         string   `json:"pageUrl"`
 	LastReflectedAt *int64   `json:"lastReflectedAt"`
 	PendingCount    int      `json:"pendingCount"`
+	StopStalled     bool     `json:"stopStalled"`
 }
 
 // VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。

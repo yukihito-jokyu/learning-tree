@@ -43,6 +43,7 @@ func (s *PublicationService) List(ctx context.Context) ([]PublicationResponse, e
 			PageURL:         o.PageURL,
 			LastReflectedAt: millisOrNil(o.LastReflectedAt),
 			PendingCount:    o.PendingCount,
+			StopStalled:     o.StopStalled,
 		})
 	}
 

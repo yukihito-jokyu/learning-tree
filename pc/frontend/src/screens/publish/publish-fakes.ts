@@ -110,6 +110,7 @@ export function publication(fields: Partial<PublicationResponse> = {}): Publicat
     pageUrl: "",
     lastReflectedAt: null,
     pendingCount: 0,
+    stopStalled: false,
     ...fields,
   };
 }

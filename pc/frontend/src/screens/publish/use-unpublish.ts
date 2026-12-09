@@ -16,7 +16,8 @@ const unpublishable = new Set(["published", "preparing", "updating"]);
 // 選んだプロジェクトの欄の「公開をやめる」の判断（publish/ui.md の「Web公開の管理」の「公開をやめるは「公開をやめる」（確認の後）を
 // 呼ぶ」）。確かめのモーダル（やめるに先に移る）を開き、確かめたら送る。
 // 公開中・準備中・反映中に出す。準備中・反映中で進めなくなった公開から抜けるのにも使う（設計書の遷移「preparing → stopping」
-// 「updating → stopping」）。公開をやめている間は出さず、札で示す（人が決めた（2026-12-09、PR #257 の質問で答えた））
+// 「updating → stopping」）。公開をやめている間は札で示し、run に取り消しか失敗の依頼があって止まっているときだけ出して、押したら
+// 依頼を作り直す（確かめ方 C054。どちらも人が決めた（2026-12-09、PR #257 の質問で答えた））
 export function useUnpublish({ publication }: UnpublishOptions) {
   const mutation = useUnpublishPublicationMutation();
   const [asking, setAsking] = useState(false);
@@ -38,7 +39,7 @@ export function useUnpublish({ publication }: UnpublishOptions) {
   const banner: ErrorText | null = error === null ? null : errorMessage(error);
 
   return {
-    canUnpublish: unpublishable.has(publication.state),
+    canUnpublish: unpublishable.has(publication.state) || (publication.state === "stopping" && publication.stopStalled),
     asking,
     ask: () => {
       setError(null);

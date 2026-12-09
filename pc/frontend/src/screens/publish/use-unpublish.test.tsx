@@ -39,8 +39,9 @@ describe("useUnpublish", () => {
     { state: "published", want: true },
     { state: "updating", want: true },
     { state: "stopping", want: false },
-  ])("$state では公開をやめるを出すか: $want", ({ state, want }) => {
-    const { result } = renderUnpublish(publication({ state }));
+    { state: "stopping", stopStalled: true, want: true },
+  ])("$state（止まっている: $stopStalled）では公開をやめるを出すか: $want", ({ state, stopStalled = false, want }) => {
+    const { result } = renderUnpublish(publication({ state, stopStalled }));
     expect(result.current.canUnpublish).toBe(want);
   });
 
