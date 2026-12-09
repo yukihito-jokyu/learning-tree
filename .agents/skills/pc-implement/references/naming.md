@@ -84,7 +84,7 @@
 | （プロジェクトを）開く（開いたことを記録する）。人が決めた（2026-12-07、PR #197） | `Open` | `ProjectUsecase.Open` |
 | （YouTube のアカウントを）つなぐ。スマホの `Pair` と分けた。人が決めた（2026-12-09、PR #240 の質問で答えた） | `Connect` | `YouTubeAccountUsecase.Connect` |
 | （YouTube のアカウントを）外す。スマホの `Unpair` と分けた。人が決めた（2026-12-09、PR #240 の質問で答えた） | `Disconnect` | `YouTubeAccountUsecase.Disconnect` |
-| （取り次ぎ役と画面を）配備する。作業役の案（人の確認待ち、#69） | `Deploy` | `RelayCredentialUsecase.Deploy` |
+| （取り次ぎ役と画面を）配備する。人が決めた（2026-12-09、PR #241 の質問で答えた） | `Deploy` | `RelayCredentialUsecase.Deploy` |
 | （OAuth クライアントの JSON を）選んで置く。設計書の「クライアントのJSONを設定の画面で選ぶ」。人が決めた（2026-12-09、PR #240 の質問で答えた） | `SaveClient` | `YouTubeAccountUsecase.SaveClient` |
 
 - usecase とサービスのメソッドは、動詞だけにする（`ProjectUsecase.Create`）。型の名前は `<動詞><集約>Input`・`<動詞><集約>Request`（`CreateProjectInput`）。一覧の1件と項目が違う作る・直すの応答は `<動詞><集約>Response`（`CreateProjectResponse`。pc rules 4.2）
@@ -147,7 +147,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 声の登録（voice/data.md の `voice_registrations`） | `voice_registrations` | `voice_registration` | pc |
 | PCアプリで再生した範囲 | `watched_ranges` | `watched_range` | pc |
 | YouTube のアカウント（設計書の os_credentials の `youtube_client` と `youtube`。人が決めた（2026-12-09、PR #240 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `youtube_account` | pc |
-| 取り次ぎ役への接続の資格情報（設計書の os_credentials の `relay` と `relay_next`。作業役の案（人の確認待ち、#69）） | なし（OS の資格情報の保管に置く） | `relay_credential` | pc |
+| 取り次ぎ役への接続の資格情報（設計書の os_credentials の `relay` と `relay_next`。人が決めた（2026-12-09、PR #241 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `relay_credential` | pc |
 
 ### 2.2 機能
 
@@ -591,10 +591,10 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
-| `relaycredential.Credential`・`Generate`・`Reconstruct`・`Plan`・`Host`・`ParseHost`・`KeyHash`・`Secrets`・`NamePCID`・`NamePCKeySHA256` | domain の、取り次ぎ役の住所と pc_id と PC の鍵の組、新しく作る・使い続けて秘密の値を送るかを決める規則、検査した公開の住所、Worker の秘密の値（表 relay_secrets の名前） | 秘密の値の名前は設計書のまま。ほかは 作業役の案（人の確認待ち、#69） |
+| `relaycredential.Credential`・`Generate`・`Reconstruct`・`Plan`・`Host`・`ParseHost`・`KeyHash`・`Secrets`・`NamePCID`・`NamePCKeySHA256` | domain の、取り次ぎ役の住所と pc_id と PC の鍵の組、新しく作る・使い続けて秘密の値を送るかを決める規則、検査した公開の住所、Worker の秘密の値（表 relay_secrets の名前） | 秘密の値の名前は設計書のまま。ほかは 人が決めた（2026-12-09、PR #241 の質問で答えた） |
 | `relaycredential.ErrInvalidPublicHost`・`ErrNotFound` | domain の、公開の住所の形の誤り（設計書の `public_host`）と、保管に relay か relay_next が無いこと | rules 2.3 の形 |
-| `RelayCredentialStore`（`FindRelay`・`FindRelayNext`・`SaveRelayNext`） | usecase の port の、資格情報の保管の relay と relay_next。実装は adapter/keyring の `CredentialStore`（`relay.go`） | 作業役の案（人の確認待ち、#69） |
-| `WranglerClient`（`CheckLogin`・`HasZone`・`Deploy`）・`WranglerDeployment` | usecase の port の wrangler と、1回の配備の中身。実装は adapter/wrangler の `Client` | rules 3.2 の `<相手>Client`。作業役の案（人の確認待ち、#69） |
+| `RelayCredentialStore`（`FindRelay`・`FindRelayNext`・`SaveRelayNext`） | usecase の port の、資格情報の保管の relay と relay_next。実装は adapter/keyring の `CredentialStore`（`relay.go`） | 人が決めた（2026-12-09、PR #241 の質問で答えた） |
+| `WranglerClient`（`CheckLogin`・`HasZone`・`Deploy`）・`WranglerDeployment` | usecase の port の wrangler と、1回の配備の中身。実装は adapter/wrangler の `Client` | rules 3.2 の `<相手>Client`。人が決めた（2026-12-09、PR #241 の質問で答えた） |
 | `DeployRelayCredentialInput`・`RelayCredentialOutput` | usecase の入力と出力（`PublicHost`・`Rekey`・`DryRun`、`VersionID`・`PublicURL`・`PCID`・`Secrets`・`DryRun`） | 1.3 の形と設計書の項目から導いた |
 | `ErrWranglerLogin`・`ErrDomainNotFound`・`ErrKeyringFailed`・`DeployError` | usecase の、配備の命令が止まった理由（設計書の `WRANGLER_LOGIN`・`DOMAIN_NOT_FOUND`・`KEYRING_FAILED`・`DEPLOY_FAILED`） | コードは設計書のまま。名前は 人が決めた（2026-12-09、PR #241 の質問で答えた） |
 | `relay_url`・`pc_id`・`pc_key` | 資格情報の保管の JSON の項目 | 設計書のまま |

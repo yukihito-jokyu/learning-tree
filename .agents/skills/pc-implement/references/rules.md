@@ -699,7 +699,7 @@ CREATE TABLE projects (
 | `keyring` | OS の資格情報の保管（go-keyring） | `CredentialStore` |
 | `folder` | OS のファイルとフォルダ（既存か・書き込めるかを調べる） | `FolderClient` |
 | `voicevox` | 学習者が起動した VOICEVOX ENGINE（HTTP。話者の一覧） | `VoicevoxClient` |
-| `wrangler` | 配備の命令が使う wrangler（版を固定して npm ci で取り込む）と、ゾーンを調べる Cloudflare の API。作業役の案（人の確認待ち、#69） | `WranglerClient` |
+| `wrangler` | 配備の命令が使う wrangler（版を固定して npm ci で取り込む）と、ゾーンを調べる Cloudflare の API。人が決めた（2026-12-09、PR #241 の質問で答えた） | `WranglerClient` |
 
 - `var _ usecase.Xxx = (*Xxx)(nil)` で port を満たすことを確かめる
 - 取り次ぎ役との1通の JSON の名前は、設計書どおり snake_case にする。`.golangci.yml` の tagliatelle は camelCase に決めているので、`internal/adapter/relay` だけを snake にする上書き（`tagliatelle.case.overrides`）が要る。**初めて `adapter/relay` を書くときに、上書きを足すことをユーザーに示して承認を得る**
