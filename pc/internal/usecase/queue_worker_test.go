@@ -43,6 +43,9 @@ type workerRun struct {
 	youtube     *fakeYouTubeUploadClient
 	credentials *fakeCredentialStore
 	voicevox    *fakeVoicevoxClient
+	// YouTube の設定を変える依頼で使う。hides は、取り消しより先に上がった動画を非公開にする依頼を入れる記録
+	update *fakeYouTubeUpdateClient
+	hides  *fakeRequestRepository
 }
 
 // waitingRequest は、待ちの依頼と、その依頼で作る作成中の動画。
@@ -611,6 +614,8 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{
 			{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}, {ID: 3, Name: "ずんだもん", Style: "ノーマル"},
 		}},
+		update: &fakeYouTubeUpdateClient{},
+		hides:  &fakeRequestRepository{},
 	}
 
 	var waiting []waitingRequest
@@ -642,11 +647,13 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 			Fixes:          run.videos,
 			Params:         run.requests,
 			YouTubeUploads: run.uploads,
+
+			YouTubeUpdateRequests: run.hides,
 		},
 		QueueWorkerClients{
 			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
 			Decks: run.decks, TTS: run.tts, Files: run.files,
-			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox,
+			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox, YouTubeUpdate: run.update,
 		},
 		fakeTxManager{},
 		run.notifier,

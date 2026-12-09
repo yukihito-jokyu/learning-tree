@@ -164,7 +164,7 @@ type VideoRecords struct {
 	Projects  ProjectRepository
 	Ranges    WatchedRangeRepository
 	Requests  RequestDeletionRepository
-	Exports   RequestExportRepository
+	Exports   RequestEnqueueRepository
 	Branches  CollapsedBranchRepository
 	Fixes     VideoFixRepository
 
@@ -191,7 +191,7 @@ type VideoUsecase struct {
 	projects  ProjectRepository
 	ranges    WatchedRangeRepository
 	requests  RequestDeletionRepository
-	exports   RequestExportRepository
+	exports   RequestEnqueueRepository
 	branches  CollapsedBranchRepository
 	fixes     VideoFixRepository
 	uploads   YouTubeUploadRepository

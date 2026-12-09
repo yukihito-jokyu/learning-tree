@@ -31,6 +31,7 @@ var kindsWithTargetVideo = map[Kind]bool{
 	KindDeriveCreate:  true,
 	KindExport:        true,
 	KindYouTubeUpload: true,
+	KindYouTubeUpdate: false,
 	KindApplyFix:      true,
 	KindInstructFix:   true,
 }

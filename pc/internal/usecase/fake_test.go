@@ -1259,11 +1259,26 @@ func copyRequest(r *request.Request) *request.Request {
 
 func recordOf(r *request.Request) request.Record {
 	return request.Record{
-		ID: r.ID(), ProjectID: r.ProjectID(), VideoID: r.VideoID(), Kind: r.Kind(), Origin: r.Origin(),
-		TemplateID: r.TemplateID(), Agent: r.Agent(), Model: r.Model(), Instruction: r.Instruction(),
-		Formats: r.Formats(), Outputs: r.Outputs(), Upload: r.Upload(), State: r.State(),
-		QueuePosition: r.QueuePosition(), Revision: r.Revision(), ErrorSummary: r.ErrorSummary(),
-		CreatedAt: r.CreatedAt(), StartedAt: r.StartedAt(), FinishedAt: r.FinishedAt(),
+		ID:            r.ID(),
+		ProjectID:     r.ProjectID(),
+		VideoID:       r.VideoID(),
+		Kind:          r.Kind(),
+		Origin:        r.Origin(),
+		TemplateID:    r.TemplateID(),
+		Agent:         r.Agent(),
+		Model:         r.Model(),
+		Instruction:   r.Instruction(),
+		Formats:       r.Formats(),
+		Outputs:       r.Outputs(),
+		Upload:        r.Upload(),
+		YouTubeChange: r.YouTubeChange(),
+		State:         r.State(),
+		QueuePosition: r.QueuePosition(),
+		Revision:      r.Revision(),
+		ErrorSummary:  r.ErrorSummary(),
+		CreatedAt:     r.CreatedAt(),
+		StartedAt:     r.StartedAt(),
+		FinishedAt:    r.FinishedAt(),
 	}
 }
 

@@ -32,15 +32,21 @@ func NewMetadata(videoTitle, projectName, pageURL string, characters []string) M
 
 	credits := creditLines(characters)
 	if credits == "" {
-		return Metadata{title: halfToFull.Replace(videoTitle), description: cutBytes(body, maxDescriptionBytes)}
+		return Metadata{title: NewTitle(videoTitle), description: cutBytes(body, maxDescriptionBytes)}
 	}
 
 	tail := "\n\n" + credits
 
 	return Metadata{
-		title:       halfToFull.Replace(videoTitle),
+		title:       NewTitle(videoTitle),
 		description: cutBytes(body, maxDescriptionBytes-len(tail)) + tail,
 	}
+}
+
+// NewTitle は、動画の題から YouTube の題を作る。YouTube が受けない「<」と「>」を全角の「＜」と「＞」にする
+// （設計書の「YouTubeの設定を変える」の snippet.title も同じ）。
+func NewTitle(videoTitle string) string {
+	return halfToFull.Replace(videoTitle)
 }
 
 // Title は題を返す。

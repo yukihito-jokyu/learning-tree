@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -84,6 +86,7 @@ func (r *YouTubeUploadRepository) ListCurrentByProject(
 			project_id,
 			content_revision,
 			privacy,
+			current,
 			uploaded_at,
 			privacy_changed_at
 		FROM youtube_uploads
@@ -103,14 +106,124 @@ func (r *YouTubeUploadRepository) ListCurrentByProject(
 	return scanAll(rows, scanYouTubeUpload)
 }
 
+// FindByID は、YouTube の動画の ID の行を取る。無ければ youtubeupload.ErrNotFound を返す。
+func (r *YouTubeUploadRepository) FindByID(
+	ctx context.Context, id youtubeupload.ID,
+) (*youtubeupload.YouTubeUpload, error) {
+	const q = `
+		SELECT
+			youtube_video_id,
+			video_id,
+			project_id,
+			content_revision,
+			privacy,
+			current,
+			uploaded_at,
+			privacy_changed_at
+		FROM youtube_uploads
+		WHERE youtube_video_id = ?
+	`
+
+	u, err := scanYouTubeUpload(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, youtubeupload.ErrNotFound
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return u, nil
+}
+
+// UpdatePrivacy は、u の行の公開の設定と、それを変えた時刻を書き換える。行が無ければ youtubeupload.ErrNotFound を返す。
+func (r *YouTubeUploadRepository) UpdatePrivacy(ctx context.Context, u *youtubeupload.YouTubeUpload) error {
+	const q = `
+		UPDATE youtube_uploads
+		SET
+			privacy = ?,
+			privacy_changed_at = ?
+		WHERE youtube_video_id = ?
+	`
+
+	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		string(u.Privacy()),
+		nullMilli(u.PrivacyChangedAt()),
+		u.ID().String(),
+	)
+	if err != nil {
+		return fmt.Errorf("update youtube privacy: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("youtube privacy rows affected: %w", err)
+	}
+
+	if n == 0 {
+		return youtubeupload.ErrNotFound
+	}
+
+	return nil
+}
+
+// ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す。
+func (r *YouTubeUploadRepository) ListUnlistedByVideos(
+	ctx context.Context, videoIDs []video.ID,
+) ([]*youtubeupload.YouTubeUpload, error) {
+	if len(videoIDs) == 0 {
+		return []*youtubeupload.YouTubeUpload{}, nil
+	}
+
+	// 動画の ID の並びは JSON の配列にして1つの引数で渡す（数に合わせて ? を並べない）
+	ids := make([]string, len(videoIDs))
+	for i, id := range videoIDs {
+		ids[i] = id.String()
+	}
+
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("encode video ids: %w", err)
+	}
+
+	const q = `
+		SELECT
+			youtube_video_id,
+			video_id,
+			project_id,
+			content_revision,
+			privacy,
+			current,
+			uploaded_at,
+			privacy_changed_at
+		FROM youtube_uploads
+		WHERE privacy = 'unlisted'
+			AND video_id IN (
+				SELECT
+					value
+				FROM json_each(?)
+			)
+		ORDER BY
+			youtube_video_id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, string(list))
+	if err != nil {
+		return nil, fmt.Errorf("select unlisted youtube uploads: %w", err)
+	}
+	defer rows.Close()
+
+	return scanAll(rows, scanYouTubeUpload)
+}
+
 func scanYouTubeUpload(row scanner) (*youtubeupload.YouTubeUpload, error) {
 	var (
-		id, videoID, projectID, privacy string
-		contentRevision, uploadedAt     int64
-		privacyChangedAt                sql.Null[int64]
+		id, videoID, projectID, privacy      string
+		contentRevision, current, uploadedAt int64
+		privacyChangedAt                     sql.Null[int64]
 	)
 
-	err := row.Scan(&id, &videoID, &projectID, &contentRevision, &privacy, &uploadedAt, &privacyChangedAt)
+	err := row.Scan(&id, &videoID, &projectID, &contentRevision, &privacy, &current, &uploadedAt, &privacyChangedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan youtube upload: %w", err)
 	}
@@ -121,7 +234,7 @@ func scanYouTubeUpload(row scanner) (*youtubeupload.YouTubeUpload, error) {
 		ProjectID:        project.ID(projectID),
 		ContentRevision:  contentRevision,
 		Privacy:          youtubeupload.Privacy(privacy),
-		Current:          true,
+		Current:          current == 1,
 		UploadedAt:       time.UnixMilli(uploadedAt).UTC(),
 		PrivacyChangedAt: fromNullMilli(privacyChangedAt),
 	}), nil

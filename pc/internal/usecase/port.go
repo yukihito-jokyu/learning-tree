@@ -291,8 +291,9 @@ type RequestDeletionRepository interface {
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 
-// RequestExportRepository は、書き出しを頼むときに使う依頼の記録（設計書の「書き出しを頼む」）。
-type RequestExportRepository interface {
+// RequestEnqueueRepository は、待ちの最後に依頼を入れるときに使う依頼の記録。書き出しを頼む動画の usecase と、YouTube の
+// 設定を変える依頼を入れる30日後の掃除と処理役が使う。
+type RequestEnqueueRepository interface {
 	// MaxQueuePosition は、すべての依頼の待ちの並びの最大を返す。依頼が無ければ 0 を返す。
 	MaxQueuePosition(ctx context.Context) (int64, error)
 	Create(ctx context.Context, r *request.Request) error
@@ -793,6 +794,31 @@ type YouTubeUploadRepository interface {
 	Create(ctx context.Context, u *youtubeupload.YouTubeUpload) error
 	// ListCurrentByProject は、プロジェクトの動画ごとの今の行を返す。
 	ListCurrentByProject(ctx context.Context, projectID project.ID) ([]*youtubeupload.YouTubeUpload, error)
+	// FindByID は、YouTube の動画の ID の行を取る。無ければ youtubeupload.ErrNotFound を返す。
+	FindByID(ctx context.Context, id youtubeupload.ID) (*youtubeupload.YouTubeUpload, error)
+	// UpdatePrivacy は、u の行の公開の設定と、それを変えた時刻を書き換える（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の4）。
+	// 行が無ければ youtubeupload.ErrNotFound を返す。
+	UpdatePrivacy(ctx context.Context, u *youtubeupload.YouTubeUpload) error
+	// ListUnlistedByVideos は、videoIDs の動画の、限定公開のままの行（今の行でないものを含む）を、YouTube の動画の ID の順に返す
+	// （30日後の掃除で非公開にする動画を選ぶ）。
+	ListUnlistedByVideos(ctx context.Context, videoIDs []video.ID) ([]*youtubeupload.YouTubeUpload, error)
+}
+
+// YouTubeUpdateClient は、YouTube Data API の videos.list と videos.update で、上げた動画の公開の設定か題を変える
+// （公開の設計の「YouTubeの設定を変える」）。失敗は、許可の失効を ErrYouTubeAuthRequired、1日の上限を ErrYouTubeQuotaExceeded、
+// 動画が無いことを ErrYouTubeVideoNotFound、題の誤りを ErrYouTubeInvalidMetadata、送った後に答えが届かないことを
+// ErrYouTubeResultUnknown で返し、ほかは *YouTubeError で返す。
+type YouTubeUpdateClient interface {
+	// UpdateVideo は、先に videos.list で今の値を読み、変える部分の全ての項目をそろえて videos.update で送り、変えた後の公開の設定を
+	// 返す（題だけを変えたときは空）。
+	UpdateVideo(ctx context.Context, accessToken string, change YouTubeVideoChange) (string, error)
+}
+
+// YouTubeVideoChange は、YouTube の設定を変えるときに送る値。Privacy と Title は、変えないものを空にする。
+type YouTubeVideoChange struct {
+	ID      string
+	Privacy string
+	Title   string
 }
 
 // YouTubeChannel は、許可を得たアカウントの YouTube のチャンネル。

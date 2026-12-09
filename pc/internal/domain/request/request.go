@@ -24,8 +24,7 @@ var parseKinds = map[string]Kind{
 // Kind は依頼の種類。値は設計書の requests.kind と同じ文字列。
 type Kind string
 
-// 依頼の種類。今作れるのは元の動画・派生・書き出し・YouTube に上げる・画面での手直しの反映・指示での手直しだけ。
-// ほかの種類は、それを作る issue で足す。
+// 依頼の種類。設計書の requests.kind の7つ。
 const (
 	// KindRootCreate は元の動画を作る。
 	KindRootCreate Kind = "root_create"
@@ -36,6 +35,9 @@ const (
 	// KindYouTubeUpload は、完了の動画を MP4 にして YouTube に限定公開で上げる（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」）。
 	// 作成の AI を通さない。依頼は公開の処理（「公開する・反映する・公開をやめる」）が作る。
 	KindYouTubeUpload Kind = "youtube_upload"
+	// KindYouTubeUpdate は、YouTube に上げた動画の公開の設定か題を変える（公開の設計の「YouTubeに上げる・YouTubeの設定を変える」の4）。
+	// 作成の AI を通さない。依頼は30日後の掃除と、取り消しより先に上げ終えた YouTube に上げる依頼と、公開の処理が作る。
+	KindYouTubeUpdate Kind = "youtube_update"
 	// KindApplyFix は、画面での手直しでナレーションの文を直した動画の、声と時間の情報を作り直す
 	// （設計書の「動画の中身を手直しする」の4の「画面での手直しの反映の依頼」）。作成の AI を通さない。
 	KindApplyFix Kind = "apply_fix"
@@ -102,6 +104,8 @@ type Request struct {
 	finishedAt    time.Time
 	// upload は YouTube に上げる依頼の送信先の場所と上げた動画の ID（Record の Upload）
 	upload Upload
+	// youtubeChange は YouTube の設定を変える依頼で送る値（Record の YouTubeChange）
+	youtubeChange YouTubeChange
 }
 
 // Record は、保存した依頼の1行の値。Reconstruct に渡す。
@@ -109,6 +113,7 @@ type Request struct {
 // モデルの空は「指定しない」（requests.model の NULL）。
 // Formats は書き出しの形式（requests.params_json の formats）、Outputs は書き出したファイルの場所（requests.result_json の outputs）で、
 // 書き出しでない依頼は空にする。Upload は YouTube に上げる依頼の送信先の場所と上げた動画の ID で、ほかの依頼は空にする。
+// YouTubeChange は YouTube の設定を変える依頼で送る値で、ほかの依頼は空にする。
 type Record struct {
 	ID            ID
 	ProjectID     project.ID
@@ -122,6 +127,7 @@ type Record struct {
 	Formats       []Format
 	Outputs       []string
 	Upload        Upload
+	YouTubeChange YouTubeChange
 	State         State
 	QueuePosition int64
 	Revision      int64
@@ -233,6 +239,7 @@ func Reconstruct(r Record) *Request {
 		formats:       slices.Clone(r.Formats),
 		outputs:       slices.Clone(r.Outputs),
 		upload:        r.Upload,
+		youtubeChange: r.YouTubeChange,
 		state:         r.State,
 		queuePosition: r.QueuePosition,
 		revision:      r.Revision,

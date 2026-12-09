@@ -186,3 +186,67 @@ func TestYouTubeUpload_Embeddable(t *testing.T) {
 		})
 	}
 }
+
+func TestYouTubeUpload_ChangePrivacy(t *testing.T) {
+	t.Parallel()
+
+	uploaded := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	changed := uploaded.Add(time.Hour)
+	now := uploaded.Add(2 * time.Hour)
+
+	tests := []struct {
+		name        string
+		from        youtubeupload.Privacy
+		changedAt   time.Time
+		to          youtubeupload.Privacy
+		wantPrivacy youtubeupload.Privacy
+		wantChanged time.Time
+		wantErr     error
+	}{
+		{
+			name: "限定公開を非公開にし、変えた時刻を今にする", from: youtubeupload.PrivacyUnlisted,
+			to: youtubeupload.PrivacyPrivate, wantPrivacy: youtubeupload.PrivacyPrivate, wantChanged: now,
+		},
+		{
+			name: "非公開を限定公開に戻す", from: youtubeupload.PrivacyPrivate, changedAt: changed,
+			to: youtubeupload.PrivacyUnlisted, wantPrivacy: youtubeupload.PrivacyUnlisted, wantChanged: now,
+		},
+		{
+			name: "もう同じ設定なら時刻も変えない", from: youtubeupload.PrivacyPrivate, changedAt: changed,
+			to: youtubeupload.PrivacyPrivate, wantPrivacy: youtubeupload.PrivacyPrivate, wantChanged: changed,
+		},
+		{
+			name: "限定公開でも非公開でもなければ ErrInvalidPrivacy", from: youtubeupload.PrivacyUnlisted,
+			to: "public", wantErr: youtubeupload.ErrInvalidPrivacy,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := youtubeupload.Reconstruct(youtubeupload.Record{
+				ID: "abc", VideoID: video.NewID(), ProjectID: project.NewID(), ContentRevision: 1,
+				Privacy: tt.from, Current: true, UploadedAt: uploaded, PrivacyChangedAt: tt.changedAt,
+			})
+
+			err := u.ChangePrivacy(tt.to, now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ChangePrivacy() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr != nil {
+				if u.Privacy() != tt.from {
+					t.Fatalf("失敗したのに公開の設定が %q に変わった", u.Privacy())
+				}
+
+				return
+			}
+
+			if u.Privacy() != tt.wantPrivacy || !u.PrivacyChangedAt().Equal(tt.wantChanged) {
+				t.Fatalf("ChangePrivacy() = %q %v, want %q %v",
+					u.Privacy(), u.PrivacyChangedAt(), tt.wantPrivacy, tt.wantChanged)
+			}
+		})
+	}
+}

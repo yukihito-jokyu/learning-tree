@@ -109,6 +109,34 @@ func ParseID(s string) (ID, error) {
 	return ID(s), nil
 }
 
+// ParsePrivacy は、公開の設定の文字列を確かめる。限定公開（unlisted）でも非公開（private）でもなければ ErrInvalidPrivacy を返す。
+func ParsePrivacy(s string) (Privacy, error) {
+	p := Privacy(s)
+	if p != PrivacyUnlisted && p != PrivacyPrivate {
+		return "", ErrInvalidPrivacy
+	}
+
+	return p, nil
+}
+
+// ChangePrivacy は、「YouTubeの設定を変える」が公開の設定を to に変えたことを写す（遷移「unlisted → private（非公開にする）」と
+// 「private → unlisted（限定公開に戻す）」）。変えた時刻を now にする。もう to なら何も変えない（同じ値を送り直した）。
+// to が限定公開でも非公開でもなければ ErrInvalidPrivacy を返し、変えない。
+func (u *YouTubeUpload) ChangePrivacy(to Privacy, now time.Time) error {
+	if _, err := ParsePrivacy(string(to)); err != nil {
+		return err
+	}
+
+	if u.privacy == to {
+		return nil
+	}
+
+	u.privacy = to
+	u.privacyChangedAt = now
+
+	return nil
+}
+
 // ID は YouTube の動画の ID を返す。
 func (u *YouTubeUpload) ID() ID { return u.id }
 
