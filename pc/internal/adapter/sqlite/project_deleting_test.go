@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/template"
 )
 
 // TestProjectRepository_UpdateDeletingAt は、削除中の印を書くと、ID で読めば印が戻り、一覧と開いた時刻の更新からは隠れることを
@@ -55,6 +56,51 @@ func TestProjectRepository_UpdateDeletingAt(t *testing.T) {
 
 	if err := repo.UpdateDeletingAt(t.Context(), reconstructMissing(base)); !errors.Is(err, project.ErrNotFound) {
 		t.Errorf("無いプロジェクトの UpdateDeletingAt() error = %v, want %v", err, project.ErrNotFound)
+	}
+}
+
+// TestProjectRepository_DeletingNotDefault は、削除中のプロジェクトを、テンプレートの既定にしているプロジェクトに数えないことを
+// 確かめる（一覧に無いプロジェクトの名前を挙げてテンプレートの削除を断らないため。行が消えるときの ON DELETE SET NULL と同じ結果に
+// する。作業役の案（人の確認待ち、#259））。
+func TestProjectRepository_DeletingNotDefault(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	db := openDB(t, 0)
+	migrateApp(t, db)
+
+	repo := NewProjectRepository(db)
+	defaults := saveDefaultTemplates(t, db, now)
+	p := createProjectWith(t, repo, defaults, now)
+
+	if err := p.StartDeleting(now); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.UpdateDeletingAt(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []template.ID{defaults.Root(), defaults.Derive()} {
+		names, err := repo.ListNamesByDefaultTemplate(t.Context(), id)
+		if err != nil {
+			t.Fatalf("ListNamesByDefaultTemplate() error = %v", err)
+		}
+
+		if len(names) != 0 {
+			t.Errorf("ListNamesByDefaultTemplate(%s) = %v, want 削除中を数えない", id, names)
+		}
+	}
+
+	usages, err := NewTemplateRepository(db).ListUsages(t.Context())
+	if err != nil {
+		t.Fatalf("ListUsages() error = %v", err)
+	}
+
+	for _, u := range usages {
+		if u.IsDefault {
+			t.Errorf("ListUsages() の %s = 既定, want 削除中を数えない", u.TemplateID)
+		}
 	}
 }
 

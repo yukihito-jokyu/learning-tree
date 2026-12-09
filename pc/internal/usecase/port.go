@@ -98,7 +98,7 @@ type ProjectRepository interface {
 	// UpdateDeletingAt は、p の削除中にした時刻だけを書き換える。行が無ければ project.ErrNotFound を返す。
 	UpdateDeletingAt(ctx context.Context, p *project.Project) error
 	// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を、名前の順に返す。
-	// どれの既定でもなければ空を返す。
+	// どれの既定でもなければ空を返す。削除中のプロジェクトは数えない（一覧に無いプロジェクトの名前を挙げて断らないため）。
 	ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error)
 }
 
@@ -116,6 +116,7 @@ type TemplateRepository interface {
 	Delete(ctx context.Context, id template.ID) error
 	// ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。
 	// 使った回数は、テンプレートを使った作成の依頼のうち、取り消し中（canceling）でも取り消し済み（canceled）でもないものの数。
+	// 既定かは削除中のプロジェクトを数えない。
 	ListUsages(ctx context.Context) ([]TemplateUsage, error)
 }
 

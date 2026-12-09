@@ -176,7 +176,7 @@ func (r *TemplateRepository) Delete(ctx context.Context, id template.ID) error {
 	return deleteByID(ctx, r.db, q, id.String(), template.ErrNotFound)
 }
 
-// ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。
+// ListUsages は、すべてのテンプレートの、どれかのプロジェクトの既定か・使った回数を、id の順に返す。既定かは削除中のプロジェクトを数えない。
 // 使った回数は、テンプレートを使った作成の依頼のうち、取り消し中（canceling）でも取り消し済み（canceled）でもないものの数。
 func (r *TemplateRepository) ListUsages(ctx context.Context) ([]usecase.TemplateUsage, error) {
 	const q = `
@@ -185,8 +185,8 @@ func (r *TemplateRepository) ListUsages(ctx context.Context) ([]usecase.Template
 			EXISTS (
 				SELECT 1
 				FROM projects AS p
-				WHERE p.default_root_template_id = t.id
-					OR p.default_derive_template_id = t.id
+				WHERE (p.default_root_template_id = t.id OR p.default_derive_template_id = t.id)
+					AND p.deleting_at IS NULL
 			),
 			(
 				SELECT COUNT(*)
