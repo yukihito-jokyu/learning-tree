@@ -855,6 +855,9 @@ type PublishRequestRepository interface {
 	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す
 	// （範囲に戻した動画に、非公開にする依頼が待っているかを見る）。
 	ListOpenByVideos(ctx context.Context, videoIDs []video.ID) ([]*request.Request, error)
+	// UpdateState は、保存した版が r.Revision() - 1 のときだけ、状態・失敗の要約・始めた時刻・終えた時刻・待ちの並び・版を書き換える
+	// （範囲に戻した動画の、待ちか失敗の非公開にする依頼を取り消す）。版が違えば ErrRevisionConflict を返す。
+	UpdateState(ctx context.Context, r *request.Request) error
 }
 
 // PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。

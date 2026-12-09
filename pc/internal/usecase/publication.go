@@ -314,7 +314,7 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 			continue
 		}
 
-		r, ok, err := plan.request(v, position+1, uc.now())
+		r, ok, err := uc.requestFor(ctx, plan, v, position+1)
 		if err != nil {
 			return 0, err
 		}
@@ -332,6 +332,44 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 	}
 
 	return count, nil
+}
+
+// requestFor は、動画 v の待ちか失敗の非公開にする依頼を取り消してから、v に入れる依頼を待ちの並び position で作る。
+func (uc *PublicationUsecase) requestFor(
+	ctx context.Context, plan youtubePlan, v *video.Video, position int64,
+) (*request.Request, bool, error) {
+	if err := uc.cancelHides(ctx, plan, v); err != nil {
+		return nil, false, err
+	}
+
+	return plan.request(v, position, uc.now())
+}
+
+// cancelHides は、範囲に戻した動画 v の今のアップロードを非公開にする、待ちか失敗の依頼を取り消す（呼び手のトランザクションの中で
+// 呼ぶ）。待ちの並びを変えられたり、失敗を後から「もう一度」されたりして、公開ページに載せた動画が非公開にならないように
+// （人が決めた（2026-12-09、PR #253 の質問で答えた））。作成中の依頼は取り消せないので残し、change が限定公開に戻す。
+func (uc *PublicationUsecase) cancelHides(ctx context.Context, plan youtubePlan, v *video.Video) error {
+	u, ok := plan.currentUpload(v)
+	if !ok {
+		return nil
+	}
+
+	for _, r := range plan.open {
+		cancelable := r.State() == request.StateWaiting || r.State() == request.StateFailed
+		if !hides(r, u) || !cancelable {
+			continue
+		}
+
+		if err := r.Cancel(uc.now()); err != nil {
+			return fmt.Errorf("cancel youtube hide request: %w", err)
+		}
+
+		if err := uc.records.Requests.UpdateState(ctx, r); err != nil {
+			return fmt.Errorf("save canceled youtube hide request: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // youtubePlan は、載せる動画 targetIDs に入れる依頼を決めるのに使う記録を読む。
@@ -462,16 +500,14 @@ type youtubePlan struct {
 // request は、動画 v に入れる依頼を、待ちの並び position で作る。今の内容の版のアップロードが無ければ YouTube に上げる依頼を、
 // あれば change が決める設定を変える依頼を作る。入れなくてよければ ok を false にする。
 func (p youtubePlan) request(v *video.Video, position int64, now time.Time) (*request.Request, bool, error) {
-	i := slices.IndexFunc(p.uploads, func(u *youtubeupload.YouTubeUpload) bool {
-		return u.VideoID() == v.ID() && u.Current() && u.ContentRevision() == v.ContentRevision()
-	})
-	if i < 0 {
+	u, ok := p.currentUpload(v)
+	if !ok {
 		r, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: v, QueuePosition: position}, now)
 
 		return r, err == nil, err
 	}
 
-	change, ok := p.change(v, p.uploads[i])
+	change, ok := p.change(v, u)
 	if !ok {
 		return nil, false, nil
 	}
@@ -484,15 +520,14 @@ func (p youtubePlan) request(v *video.Video, position int64, now time.Time) (*re
 }
 
 // change は、今の内容の版を上げ済みの動画 v（アップロード u）に送る設定の変更を決める。
-//   - 非公開（公開をやめた後など）か、非公開にする依頼が待っている（範囲から外して反映し、その依頼が動く前に範囲に戻した）なら、
+//   - 非公開（公開をやめた後など）か、非公開にする依頼が作成中（範囲から外して反映し、その依頼が動いている間に範囲に戻した）なら、
 //     上げ直さずに限定公開に戻す（確かめ方 C022）。公開をやめると最後に反映した一覧が消え、その間に変えた題が分からないので、
-//     今の題もそろえる（作業役の案（人の確認待ち、#86））。待っている非公開にする依頼より後に並ぶので、その後で戻る。
+//     今の題もそろえる（人が決めた（2026-12-09、PR #253 の質問で答えた））。待ちか失敗の非公開にする依頼は cancelHides が
+//     先に取り消している。
 //   - 限定公開で、最後に反映した題と今の題が違えば、題だけを変える（公開の設計の7）。
 func (p youtubePlan) change(v *video.Video, u *youtubeupload.YouTubeUpload) (request.YouTubeChange, bool) {
 	hiding := slices.ContainsFunc(p.open, func(r *request.Request) bool {
-		c := r.YouTubeChange()
-
-		return r.Kind() == request.KindYouTubeUpdate && c.YouTubeVideoID == u.ID() && c.Hides()
+		return hides(r, u) && (r.State() == request.StateRunning || r.State() == request.StateCanceling)
 	})
 	if u.Privacy() != youtubeupload.PrivacyUnlisted || hiding {
 		return request.YouTubeChange{
@@ -508,4 +543,23 @@ func (p youtubePlan) change(v *video.Video, u *youtubeupload.YouTubeUpload) (req
 	}
 
 	return request.YouTubeChange{}, false
+}
+
+// currentUpload は、動画 v の今の内容の版の今のアップロードを返す。無ければ ok を false にする。
+func (p youtubePlan) currentUpload(v *video.Video) (*youtubeupload.YouTubeUpload, bool) {
+	i := slices.IndexFunc(p.uploads, func(u *youtubeupload.YouTubeUpload) bool {
+		return u.VideoID() == v.ID() && u.Current() && u.ContentRevision() == v.ContentRevision()
+	})
+	if i < 0 {
+		return nil, false
+	}
+
+	return p.uploads[i], true
+}
+
+// hides は、r がアップロード u を非公開にする YouTube の設定を変える依頼かを返す。
+func hides(r *request.Request, u *youtubeupload.YouTubeUpload) bool {
+	c := r.YouTubeChange()
+
+	return r.Kind() == request.KindYouTubeUpdate && c.YouTubeVideoID == u.ID() && c.Hides()
 }

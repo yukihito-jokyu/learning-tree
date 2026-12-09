@@ -307,13 +307,14 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 	tests := []struct {
 		name string
 		// privacy は上げ済みの動画の今のアップロードの公開の設定、published は最後に反映した題（空なら反映していない）、
-		// title は上げ済みの動画の今の題、hiding は非公開にする待ちの依頼があるか
+		// title は上げ済みの動画の今の題、hiding は run の外の非公開にする依頼の状態（空なら無い）
 		privacy   youtubeupload.Privacy
 		published string
 		title     string
-		hiding    bool
-		// wantChange は上げ済みの動画への依頼で送る値（ゼロなら依頼を入れない）
+		hiding    request.State
+		// wantChange は上げ済みの動画への依頼で送る値（ゼロなら依頼を入れない）、wantHiding は非公開にする依頼の後の状態
 		wantChange request.YouTubeChange
+		wantHiding request.State
 	}{
 		{
 			name: "公開をやめて非公開になった動画は、上げ直さずに限定公開に戻し、今の題もそろえる", privacy: "private",
@@ -331,8 +332,17 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 			name: "題も設定も変わらない動画には依頼を入れない", privacy: "unlisted", published: "select", title: "select",
 		},
 		{
-			name: "非公開にする依頼が待っている動画を範囲に戻したら、その後で限定公開に戻す", privacy: "unlisted",
-			published: "select", title: "select", hiding: true,
+			name:    "非公開にする依頼が待っている動画を範囲に戻したら、その依頼を取り消し、限定公開のままにする",
+			privacy: "unlisted", published: "select", title: "select",
+			hiding: request.StateWaiting, wantHiding: request.StateCanceled,
+		},
+		{
+			name: "非公開にする依頼が失敗のままなら取り消す（後から「もう一度」して隠さないように）", privacy: "unlisted",
+			published: "select", title: "select", hiding: request.StateFailed, wantHiding: request.StateCanceled,
+		},
+		{
+			name: "非公開にする依頼が作成中なら取り消せないので、その後で限定公開に戻す", privacy: "unlisted",
+			published: "select", title: "select", hiding: request.StateRunning, wantHiding: request.StateRunning,
 			wantChange: request.YouTubeChange{
 				YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyUnlisted, Title: "select",
 			},
@@ -354,6 +364,12 @@ func TestPublicationUsecase_PublishYouTubeUpdates(t *testing.T) {
 			}
 
 			checkUploadedUpdate(t, f, out, tt.wantChange)
+
+			for _, rr := range f.requests.requests {
+				if rr.request.YouTubeChange().Hides() && rr.request.State() != tt.wantHiding {
+					t.Errorf("非公開にする依頼の状態 = %s, want %s", rr.request.State(), tt.wantHiding)
+				}
+			}
 		})
 	}
 }
@@ -364,7 +380,7 @@ func TestPublicationUsecase_PublishAdoptsUpdates(t *testing.T) {
 	t.Parallel()
 
 	f := newPublishFixture()
-	f.prepareUploaded(youtubeupload.PrivacyUnlisted, "A", "C", false)
+	f.prepareUploaded(youtubeupload.PrivacyUnlisted, "A", "C", "")
 
 	old := request.Reconstruct(request.Record{
 		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), Kind: request.KindYouTubeUpdate,
@@ -488,8 +504,10 @@ func (f *publishFixture) addRunRequests(run publication.RunID, states []request.
 }
 
 // prepareUploaded は、上げ済みの動画の今のアップロードを privacy にし、題を title に変える。published が空でなければ、その題で
-// 公開中にして最後に反映した一覧に載せる。hiding なら、そのアップロードを非公開にする待ちの依頼を run の外に置く。
-func (f *publishFixture) prepareUploaded(privacy youtubeupload.Privacy, published, title string, hiding bool) {
+// 公開中にして最後に反映した一覧に載せる。hiding が空でなければ、そのアップロードを非公開にする hiding の状態の依頼を run の外に置く。
+func (f *publishFixture) prepareUploaded(
+	privacy youtubeupload.Privacy, published, title string, hiding request.State,
+) {
 	f.uploaded = video.Reconstruct(video.Record{
 		ID: f.uploaded.ID(), ProjectID: f.project.ID(), Title: title, State: video.StateReady, ContentRevision: 2,
 		DurationMs: 30_000,
@@ -511,18 +529,15 @@ func (f *publishFixture) prepareUploaded(privacy youtubeupload.Privacy, publishe
 		}}}
 	}
 
-	if !hiding {
+	if hiding == "" {
 		return
 	}
 
-	hide, err := request.NewYouTubeUpdate(request.YouTubeUpdate{
-		ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), QueuePosition: 7,
-		Change: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyPrivate},
-	}, publishNow)
-	if err != nil {
-		panic(err)
-	}
-
+	hide := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), Kind: request.KindYouTubeUpdate,
+		State: hiding, QueuePosition: 7,
+		YouTubeChange: request.YouTubeChange{YouTubeVideoID: "uploaded0001", Privacy: youtubeupload.PrivacyPrivate},
+	})
 	f.requests.requests = append(f.requests.requests, runRequest{request: hide})
 }
 

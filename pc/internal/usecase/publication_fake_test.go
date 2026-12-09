@@ -235,6 +235,14 @@ func (r *fakePublishRequests) AdoptOpenYouTubeRequests(
 	return ids, nil
 }
 
+// UpdateState は、依頼の状態を書いたことにする（依頼は写しでないので、状態はもう変わっている）。
+func (r *fakePublishRequests) UpdateState(context.Context, *request.Request) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.err
+}
+
 // ListOpenByVideos は、videoIDs の動画の待ち・作成中・取り消し中・失敗の依頼を、待ちの並びの順で返す。
 func (r *fakePublishRequests) ListOpenByVideos(_ context.Context, videoIDs []video.ID) ([]*request.Request, error) {
 	r.mu.Lock()
