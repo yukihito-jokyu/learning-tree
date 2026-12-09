@@ -19,8 +19,8 @@ type MapViewerProps = {
 // 再生する動画と時刻は住所の問い合わせ（v・t）に置き、無ければ最初の元の動画を始まりで止めて待つ。
 // デザインの検索・元の動画の選択・線だけと画面も表示・すべて開く／閉じるは、設計書の項目に無いので出さない（作業役の案（人の確認待ち、#89））
 export function MapViewer({ slug, map }: MapViewerProps) {
-  const search = useSearch({ from: "/p/$slug" });
-  const navigate = useNavigate({ from: "/p/$slug" });
+  const search = useSearch({ from: "/p/$slug/" });
+  const navigate = useNavigate({ from: "/p/$slug/" });
   const items = layoutVideos(map.videos);
   const current = items.find((video) => video.id === search.v) ?? items.find((video) => video.parentId === null);
 

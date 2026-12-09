@@ -11,7 +11,7 @@ import { PassphraseForm } from "./passphrase-form";
 // プロジェクトの公開ページ（設計書「公開ページ（トップ・合言葉・動画とマップ）」）。最初は合言葉なしでマップを取り、
 // 合言葉が要る・違う・止めているときは合言葉の入力を出す。送った合言葉は画面の状態にだけ持ち、端末にも住所にも置かない
 export function ViewerScreen() {
-  const { slug } = useParams({ from: "/p/$slug" });
+  const { slug } = useParams({ from: "/p/$slug/" });
   const [sent, setSent] = useState("");
   const map = useQuery(mapQueryOptions(slug, sent));
 

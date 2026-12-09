@@ -255,7 +255,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | スマホアプリ 設定（ui.md の「スマホアプリ キューと設定」のうち「PC」の区画。#75 では最上位の画面がこれだけなので TabBar を置かず、`/` は `/settings` へ移す。人が決めた（2026-12-09、PR #254 の質問で答えた）） | mobile | `/settings` | `screens/settings/` | なし |
 | 公開ページの全体の枠（上のロゴと名前、下の「見るだけ」の文。デザインの WebHome.dc.html） | public | なし（`__root.tsx` がどの住所でも出す） | `screens/page-shell/`（`PageShell`） | なし。人が決めた（2026-12-10、PR #263 の質問で答えた） |
 | 公開ページ（トップ）（ui.md の「公開ページ（トップ・合言葉・動画とマップ）」の公開中のプロジェクト） | public | `/`（人が決めた（2026-12-10、PR #263 の質問で答えた））。カードは `/p/<slug>` へ移る（PC の `Slug.PagePath` と同じ住所。人が決めた（2026-12-09、PR #253 の質問で答えた）） | `screens/projects/`（`ProjectsScreen`・`ProjectCard`。人が決めた（2026-12-10、PR #263 の質問で答えた）） | なし |
-| 公開ページ（動画とマップ・合言葉）（ui.md の「公開ページ（トップ・合言葉・動画とマップ）」の合言葉の入力・再生の枠・マップ・派生の一覧） | public | `/p/$slug`（住所は PC の `Slug.PagePath` と同じ。人が決めた（2026-12-09、PR #253 の質問で答えた））。問い合わせ `v`（再生する動画の ID）・`t`（始める時刻のミリ秒）は作業役の案（人の確認待ち、#89） | `screens/viewer/`（`ViewerScreen`・`MapViewer`・`PassphraseForm`・`ViewerHeader`・`ViewerPlayer`・`VideoLists`・`ViewerBandMap`・`BackToTop`・`LoadError`・`RowLink`・`parseViewerSearch`・`ViewerSearch`・`layoutVideos`・`LayoutVideo`・`playTime`。作業役の案（人の確認待ち、#89）） | なし（トップのカード、または外から共有された住所） |
+| 公開ページ（動画とマップ・合言葉）（ui.md の「公開ページ（トップ・合言葉・動画とマップ）」の合言葉の入力・再生の枠・マップ・派生の一覧） | public | `/p/$slug`（住所は PC の `Slug.PagePath` と同じ。人が決めた（2026-12-09、PR #253 の質問で答えた））。ファイルは public-implement の patterns 2 の `routes/p/$slug/index.tsx`、ルートの ID は `/p/$slug/`。問い合わせ `v`（再生する動画の ID）・`t`（始める時刻のミリ秒）は作業役の案（人の確認待ち、#89） | `screens/viewer/`（`ViewerScreen`・`MapViewer`・`PassphraseForm`・`ViewerHeader`・`ViewerPlayer`・`VideoLists`・`ViewerBandMap`・`BackToTop`・`LoadError`・`RowLink`・`parseViewerSearch`・`ViewerSearch`・`layoutVideos`・`LayoutVideo`・`playTime`。作業役の案（人の確認待ち、#89）） | なし（トップのカード、または外から共有された住所） |
 
 ### 2.4 取り次ぎ役との1通
 
