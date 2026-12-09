@@ -1,3 +1,4 @@
+import { deviceKeyHash } from "./auth";
 import { errorResponse, fieldOf, jsonResponse, readJson } from "./http";
 import { pairRequestSchema, pairingCodePattern } from "./schemas/api";
 
@@ -23,11 +24,26 @@ async function handlePair(request: Request, env: Env): Promise<Response> {
   return jsonResponse(result.value);
 }
 
+// POST /api/op と PUT /api/push。検査順の1つ目のスマホの鍵だけを確かめ、鍵が無いか、この PC の paired のスマホの鍵で
+// なければ 401 の UNAUTHORIZED を返す（確認方法 C052）。鍵が合った後の取り次ぎ（#77・#78）と知らせの登録（#82）はまだ無いので、
+// 鍵が合えば無い窓口として NOT_FOUND を返す（作業役の案（人の確認待ち、#75））
+async function handleDeviceEndpoint(request: Request, env: Env): Promise<Response> {
+  const hash = await deviceKeyHash(request);
+  if (hash === undefined || !(await env.RELAY.getByName(env.PC_ID).isPairedDevice(hash))) {
+    return errorResponse("UNAUTHORIZED");
+  }
+  return errorResponse("NOT_FOUND");
+}
+
 export function handleApi(request: Request, env: Env): Response | Promise<Response> {
   const { pathname } = new URL(request.url);
   switch (`${request.method} ${pathname}`) {
     case "POST /api/pair": {
       return handlePair(request, env);
+    }
+    case "POST /api/op":
+    case "PUT /api/push": {
+      return handleDeviceEndpoint(request, env);
     }
     default: {
       return errorResponse("NOT_FOUND");

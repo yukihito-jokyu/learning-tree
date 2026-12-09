@@ -7,7 +7,7 @@ import type { PairRequest } from "./schemas/api";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
-import { insertDevice, listDevice } from "./store/devices";
+import { findDevice, insertDevice, listDevice } from "./store/devices";
 import {
   deletePairingCode,
   findPairingCode,
@@ -237,6 +237,12 @@ export class PcRelay extends DurableObject<Env> {
   // スマホをつなぐ（設計書「コードでスマホをつなぐ」）。形と6けたは窓口が確かめた。鍵の乱数とハッシュは先に作り、
   // 検査と書き込みは1つのトランザクションで行う（同じコードを2台が同時に送っても1台だけがつなげる）。
   // 確定の後に、hello を受けた接続へ paired を送る
+  // スマホの鍵のハッシュが、この PC の paired のスマホのものか（外した revoked の鍵は使えない）
+  isPairedDevice(tokenHash: string): boolean {
+    const row = findDevice(this.ctx.storage.sql, tokenHash);
+    return row?.pc_id === this.env.PC_ID && row.state === "paired";
+  }
+
   async pair(input: PairRequest, now: number): Promise<HubResult<PairResult>> {
     const deviceId = crypto.randomUUID();
     const { token, tokenHash } = await newDeviceToken();

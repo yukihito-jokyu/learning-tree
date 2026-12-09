@@ -19,6 +19,17 @@ function bearerToken(request: Request): string | undefined {
   return header.slice(bearerPrefix.length);
 }
 
+// スマホの鍵（設計書「スマホの操作を取り次ぐ」「知らせの受け取りを登録する」の検査順の1つ目）。表 relay_devices には鍵の
+// SHA-256 の小文字16進だけを置くので、Authorization: Bearer <鍵> の SHA-256 を返す。鍵が無ければ undefined
+export async function deviceKeyHash(request: Request): Promise<string | undefined> {
+  const token = bearerToken(request);
+  if (token === undefined) {
+    return undefined;
+  }
+  const hash = await sha256Hex(token);
+  return hash;
+}
+
 export async function authorizePc(request: Request, env: Env): Promise<boolean> {
   const token = bearerToken(request);
   if (token === undefined) {

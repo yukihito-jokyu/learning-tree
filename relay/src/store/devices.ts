@@ -31,6 +31,25 @@ export function listDevice(sql: SqlStorage, pcId: string): DeviceRow[] {
   return sql.exec<DeviceRow>(q, pcId).toArray();
 }
 
+// 鍵のハッシュからスマホを取る（token_hash は一意）
+export function findDevice(sql: SqlStorage, tokenHash: string): DeviceRow | undefined {
+  const q = `
+    SELECT
+      device_id,
+      pc_id,
+      token_hash,
+      name,
+      state,
+      push_subscription_json,
+      notify_done,
+      notify_failed,
+      paired_at
+    FROM relay_devices
+    WHERE token_hash = ?
+  `;
+  return sql.exec<DeviceRow>(q, tokenHash).toArray()[0];
+}
+
 export function insertDevice(sql: SqlStorage, row: DeviceRow): void {
   const q = `
     INSERT INTO relay_devices (
