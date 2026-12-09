@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { Button } from "@learning-tree/ui/components/button";
+import { TextField } from "@learning-tree/ui/components/text-field";
+import { BackToTop } from "./back-to-top";
+
+type PassphraseFormProps = {
+  // 入力欄の下に出す文（合言葉が違う・止めている）。空なら出さない
+  message: string;
+  // 前後の空白を除いた空でない合言葉を受ける
+  onSubmit: (passphrase: string) => void;
+};
+
+// 合言葉の入力（設計書「公開ページ（トップ・合言葉・動画とマップ）」の合言葉の入力）。デザインに画面が無いので、
+// 晴天の TextField と主ボタンを1枚の箱に置く（作業役の案（人の確認待ち、#89））。空なら送らない（入力検査）。
+// 合言葉は PC が作る英小文字と数字なので、貼り付けたときの前後の空白は除いて送る（作業役の案（人の確認待ち、#89））
+export function PassphraseForm({ message, onSubmit }: PassphraseFormProps) {
+  const [value, setValue] = useState("");
+  const trimmed = value.trim();
+  return (
+    <div className="flex flex-col gap-4">
+      <BackToTop />
+      <form
+        className="flex w-full max-w-120 flex-col gap-5 self-center rounded-xl border border-border bg-card p-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (trimmed !== "") {
+            onSubmit(trimmed);
+          }
+        }}
+      >
+        <div className="flex flex-col gap-1">
+          <h1 className="text-heading">合言葉を入れてください</h1>
+          <p className="text-label text-muted-foreground">このプロジェクトは、合言葉を知っている人だけが見られます。</p>
+        </div>
+        <TextField
+          label="合言葉"
+          name="passphrase"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={value}
+          error={message}
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
+        />
+        <Button type="submit" disabled={trimmed === ""} className="self-end">
+          見る
+        </Button>
+      </form>
+    </div>
+  );
+}
