@@ -1,0 +1,23 @@
+# 呼ばれると、整形・lint・型・テストの検証一式（task check）を回し、1つでも落ちたら失敗する
+name: reusable-check
+on:
+  workflow_call:
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        uses: ./.github/actions/setup-tools
+      - name: Run checks
+        run: nix develop .#ci -c task check

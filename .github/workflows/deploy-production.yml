@@ -1,0 +1,58 @@
+# main への push と手動の実行で、検査の通った取り次ぎ役と公開ページを Cloudflare に配備する
+name: deploy-production
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    uses: ./.github/workflows/reusable-check.yml
+    permissions:
+      contents: read
+  deploy:
+    needs:
+      - check
+    # 手動の実行は main 以外の枝からも起動できる。main 以外のコードを本番に上げない
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://${{ vars.LT_PUBLIC_HOST }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        uses: ./.github/actions/setup-tools
+      - name: Build public pages
+        run: nix develop .#ci -c pnpm --filter @learning-tree/public build
+      # 住所の変数が無いときは、wrangler に渡す前に止める（住所の無い配備をしない）
+      - name: Check public host
+        env:
+          LT_PUBLIC_HOST: ${{ vars.LT_PUBLIC_HOST }}
+        run: |
+          if [[ -z "$LT_PUBLIC_HOST" ]]; then
+            echo "::error::リポジトリの変数 LT_PUBLIC_HOST（公開の住所）が無い。配備せずに止める"
+            exit 1
+          fi
+      # 秘密の値は送らない。Worker にある PC_ID と PC_KEY_SHA256 を引き継ぎ、無ければ wrangler が secrets.required で止める
+      - name: Deploy relay
+        working-directory: relay
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LT_PUBLIC_HOST: ${{ vars.LT_PUBLIC_HOST }}
+          WRANGLER_SEND_METRICS: "false"
+        run: nix develop ..#ci -c node node_modules/wrangler/bin/wrangler.js deploy --domain "$LT_PUBLIC_HOST"

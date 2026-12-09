@@ -83,7 +83,7 @@ flowchart TD
 | 根拠 | [detailed-design-ops/research.md の9行目](evidence.md#S003) — - 開発は develop で行い、main への merge で CI が配備する。develop では検査だけを行う。 |
 | 対象機能 | [CIで検査し、mainへのmergeで配備する](features.md#F003) — 人の手順を減らし、検査の通ったコードだけを配備する。 |
 | 確認条件 | [リポジトリに表github_settingsの設定がある](verification.md#C004) — リポジトリに表github_settingsの設定がある。 / developへpushし、別にdevelopへのプルリクエストを作る。 / 検査の仕事だけが動き、配備の仕事は動かない。<br>[mainへ入れるコミットの試験が1つ失敗する](verification.md#C005) — mainへ入れるコミットの試験が1つ失敗する。 / mainへmergeする。 / 検査の仕事が失敗し、配備の仕事は動かず、Cloudflareの版は変わらない。<br>[mainへの配備の仕事が動いている](verification.md#C006) — mainへの配備の仕事が動いている。 / mainへもう1つmergeする。 / 前の実行は取り消されず最後まで動き、次の実行はその後に動く。 |
-| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
+| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（人が決めた（2026-12-09、PR #250 の質問で答えた））。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
 | 設計の状態 | designed |
 
 [detailed-design-ops/research.md の9行目](evidence.md#S003)
@@ -104,7 +104,7 @@ flowchart TD
   n1["内容: developでは検査だけを行い、mainへのmergeで検査が通ったら配備する。"]
   n2["対象機能: 「CIで検査し、mainへのmergeで配備する」 人の手順を減らし、検査の通ったコードだけを配備する。"]
   n3["確認条件: 確認条件「リポジトリに表github_settingsの設定がある」 リポジトリに表github_settingsの設定がある。 / developへpushし、別にdevelop…"]
-  n4["関連する未決: 未決「CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…」 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（…"]
+  n4["関連する未決: 未決「CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…」 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事…"]
   n0 --> n1
   n0 --> n2
   n0 --> n3
@@ -401,7 +401,7 @@ flowchart TD
 | 行う操作・発生する事象 | developへpushし、別にdevelopへのプルリクエストを作る。 |
 | 観測する結果 | 検査の仕事だけが動き、配備の仕事は動かない。 |
 | 対象機能 | [CIで検査し、mainへのmergeで配備する](features.md#F003) — 人の手順を減らし、検査の通ったコードだけを配備する。 |
-| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
+| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（人が決めた（2026-12-09、PR #250 の質問で答えた））。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
 
 #### リポジトリに表github_settingsの設定がある
 
@@ -435,7 +435,7 @@ flowchart TD
 | 行う操作・発生する事象 | mainへmergeする。 |
 | 観測する結果 | 検査の仕事が失敗し、配備の仕事は動かず、Cloudflareの版は変わらない。 |
 | 対象機能 | [CIで検査し、mainへのmergeで配備する](features.md#F003) — 人の手順を減らし、検査の通ったコードだけを配備する。 |
-| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
+| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（人が決めた（2026-12-09、PR #250 の質問で答えた））。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
 
 #### mainへ入れるコミットの試験が1つ失敗する
 
@@ -469,7 +469,7 @@ flowchart TD
 | 行う操作・発生する事象 | mainへもう1つmergeする。 |
 | 観測する結果 | 前の実行は取り消されず最後まで動き、次の実行はその後に動く。 |
 | 対象機能 | [CIで検査し、mainへのmergeで配備する](features.md#F003) — 人の手順を減らし、検査の通ったコードだけを配備する。 |
-| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。macOSの検査の仕事（Wailsの道具、golangci-lint、Goの部品）と、wrangler-actionの配備が通るか。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
+| 関連する未決 | [CIのワークフローは、リポジトリがまだ無いため一度も動かしていな…](evidence.md#U001) — 【試作】CIのワークフローは、リポジトリがまだ無いため一度も動かしていない。Ubuntuの検査の仕事（Nixのciの環境でのtask check）と、relayの版のwranglerをrunで呼ぶ配備が通るか（人が決めた（2026-12-09、PR #250 の質問で答えた））。 / 確認条件「リポジトリに表github_settingsの設定がある」〜確認条件「mainへの配備の仕事が動いている」が通り、必要な権限が決まる。 / 検証: リポジトリを作り、developとmainで動かす。CloudflareのAPIトークンはWorkersの編集の権限だけで作る。 リポジトリは、作る順番の最初のまとまりができてから作る（判断「基盤のフォルダ（foundation）のリポジトリは…」）。 |
 
 #### mainへの配備の仕事が動いている
 

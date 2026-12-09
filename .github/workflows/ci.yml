@@ -13,25 +13,13 @@ defaults:
   run:
     shell: bash
 jobs:
-  lint:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  check:
+    uses: ./.github/workflows/reusable-check.yml
     permissions:
       contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - name: Install dependencies
-        run: nix develop .#ci -c pnpm install --frozen-lockfile
-      - name: Run checks
-        run: nix develop .#ci -c task check
   report:
     needs:
-      - lint
+      - check
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
