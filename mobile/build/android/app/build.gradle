@@ -27,9 +27,11 @@ android {
     def hasKeystore = keystoreFile != null && !keystoreFile.trim().isEmpty()
 
     signingConfigs {
-        // A real keystore can be provided via environment variables; without
-        // one, release builds are signed with the debug keystore so they can
-        // be installed for testing (not suitable for Play Store uploads).
+        // The release build is signed only with the app's own keystore, given
+        // via environment variables by `task build:android`. Without it the
+        // release APK is left unsigned instead of falling back to the debug
+        // keystore, because a debug-signed APK cannot be installed over the
+        // app on the phone (#85).
         release {
             if (hasKeystore) {
                 storeFile = file(keystoreFile)
@@ -44,7 +46,7 @@ android {
         release {
             minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig = hasKeystore ? signingConfigs.release : signingConfigs.debug
+            signingConfig = hasKeystore ? signingConfigs.release : null
         }
         debug {
             debuggable = true
