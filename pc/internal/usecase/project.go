@@ -52,6 +52,11 @@ type DeleteProjectInput struct {
 	ProjectID string
 }
 
+// DeleteProjectOutput は、プロジェクトを削除した結果。Deleting は、公開中だったので行をまだ消さずに削除中にしたか。
+type DeleteProjectOutput struct {
+	Deleting bool
+}
+
 // PreviewDeleteProjectOutput は、削除すると一緒に消える元の動画と派生の本数。
 type PreviewDeleteProjectOutput struct {
 	RootCount    int64
@@ -93,16 +98,18 @@ type ProjectUsecase struct {
 	videos          VideoRepository
 	requests        RequestRepository
 	publications    PublicationRepository
+	hides           stopHideRecords
 	relay           ProjectRelay
+	queue           QueueWaker
+	publisher       PublicationWaker
+	notifier        PublicationNotifier
 	tx              TxManager
 	now             func() time.Time
 }
 
-// ProjectRelay は、公開中のプロジェクトを削除するときに、取り次ぎ役の公開の情報を消すのに使う
-// （本体の設計書の「プロジェクトを削除する」の許可状態）。
+// ProjectRelay は、公開中のプロジェクトを削除中にするときに、公開の処理役・30日後の掃除と順番を合わせるのに使う
+// （本体の設計書の「プロジェクトを削除する」の許可状態）。取り次ぎ役の公開の情報は公開の処理役が消す。
 type ProjectRelay struct {
-	Maps        PublicMapClient
-	Credentials PublicMapCredentials
 	// Turn は、取り次ぎ役の公開の情報を置く・消す順番（公開の処理役・30日後の掃除と同じもの）
 	Turn *PublicMapTurn
 }
@@ -117,15 +124,23 @@ type ProjectRecords struct {
 	Videos          VideoRepository
 	Requests        RequestRepository
 	Publications    PublicationRepository
+	// PublishRequests と Uploads は、公開中のプロジェクトを削除中にするときに、失敗の依頼を取り消し、限定公開のアップロードを
+	// 非公開にする依頼を入れるのに使う
+	PublishRequests PublishRequestRepository
+	Uploads         YouTubeUploadRepository
 }
 
 // ProjectClients は、ProjectUsecase が使う外とのつなぎ。TTS と Voicevox は、作るときに選んだ声があるかを聞く相手。
-// Relay は、公開中のプロジェクトを削除するときに取り次ぎ役の公開の情報を消すのに使う。
+// Relay・Queue・Publisher・Notifier は、公開中のプロジェクトを削除中にするときに、順番を合わせ、作成の処理役と公開の処理役を
+// 起こし、画面に知らせるのに使う。
 type ProjectClients struct {
-	Folders  FolderClient
-	TTS      LocalTTSClient
-	Voicevox VoicevoxClient
-	Relay    ProjectRelay
+	Folders   FolderClient
+	TTS       LocalTTSClient
+	Voicevox  VoicevoxClient
+	Relay     ProjectRelay
+	Queue     QueueWaker
+	Publisher PublicationWaker
+	Notifier  PublicationNotifier
 }
 
 // NewProjectUsecase は ProjectUsecase を作る。
@@ -141,9 +156,17 @@ func NewProjectUsecase(records ProjectRecords, clients ProjectClients, tx TxMana
 		videos:          records.Videos,
 		requests:        records.Requests,
 		publications:    records.Publications,
-		relay:           clients.Relay,
-		tx:              tx,
-		now:             time.Now,
+		hides: stopHideRecords{
+			requests: records.PublishRequests,
+			uploads:  records.Uploads,
+			videos:   records.Videos,
+		},
+		relay:     clients.Relay,
+		queue:     clients.Queue,
+		publisher: clients.Publisher,
+		notifier:  clients.Notifier,
+		tx:        tx,
+		now:       time.Now,
 	}
 }
 
@@ -324,109 +347,147 @@ func (uc *ProjectUsecase) PreviewDelete(
 // Delete は、プロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
 // 設計書の検査順（有無 → 進行中の依頼 → 公開の状態）のとおり、待ち・作成中・取り消し中の依頼があるか、公開の状態が準備中・
 // 反映中・公開をやめているなら、何も消さずに StateConflictError を返す。
-// 公開中なら、先に取り次ぎ役の公開の情報を消し（YouTube の動画は消さず、限定公開のまま残す）、消せたときだけ行を消す。
-// 消せなかったか結果が分からなければ、記録を変えずに ErrRelayFailed を返す（もう一度削除すると同じ削除を送る）。
-// 取り次ぎ役は記録のトランザクションの外で呼ぶので、消した後にもう一度検査してから行を消す。
-// 1つのトランザクションで、行を消し、そのフォルダを後で消すフォルダ（folder_deletions）に入れる。
+// 公開中なら、行を消さずに削除中にし（一覧から隠す）、公開をやめているにして、限定公開の全てのアップロードを非公開にする依頼を
+// 入れ、削除中と答える。取り次ぎ役の公開の情報は公開の処理役が消し、動画を非公開にし終えたら同じ処理役が行を消す
+// （PublicationWorker.finishStopping。人が決めた（2026-12-09、#259 の質問で答えた））。
+// 公開中でなければ、1つのトランザクションで、行を消し、そのフォルダを後で消すフォルダ（folder_deletions）に入れる。
 // 動画・依頼・公開の行は、参照の制約（ON DELETE CASCADE）で同じトランザクションの中で一緒に消える。
 // 行の folder_path がこのプロジェクトのフォルダの形でなければ、何も消さずに folderdeletion.ErrInvalidPath を返す。
 // 確定した後にフォルダを中身ごと消し、消せたら folder_deletions の行を消す。
-func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) error {
+func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) (*DeleteProjectOutput, error) {
 	id, err := project.ParseID(in.ProjectID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	var deletion *folderdeletion.FolderDeletion
+	var (
+		deletion *folderdeletion.FolderDeletion
+		stopping bool
+		changed  int
+	)
 
-	// 公開の処理役と30日後の掃除が、消している間に公開の情報を置き直さないよう、順番の中で消す
+	// 30日後の掃除が、削除中にしている間に公開中の公開の情報を置き直さないよう、順番の中で読み書きする
 	err = uc.relay.Turn.Exclusive(func() error {
-		var deleteErr error
+		return uc.tx.Do(ctx, func(ctx context.Context) error {
+			pub, _, checkErr := uc.checkDeletable(ctx, id)
+			if checkErr != nil {
+				return checkErr
+			}
 
-		deletion, deleteErr = uc.deleteRecorded(ctx, id)
+			if pub != nil && pub.State() == publication.StatePublished {
+				stopping = true
+				changed, checkErr = uc.startDeleting(ctx, id, pub)
 
-		return deleteErr
+				return checkErr
+			}
+
+			deletion, checkErr = uc.deleteRows(ctx, id)
+
+			return checkErr
+		})
 	})
 	if err != nil {
-		return err
+		return nil, err
+	}
+
+	if stopping {
+		uc.queue.Wake()
+		uc.publisher.Advance()
+		uc.notifier.PublicationChanged(ctx, id.String())
+
+		if changed > 0 {
+			uc.notifier.QueueChanged(ctx, "")
+		}
+
+		return &DeleteProjectOutput{Deleting: true}, nil
 	}
 
 	// 記録の削除は確定している。フォルダを消せなかったときは folder_deletions の行が残り、次の起動で消し直す
 	// （設計書の回復「プロジェクトの削除で、記録を消した後、フォルダを消す前に止まった」）ので、答えは成功にする
 	_ = removeFolder(ctx, uc.folders, uc.folderDeletions, deletion) //nolint:errcheck // 確定の後の片付けで、失敗は次の起動で消し直すため
 
-	return nil
+	return &DeleteProjectOutput{}, nil
 }
 
-// deleteRecorded は、削除できるかを確かめ、公開中なら取り次ぎ役の公開の情報を消してから、行を消す。
-func (uc *ProjectUsecase) deleteRecorded(ctx context.Context, id project.ID) (*folderdeletion.FolderDeletion, error) {
-	var pub *publication.Publication
-
-	err := uc.tx.Do(ctx, func(ctx context.Context) error {
-		var checkErr error
-
-		pub, _, checkErr = uc.checkDeletable(ctx, id)
-
-		return checkErr
-	})
+// startDeleting は、トランザクションの中で、公開中の pub のプロジェクト id を削除中にし、公開をやめているにして新しい run を付け、
+// プロジェクトの失敗の依頼を種類を問わず取り消し（削除中にもう一度試されて、消える行の上で動かないように。作業役の案（人の確認待ち、#259））、
+// 限定公開の全てのアップロードを非公開にする依頼を新しい run で入れる（公開をやめると同じ enqueueStopHides）。変えた依頼の数を返す。
+func (uc *ProjectUsecase) startDeleting(ctx context.Context, id project.ID, pub *publication.Publication) (int, error) {
+	p, err := uc.projects.FindByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return 0, fmt.Errorf("find project: %w", err)
 	}
 
-	if published(pub) {
-		if err = uc.deletePublicMap(ctx, pub); err != nil {
-			return nil, err
+	if err = p.StartDeleting(uc.now()); err != nil {
+		return 0, err
+	}
+
+	if err = uc.projects.UpdateDeletingAt(ctx, p); err != nil {
+		return 0, fmt.Errorf("save deleting project: %w", err)
+	}
+
+	if err = pub.Unpublish(); err != nil {
+		return 0, fmt.Errorf("unpublish: %w", err)
+	}
+
+	if err = uc.publications.Update(ctx, pub); err != nil {
+		return 0, fmt.Errorf("save publication: %w", err)
+	}
+
+	failed, err := uc.hides.requests.ListFailedByProject(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("list failed requests: %w", err)
+	}
+
+	for _, r := range failed {
+		if err = r.Cancel(uc.now()); err != nil {
+			return 0, fmt.Errorf("cancel failed request: %w", err)
+		}
+
+		if err = uc.hides.requests.UpdateState(ctx, r); err != nil {
+			return 0, fmt.Errorf("save canceled request: %w", err)
 		}
 	}
 
-	var deletion *folderdeletion.FolderDeletion
-
-	err = uc.tx.Do(ctx, func(ctx context.Context) error {
-		var deleteErr error
-
-		deletion, deleteErr = uc.deleteRows(ctx, id, pub)
-
-		return deleteErr
-	})
+	created, err := enqueueStopHides(ctx, uc.hides, pub, uc.now())
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 
-	return deletion, nil
+	return len(failed) + created, nil
 }
 
-// deleteRows は、トランザクションの中で、もう一度削除できるかを確かめてから（取り次ぎ役の公開の情報を消している間に、依頼か
-// 公開の状態か公開の情報の版が変わっていないか）、プロジェクトの行を消し、そのフォルダを後で消すフォルダに入れる。
-// before は1つ目の確かめで読んだ公開で、無ければ nil。版が変わっていれば StateConflictError を返す。
-func (uc *ProjectUsecase) deleteRows(
-	ctx context.Context, id project.ID, before *publication.Publication,
-) (*folderdeletion.FolderDeletion, error) {
+// deleteRows は、トランザクションの中で、プロジェクトの行を消し、そのフォルダを後で消すフォルダに入れる。
+func (uc *ProjectUsecase) deleteRows(ctx context.Context, id project.ID) (*folderdeletion.FolderDeletion, error) {
 	p, err := uc.projects.FindByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("find project: %w", err)
 	}
 
-	now, _, err := uc.checkDeletable(ctx, id)
-	if err != nil {
-		return nil, err
-	}
+	return deleteProjectRows(ctx, uc.projects, uc.folderDeletions, p, uc.now())
+}
 
-	if changed(before, now) {
-		return nil, &StateConflictError{CurrentState: string(now.State())}
-	}
-
-	// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（名前がこの ID）の形でなければ、
-	// 行もフォルダも消さずに止める（画面には SAVE_FAILED が返る）
-	deletion, err := folderdeletion.NewForProject(id, p.FolderPath(), uc.now())
+// deleteProjectRows は、呼び手のトランザクションの中で、プロジェクト p の行を消し、そのフォルダを後で消すフォルダに入れる
+// （プロジェクトの削除と、削除中のプロジェクトの動画を非公開にし終えた公開の処理役が使う）。
+// 中身ごと消すので、行の folder_path がこのプロジェクトのフォルダ（名前がこの ID）の形でなければ、行もフォルダも消さずに
+// folderdeletion.ErrInvalidPath を返す（画面には SAVE_FAILED が返る）。
+func deleteProjectRows(
+	ctx context.Context,
+	projects ProjectRepository,
+	deletions FolderDeletionRepository,
+	p *project.Project,
+	now time.Time,
+) (*folderdeletion.FolderDeletion, error) {
+	deletion, err := folderdeletion.NewForProject(p.ID(), p.FolderPath(), now)
 	if err != nil {
 		return nil, fmt.Errorf("check project folder %q: %w", p.FolderPath(), err)
 	}
 
-	if err = uc.projects.Delete(ctx, id); err != nil {
+	if err = projects.Delete(ctx, p.ID()); err != nil {
 		return nil, fmt.Errorf("delete project: %w", err)
 	}
 
-	if err = uc.folderDeletions.Create(ctx, deletion); err != nil {
+	if err = deletions.Create(ctx, deletion); err != nil {
 		return nil, fmt.Errorf("create folder deletion: %w", err)
 	}
 
@@ -458,31 +519,6 @@ func (uc *ProjectUsecase) checkDeletable(ctx context.Context, id project.ID) (*p
 	}
 
 	return pub, true, nil
-}
-
-// deletePublicMap は、取り次ぎ役から pub の公開の情報と画像を消す（公開をやめる処理役と同じ deletePublicMap を使う）。
-// 消せなかったか結果が分からなければ ErrRelayFailed を返す。
-func (uc *ProjectUsecase) deletePublicMap(ctx context.Context, pub *publication.Publication) error {
-	if _, err := deletePublicMap(ctx, uc.relay.Maps, uc.relay.Credentials, pub); err != nil {
-		return fmt.Errorf("%w: %w", ErrRelayFailed, err)
-	}
-
-	return nil
-}
-
-// published は、pub が公開中か（取り次ぎ役の公開の情報を先に消すか）を返す。公開の設定が無ければ false。
-func published(pub *publication.Publication) bool {
-	return pub != nil && pub.State() == publication.StatePublished
-}
-
-// changed は、削除の1つ目の確かめで読んだ公開 before と、行を消す前に読み直した公開 now で、公開の状態か公開の情報の版が
-// 変わったかを返す。
-func changed(before, now *publication.Publication) bool {
-	if before == nil || now == nil {
-		return before != now
-	}
-
-	return before.State() != now.State() || before.MapRevision() != now.MapRevision()
 }
 
 // newProject は、設定の作業フォルダ projectsRoot と声 v でプロジェクトを作る（まだ保存しない）。

@@ -14,4 +14,6 @@ var (
 	// ErrInvalidVoice は、声の参照の形が違うか、録音から作った声や VOICEVOX の話者が無いことを表す
 	ErrInvalidVoice = errors.New("project: invalid voice")
 	ErrNotFound     = errors.New("project: not found")
+	// ErrDeleting は、もう削除中のプロジェクトを削除中にしようとしたことを表す
+	ErrDeleting = errors.New("project: deleting")
 )

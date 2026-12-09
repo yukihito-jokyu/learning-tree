@@ -88,13 +88,15 @@ type ProjectRepository interface {
 	// Update は、保存した版が p.Revision() - 1 のときだけ名前・説明・既定のテンプレート・版・最後に変えた時刻を書き換える。
 	// 版が違えば ErrRevisionConflict を返す。
 	Update(ctx context.Context, p *project.Project) error
-	// List は、すべてのプロジェクトを最近開いた順に返す。
+	// List は、削除中でないすべてのプロジェクトを最近開いた順に返す。
 	List(ctx context.Context) ([]*project.Project, error)
 	// UpdateOpenedAt は、ID のプロジェクトの最後に開いた時刻だけを書き換える（版と最後に変えた時刻は変えない）。
-	// 行が無ければ project.ErrNotFound を返す。
+	// 行が無いか削除中なら project.ErrNotFound を返す。
 	UpdateOpenedAt(ctx context.Context, id project.ID, openedAt time.Time) error
 	// Delete は、ID のプロジェクトの行を消す。行が無ければ project.ErrNotFound を返す。
 	Delete(ctx context.Context, id project.ID) error
+	// UpdateDeletingAt は、p の削除中にした時刻だけを書き換える。行が無ければ project.ErrNotFound を返す。
+	UpdateDeletingAt(ctx context.Context, p *project.Project) error
 	// ListNamesByDefaultTemplate は、ID のテンプレートを既定にしているプロジェクトの名前を、名前の順に返す。
 	// どれの既定でもなければ空を返す。
 	ListNamesByDefaultTemplate(ctx context.Context, id template.ID) ([]string, error)
@@ -880,6 +882,9 @@ type PublishRequestRepository interface {
 	ListByRun(ctx context.Context, run publication.RunID) ([]*request.Request, error)
 	// AdoptRequests は、ids の依頼を公開の処理 run の依頼にする（公開をやめるときに、続けて動く依頼を新しい run で待つ）。
 	AdoptRequests(ctx context.Context, run publication.RunID, ids []request.ID) error
+	// ListFailedByProject は、プロジェクトの依頼のうち、種類を問わず失敗のものを待ちの並びの順で返す（公開中のプロジェクトを
+	// 削除中にするときに、もう一度試されないよう取り消す）。
+	ListFailedByProject(ctx context.Context, projectID project.ID) ([]*request.Request, error)
 }
 
 // PublicMap は、取り次ぎ役に置く公開の情報（公開の設計の「公開の情報を置く・消す」の revision・viewer・passphrase・map）。

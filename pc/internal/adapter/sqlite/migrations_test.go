@@ -20,8 +20,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 18 {
-		t.Errorf("user_version = %d, want 18", got)
+	if got := userVersion(t, db); got != 19 {
+		t.Errorf("user_version = %d, want 19", got)
 	}
 
 	want := []string{

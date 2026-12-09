@@ -22,9 +22,10 @@ export function Create(req: $models.CreateProjectRequest): $CancellablePromise<$
 }
 
 /**
- * Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
+ * Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。公開中だったときは、行をまだ消さずに
+ * 削除中にしたと答える。
  */
-export function Delete(req: $models.DeleteProjectRequest): $CancellablePromise<void> {
+export function Delete(req: $models.DeleteProjectRequest): $CancellablePromise<$models.DeleteProjectResponse | null> {
     return $Call.ByID(2561324389, req);
 }
 

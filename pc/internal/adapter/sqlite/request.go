@@ -452,6 +452,41 @@ func (r *RequestRepository) ListOpenYouTubeByProject(
 	return r.selectRequests(ctx, "open youtube requests", q, projectID.String())
 }
 
+// ListFailedByProject は、プロジェクトの依頼のうち、種類と run を問わず失敗のものを待ちの並びの順で返す。
+func (r *RequestRepository) ListFailedByProject(ctx context.Context, projectID project.ID) ([]*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.model,
+			r.instruction,
+			r.params_json,
+			r.result_json,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.project_id = ?
+			AND r.state = 'failed'
+		ORDER BY
+			r.queue_position,
+			r.id
+	`
+
+	return r.selectRequests(ctx, "failed requests", q, projectID.String())
+}
+
 // ListByRun は、公開の処理 run の依頼を、状態を問わず待ちの並びの順で返す。
 func (r *RequestRepository) ListByRun(ctx context.Context, run publication.RunID) ([]*request.Request, error) {
 	const q = `

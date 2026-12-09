@@ -47,7 +47,7 @@ func (uc *PublicationUsecase) Unpublish(
 			return stopErr
 		}
 
-		canceled, settleErr := uc.stopRequests(ctx, pub)
+		canceled, settleErr := stopRequests(ctx, uc.records.Requests, pub, uc.now())
 		if settleErr != nil {
 			return settleErr
 		}
@@ -110,8 +110,12 @@ func (uc *PublicationUsecase) stop(ctx context.Context, id project.ID) (*publica
 //   - 作成中の依頼は新しい run に移す。終わるまで公開をやめ終えず、上げ終えたら公開の処理役が非公開にする依頼を足す
 //     （並行制御「publicationsの状態とrun_id、published…」）。
 //   - 取り消し中の依頼はそのままにする（止まるのを待つ）。
-func (uc *PublicationUsecase) stopRequests(ctx context.Context, pub *publication.Publication) (int, error) {
-	open, err := uc.records.Requests.ListOpenYouTubeByProject(ctx, pub.ProjectID())
+//
+// 公開の処理役も、削除中のプロジェクトの run に取り消しの依頼があるとき、同じ規則で新しい run に作り直す（作業役の案（人の確認待ち、#259））。
+func stopRequests(
+	ctx context.Context, requests PublishRequestRepository, pub *publication.Publication, now time.Time,
+) (int, error) {
+	open, err := requests.ListOpenYouTubeByProject(ctx, pub.ProjectID())
 	if err != nil {
 		return 0, fmt.Errorf("list open youtube requests: %w", err)
 	}
@@ -127,11 +131,11 @@ func (uc *PublicationUsecase) stopRequests(ctx context.Context, pub *publication
 		case r.State() == request.StateRunning, hide && r.State() == request.StateWaiting:
 			adopt = append(adopt, r.ID())
 		case r.State() == request.StateWaiting, r.State() == request.StateFailed:
-			if err := r.Cancel(uc.now()); err != nil {
+			if err := r.Cancel(now); err != nil {
 				return 0, fmt.Errorf("cancel youtube request: %w", err)
 			}
 
-			if err := uc.records.Requests.UpdateState(ctx, r); err != nil {
+			if err := requests.UpdateState(ctx, r); err != nil {
 				return 0, fmt.Errorf("save canceled youtube request: %w", err)
 			}
 
@@ -143,7 +147,7 @@ func (uc *PublicationUsecase) stopRequests(ctx context.Context, pub *publication
 		return canceled, nil
 	}
 
-	if err := uc.records.Requests.AdoptRequests(ctx, pub.RunID(), adopt); err != nil {
+	if err := requests.AdoptRequests(ctx, pub.RunID(), adopt); err != nil {
 		return 0, fmt.Errorf("adopt requests: %w", err)
 	}
 

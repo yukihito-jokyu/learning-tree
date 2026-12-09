@@ -15,7 +15,7 @@ type projectUsecase interface {
 		ctx context.Context,
 		in usecase.PreviewDeleteProjectInput,
 	) (*usecase.PreviewDeleteProjectOutput, error)
-	Delete(ctx context.Context, in usecase.DeleteProjectInput) error
+	Delete(ctx context.Context, in usecase.DeleteProjectInput) (*usecase.DeleteProjectOutput, error)
 	Open(ctx context.Context, in usecase.OpenProjectInput) error
 }
 
@@ -101,11 +101,13 @@ func (s *ProjectService) PreviewDelete(
 	return &PreviewDeleteProjectResponse{RootCount: out.RootCount, DerivedCount: out.DerivedCount}, nil
 }
 
-// Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。
-func (s *ProjectService) Delete(ctx context.Context, req DeleteProjectRequest) error {
-	if err := s.uc.Delete(ctx, usecase.DeleteProjectInput{ProjectID: req.ProjectID}); err != nil {
-		return toAppError(ctx, err, fallbackSaveFailed)
+// Delete はプロジェクトを削除する（設計書の「プロジェクトを削除する」の confirm=true）。公開中だったときは、行をまだ消さずに
+// 削除中にしたと答える。
+func (s *ProjectService) Delete(ctx context.Context, req DeleteProjectRequest) (*DeleteProjectResponse, error) {
+	out, err := s.uc.Delete(ctx, usecase.DeleteProjectInput{ProjectID: req.ProjectID})
+	if err != nil {
+		return nil, toAppError(ctx, err, fallbackSaveFailed)
 	}
 
-	return nil
+	return &DeleteProjectResponse{Deleting: out.Deleting}, nil
 }
