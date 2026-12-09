@@ -476,6 +476,13 @@ type RelayConnectionResponse struct {
 	Reason string `json:"reason"`
 }
 
+// PairingCodeResponse は画面に返す、取り次ぎ役が作ったつなぎ込みのコード（設計書の「つなぎ込みのコードを作る」の issued）。
+// Code は6けたの数字の文字列、ExpiresAt は期限（取り次ぎ役の時計の UTC ミリ秒）。
+type PairingCodeResponse struct {
+	Code      string `json:"code"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
 // VoiceSelection は、使うエンジンと既定の声の選び方（設計書の「使うエンジンと既定の声を保存する」の selection）。
 type VoiceSelection struct {
 	Engine      string `json:"engine"`

@@ -16,6 +16,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
@@ -3170,6 +3171,23 @@ func (f *fakeRelayClient) Connect(
 	ended <- step.ended
 
 	return ended, nil
+}
+
+// fakePairingCodeClient は、code と err を返し、呼ばれた回数を calls に残す。
+type fakePairingCodeClient struct {
+	code  *pairingcode.PairingCode
+	err   error
+	calls int
+}
+
+func (f *fakePairingCodeClient) IssueCode(_ context.Context) (*pairingcode.PairingCode, error) {
+	f.calls++
+
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	return f.code, nil
 }
 
 // fakeRelayNotifier は、知らせた取り次ぎ役とのつながりの状態を順に残す。

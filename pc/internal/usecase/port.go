@@ -9,6 +9,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relayconnection"
@@ -782,6 +783,14 @@ type RelayClient interface {
 type RelayConnectionNotifier interface {
 	// RelayConnectionChanged は、取り次ぎ役とのつながりが変わったことを知らせる。state は変わった後の状態。
 	RelayConnectionChanged(ctx context.Context, state string)
+}
+
+// PairingCodeClient は、取り次ぎ役につなぎ込みのコードを作らせる（設計書の「つなぎ込みのコードを作る」。常時の接続の issue_code）。
+type PairingCodeClient interface {
+	// IssueCode は、今の接続で issue_code を送り、取り次ぎ役が作ったコードと期限を返す。
+	// つながっていなければ ErrRelayOffline、paired のスマホが5台なら ErrDeviceLimit、
+	// 待つ上限までに答えが来ないか、待つ間に接続が切れたら ErrRelayNoAnswer を返す。
+	IssueCode(ctx context.Context) (*pairingcode.PairingCode, error)
 }
 
 // WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。
