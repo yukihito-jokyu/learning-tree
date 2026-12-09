@@ -10,7 +10,14 @@ import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } f
 import type { PutMapRequest } from "./schemas/pc-publish";
 import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
-import { deleteMapInTransaction, putImage, putMapInTransaction, staleMapRevision } from "./store/publish";
+import type { PublicMapSummaryRow } from "./store/publish";
+import {
+  deleteMapInTransaction,
+  listLinkProjects,
+  putImage,
+  putMapInTransaction,
+  staleMapRevision,
+} from "./store/publish";
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
@@ -239,6 +246,11 @@ export class PcRelay extends DurableObject<Env> {
   putImage(slug: string, imageHash: string, bytes: ArrayBuffer, now: number): HubResult<{ image_hash: string }> {
     putImage(this.ctx.storage.sql, { slug, imageHash, bytes, now });
     return { ok: true, value: { image_hash: imageHash } };
+  }
+
+  // 公開中のプロジェクトの一覧（設計書「公開中のプロジェクトの一覧を取る」）。誰でも見られるものだけを載せる
+  listPublicProjects(): PublicMapSummaryRow[] {
+    return listLinkProjects(this.ctx.storage.sql);
   }
 
   // 検査順は設計書のとおり、hello の形、pc_id の一致、protocol_version の一致の順にする。

@@ -48,3 +48,24 @@ export function deletePublicMap(sql: SqlStorage, slug: string): void {
   `;
   sql.exec(q, slug);
 }
+
+// 公開中のプロジェクトの一覧の1行（設計書「公開中のプロジェクトの一覧を取る」の name・slug・video_count）
+export type PublicMapSummaryRow = {
+  name: string;
+  slug: string;
+  video_count: number;
+};
+
+// 誰でも見られる（viewer = 'link'）行だけを、名前・slug の順に返す。名前と本数は置いた map_json から読む
+export function listPublicMap(sql: SqlStorage): PublicMapSummaryRow[] {
+  const q = `
+    SELECT
+      json_extract(map_json, '$.name') AS name,
+      slug,
+      json_array_length(map_json, '$.videos') AS video_count
+    FROM relay_public_maps
+    WHERE viewer = 'link'
+    ORDER BY name, slug
+  `;
+  return sql.exec<PublicMapSummaryRow>(q).toArray();
+}

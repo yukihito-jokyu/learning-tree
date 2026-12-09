@@ -1,10 +1,14 @@
 import type { HubResult } from "../hub";
 import type { PublicMap, PutMapRequest } from "../schemas/pc-publish";
 import { deletePublicImage, insertPublicImage, listPublicImage } from "./public-images";
-import { deletePublicMap, findPublicMap, insertPublicMap } from "./public-maps";
+import type { PublicMapSummaryRow } from "./public-maps";
+import { deletePublicMap, findPublicMap, insertPublicMap, listPublicMap } from "./public-maps";
 
 // 公開の情報と画像を置く・消す（設計書「公開の情報を置く・消す」）。表 relay_public_maps と relay_public_images をまとめて扱う。
 // 呼ぶのは hub.ts だけで、InTransaction の関数は hub.ts が1つのトランザクションの中で呼ぶ
+
+// hub.ts が一覧の行の型を public-maps.ts から直に import しないよう、ここから書き出す
+export type { PublicMapSummaryRow };
 
 export type PutMapInput = { slug: string; pcId: string; request: PutMapRequest; now: number };
 export type PutImageInput = { slug: string; imageHash: string; bytes: ArrayBuffer; now: number };
@@ -82,4 +86,9 @@ export function putImage(sql: SqlStorage, image: PutImageInput): void {
     bytes: image.bytes,
     created_at: image.now,
   });
+}
+
+// 公開中のプロジェクトの一覧（設計書「公開中のプロジェクトの一覧を取る」）。誰でも見られる（link）ものだけを、名前・slug の順に返す
+export function listLinkProjects(sql: SqlStorage): PublicMapSummaryRow[] {
+  return listPublicMap(sql);
 }
