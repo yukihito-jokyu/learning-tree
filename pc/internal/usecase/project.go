@@ -348,8 +348,8 @@ func (uc *ProjectUsecase) PreviewDelete(
 // 設計書の検査順（有無 → 進行中の依頼 → 公開の状態）のとおり、待ち・作成中・取り消し中の依頼があるか、公開の状態が準備中・
 // 反映中・公開をやめているなら、何も消さずに StateConflictError を返す。
 // 公開中なら、行を消さずに削除中にし（一覧から隠す）、公開をやめているにして、限定公開の全てのアップロードを非公開にする依頼を
-// 入れ、削除中と答える。取り次ぎ役の公開の情報は公開の処理役が消し、動画を非公開にし終えたら同じ処理役が行を消す
-// （PublicationWorker.finishStopping。人が決めた（2026-12-09、#259 の質問で答えた））。
+// 入れ、削除中と答える。動画を非公開にし終えてから行を消す（人が決めた（2026-12-09、#259 の質問で答えた））。
+// 取り次ぎ役の公開の情報は公開の処理役が消し、行も同じ処理役が消す（PublicationWorker.finishStopping。作業役の案（人の確認待ち、#259））。
 // 公開中でなければ、1つのトランザクションで、行を消し、そのフォルダを後で消すフォルダ（folder_deletions）に入れる。
 // 動画・依頼・公開の行は、参照の制約（ON DELETE CASCADE）で同じトランザクションの中で一緒に消える。
 // 行の folder_path がこのプロジェクトのフォルダの形でなければ、何も消さずに folderdeletion.ErrInvalidPath を返す。
@@ -409,13 +409,19 @@ func (uc *ProjectUsecase) Delete(ctx context.Context, in DeleteProjectInput) (*D
 	return &DeleteProjectOutput{}, nil
 }
 
-// startDeleting は、トランザクションの中で、公開中の pub のプロジェクト id を削除中にし、公開をやめているにして新しい run を付け、
+// startDeleting は、トランザクションの中で、行の folder_path がこのプロジェクトのフォルダの形であることを確かめてから
+// （形でなければ何も変えずに folderdeletion.ErrInvalidPath を返す）、公開中の pub のプロジェクト id を削除中にし、公開をやめているにして新しい run を付け、
 // プロジェクトの失敗の依頼を種類を問わず取り消し（削除中にもう一度試されて、消える行の上で動かないように。作業役の案（人の確認待ち、#259））、
 // 限定公開の全てのアップロードを非公開にする依頼を新しい run で入れる（公開をやめると同じ enqueueStopHides）。変えた依頼の数を返す。
 func (uc *ProjectUsecase) startDeleting(ctx context.Context, id project.ID, pub *publication.Publication) (int, error) {
 	p, err := uc.projects.FindByID(ctx, id)
 	if err != nil {
 		return 0, fmt.Errorf("find project: %w", err)
+	}
+
+	// 行を消すのは公開の処理役で後になるので、消せない形なら削除中にする前に断る（公開していないときと同じく SAVE_FAILED）
+	if _, err = folderdeletion.NewForProject(p.ID(), p.FolderPath(), uc.now()); err != nil {
+		return 0, fmt.Errorf("check project folder %q: %w", p.FolderPath(), err)
 	}
 
 	if err = p.StartDeleting(uc.now()); errors.Is(err, project.ErrInvalidTransition) {
