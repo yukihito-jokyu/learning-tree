@@ -122,9 +122,10 @@ func (uc *YouTubeAccountUsecase) Connect(ctx context.Context) (*ConnectYouTubeAc
 	out := &ConnectYouTubeAccountOutput{ClientSaved: true, Connected: true, ChannelTitle: account.ChannelTitle()}
 
 	// 同じチャンネル（同じ Google のアカウント）の前の鍵を取り消すと、Google はその許可ごと取り消し、新しい鍵も使えなくなる。
-	// なので、取り消すのは別のチャンネルにつなぎ直したときだけにする
-	if previous != nil && previous.ChannelID() != account.ChannelID() {
-		out.PreviousRevokeFailed = uc.youtube.Revoke(ctx, previous.RefreshToken()) != nil
+	// なので、取り消すのは別のチャンネルと分かったときだけにする（前のチャンネルの ID が分からなければ取り消さない）。
+	// 新しい鍵を置いた後なので、画面が呼び出しを取り消していても取り消しは送り切る（HTTP の待ちの上限で止まる）
+	if previous != nil && previous.ChannelID() != "" && previous.ChannelID() != account.ChannelID() {
+		out.PreviousRevokeFailed = uc.youtube.Revoke(context.WithoutCancel(ctx), previous.RefreshToken()) != nil
 	}
 
 	return out, nil

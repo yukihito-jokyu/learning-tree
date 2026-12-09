@@ -2971,8 +2971,12 @@ func (c *fakeYouTubeClient) FindChannel(_ context.Context, _ string) (*YouTubeCh
 	return &YouTubeChannel{ID: c.channelID, Title: c.title}, nil
 }
 
-func (c *fakeYouTubeClient) Revoke(_ context.Context, refreshToken string) error {
+func (c *fakeYouTubeClient) Revoke(ctx context.Context, refreshToken string) error {
 	c.revoked = append(c.revoked, refreshToken)
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("revoke: %w", err)
+	}
 
 	return c.revokeErr
 }

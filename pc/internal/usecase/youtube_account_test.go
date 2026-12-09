@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -143,6 +144,7 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 		wantChannelReads int
 		wantRevoked      []string
 		wantAccount      *youtubeaccount.Account
+		canceled         bool // 画面が呼び出しを取り消した後に、許可の答えが戻った形
 		wantErr          error
 	}{
 		{
@@ -192,6 +194,29 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 			wantChannelReads: 1,
 			wantRevoked:      []string{"old-refresh"},
 			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC2", "学習チャンネル"),
+		},
+		{
+			name:             "画面が呼び出しを取り消していても、新しい鍵を置いた後は前の鍵を取り消し切る",
+			store:            &fakeCredentialStore{client: client, account: previous},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC2", title: "学習チャンネル"},
+			want:             connected,
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantRevoked:      []string{"old-refresh"},
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC2", "学習チャンネル"),
+			canceled:         true,
+		},
+		{
+			name: "前のチャンネルの ID が分からなければ、取り消さずに置き換える",
+			store: &fakeCredentialStore{
+				client:  client,
+				account: youtubeaccount.Reconstruct("old-refresh", "", "前"),
+			},
+			youtube:          &fakeYouTubeClient{grant: grant, channelID: "UC1", title: "学習チャンネル"},
+			want:             connected,
+			wantAuthorized:   1,
+			wantChannelReads: 1,
+			wantAccount:      youtubeaccount.Reconstruct("refresh", "UC1", "学習チャンネル"),
 		},
 		{
 			name:           "クライアントが無ければブラウザーを開かずに ErrClientMissing",
@@ -281,7 +306,14 @@ func TestYouTubeAccountUsecase_Connect(t *testing.T) {
 
 			uc := NewYouTubeAccountUsecase(tt.store, tt.youtube)
 
-			got, err := uc.Connect(t.Context())
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			if tt.canceled {
+				cancel()
+			}
+
+			got, err := uc.Connect(ctx)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
