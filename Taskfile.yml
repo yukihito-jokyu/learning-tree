@@ -107,6 +107,8 @@ tasks:
     vars:
       ADB: '{{.ANDROID_HOME | default (print .HOME "/Library/Android/sdk")}}/platform-tools/adb'
       ACTIVITY: tokyo.yukihi.learningtree/com.wails.app.MainActivity
+      # 今の前を指す行（mResumedActivity・ResumedActivity・topResumedActivity）だけに当てる。mLastResumedActivity などの前の前を指す行には当てない
+      RESUMED_LINE: '(^|[[:space:]])(mResumedActivity|ResumedActivity|topResumedActivity)[:=] ?ActivityRecord\{[^}]* tokyo\.yukihi\.learningtree/com\.wails\.app\.MainActivity[ }]'
     preconditions:
       - sh: test -f bin/learning-tree.apk
         msg: APK が無い。先に task build:android で作る
@@ -117,7 +119,7 @@ tasks:
         for attempt in 1 2; do
           "{{.ADB}}" shell am start -W -n {{.ACTIVITY}}
           sleep 2
-          if "{{.ADB}}" shell dumpsys activity activities | grep -q "ResumedActivity.*{{.ACTIVITY}}"; then
+          if "{{.ADB}}" shell dumpsys activity activities | grep -qE '{{.RESUMED_LINE}}'; then
             echo "アプリが前に出た（起動 ${attempt} 回目）"
             exit 0
           fi
