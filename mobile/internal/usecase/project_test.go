@@ -16,7 +16,10 @@ func TestProjectUsecase_List(t *testing.T) {
 		return &fakeDeviceStore{device: device.Reconstruct(testDeviceID, testDeviceToken, "")}
 	}
 	twoPages := map[string]*ListProjectsResult{
-		"":    {Items: []ProjectSummary{{ID: "p1", Name: "Go", Description: "標準"}}, NextCursor: "100"},
+		"": {
+			Items:      []ProjectSummary{{ID: "p1", Name: "Go", Description: "標準", VideoCount: 3, Making: true}},
+			NextCursor: "100",
+		},
 		"100": {Items: []ProjectSummary{{ID: "p2", Name: "HTTP"}}},
 	}
 
@@ -31,10 +34,13 @@ func TestProjectUsecase_List(t *testing.T) {
 		wantDeleted int
 	}{
 		{
-			name:     "続きの位置が無くなるまで読み、全てを返す",
-			store:    paired(),
-			pc:       &fakePCClient{projects: twoPages},
-			want:     []ProjectOutput{{ID: "p1", Name: "Go", Description: "標準"}, {ID: "p2", Name: "HTTP"}},
+			name:  "続きの位置が無くなるまで読み、全てを返す",
+			store: paired(),
+			pc:    &fakePCClient{projects: twoPages},
+			want: []ProjectOutput{
+				{ID: "p1", Name: "Go", Description: "標準", VideoCount: 3, Making: true},
+				{ID: "p2", Name: "HTTP"},
+			},
 			wantSent: []string{"list_projects - ", "list_projects - 100"},
 		},
 		{name: "つないでいなければ送らない", store: &fakeDeviceStore{}, pc: &fakePCClient{}, wantErr: device.ErrNotPaired},

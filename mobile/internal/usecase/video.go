@@ -21,6 +21,7 @@ type VideoOutput struct {
 	DurationMs     int64
 	Depth          int64
 	YouTubeVideoID string
+	Failed         bool
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧（親の下に派生が続く順）。
@@ -53,7 +54,7 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		}
 
 		return res.Items, res.NextCursor, nil
-	})
+	}, func(v VideoSummary) string { return v.ID })
 	if err != nil {
 		return nil, err
 	}

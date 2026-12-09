@@ -58,6 +58,8 @@ type ProjectSummary struct {
 	ID          string
 	Name        string
 	Description string
+	VideoCount  int64
+	Making      bool
 }
 
 // ListVideosParams は list_videos の入力。
@@ -84,6 +86,7 @@ type VideoSummary struct {
 	DurationMs     int64
 	Depth          int64
 	YouTubeVideoID string
+	Failed         bool
 }
 
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。

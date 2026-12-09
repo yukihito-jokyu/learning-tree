@@ -16,11 +16,13 @@ func newDeviceResponse(out *usecase.DeviceOutput) DeviceResponse {
 	return DeviceResponse{Paired: out.Paired}
 }
 
-// ProjectResponse は、画面に返すプロジェクトの一覧の1件。
+// ProjectResponse は、画面に返すプロジェクトの一覧の1件。videoCount は動画の本数、making は作成中の動画があるか。
 type ProjectResponse struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	VideoCount  int64  `json:"videoCount"`
+	Making      bool   `json:"making"`
 }
 
 // ProjectListResponse は、画面に返すプロジェクトの一覧（PC で最近開いた順）。
@@ -43,7 +45,7 @@ type ListVideoRequest struct {
 }
 
 // VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
-// YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。
+// YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
 type VideoResponse struct {
 	ID             string  `json:"id"`
 	Title          string  `json:"title"`
@@ -54,6 +56,7 @@ type VideoResponse struct {
 	DurationMs     int64   `json:"durationMs"`
 	Depth          int64   `json:"depth"`
 	YouTubeVideoID *string `json:"youTubeVideoId"`
+	Failed         bool    `json:"failed"`
 }
 
 // VideoListResponse は、画面に返す動画の一覧（親の下に派生が続く順）。
@@ -70,6 +73,7 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 			State:      v.State,
 			DurationMs: v.DurationMs,
 			Depth:      v.Depth,
+			Failed:     v.Failed,
 		}
 
 		if v.ParentVideoID != "" {

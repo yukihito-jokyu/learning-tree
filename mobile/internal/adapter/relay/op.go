@@ -26,7 +26,7 @@ type opRequest struct {
 	ClientRequestID string `json:"client_request_id,omitempty"`
 }
 
-// opResponse は /api/op の success の答え。result は PC の境界の答え（作業役の案（人の確認待ち、#78））。
+// opResponse は /api/op の success の答え。result は PC の境界の答え（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 type opResponse struct {
 	Result json.RawMessage `json:"result"`
 }

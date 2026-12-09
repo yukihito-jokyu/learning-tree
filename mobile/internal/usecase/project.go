@@ -10,6 +10,8 @@ type ProjectOutput struct {
 	ID          string
 	Name        string
 	Description string
+	VideoCount  int64
+	Making      bool
 }
 
 // ProjectListOutput は、PC のプロジェクトの一覧（最近開いた順）。
@@ -42,7 +44,7 @@ func (uc *ProjectUsecase) List(ctx context.Context) (*ProjectListOutput, error) 
 		}
 
 		return res.Items, res.NextCursor, nil
-	})
+	}, func(p ProjectSummary) string { return p.ID })
 	if err != nil {
 		return nil, err
 	}
