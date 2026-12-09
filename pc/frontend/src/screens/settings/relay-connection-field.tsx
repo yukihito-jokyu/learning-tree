@@ -6,12 +6,12 @@ import { errorMessage } from "../../error-messages";
 import { relayConnectionQueryOptions } from "../../queries/relay-connection";
 import { relayConnectionDescription } from "../../relay-connection";
 import { ConnectionBadge } from "../app-shell/agent-connection-status";
-import { PairingCodeField } from "./pairing-code-field";
+import { DeviceList } from "./device-list";
 import { SettingsPanel } from "./settings-panel";
 
 // 設定の「スマホから頼む」の区画（デザインの Settings.dc.html の並びで、作成の AI の次）。取り次ぎ役との接続を、
-// 作成の AI の接続と同じ形（札と説明を横に並べる）で出し、その下に「端末を追加する」を置く。スマホの一覧は、
-// つなぐ・外す issue（#75・#76）で足す。つなぎ直しは中核が自動で行うので、「接続し直す」は置かない。
+// 作成の AI の接続と同じ形（札と説明を横に並べる）で出し、その下につないだスマホの一覧と「端末を追加する」を置く
+// （デザインの並び）。つなぎ直しは中核が自動で行うので、「接続し直す」は置かない。
 // 状態は中核の connection_changed の知らせで読み直す。取り次ぎ役とつながっていなければ、コードを作れないことを示して押せなくする
 export function RelayConnectionField() {
   const { data, error } = useQuery(relayConnectionQueryOptions());
@@ -32,7 +32,7 @@ export function RelayConnectionField() {
           <ConnectionBadge state={toConnectionState(data.state)} />
           <span className="min-w-0 flex-1 text-label text-muted-foreground">{relayConnectionDescription(data)}</span>
         </output>
-        <PairingCodeField connected={toConnectionState(data.state) === "connected"} />
+        <DeviceList connected={toConnectionState(data.state) === "connected"} />
       </div>
     );
   };

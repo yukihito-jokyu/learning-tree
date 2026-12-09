@@ -59,8 +59,8 @@ func (r *DeviceRepository) Add(ctx context.Context, d *device.Device) (bool, err
 	return n == 1, nil
 }
 
-// ListPaired は、つないでいる（paired の）行を id の順に返す。
-func (r *DeviceRepository) ListPaired(ctx context.Context) ([]*device.Device, error) {
+// Find は id の行を返す（外した行も）。無ければ device.ErrNotFound を返す。
+func (r *DeviceRepository) Find(ctx context.Context, id device.ID) (*device.Device, error) {
 	const q = `
 		SELECT
 			id,
@@ -71,25 +71,28 @@ func (r *DeviceRepository) ListPaired(ctx context.Context) ([]*device.Device, er
 			revoked_at,
 			last_seen_at
 		FROM devices
-		WHERE state = 'paired'
-		ORDER BY
-			id
+		WHERE id = ?
 	`
 
-	rows, err := conn(ctx, r.db).QueryContext(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("select paired devices: %w", err)
-	}
-	defer rows.Close()
-
-	return scanAll(rows, scanDevice)
+	return scanOne(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()), scanDevice, device.ErrNotFound)
 }
 
-// Update は d の状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
+// ListPaired は、つないでいる（paired の）行を、つないだ順（同じ時刻なら id の順）に返す。
+func (r *DeviceRepository) ListPaired(ctx context.Context) ([]*device.Device, error) {
+	return r.list(ctx, device.StatePaired)
+}
+
+// ListRevoked は、外した（revoked の）行を、つないだ順（同じ時刻なら id の順）に返す。
+func (r *DeviceRepository) ListRevoked(ctx context.Context) ([]*device.Device, error) {
+	return r.list(ctx, device.StateRevoked)
+}
+
+// Update は d の名前・状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
 func (r *DeviceRepository) Update(ctx context.Context, d *device.Device) error {
 	const q = `
 		UPDATE devices
 		SET
+			name = ?,
 			state = ?,
 			relay_synced = ?,
 			revoked_at = ?
@@ -97,6 +100,7 @@ func (r *DeviceRepository) Update(ctx context.Context, d *device.Device) error {
 	`
 
 	res, err := conn(ctx, r.db).ExecContext(ctx, q,
+		d.Name(),
 		string(d.State()),
 		boolToInt(d.RelaySynced()),
 		nullMilli(d.RevokedAt()),
@@ -116,6 +120,33 @@ func (r *DeviceRepository) Update(ctx context.Context, d *device.Device) error {
 	}
 
 	return nil
+}
+
+// list は、state の行を、つないだ順（同じ時刻なら id の順）に返す。
+func (r *DeviceRepository) list(ctx context.Context, state device.State) ([]*device.Device, error) {
+	const q = `
+		SELECT
+			id,
+			name,
+			state,
+			relay_synced,
+			paired_at,
+			revoked_at,
+			last_seen_at
+		FROM devices
+		WHERE state = ?
+		ORDER BY
+			paired_at,
+			id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q, string(state))
+	if err != nil {
+		return nil, fmt.Errorf("select %s devices: %w", state, err)
+	}
+	defer rows.Close()
+
+	return scanAll(rows, scanDevice)
 }
 
 func scanDevice(row scanner) (*device.Device, error) {

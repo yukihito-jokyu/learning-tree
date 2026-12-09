@@ -58,8 +58,8 @@ func New(id, name string, now time.Time) (*Device, error) {
 	}
 
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
-		return nil, ErrInvalidName
+	if err := validateName(name); err != nil {
+		return nil, err
 	}
 
 	if !validTime(now) {
@@ -102,6 +102,54 @@ func (d *Device) UnpairForNewRelay(now time.Time) error {
 	return nil
 }
 
+// Unpair は、学習者が PC からスマホを外す（設計書の「スマホを外す・名前を変える（PCから）」と遷移「paired → revoked」）。
+// PC での記録を先に確定し、取り次ぎ役へはその後に送るので、relay_synced は0にする。外した後は ErrInvalidTransition、
+// now が下限から上限までになければ ErrInvalidRevokedAt を返す。
+func (d *Device) Unpair(now time.Time) error {
+	if d.state != StatePaired {
+		return ErrInvalidTransition
+	}
+
+	if !validTime(now) {
+		return ErrInvalidRevokedAt
+	}
+
+	d.state = StateRevoked
+	d.revokedAt = now
+	d.relaySynced = false
+
+	return nil
+}
+
+// ConfirmRelayRevoked は、外したことが取り次ぎ役へ届いた（device_revoked を受けた）ので relay_synced を1にする。
+// 何度呼んでも同じ。つないでいるスマホなら ErrInvalidTransition を返す。
+func (d *Device) ConfirmRelayRevoked() error {
+	if d.state != StateRevoked {
+		return ErrInvalidTransition
+	}
+
+	d.relaySynced = true
+
+	return nil
+}
+
+// Rename は PC での名前を変える（設計書の op=rename。取り次ぎ役の名前は変えない）。New と同じ規則で検証し、
+// 1〜40文字でなければ ErrInvalidName を返す。外したスマホは一覧に出さない行なので、無いものとして ErrNotFound を返す。
+func (d *Device) Rename(name string) error {
+	if d.state != StatePaired {
+		return ErrNotFound
+	}
+
+	name = strings.TrimSpace(name)
+	if err := validateName(name); err != nil {
+		return err
+	}
+
+	d.name = name
+
+	return nil
+}
+
 // ID は取り次ぎ役が付けた識別子を返す。
 func (d *Device) ID() ID { return d.id }
 
@@ -122,6 +170,14 @@ func (d *Device) RevokedAt() time.Time { return d.revokedAt }
 
 // LastSeenAt は最後に操作を受けた時刻を返す。まだ無ければゼロの値。
 func (d *Device) LastSeenAt() time.Time { return d.lastSeenAt }
+
+func validateName(name string) error {
+	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
+		return ErrInvalidName
+	}
+
+	return nil
+}
 
 func validTime(t time.Time) bool {
 	ms := t.UnixMilli()

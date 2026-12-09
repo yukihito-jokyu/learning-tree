@@ -17,9 +17,24 @@ export const issueCodeSchema = z.strictObject({ type: z.literal("issue_code"), i
 
 export type IssueCode = z.infer<typeof issueCodeSchema>;
 
-// hello の後に受ける1通。今は ping と issue_code で、op_result などは取り次ぐ issue で足す。
+// スマホを外す（設計書「スマホを外す・名前を変える（PCから）」と「取り次ぎ役との常時の接続（PC）」の revoke_device）。
+// id は対応付けの UUID、device_id は外すスマホ。未知のキーは拒否する（issue_code と同じ）。形が違えば記録して無視し、答えない。
+// PC は答えを待ちきれずに relay_synced を0のまま残し、次につないだときに送り直す（人が決めた（2026-12-09、PR #258 の質問で答えた））
+export const revokeDeviceSchema = z.strictObject({
+  type: z.literal("revoke_device"),
+  id: z.uuid(),
+  device_id: z.uuid(),
+});
+
+export type RevokeDevice = z.infer<typeof revokeDeviceSchema>;
+
+// hello の後に受ける1通。今は ping と issue_code と revoke_device で、op_result などは取り次ぐ issue で足す。
 // 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来る ping は空白などで文字列が違うものだけ
-export const pcMessageSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("ping") }), issueCodeSchema]);
+export const pcMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ping") }),
+  issueCodeSchema,
+  revokeDeviceSchema,
+]);
 
 export type PcMessage = z.infer<typeof pcMessageSchema>;
 

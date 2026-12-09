@@ -1024,3 +1024,39 @@ type ConnectYouTubeAccountResponse struct {
 type DisconnectYouTubeAccountResponse struct {
 	Revoked bool `json:"revoked"`
 }
+
+// DeviceResponse は画面に返す、つないでいるスマホの1台。lastSeenAt は、まだ操作を受けていなければ null。
+type DeviceResponse struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	PairedAt   int64  `json:"pairedAt"`
+	LastSeenAt *int64 `json:"lastSeenAt"`
+}
+
+// DeviceListResponse は画面に返す、つないでいるスマホの一覧。
+type DeviceListResponse struct {
+	Items []DeviceResponse `json:"items"`
+}
+
+// RenameDeviceRequest は、スマホの PC での名前を変える入力（設計書の device_id と name）。
+type RenameDeviceRequest struct {
+	DeviceID string `json:"deviceId"`
+	Name     string `json:"name"`
+}
+
+// RenameDeviceResponse は、名前を変えた結果（設計書の renamed の name）。
+type RenameDeviceResponse struct {
+	Name string `json:"name"`
+}
+
+// UnpairDeviceRequest は、スマホを外す入力（設計書の device_id）。
+type UnpairDeviceRequest struct {
+	DeviceID string `json:"deviceId"`
+}
+
+// UnpairDeviceResponse は、スマホを外した結果。already は既に外してあったこと（設計書の already）、relaySynced は
+// 取り次ぎ役でも外したこと（設計書の revoked の relay_synced）。
+type UnpairDeviceResponse struct {
+	Already     bool `json:"already"`
+	RelaySynced bool `json:"relaySynced"`
+}

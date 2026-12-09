@@ -997,10 +997,22 @@ type DeviceRepository interface {
 	// Add は d の行を加え、加えたら true を返す。同じ id の行がもうあれば（外した行も）変えずに false を返す
 	// （同じスマホを2回受けても1行にし、PC で外したスマホを取り次ぎ役の一覧で戻さないため）。
 	Add(ctx context.Context, d *device.Device) (bool, error)
-	// ListPaired は、つないでいる（paired の）行を id の順に返す。
+	// Find は id の行を返す（外した行も）。無ければ device.ErrNotFound を返す。
+	Find(ctx context.Context, id device.ID) (*device.Device, error)
+	// ListPaired は、つないでいる（paired の）行を、つないだ順（同じ時刻なら id の順）に返す。
 	ListPaired(ctx context.Context) ([]*device.Device, error)
-	// Update は d の状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
+	// ListRevoked は、外した（revoked の）行を、つないだ順（同じ時刻なら id の順）に返す。
+	ListRevoked(ctx context.Context) ([]*device.Device, error)
+	// Update は d の名前・状態・relay_synced・外した時刻を書き換える。行が無ければ device.ErrNotFound を返す。
 	Update(ctx context.Context, d *device.Device) error
+}
+
+// DeviceRelayClient は、外したスマホを取り次ぎ役でも外させる（常時の接続の revoke_device と device_revoked。
+// 設計書の「スマホを外す・名前を変える（PCから）」）。
+type DeviceRelayClient interface {
+	// RevokeDevice は、今の接続で revoke_device を送り、同じ id の device_revoked を待つ。つながっていなければ
+	// ErrRelayOffline、待つ上限までに答えが来ないか、待つ間に接続が切れたら ErrRelayNoAnswer を返す。
+	RevokeDevice(ctx context.Context, deviceID string) error
 }
 
 // DeviceNotifier は、スマホをつないだことと、記録できなかったことを画面へ知らせる。

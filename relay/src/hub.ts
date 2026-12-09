@@ -6,7 +6,7 @@ import { migrations } from "./migrations";
 import type { IssueCode } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PublicMap, PutMapRequest } from "./schemas/pc-publish";
-import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction } from "./store/pairing";
+import { deviceSummaries, hasDeviceRoom, isPairedToken, pairInTransaction, revokeDevice } from "./store/pairing";
 import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
 import { deletePublicImage, insertPublicImage, listPublicImage } from "./store/public-images";
 import { deletePublicMap, findPublicMap, insertPublicMap } from "./store/public-maps";
@@ -160,6 +160,11 @@ export class PcRelay extends DurableObject<Env> {
       }
       case "issue_code": {
         this.issueCode(ws, parsed.data, Date.now());
+        return;
+      }
+      case "revoke_device": {
+        ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, parsed.data));
+        logEvent({ type: "device_revoked", id: parsed.data.id });
       }
     }
   }

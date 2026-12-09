@@ -12,12 +12,14 @@ const refetchKeys: Record<string, readonly QueryKey[]> = {
   // 作成の AI と取り次ぎ役のどちらのつながりが変わっても、同じ名前で届く
   connection_changed: [["agent-connection"], ["relay-connection"]],
   publication_changed: [["publication"]],
+  // PC の記録に新しくスマホを加えたら、設定のつないだスマホの一覧を取り直す（下の devicePairedEvent の窓の切り替えと別に受ける）
+  device_paired: [["device"]],
 };
 
 // 学習者に読ませる文だけの知らせ。取り直す表示は無く、文を画面の上に出す（notices.ts）
 const noticeEvent = "notice";
 
-// PC の記録に新しくスマホを加えた知らせ。取り直す表示はまだ無く（スマホの一覧は #76）、「スマホをつなぐ」の窓を変える
+// PC の記録に新しくスマホを加えた知らせ。一覧の取り直し（refetchKeys）とは別に、「スマホをつなぐ」の窓を変える
 // （paired-devices.ts。人が決めた（2026-12-09、PR #254 の質問で答えた））
 const devicePairedEvent = "device_paired";
 

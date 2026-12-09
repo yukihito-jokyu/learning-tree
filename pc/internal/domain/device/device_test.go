@@ -167,3 +167,159 @@ func TestDevice_UnpairForNewRelay(t *testing.T) {
 		})
 	}
 }
+
+func TestDevice_Unpair(t *testing.T) {
+	t.Parallel()
+
+	pairedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	now := pairedAt.Add(time.Hour)
+
+	tests := []struct {
+		name    string
+		state   device.State
+		now     time.Time
+		wantErr error
+	}{
+		{name: "つないでいるスマホを外し、取り次ぎ役へはまだ送っていない", state: device.StatePaired, now: now},
+		{name: "時刻が上限ちょうど", state: device.StatePaired, now: maxTime},
+		{name: "時刻が下限ちょうど", state: device.StatePaired, now: minTime},
+		{
+			name:    "時刻が上限 + 1",
+			state:   device.StatePaired,
+			now:     maxTime.Add(time.Millisecond),
+			wantErr: device.ErrInvalidRevokedAt,
+		},
+		{
+			name:    "時刻が下限 - 1",
+			state:   device.StatePaired,
+			now:     time.UnixMilli(0).UTC(),
+			wantErr: device.ErrInvalidRevokedAt,
+		},
+		{name: "外したスマホは外せない", state: device.StateRevoked, now: now, wantErr: device.ErrInvalidTransition},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := device.Reconstruct(device.Record{
+				ID: testID, Name: "Pixel", State: tt.state, RelaySynced: true, PairedAt: pairedAt,
+			})
+
+			err := d.Unpair(tt.now)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			// 誤りのときは変えない
+			wantState, wantRevokedAt, wantSynced := device.StateRevoked, tt.now, false
+			if tt.wantErr != nil {
+				wantState, wantRevokedAt, wantSynced = tt.state, time.Time{}, true
+			}
+
+			if d.State() != wantState || !d.RevokedAt().Equal(wantRevokedAt) || d.RelaySynced() != wantSynced {
+				t.Errorf("got = %+v", *d)
+			}
+		})
+	}
+}
+
+func TestDevice_ConfirmRelayRevoked(t *testing.T) {
+	t.Parallel()
+
+	pairedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name       string
+		state      device.State
+		synced     bool
+		wantSynced bool
+		wantErr    error
+	}{
+		{name: "外したことが取り次ぎ役へ届いた", state: device.StateRevoked, synced: false, wantSynced: true},
+		{name: "届いた後にもう一度届いても同じ", state: device.StateRevoked, synced: true, wantSynced: true},
+		{
+			name:       "つないでいるスマホは届いたことにできない",
+			state:      device.StatePaired,
+			synced:     true,
+			wantSynced: true,
+			wantErr:    device.ErrInvalidTransition,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := device.Reconstruct(device.Record{
+				ID: testID, Name: "Pixel", State: tt.state, RelaySynced: tt.synced, PairedAt: pairedAt,
+			})
+
+			err := d.ConfirmRelayRevoked()
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if d.State() != tt.state || d.RelaySynced() != tt.wantSynced {
+				t.Errorf("got = %+v", *d)
+			}
+		})
+	}
+}
+
+func TestDevice_Rename(t *testing.T) {
+	t.Parallel()
+
+	pairedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		state    device.State
+		input    string
+		wantName string
+		wantErr  error
+	}{
+		{name: "名前を変える", state: device.StatePaired, input: "仕事のスマホ", wantName: "仕事のスマホ"},
+		{name: "前後の空白を除く", state: device.StatePaired, input: "  iPad  ", wantName: "iPad"},
+		{
+			name:     "40文字",
+			state:    device.StatePaired,
+			input:    strings.Repeat("あ", 40),
+			wantName: strings.Repeat("あ", 40),
+		},
+		{
+			name:     "41文字",
+			state:    device.StatePaired,
+			input:    strings.Repeat("あ", 41),
+			wantName: "Pixel",
+			wantErr:  device.ErrInvalidName,
+		},
+		{name: "空白だけ", state: device.StatePaired, input: "   ", wantName: "Pixel", wantErr: device.ErrInvalidName},
+		{
+			name:     "外したスマホは一覧に無いので、無いものとして断る",
+			state:    device.StateRevoked,
+			input:    "iPad",
+			wantName: "Pixel",
+			wantErr:  device.ErrNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := device.Reconstruct(device.Record{
+				ID: testID, Name: "Pixel", State: tt.state, RelaySynced: true, PairedAt: pairedAt,
+			})
+
+			err := d.Rename(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			if d.Name() != tt.wantName {
+				t.Errorf("Name = %q, want %q", d.Name(), tt.wantName)
+			}
+		})
+	}
+}

@@ -13,9 +13,17 @@ import (
 )
 
 // recordDevices は、スマホの記録への呼出しを「sync <device_id>:<name>:<state> …」と「pair <device_id>:<name>」の形で、
-// 呼ばれた順に calls へ送る。
+// 呼ばれた順に calls へ送る。送り直し（Resend）は読みと並んで走るので、順の決まる calls に混ぜず、resend が nil でなければ
+// resend を呼ぶ。
 type recordDevices struct {
-	calls chan string
+	calls  chan string
+	resend func(ctx context.Context, in usecase.SyncDevicesInput)
+}
+
+func (r *recordDevices) Resend(ctx context.Context, in usecase.SyncDevicesInput) {
+	if r.resend != nil {
+		r.resend(ctx, in)
+	}
 }
 
 func (r *recordDevices) Pair(_ context.Context, in usecase.PairDeviceInput) {

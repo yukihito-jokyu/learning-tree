@@ -7,6 +7,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -300,6 +301,9 @@ var errorCodes = []struct {
 	{err: ErrDeviceLimit, code: "DEVICE_LIMIT"},
 	{err: ErrRelayNoAnswer, code: "RESULT_UNKNOWN"},
 	{err: ErrRelayInvalidInput, code: "INVALID_INPUT"},
+	{err: device.ErrInvalidDeviceID, code: "DEVICE_INVALID_DEVICE_ID"},
+	{err: device.ErrInvalidName, code: "DEVICE_INVALID_NAME"},
+	{err: device.ErrNotFound, code: "DEVICE_NOT_FOUND"},
 }
 
 // DescribeError は、エラーを境界のコードに変える。表にないエラーは fallback にし、known に false を返す。

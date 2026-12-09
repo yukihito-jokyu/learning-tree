@@ -72,7 +72,7 @@ func TestDeviceUsecase_Pair(t *testing.T) {
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.addErr = tt.addErr
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier)
+			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, nil)
 			uc.now = func() time.Time { return now }
 
 			uc.Pair(t.Context(), tt.input)
@@ -147,7 +147,7 @@ func TestDeviceUsecase_Sync(t *testing.T) {
 
 			repo := newFakeDeviceRepository(tt.existing...)
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier)
+			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, nil)
 
 			uc.Sync(t.Context(), tt.input)
 
@@ -189,6 +189,17 @@ func TestDeviceUsecase_UnpairAll(t *testing.T) {
 			},
 			want: DeviceUnpairOutput{Count: 2},
 		},
+		{
+			name: "新しい取り次ぎ役は知らないので、届いていない外した記録も届いたことにする",
+			existing: []*device.Device{
+				reconstructDevice(testDeviceID1, "Pixel 8", device.StatePaired),
+				device.Reconstruct(device.Record{
+					ID: testDeviceID3, Name: "iPad", State: device.StateRevoked, RelaySynced: false,
+					PairedAt: devicePairedAt, RevokedAt: devicePairedAt.Add(time.Hour),
+				}),
+			},
+			want: DeviceUnpairOutput{Count: 1},
+		},
 		{name: "スマホが無ければ0台", want: DeviceUnpairOutput{Count: 0}},
 		{name: "一覧を読めなければ誤りを包んで返す", listErr: errFake, wantErr: errFake},
 		{
@@ -206,7 +217,7 @@ func TestDeviceUsecase_UnpairAll(t *testing.T) {
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.listErr = tt.listErr
 			repo.updateErr = tt.updateErr
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil)
+			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil, nil)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.UnpairAll(t.Context())
@@ -241,8 +252,8 @@ func checkAllUnpaired(t *testing.T, repo *fakeDeviceRepository, now time.Time) {
 	t.Helper()
 
 	for id, d := range repo.devices {
-		if d.State() != device.StateRevoked || (id != testDeviceID3 && !d.RevokedAt().Equal(now)) {
-			t.Errorf("%s = %s %v, want revoked %v", id, d.State(), d.RevokedAt(), now)
+		if d.State() != device.StateRevoked || (id != testDeviceID3 && !d.RevokedAt().Equal(now)) || !d.RelaySynced() {
+			t.Errorf("%s = %s %v synced %v, want revoked %v synced", id, d.State(), d.RevokedAt(), d.RelaySynced(), now)
 		}
 	}
 }
