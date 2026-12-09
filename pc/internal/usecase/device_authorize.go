@@ -7,7 +7,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 )
 
-// noticeLastSeenFailed は、最後に操作を受けた時刻を書けなかったときに学習者に見せる文（作業役の案（人の確認待ち、#78））。
+// noticeLastSeenFailed は、最後に操作を受けた時刻を書けなかったときに学習者に見せる文（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 // 操作は止めないので、知らせるだけにする。
 const noticeLastSeenFailed = "スマホから操作を受けた時刻を、このPCに記録できませんでした。操作はそのまま続けます。"
 
@@ -21,8 +21,8 @@ type AuthorizeDeviceInput struct {
 // device.ErrRevoked、行が無いか id が UUID でなければ device.ErrNotFound を返す（スマホに鍵を消させるのは外したときだけ。
 // 人が決めた（2026-12-09、PR #260 の質問で答えた））。
 //
-// 通したスマホは、最後に操作を受けた時刻（last_seen_at）を書く（人が決めた（2026-12-09、PR #260 の質問で答えた））。
-// 書けなくても操作は止めず、学習者へ文で知らせる。ctx が止まっていれば、知らせない（接続の後片付けの間のため）。
+// 通したスマホは、最後に操作を受けた時刻（last_seen_at）を書く（人が決めた（2026-12-09、PR #260 の1回目の質問で答えた））。
+// 書けなくても操作は止めず、学習者へ文で知らせる（人が決めた（2026-12-09、PR #260 の2回目の質問で答えた））。ctx が止まっていれば、知らせない（接続の後片付けの間のため）。
 func (uc *DeviceUsecase) Authorize(ctx context.Context, in AuthorizeDeviceInput) error {
 	id, err := device.ParseID(in.DeviceID)
 	if err != nil {

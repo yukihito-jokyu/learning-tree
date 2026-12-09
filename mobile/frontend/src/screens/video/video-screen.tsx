@@ -9,7 +9,7 @@ import { LoadError } from "../app-shell/load-error";
 import type { VideoBadge } from "../project/video-text";
 import { videoBadge, videoMeta } from "../project/video-text";
 
-// YouTube で見られないときの帯の文。失敗の文は作業役の案（人の確認待ち、#78）
+// YouTube で見られないときの帯の文。失敗の文は人が決めた（2026-12-09、PR #260 の質問で答えた）
 const unavailableTexts = {
   failed: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
   making: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },

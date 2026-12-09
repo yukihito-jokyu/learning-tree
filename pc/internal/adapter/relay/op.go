@@ -29,7 +29,7 @@ const (
 	opPageSize = 100
 
 	// opCodeInvalidInput は、op の中身の形の誤り。opCodeInternal は、境界の表にない誤り（画面の fallbackInternal と同じ。
-	// 表にない誤りを INTERNAL で返すのは作業役の案（人の確認待ち、#78））。
+	// 表にない誤りを INTERNAL で返すのは人が決めた（2026-12-09、PR #260 の質問で答えた））。
 	opCodeInvalidInput = "INVALID_INPUT"
 	opCodeInternal     = "INTERNAL"
 )
@@ -113,7 +113,7 @@ func (c *Client) answerOp(ctx context.Context, m opMessage) map[string]any {
 	if err := c.ops.Devices.Authorize(ctx, usecase.AuthorizeDeviceInput{DeviceID: m.DeviceID}); err != nil {
 		// スマホに鍵を消させる unauthorized は、PC で外したスマホだけに返す。行が無いスマホ（PC が記録できなかったスマホ）は
 		// rejected の DEVICE_NOT_FOUND にする（unauthorized は人が決めた（2026-12-09、PR #260 の質問で答えた）。
-		// 行が無いときの扱いは作業役の案（人の確認待ち、#78））
+		// 行が無いときの扱いも人が決めた（2026-12-09、PR #260 の質問で答えた））
 		if errors.Is(err, device.ErrRevoked) {
 			return map[string]any{keyOutcome: outcomeUnauthorized}
 		}
@@ -294,7 +294,7 @@ func listProjects(ctx context.Context, ops Ops, payload json.RawMessage) (any, e
 
 // newProjectItem は、プロジェクトの1件に、デザインの「動画 N本」と「作成中」の札に要る数を足す。video_count は削除していない
 // 動画の本数、making は作成中の動画が1本でもあるか（失敗した作成中は「作成中」にしない）。数と札は人が決めた（2026-12-09、
-// PR #260 の質問で答えた）。数え方は作業役の案（人の確認待ち、#78）。
+// PR #260 の質問で答えた）。数え方も人が決めた（2026-12-09、PR #260 の質問で答えた）。
 func newProjectItem(ctx context.Context, ops Ops, p usecase.ProjectOutput) (projectItem, error) {
 	videos, err := ops.Videos.List(ctx, usecase.ListVideoInput{ProjectID: p.ID})
 	if err != nil {
