@@ -671,8 +671,8 @@ erDiagram
 | 名前 | 型 | NULL可否 | 既定値 | 制約 | 参照先 | 状態定義 | キーへの所属 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | id | TEXT | false | 中核が作る | UUID版4の36文字の文字列。 | 参照先なし。 | 非該当 | PK 1 |
-| kind | TEXT | false | なし | CHECK(kind IN ('notify','revoke_device'))。 | 参照先なし。 | 非該当 | — |
-| body_json | TEXT | false | なし | 「知らせを送る（PCから取り次ぎ役へ）」かrevoke_deviceの本文。 | 参照先なし。 | 非該当 | — |
+| kind | TEXT | false | なし | CHECK(kind IN ('notify'))。外したことの送り直しはこの表に置かず、devices.relay_syncedだけで持つ（人が決めた（2026-12-09、PR #258 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
+| body_json | TEXT | false | なし | 「知らせを送る（PCから取り次ぎ役へ）」の本文。 | 参照先なし。 | 非該当 | — |
 | created_at | INTEGER | false | なし | UTCミリ秒の整数。中核の時計で取る。 | 参照先なし。 | 非該当 | — |
 
 #### pending_notifications
