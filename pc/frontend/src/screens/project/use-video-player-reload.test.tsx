@@ -18,7 +18,7 @@ const fixedRevision = 2;
 
 // マップの動画。版は手直しで上がる
 function listed(id: string, contentRevision: number, duration = durationMs): PlayTarget {
-  return { id, durationMs: duration, contentRevision };
+  return { id, durationMs: duration, contentRevision, embedUrl: null };
 }
 
 type Player = { current: ReturnType<typeof useVideoPlayer> };

@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 // ListVideoInput は、動画の一覧を読むプロジェクト（設計書の「記録を読み取る」の op=map の project_id）。
@@ -87,6 +88,9 @@ type VideoOutput struct {
 	CutImage      string
 
 	ContentRevision int64
+	// YouTubeVideoID は、今の内容の版が YouTube に限定公開で上がっている完了の動画の YouTube の動画の ID で、無ければ空。
+	// 一覧（op=map）でだけ入れ、画面はあれば YouTube の埋め込みで再生する（設計書の「動画を再生し再生した範囲を記録する」の1）。
+	YouTubeVideoID string
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -152,6 +156,7 @@ type deleteResult struct {
 // Reparents は、派生の切り出し元を付け替えるのに使う。
 // Exports は、書き出しの依頼を足すのに使う。
 // Branches は、一覧（op=map）に閉じている枝を付けるのに使う。Fixes は、手直しで内容の版を書くのに使う。
+// YouTubeUploads は、一覧（op=map）に埋め込んで再生する YouTube の動画を付けるのに使う。
 type VideoRecords struct {
 	Videos    VideoRepository
 	Deletions VideoDeletionRepository
@@ -162,6 +167,8 @@ type VideoRecords struct {
 	Exports   RequestExportRepository
 	Branches  CollapsedBranchRepository
 	Fixes     VideoFixRepository
+
+	YouTubeUploads YouTubeUploadRepository
 }
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
@@ -187,6 +194,7 @@ type VideoUsecase struct {
 	exports   RequestExportRepository
 	branches  CollapsedBranchRepository
 	fixes     VideoFixRepository
+	uploads   YouTubeUploadRepository
 	tx        TxManager
 	notifier  Notifier
 	folders   FolderClient
@@ -212,6 +220,7 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		exports:    records.Exports,
 		branches:   records.Branches,
 		fixes:      records.Fixes,
+		uploads:    records.YouTubeUploads,
 		tx:         tx,
 		notifier:   notifier,
 		folders:    clients.Folders,
@@ -462,6 +471,11 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		return nil, fmt.Errorf("list collapsed branches: %w", err)
 	}
 
+	embeds, err := uc.embeddable(ctx, projectID, videos)
+	if err != nil {
+		return nil, err
+	}
+
 	collapsed := make(map[video.ID]bool, len(branches))
 	for _, b := range branches {
 		collapsed[b.VideoID()] = true
@@ -484,10 +498,38 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		item.Watched = watched[v.ID()]
 		item.Failed = v.State() == video.StateMaking && failed[v.ID()]
 		item.Collapsed = collapsed[v.ID()]
+		item.YouTubeVideoID = embeds[v.ID()]
 		out.Items = append(out.Items, item)
 	}
 
 	uc.listImages(ctx, p, videos, out.Items)
+
+	return out, nil
+}
+
+// embeddable は、videos のうち YouTube の埋め込みで再生する完了の動画ごとの YouTube の動画の ID を返す。今の行が限定公開で、
+// 上げた内容の版が動画の今の内容の版と等しいものだけを入れる（設計書の「動画を再生し再生した範囲を記録する」の1）。
+func (uc *VideoUsecase) embeddable(
+	ctx context.Context, projectID project.ID, videos []*video.Video,
+) (map[video.ID]string, error) {
+	uploads, err := uc.uploads.ListCurrentByProject(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list youtube uploads: %w", err)
+	}
+
+	current := make(map[video.ID]*youtubeupload.YouTubeUpload, len(uploads))
+	for _, u := range uploads {
+		current[u.VideoID()] = u
+	}
+
+	out := make(map[video.ID]string, len(uploads))
+
+	for _, v := range videos {
+		u, ok := current[v.ID()]
+		if ok && v.State() == video.StateReady && u.Embeddable(v) {
+			out[v.ID()] = u.ID().String()
+		}
+	}
 
 	return out, nil
 }

@@ -321,7 +321,7 @@ func TestVideoService_GetImage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := NewVideoService(fakeVideoUsecase{}, nil).GetImage(t.Context(), tt.req)
+			got, err := NewVideoService(fakeVideoUsecase{}, nil, "").GetImage(t.Context(), tt.req)
 			if tt.wantCode != "" {
 				var appErr *AppError
 				if !errors.As(err, &appErr) || appErr.Code != tt.wantCode {

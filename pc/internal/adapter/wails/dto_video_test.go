@@ -23,7 +23,7 @@ func TestNewVideoListResponse(t *testing.T) {
 			},
 			want: `{"id":"r","parentVideoId":null,"cutTimeMs":null,"term":null,"title":"第1回","state":"ready",` +
 				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":2,"collapsed":false,` +
-				`"startImage":null,"cutImage":null,"contentRevision":3}`,
+				`"startImage":null,"cutImage":null,"contentRevision":3,"embedUrl":null}`,
 		},
 		{
 			name: "持っている画面の画像の名前を返し、無い画像は null にする",
@@ -33,7 +33,7 @@ func TestNewVideoListResponse(t *testing.T) {
 			},
 			want: `{"id":"d","parentVideoId":"r","cutTimeMs":134000,"term":"io","title":"io とは","state":"ready",` +
 				`"durationMs":0,"needsCutCheck":false,"watched":[],"failed":false,"revision":0,"collapsed":false,` +
-				`"startImage":"start-1.jpg","cutImage":null,"contentRevision":0}`,
+				`"startImage":"start-1.jpg","cutImage":null,"contentRevision":0,"embedUrl":null}`,
 		},
 		{
 			name: "派生は切り出し元と枝を閉じているかを返す。切り出し点の 0 ミリ秒も null にしない",
@@ -43,7 +43,22 @@ func TestNewVideoListResponse(t *testing.T) {
 			},
 			want: `{"id":"c","parentVideoId":"r","cutTimeMs":0,"term":"EOF","title":"EOF とは","state":"making",` +
 				`"durationMs":0,"needsCutCheck":true,"watched":[],"failed":true,"revision":0,"collapsed":true,` +
-				`"startImage":null,"cutImage":null,"contentRevision":0}`,
+				`"startImage":null,"cutImage":null,"contentRevision":0,"embedUrl":null}`,
+		},
+		{
+			name: "YouTube に今の版が上がっていれば、埋め込みのページの住所を返す",
+			item: usecase.VideoOutput{
+				ID:              "y",
+				Title:           "第2回",
+				State:           "ready",
+				DurationMs:      1000,
+				ContentRevision: 2,
+				YouTubeVideoID:  "abc_DEF-123",
+			},
+			want: `{"id":"y","parentVideoId":null,"cutTimeMs":null,"term":null,"title":"第2回","state":"ready",` +
+				`"durationMs":1000,"needsCutCheck":false,"watched":[],"failed":false,"revision":0,"collapsed":false,` +
+				`"startImage":null,"cutImage":null,"contentRevision":2,` +
+				`"embedUrl":"http://127.0.0.1:4321/embed/abc_DEF-123"}`,
 		},
 	}
 
@@ -51,7 +66,9 @@ func TestNewVideoListResponse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			res := newVideoListResponse(&usecase.VideoListOutput{Items: []usecase.VideoOutput{tt.item}})
+			res := newVideoListResponse(
+				&usecase.VideoListOutput{Items: []usecase.VideoOutput{tt.item}}, "http://127.0.0.1:4321",
+			)
 
 			got, err := json.Marshal(res.Items[0])
 			if err != nil {

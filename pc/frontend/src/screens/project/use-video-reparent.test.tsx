@@ -42,6 +42,7 @@ function videoOf(fields: Partial<VideoResponse> & Pick<VideoResponse, "id" | "ti
     startImage: null,
     cutImage: null,
     contentRevision: 1,
+    embedUrl: null,
     ...fields,
   };
 }

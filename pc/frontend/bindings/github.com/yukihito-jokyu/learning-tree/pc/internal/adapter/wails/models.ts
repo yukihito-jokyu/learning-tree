@@ -834,6 +834,8 @@ export interface VideoListResponse {
  * StartImage・CutImage は op=map の項目の start_image・cut_image。持っている始まりと切り出し点の画面の画像の名前で、無ければ null。
  * 名前は画像に写る中身が変わると変わるので、画面は名前を画像を読む鍵にし、画像は op=image（GetImage）で読む（人が決めた（2026-12-08、PR #221 の質問で答えた））。
  * ContentRevision は op=map の項目の content_revision。動画の中身を変えると上がり、画面は開いている動画の版が上がったら再生の枠を読み直す。
+ * EmbedURL は、今の内容の版が YouTube に限定公開で上がっている完了の動画の、中核が 127.0.0.1 で配る埋め込みだけのページの住所
+ * （http://127.0.0.1:<ポート>/embed/<YouTube の動画の ID>）。無ければ null で、画面は動画の HTML を開く（設計書の判断 D014）。
  */
 export interface VideoResponse {
     "id": string;
@@ -851,6 +853,7 @@ export interface VideoResponse {
     "startImage": string | null;
     "cutImage": string | null;
     "contentRevision": number;
+    "embedUrl": string | null;
 }
 
 /**

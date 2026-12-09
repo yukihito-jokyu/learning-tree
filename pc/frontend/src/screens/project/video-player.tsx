@@ -23,11 +23,19 @@ function playLabel(playing: boolean): string {
   return playing ? "一時停止する" : "再生する";
 }
 
+// 読み込めなかったときの補足。YouTube の埋め込みと動画の HTML で、確かめてほしいことが違う
+function failedHint(embedded: boolean): string {
+  return embedded
+    ? "YouTube に上げた動画です。ネットにつながっているか確かめてから、もう一度選んでください。"
+    : "動画のフォルダが消えたか、作りかけの可能性があります。作成キューで作り直してください。";
+}
+
 // 再生の枠（ui.md の「ツリー（帯のマップと再生の枠）」）。動画の HTML を sandbox の iframe で別のオリジンにして開き、
-// 画面は中を直に読まずに、中核が差し込む motion-bridge.js と postMessage でやり取りする。下に再生の操作と位置と種類の札を出す。
+// 画面は中を直に読まずに、中核が差し込む motion-bridge.js と postMessage でやり取りする。YouTube に今の版が上がっている動画は、
+// 中核が 127.0.0.1 で配る埋め込みのページを開く（YouTube が要るので sandbox を付けない）。下に再生の操作と位置と種類の札を出す。
 // 判断は use-video-player.ts にあり、ここは見せるだけ
 export function VideoPlayer({ player, video }: VideoPlayerProps) {
-  const { frameKey, src, status, positionMs, playing, frameRef, onLoad, togglePlay } = player;
+  const { frameKey, src, embedded, status, positionMs, playing, frameRef, onLoad, togglePlay } = player;
   return (
     <section
       aria-label="再生"
@@ -41,7 +49,7 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
             src={src}
             title={video === undefined ? "動画" : video.title}
             allow="autoplay; fullscreen"
-            sandbox="allow-scripts"
+            sandbox={embedded ? undefined : "allow-scripts"}
             className="size-full border-0"
             onLoad={onLoad}
           />
@@ -58,9 +66,7 @@ export function VideoPlayer({ player, video }: VideoPlayerProps) {
           >
             <CircleAlertIcon className="size-8 text-destructive" />
             <p className="text-body font-bold">動画を読み込めませんでした。</p>
-            <p className="text-caption text-muted-foreground">
-              動画のフォルダが消えたか、作りかけの可能性があります。作成キューで作り直してください。
-            </p>
+            <p className="text-caption text-muted-foreground">{failedHint(embedded)}</p>
           </div>
         ) : null}
       </div>

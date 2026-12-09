@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 var errVideoStore = errors.New("store failed")
@@ -42,23 +43,32 @@ func TestVideoUsecase_List(t *testing.T) {
 		watchedrange.Reconstruct(elsewhere.ID(), 0, 1000),
 	}
 
+	// 上げた動画。ready は内容の版 3 が限定公開で上がっていて埋め込む
+	embedded := []*youtubeupload.YouTubeUpload{
+		youtubeUploadFixture("yt-ready", ready, 3, youtubeupload.PrivacyUnlisted),
+	}
+
 	tests := []struct {
 		name      string
+		uploads   []*youtubeupload.YouTubeUpload
 		videoErr  error
 		rangeErr  error
 		branchErr error
+		uploadErr error
 		projectID string
 		want      []VideoOutput
 		wantErr   error
 	}{
 		{
 			name:      "削除していない動画を作った順に、切り出し元・再生した範囲・作成の失敗・閉じた枝・内容の版を付けて返す",
+			uploads:   embedded,
 			projectID: p.ID().String(),
 			want: []VideoOutput{
 				{
 					ID: ready.ID().String(), Title: "第1回 fmt", State: "ready", DurationMs: 180000, ContentRevision: 3,
-					Folder:  filepath.Join(folder, "videos", ready.ID().String()),
-					Watched: []WatchedRangeOutput{{StartMs: 0, EndMs: 15000}, {StartMs: 60000, EndMs: 90000}},
+					Folder:         filepath.Join(folder, "videos", ready.ID().String()),
+					Watched:        []WatchedRangeOutput{{StartMs: 0, EndMs: 15000}, {StartMs: 60000, EndMs: 90000}},
+					YouTubeVideoID: "yt-ready",
 				},
 				{
 					ID: making.ID().String(), Title: "第2回 io", State: "making",
@@ -85,6 +95,10 @@ func TestVideoUsecase_List(t *testing.T) {
 			name: "閉じた枝を読めなければ包んで返す", branchErr: errVideoStore, projectID: p.ID().String(),
 			wantErr: errVideoStore,
 		},
+		{
+			name: "上げた動画の記録を読めなければ包んで返す", uploadErr: errVideoStore, projectID: p.ID().String(),
+			wantErr: errVideoStore,
+		},
 	}
 
 	for _, tt := range tests {
@@ -106,10 +120,11 @@ func TestVideoUsecase_List(t *testing.T) {
 				err:    tt.branchErr,
 			}
 			uc := newVideoUsecaseFixture(VideoRecords{
-				Videos:   videos,
-				Projects: &fakeProjectRepository{projects: []*project.Project{p, other}},
-				Ranges:   watched,
-				Branches: branches,
+				Videos:         videos,
+				Projects:       &fakeProjectRepository{projects: []*project.Project{p, other}},
+				Ranges:         watched,
+				Branches:       branches,
+				YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tt.uploads, err: tt.uploadErr},
 			})
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: tt.projectID})
@@ -123,6 +138,85 @@ func TestVideoUsecase_List(t *testing.T) {
 
 			if !reflect.DeepEqual(got.Items, tt.want) {
 				t.Errorf("List() = %+v, want %+v", got.Items, tt.want)
+			}
+		})
+	}
+}
+
+func TestVideoUsecase_List_youTube(t *testing.T) {
+	t.Parallel()
+
+	p := project.Reconstruct(project.Record{ID: project.NewID(), Name: "Go", FolderPath: t.TempDir()})
+	readyID := video.NewID()
+	// 手直しで内容の版が 2 になった完了の動画
+	ready := video.Reconstruct(video.Record{
+		ID: readyID, ProjectID: p.ID(), Title: "第1回", FolderName: "videos/" + readyID.String(),
+		State: video.StateReady, DurationMs: 1000, ContentRevision: 2,
+	})
+	making := videoFixture(p.ID(), "第2回", video.StateMaking, 0)
+
+	tests := []struct {
+		name    string
+		uploads []*youtubeupload.YouTubeUpload
+		wantID  map[string]string
+	}{
+		{
+			name: "今の内容の版が限定公開で上がっていれば YouTube の動画の ID を入れる",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyUnlisted),
+			},
+			wantID: map[string]string{ready.ID().String(): "yt-1", making.ID().String(): ""},
+		},
+		{
+			name: "上げた版が今の内容の版より古ければ入れない（HTML で再生する）",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+		{
+			name: "非公開にした動画は入れない",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyPrivate),
+			},
+			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+		{
+			name: "作成中の動画は、前に上げた行があっても入れない",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-2", making, 0, youtubeupload.PrivacyUnlisted),
+			},
+			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+		{
+			name:    "上げていなければ入れない",
+			uploads: nil,
+			wantID:  map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			uc := newVideoUsecaseFixture(VideoRecords{
+				Videos:         &fakeVideoRepository{videos: []*video.Video{ready, making}},
+				Projects:       &fakeProjectRepository{projects: []*project.Project{p}},
+				YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tt.uploads},
+			})
+
+			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: p.ID().String()})
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+
+			gotID := map[string]string{}
+			for _, item := range got.Items {
+				gotID[item.ID] = item.YouTubeVideoID
+			}
+
+			if !reflect.DeepEqual(gotID, tt.wantID) {
+				t.Errorf("List() YouTubeVideoID = %v, want %v", gotID, tt.wantID)
 			}
 		})
 	}
@@ -338,6 +432,10 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 		records.Branches = &fakeCollapsedBranchRepository{}
 	}
 
+	if records.YouTubeUploads == nil {
+		records.YouTubeUploads = &fakeYouTubeUploadRepository{}
+	}
+
 	return NewVideoUsecase(
 		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{
 			Folders:    &fakeFolderClient{},
@@ -371,4 +469,14 @@ func checkStateConflict(t *testing.T, err error, want string) {
 	if !ok || conflict.CurrentState != want {
 		t.Fatalf("error = %v, want state conflict %q", err, want)
 	}
+}
+
+// youtubeUploadFixture は、動画 v の内容の版 contentRevision を公開の設定 privacy で上げた今の行を作る。
+func youtubeUploadFixture(
+	id string, v *video.Video, contentRevision int64, privacy youtubeupload.Privacy,
+) *youtubeupload.YouTubeUpload {
+	return youtubeupload.Reconstruct(youtubeupload.Record{
+		ID: youtubeupload.ID(id), VideoID: v.ID(), ProjectID: v.ProjectID(), ContentRevision: contentRevision,
+		Privacy: privacy, Current: true, UploadedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+	})
 }

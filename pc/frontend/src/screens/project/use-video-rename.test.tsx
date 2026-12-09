@@ -30,6 +30,7 @@ const video: VideoResponse = {
   startImage: null,
   cutImage: null,
   contentRevision: 1,
+  embedUrl: null,
 };
 
 type Rename = ReturnType<typeof useVideoRename>;

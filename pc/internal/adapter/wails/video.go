@@ -63,10 +63,12 @@ type videoFixUsecase interface {
 	Update(ctx context.Context, in usecase.UpdateVideoInput) (*usecase.UpdateVideoOutput, error)
 }
 
-// VideoService は、画面から呼ぶ動画の操作。
+// VideoService は、画面から呼ぶ動画の操作。embedRoot は、YouTube の埋め込みだけのページを配る 127.0.0.1 の受け口の根
+// （http://127.0.0.1:<ポート>）で、一覧の embedUrl を作るのに使う。
 type VideoService struct {
-	uc  videoUsecase
-	fix videoFixUsecase
+	uc        videoUsecase
+	fix       videoFixUsecase
+	embedRoot string
 }
 
 // VideoFileHandler は、完了の動画の HTML と、それが読むファイルを、動画のフォルダから画面に配る。
@@ -75,9 +77,9 @@ type VideoFileHandler struct {
 	uc videoUsecase
 }
 
-// NewVideoService は VideoService を作る。
-func NewVideoService(uc videoUsecase, fix videoFixUsecase) *VideoService {
-	return &VideoService{uc: uc, fix: fix}
+// NewVideoService は VideoService を作る。embedRoot は EmbedHandler を回す 127.0.0.1 の受け口の根（http://127.0.0.1:<ポート>）。
+func NewVideoService(uc videoUsecase, fix videoFixUsecase, embedRoot string) *VideoService {
+	return &VideoService{uc: uc, fix: fix, embedRoot: embedRoot}
 }
 
 // NewVideoFileHandler は VideoFileHandler を作る。
@@ -92,7 +94,7 @@ func (s *VideoService) List(ctx context.Context, req ListVideoRequest) (*VideoLi
 		return nil, toAppError(ctx, err, fallbackInternal)
 	}
 
-	res := newVideoListResponse(out)
+	res := newVideoListResponse(out, s.embedRoot)
 
 	return &res, nil
 }

@@ -11,13 +11,11 @@ const noImages = () => null;
 afterEach(cleanup);
 
 // 枝の開き閉じを確かめないテストで渡す、何もしない手当て
-function branchHandlers() {
-  return {
-    onToggleBranch: vi.fn<(video: VideoResponse) => void>(),
-    onCollapseAll: vi.fn<() => void>(),
-    branchError: null,
-  };
-}
+const branchHandlers = () => ({
+  onToggleBranch: vi.fn<(video: VideoResponse) => void>(),
+  onCollapseAll: vi.fn<() => void>(),
+  branchError: null,
+});
 
 const tenMinutesMs = 600_000;
 const twoMinutesMs = 120_000;
@@ -38,6 +36,7 @@ const root: VideoResponse = {
   startImage: null,
   cutImage: null,
   contentRevision: 1,
+  embedUrl: null,
 };
 
 const menuHandler = () => vi.fn<(video: VideoResponse) => void>();

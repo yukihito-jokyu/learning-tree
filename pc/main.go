@@ -375,6 +375,14 @@ func prepare(
 	queueControlRepo := sqlite.NewQueueControlRepository(db)
 	// 帯に重ねる画面の画像を後ろで撮る処理役。作成を終えたときとマップを読んで足りないときに頼まれる
 	images := usecase.NewImageWorker(videoRepo, projectRepo, commands, notifier)
+	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
+	voicevoxClient := voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}})
+	credentials := keyring.NewCredentialStore(credentialService)
+	youtubeClient := youtube.NewClient(
+		&http.Client{Timeout: youtubeTimeout},
+		youtube.GoogleEndpoints(),
+		app.Browser.OpenURL,
+	)
 	worker := usecase.NewQueueWorker(
 		usecase.QueueWorkerRecords{
 			Requests:     requestRepo,
@@ -384,6 +392,9 @@ func prepare(
 			QueueControl: queueControlRepo,
 			Logs:         requestLogRepo,
 			Fixes:        videoRepo,
+			// YouTube に上げる依頼の送信先の場所と、上げ終えた動画を記録する
+			Params:         requestRepo,
+			YouTubeUploads: sqlite.NewYouTubeUploadRepository(db),
 		},
 		usecase.QueueWorkerClients{
 			Agents:   agents,
@@ -394,6 +405,10 @@ func prepare(
 			Decks: commands,
 			TTS:   tts,
 			Files: folders,
+			// YouTube に上げる依頼で使う。VOICEVOX は説明文の話者の表記を作るのに使う
+			YouTube:     youtubeClient,
+			Credentials: credentials,
+			Voicevox:    voicevoxClient,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -409,8 +424,6 @@ func prepare(
 	)
 	// 既定のモデルと依頼のモデルは、つながりが持つ今のモデルの一覧と照らす
 	settings := usecase.NewAppSettingUsecase(settingRepo, folders, connections)
-	// VOICEVOX ENGINE は自分の PC の中なので、プロキシを通さない（設計書の判断「local-ttsは…」）
-	voicevoxClient := voicevox.NewClient(&http.Client{Timeout: voicevoxTimeout, Transport: &http.Transport{Proxy: nil}})
 	projects := usecase.NewProjectUsecase(
 		usecase.ProjectRecords{
 			Projects:        projectRepo,
@@ -486,6 +499,8 @@ func prepare(
 			Exports:   requestRepo,
 			Branches:  collapsedBranchRepo,
 			Fixes:     videoRepo,
+
+			YouTubeUploads: sqlite.NewYouTubeUploadRepository(db),
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -512,7 +527,10 @@ func prepare(
 		application.NewService(wails.NewRequestLogService(usecase.NewRequestLogUsecase(requestLogRepo))),
 	)
 	app.RegisterService(application.NewService(wails.NewTemplateService(templates)))
-	app.RegisterService(application.NewService(wails.NewVideoService(videos, videos)))
+	app.RegisterService(application.NewService(wails.NewVideoService(
+		// YouTube の埋め込みだけのページは、アプリの道具と同じ 127.0.0.1 の受け口で配る
+		videos, videos, "http://"+toolListener.Addr().String(),
+	)))
 	app.RegisterService(application.NewService(wails.NewVoiceService(voices)))
 	app.RegisterService(application.NewService(wails.NewWatchedRangeService(
 		usecase.NewWatchedRangeUsecase(watchedRangeRepo, videoRepo, sqlite.NewTxManager(db)),
@@ -521,8 +539,8 @@ func prepare(
 		usecase.NewCollapsedBranchUsecase(collapsedBranchRepo, videoRepo, projectRepo, sqlite.NewTxManager(db)),
 	)))
 	app.RegisterService(application.NewService(wails.NewYouTubeAccountService(usecase.NewYouTubeAccountUsecase(
-		keyring.NewCredentialStore(credentialService),
-		youtube.NewClient(&http.Client{Timeout: youtubeTimeout}, youtube.GoogleEndpoints(), app.Browser.OpenURL),
+		credentials,
+		youtubeClient,
 	))))
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
@@ -552,7 +570,12 @@ func prepare(
 			slog.WarnContext(stopCtx, "stop voice jobs", "error", err)
 		}
 	}
-	toolServer := &http.Server{Handler: acp.NewToolHandler(appTools), ReadHeaderTimeout: toolReadHeaderTimeout}
+	// 127.0.0.1 の受け口は、YouTube の埋め込みだけのページ（/embed/）と、アプリの道具（ほか）を配る
+	toolMux := http.NewServeMux()
+	toolMux.Handle(wails.EmbedPathPrefix, wails.NewEmbedHandler())
+	toolMux.Handle("/", acp.NewToolHandler(appTools))
+
+	toolServer := &http.Server{Handler: toolMux, ReadHeaderTimeout: toolReadHeaderTimeout}
 	res.stopTools = runUntilStopped(ctx, func(ctx context.Context) error {
 		go func() {
 			<-ctx.Done()
