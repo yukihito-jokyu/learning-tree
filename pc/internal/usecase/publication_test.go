@@ -260,6 +260,44 @@ func TestPublicationUsecase_PublishInProgressSettings(t *testing.T) {
 	}
 }
 
+// TestPublicationUsecase_PublishNarrowedScope は、範囲を狭めて反映すると、狭めた範囲の外の動画の続きの依頼（失敗）を新しい run に
+// 移さず、新しい run が範囲の外の失敗で止まらないことを確かめる（PR #253 の見直しの指摘）。
+func TestPublicationUsecase_PublishNarrowedScope(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishFixture()
+	f.publications.pubs = []*publication.Publication{publication.Reconstruct(publication.Record{
+		ProjectID: f.project.ID(), State: publication.StatePublished, Scope: publication.ScopeAll,
+		Viewer: publication.ViewerLink, Slug: "abcdefghijkl", MapRevision: 1,
+	})}
+	inside := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.ready.ID(), Kind: request.KindYouTubeUpload,
+		State: request.StateFailed,
+	})
+	outside := request.Reconstruct(request.Record{
+		ID: request.NewID(), ProjectID: f.project.ID(), VideoID: f.uploaded.ID(), Kind: request.KindYouTubeUpload,
+		State: request.StateFailed,
+	})
+	f.requests.requests = []runRequest{{request: inside, run: "run-0"}, {request: outside, run: "run-0"}}
+
+	out, err := f.usecase().Publish(t.Context(), PublishPublicationInput{
+		ProjectID: f.project.ID().String(), Scope: "selected", RootVideoIDs: []string{f.ready.ID().String()},
+		Viewer: "link",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runs := map[video.ID]publication.RunID{}
+	for _, rr := range f.requests.requests {
+		runs[rr.request.VideoID()] = rr.run
+	}
+
+	if runs[f.ready.ID()].String() != out.RunID || runs[f.uploaded.ID()] != "run-0" {
+		t.Errorf("依頼の run = %v, want 範囲の中だけ %s・範囲の外は run-0 のまま", runs, out.RunID)
+	}
+}
+
 func inProgress(id project.ID, run publication.RunID) *publication.Publication {
 	return publication.Reconstruct(publication.Record{
 		ProjectID: id, State: publication.StatePreparing, Scope: publication.ScopeAll,

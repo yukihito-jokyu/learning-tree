@@ -142,12 +142,33 @@ func TestRequestRepository_PublishRun(t *testing.T) {
 		t.Fatalf("ListStatesByRun(run-1) = %v, %v, want [waiting]", states, err)
 	}
 
-	ids, err := repo.AdoptOpenYouTubeUploads(t.Context(), v.ProjectID(), "run-2")
+	// 範囲の外の動画の依頼は移さない（狭めた範囲の外の失敗で、新しい run が止まらないように）
+	videos := NewVideoRepository(db)
+	outside := createVideo(t, videos, v.ProjectID(), "範囲の外", base)
+
+	if err = outside.MarkReady(1000, base); err != nil {
+		t.Fatal(err)
+	}
+
+	if err = videos.MarkReady(t.Context(), outside); err != nil {
+		t.Fatalf("MarkReady() error = %v", err)
+	}
+
+	outsideReq, err := request.NewYouTubeUpload(request.YouTubeUpload{Video: outside, QueuePosition: 2}, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = repo.CreateInRun(t.Context(), outsideReq, "run-1"); err != nil {
+		t.Fatalf("CreateInRun(outside) error = %v", err)
+	}
+
+	ids, err := repo.AdoptOpenYouTubeUploads(t.Context(), v.ProjectID(), "run-2", []video.ID{v.ID()})
 	if err != nil || !slices.Equal(ids, []video.ID{v.ID()}) {
 		t.Fatalf("AdoptOpenYouTubeUploads() = %v, %v, want [%s]", ids, err, v.ID())
 	}
 
-	for run, want := range map[publication.RunID]int{"run-1": 0, "run-2": 1} {
+	for run, want := range map[publication.RunID]int{"run-1": 1, "run-2": 1} {
 		got, listErr := repo.ListStatesByRun(t.Context(), run)
 		if listErr != nil || len(got) != want {
 			t.Errorf("ListStatesByRun(%s) = %v, %v, want %d本", run, got, listErr, want)

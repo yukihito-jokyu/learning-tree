@@ -64,10 +64,12 @@ func (r *RequestRepository) ListStatesByRun(ctx context.Context, run publication
 	return states, nil
 }
 
-// AdoptOpenYouTubeUploads は、プロジェクトの YouTube に上げる依頼のうち、待ち・作成中・取り消し中・失敗のものを、公開の処理 run の
-// 依頼にし、その動画の ID を返す（公開の処理を始め直したとき、前の run の続きの依頼を新しい run で待つため）。
+// AdoptOpenYouTubeUploads は、プロジェクトの videoIDs の動画の YouTube に上げる依頼のうち、待ち・作成中・取り消し中・失敗のものを、
+// 公開の処理 run の依頼にし、その動画の ID を返す（公開の処理を始め直したとき、前の run の続きの依頼を新しい run で待つため）。
+// 載せる範囲の外の動画の依頼は移さない（範囲の外の失敗で、新しい run が進まなくならないように）。
+// ID の並びは JSON の配列にして1つの値で渡し、json_each で開く。
 func (r *RequestRepository) AdoptOpenYouTubeUploads(
-	ctx context.Context, projectID project.ID, run publication.RunID,
+	ctx context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
 ) ([]video.ID, error) {
 	const q = `
 		UPDATE requests
@@ -76,10 +78,16 @@ func (r *RequestRepository) AdoptOpenYouTubeUploads(
 		WHERE project_id = ?
 			AND kind = 'youtube_upload'
 			AND state IN ('waiting', 'running', 'canceling', 'failed')
+			AND video_id IN (SELECT value FROM json_each(?))
 		RETURNING video_id
 	`
 
-	ids, err := selectTexts[video.ID](ctx, r.db, q, run.String(), projectID.String())
+	list, err := json.Marshal(videoIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode video ids: %w", err)
+	}
+
+	ids, err := selectTexts[video.ID](ctx, r.db, q, run.String(), projectID.String(), string(list))
 	if err != nil {
 		return nil, fmt.Errorf("adopt open youtube uploads: %w", err)
 	}

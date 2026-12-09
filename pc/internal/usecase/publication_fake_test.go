@@ -208,7 +208,7 @@ func (r *fakePublishRequests) ListStatesByRun(_ context.Context, run publication
 }
 
 func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
-	_ context.Context, projectID project.ID, run publication.RunID,
+	_ context.Context, projectID project.ID, run publication.RunID, videoIDs []video.ID,
 ) ([]video.ID, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -221,7 +221,9 @@ func (r *fakePublishRequests) AdoptOpenYouTubeUploads(
 
 	for i, rr := range r.requests {
 		open := rr.request.State().IsActive() || rr.request.State() == request.StateFailed
-		if rr.request.ProjectID() == projectID && rr.request.Kind() == request.KindYouTubeUpload && open {
+
+		target := slices.Contains(videoIDs, rr.request.VideoID())
+		if rr.request.ProjectID() == projectID && rr.request.Kind() == request.KindYouTubeUpload && open && target {
 			r.requests[i].run = run
 
 			ids = append(ids, rr.request.VideoID())

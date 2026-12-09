@@ -279,14 +279,22 @@ func (uc *PublicationUsecase) checkRoots(ctx context.Context, id project.ID, in 
 // enqueueUploads は、載せる動画のうち、今の内容の版を限定公開で上げておらず、続きの依頼も無い動画に、YouTube に上げる依頼を
 // 作成キューの最後に足し、足した本数を返す。
 func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publication.Publication) (int, error) {
-	adopted, err := uc.records.Requests.AdoptOpenYouTubeUploads(ctx, pub.ProjectID(), pub.RunID())
-	if err != nil {
-		return 0, fmt.Errorf("adopt open youtube uploads: %w", err)
-	}
-
 	videos, err := uc.records.Videos.ListByProject(ctx, pub.ProjectID())
 	if err != nil {
 		return 0, fmt.Errorf("list videos: %w", err)
+	}
+
+	targets := pub.Targets(videos)
+	targetIDs := make([]video.ID, 0, len(targets))
+
+	for _, v := range targets {
+		targetIDs = append(targetIDs, v.ID())
+	}
+
+	// 前の run の続きの依頼は、載せる動画のものだけを新しい run に移す
+	adopted, err := uc.records.Requests.AdoptOpenYouTubeUploads(ctx, pub.ProjectID(), pub.RunID(), targetIDs)
+	if err != nil {
+		return 0, fmt.Errorf("adopt open youtube uploads: %w", err)
 	}
 
 	uploads, err := uc.records.Uploads.ListCurrentByProject(ctx, pub.ProjectID())
@@ -301,7 +309,7 @@ func (uc *PublicationUsecase) enqueueUploads(ctx context.Context, pub *publicati
 
 	count := 0
 
-	for _, v := range pub.Targets(videos) {
+	for _, v := range targets {
 		if slices.Contains(adopted, v.ID()) || slices.ContainsFunc(uploads, func(u *youtubeupload.YouTubeUpload) bool {
 			return u.Embeddable(v)
 		}) {
