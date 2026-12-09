@@ -4,7 +4,8 @@ import { z } from "zod";
 // protocol_version は整数だけを形で確かめ、版の一致は hub.ts で見る（違えば VERSION_MISMATCH を返すため）
 export const helloSchema = z.object({
   type: z.literal("hello"),
-  pc_id: z.string(),
+  // 設計書の要求の項目どおり PC の UUID。UUID でなければ形の違う hello として閉じる（rejected を返さない）
+  pc_id: z.uuid(),
   protocol_version: z.number().int(),
 });
 

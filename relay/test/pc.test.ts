@@ -4,6 +4,10 @@ import { describe, expect, it } from "vitest";
 
 // vitest.config.ts の PC_KEY_SHA256 になる鍵（"0" を64文字）
 const pcKey = "0".repeat(64);
+// vitest.config.ts の PC_ID とは別の UUID
+const otherPcId = "99999999-2222-4333-8444-555555555555";
+// hub.ts の1通の上限（1MiB）
+const maxMessageBytes = 1_048_576;
 const connectUrl = "https://relay.test/pc/connect";
 
 // messages は受けた全部、next は次に受ける1通（受けてあればそれ）、closed は閉じた理由の番号
@@ -90,11 +94,11 @@ describe("GET /pc/connect", () => {
   });
 
   it.each([
-    { name: "pc_id が違う", message: hello({ pc_id: "other" }), want: { type: "rejected", code: "UNAUTHORIZED" } },
+    { name: "pc_id が違う", message: hello({ pc_id: otherPcId }), want: { type: "rejected", code: "UNAUTHORIZED" } },
     { name: "版が違う", message: hello({ protocol_version: 2 }), want: { type: "rejected", code: "VERSION_MISMATCH" } },
     {
       name: "pc_id と版が両方違うときは、先の検査の pc_id で断る",
-      message: hello({ pc_id: "other", protocol_version: 2 }),
+      message: hello({ pc_id: otherPcId, protocol_version: 2 }),
       want: { type: "rejected", code: "UNAUTHORIZED" },
     },
   ])("$name と rejected を返してから閉じる", async ({ message, want }) => {
@@ -107,6 +111,7 @@ describe("GET /pc/connect", () => {
   it.each([
     { name: "hello より前にほかの1通が来た", message: '{"type":"op_result","id":"x"}' },
     { name: "hello の形が違う", message: '{"type":"hello","pc_id":1,"protocol_version":1}' },
+    { name: "pc_id が UUID でない", message: hello({ pc_id: "other" }) },
     { name: "JSON でない", message: "hello" },
   ])("$name ときは閉じる", async ({ message }) => {
     const { ws, received } = await connect();
@@ -115,10 +120,30 @@ describe("GET /pc/connect", () => {
     expect(received.messages).toStrictEqual([]);
   });
 
-  it("1MiB を超える1通では閉じる", async () => {
+  it.each([
+    { name: "1MiB ちょうどの1通は受ける", extra: 0, want: '{"type":"hello_ok","devices":[]}' },
+    { name: "1MiB を1バイト超える1通では 1009 で閉じる", extra: 1, want: undefined },
+  ])("$name", async ({ extra, want }) => {
     const { ws, received } = await connect();
-    ws.send(hello({ pad: "x".repeat(1024 * 1024) }));
-    expect(await received.closed).toBe(1009);
+    // pad を足した hello の長さ（ASCII なのでバイト数と同じ）を、上限ちょうどと上限 + 1 にする
+    const padLength = maxMessageBytes - hello({ pad: "" }).length + extra;
+    ws.send(hello({ pad: "x".repeat(padLength) }));
+    if (want === undefined) {
+      expect(await received.closed).toBe(1009);
+      expect(received.messages).toStrictEqual([]);
+      return;
+    }
+    expect(await received.next()).toBe(want);
+    ws.close(1000, "done");
+  });
+
+  it("hello の前でも、空白のない ping には自動の応答が pong を返し、閉じない（自動の応答は hello を受けたかを見られないため）", async () => {
+    const { ws, received } = await connect();
+    ws.send('{"type":"ping"}');
+    expect(await received.next()).toBe('{"type":"pong"}');
+    ws.send(hello());
+    expect(JSON.parse(await received.next())).toStrictEqual({ type: "hello_ok", devices: [] });
+    ws.close(1000, "done");
   });
 
   it("新しい接続の hello が通ったら、前の接続を 1012 で閉じる", async () => {
