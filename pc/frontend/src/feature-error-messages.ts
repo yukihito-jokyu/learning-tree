@@ -1,3 +1,4 @@
+import { deviceMessages } from "./device-error-messages";
 import { pairingCodeMessages } from "./pairing-code-error-messages";
 import { publicationMessages } from "./publication-error-messages";
 import { youTubeMessages } from "./youtube-error-messages";
@@ -7,4 +8,5 @@ export const featureMessages: Record<string, { title: string; description: strin
   ...publicationMessages,
   ...youTubeMessages,
   ...pairingCodeMessages,
+  ...deviceMessages,
 };
