@@ -43,17 +43,26 @@ const inProgressText: ErrorText = {
   description: "今の設定で公開の処理を進めています。終わってから、変えた設定で「反映する」を押してください。",
 };
 
+// 送る範囲・選んだ元の動画（順は見ない）・見られる人が、公開の今の設定と違うか
+function settingsDiffer(publication: PublicationResponse, scope: string, roots: string[], viewer: string): boolean {
+  if (scope !== publication.scope || viewer !== publication.viewer) {
+    return true;
+  }
+  const current = publication.rootVideoIDs ?? [];
+  return scope === "selected" && (roots.length !== current.length || roots.some((id) => !current.includes(id)));
+}
+
 function isInProgressConflict(error: unknown): boolean {
   const state = errorCurrentState(error);
   return errorCode(error) === "STATE_CONFLICT" && (state === "preparing" || state === "updating");
 }
 
 // 断られた理由の Banner の文。YOUTUBE_NOT_CONNECTED なら設定の YouTube への移り方も示す
-function bannerOf(error: unknown): (ErrorText & { toSettings: boolean }) | null {
+function bannerOf(error: unknown, settingsChanged: boolean): (ErrorText & { toSettings: boolean }) | null {
   if (error === null) {
     return null;
   }
-  const text = isInProgressConflict(error) ? inProgressText : errorMessage(error);
+  const text = settingsChanged && isInProgressConflict(error) ? inProgressText : errorMessage(error);
   return { ...text, toSettings: errorCode(error) === "YOUTUBE_NOT_CONNECTED" };
 }
 
@@ -79,6 +88,8 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
   const [checked, setChecked] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // 断られた送りが、今の範囲・見られる人・合言葉を変えるものだったか（準備中・反映中の STATE_CONFLICT の文を選ぶ）
+  const [sentChange, setSentChange] = useState(false);
   const [passphrase, setPassphrase] = useState<string | null>(null);
 
   const first = isFirstPublish(publication.state);
@@ -93,6 +104,7 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
 
   const send = async (renewPassphrase: boolean) => {
     setError(null);
+    setSentChange(renewPassphrase || settingsDiffer(publication, scope, roots, viewer));
     try {
       const res = await mutation.mutateAsync({
         projectId: publication.projectId,
@@ -128,7 +140,7 @@ export function usePublishPanel({ publication }: PublishPanelOptions) {
     await send(false);
   };
 
-  const banner = bannerOf(error);
+  const banner = bannerOf(error, sentChange);
 
   return {
     scope,

@@ -153,6 +153,19 @@ const cases: Array<{
     wantConfirming: false,
     wantBanner: { title: "公開の処理が終わるまで、設定を変えられません。", toSettings: false },
   },
+  {
+    name: "準備中に設定を変えずにもう一度押して断られたら、ふつうの STATE_CONFLICT の文を示す",
+    target: publication({ state: "preparing" }),
+    answer: appError("STATE_CONFLICT", "preparing"),
+    act: async (panel) => {
+      await run(() => panel().start());
+      await run(() => panel().confirm());
+    },
+    wantRequests: [{ projectId: "p1", scope: "all", rootVideoIDs: [], viewer: "link", renewPassphrase: false }],
+    wantToasts: [],
+    wantConfirming: false,
+    wantBanner: { title: "今の状態ではこの操作はできません。", toSettings: false },
+  },
 ];
 
 describe("usePublishPanel", () => {
