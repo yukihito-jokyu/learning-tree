@@ -122,7 +122,7 @@ function reloadOf(selection: Selection | null, opened: PlayTarget | undefined, m
 const htmlSandbox = "allow-scripts";
 // YouTube の埋め込みの枠の sandbox。埋め込みのページは中核が 127.0.0.1 で配る、画面とは別のオリジンなので、YouTube が要る
 // allow-same-origin を付けても画面には触れない。全画面と、YouTube で開くための別の窓だけを足し、画面全体の移動は許さない
-// （作業役の案（人の確認待ち、#64）。macOS の WKWebView で動くかは確かめていない）
+// （人が決めた（2026-12-09、PR #246 の質問で答えた）。macOS の WKWebView で動くかは確かめていない）
 const embedSandbox = "allow-scripts allow-same-origin allow-presentation allow-popups";
 
 // 開いている動画の ID と、iframe の key と住所と sandbox と、YouTube の埋め込みか。key は読み込むたびに変え、iframe を
