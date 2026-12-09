@@ -13,7 +13,7 @@ export function publicationStatus(state: string): PublicationStatus {
   return statuses[state] ?? { label: state, badge: "default" };
 }
 
-// 欄に公開リンクを出すか。公開していないときは、まだ開けないので確かめの画面にだけ出す（作業役の案（人の確認待ち、#86））
+// 欄に公開リンクを出すか。公開していないときは、まだ開けないので確かめの画面にだけ出す（人が決めた（2026-12-09、PR #253 の質問で答えた））
 export function showsPageLink(state: string, pageUrl: string): boolean {
   return pageUrl !== "" && state !== "unpublished";
 }

@@ -200,7 +200,7 @@ type startedPublication struct {
 }
 
 // ensure は、まだ公開の設定が無いプロジェクト id に、公開していない公開の設定の行を作って返す（slug をここで決め、初めて公開する
-// 前から確かめの画面に公開リンクを出すため。作業役の案（人の確認待ち、#86））。pub があればそのまま返す。同時に「公開する」が
+// 前から確かめの画面に公開リンクを出すため。人が決めた（2026-12-09、PR #253 の質問で答えた））。pub があればそのまま返す。同時に「公開する」が
 // 行を作っていて加えられなければ、その行を読み直す。
 func (uc *PublicationUsecase) ensure(
 	ctx context.Context, id project.ID, pub *publication.Publication,

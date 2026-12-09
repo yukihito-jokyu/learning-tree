@@ -146,8 +146,8 @@ func (u *YouTubeUpload) ChangePrivacy(to Privacy, now time.Time) error {
 }
 
 // ChangeTitle は、YouTube に送った題 title（「<」と「>」を全角にしたもの）を記録する（上げたときと、題を変える依頼が
-// 変え終えたとき）。反映で、今の題と YouTube の題を比べて、題を変える依頼を作るのに使う（人が決めた（2026-12-09、PR #253 の
-// 質問で答えた）。記録する所は作業役の案（人の確認待ち、#86））。空か 100 文字を超えれば ErrInvalidTitle を返し、変えない。
+// 変え終えたとき）。反映で、今の題と YouTube の題を比べて、題を変える依頼を作るのに使う（記録する所を含めて人が決めた（2026-12-09、
+// PR #253 の質問で答えた））。空か 100 文字を超えれば ErrInvalidTitle を返し、変えない。
 func (u *YouTubeUpload) ChangeTitle(title string) error {
 	if title == "" || utf8.RuneCountInString(title) > maxTitleLength {
 		return ErrInvalidTitle
