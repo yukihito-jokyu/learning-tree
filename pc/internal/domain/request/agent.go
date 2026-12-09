@@ -6,6 +6,7 @@ var kindsWithAgent = map[Kind]bool{
 	KindDeriveCreate:  true,
 	KindExport:        false,
 	KindYouTubeUpload: false,
+	KindYouTubeUpdate: false,
 	KindApplyFix:      false,
 	KindInstructFix:   true,
 }

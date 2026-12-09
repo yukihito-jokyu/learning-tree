@@ -505,6 +505,7 @@ func scanQueuedRequest(row scanner) (usecase.QueuedRequest, error) {
 				File:           params.uploadFile(),
 				YouTubeVideoID: youtubeupload.ID(result.YouTubeVideoID),
 			},
+			YouTubeChange: params.youtubeChange(),
 			State:         request.State(state),
 			QueuePosition: position,
 			Revision:      revision,
@@ -524,7 +525,7 @@ func nullIfEmpty(s string) sql.Null[string] {
 }
 
 // requestParams は params_json の中身（設計書の requests.params_json の「種類ごとの引数」）。書き出しの形式と、
-// YouTube に上げる依頼の送信先の場所を持つ。
+// YouTube に上げる依頼の送信先の場所と、YouTube の設定を変える依頼で送る値を持つ。
 type requestParams struct {
 	Formats   []string `json:"formats,omitempty"`
 	UploadURL string   `json:"uploadUrl,omitempty"`
@@ -533,6 +534,20 @@ type requestParams struct {
 	UploadRevision   int64 `json:"uploadRevision,omitempty"`
 	UploadSize       int64 `json:"uploadSize,omitempty"`
 	UploadModifiedAt int64 `json:"uploadModifiedAt,omitempty"`
+	// YouTubeVideoID・Privacy・Title は、YouTube の設定を変える依頼の、YouTube の動画の ID と、変えた後の公開の設定と題
+	// （変えないものは書かない）
+	YouTubeVideoID string `json:"youTubeVideoId,omitempty"`
+	Privacy        string `json:"privacy,omitempty"`
+	Title          string `json:"title,omitempty"`
+}
+
+// youtubeChange は、YouTube の設定を変える依頼で送る値を返す。ほかの依頼はゼロの値。
+func (p requestParams) youtubeChange() request.YouTubeChange {
+	return request.YouTubeChange{
+		YouTubeVideoID: youtubeupload.ID(p.YouTubeVideoID),
+		Privacy:        youtubeupload.Privacy(p.Privacy),
+		Title:          p.Title,
+	}
 }
 
 // uploadFile は、送信先の場所に送っている MP4 の見分けを返す。場所が無ければゼロの値。
@@ -570,7 +585,14 @@ func (p requestParams) formats() []request.Format {
 func encodeParams(req *request.Request) (string, error) {
 	up := req.Upload()
 
-	p := requestParams{UploadURL: up.URL}
+	change := req.YouTubeChange()
+
+	p := requestParams{
+		UploadURL:      up.URL,
+		YouTubeVideoID: change.YouTubeVideoID.String(),
+		Privacy:        string(change.Privacy),
+		Title:          change.Title,
+	}
 	if up.URL != "" {
 		p.UploadRevision, p.UploadSize = up.File.Revision, up.File.Size
 		p.UploadModifiedAt = up.File.ModifiedAt.UnixMilli()

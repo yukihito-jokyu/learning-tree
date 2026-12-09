@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
 )
 
 // cleanupTree は、掃除のテストの動画。root は削除していない元の動画。expired は root から切り出して30日ちょうど前に削除した派生で、
@@ -90,7 +92,18 @@ func TestCleanup_Run(t *testing.T) {
 			videos := &fakeVideoRepository{videos: tr.videos(), err: tt.videoErr, deleteGroupErr: tt.deleteErr}
 			folders := &fakeFolderClient{removeAllErrs: tt.removeAllErrs}
 			notifier := &fakeNotifier{}
-			c := NewCleanup(videos, &fakeProjectRepository{projects: []*project.Project{tr.project}}, folders, notifier)
+			c := NewCleanup(
+				CleanupRecords{
+					Videos:         videos,
+					Projects:       &fakeProjectRepository{projects: []*project.Project{tr.project}},
+					YouTubeUploads: &fakeYouTubeUploadRepository{},
+					Requests:       &fakeRequestRepository{},
+				},
+				recordingTxManager{},
+				folders,
+				notifier,
+				&fakeQueueWaker{},
+			)
 			c.now = func() time.Time { return now }
 
 			err := c.Run(t.Context())
@@ -109,6 +122,97 @@ func TestCleanup_Run(t *testing.T) {
 			want := slices.Repeat([]string{"map_changed:" + tr.project.ID().String()}, tt.wantNotified)
 			if !slices.Equal(notifier.calls, want) {
 				t.Errorf("知らせ = %v, want %v", notifier.calls, want)
+			}
+		})
+	}
+}
+
+func TestCleanup_Run_HideYouTubeUploads(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC)
+	tr := newCleanupTree(t, now)
+
+	tests := []struct {
+		name      string
+		uploadErr error
+		createErr error
+		// wantHidden は、非公開にする依頼を入れた YouTube の動画の ID（入れた順）と、その待ちの並び
+		// （fake の待ちの並びの最大は 4 のまま変わらないので、まとまりごとに 5 から数える）
+		wantHidden    []youtubeupload.ID
+		wantPositions []int64
+		// wantLeft は、消した後に残る動画
+		wantLeft []*video.Video
+		// wantWoken は処理役を起こした回数で、作成キューの変化を知らせた回数も同じ
+		wantWoken int
+		wantErr   error
+	}{
+		{
+			name: "消す動画の限定公開のままの YouTube の動画（今の行でないものを含む）を、行を消すのと同じトランザクションで" +
+				"非公開にする依頼にし、処理役を起こす",
+			// 非公開の動画と、消さない動画（root・fresh）の YouTube の動画は選ばない
+			wantHidden:    []youtubeupload.ID{"child", "expired-new", "expired-old"},
+			wantPositions: []int64{5, 5, 6},
+			wantLeft:      []*video.Video{tr.root, tr.fresh},
+			wantWoken:     2,
+		},
+		{
+			name:      "依頼を入れられなければ、そのまとまりの行を残して理由を返し、処理役を起こさない",
+			createErr: errFake,
+			wantLeft:  []*video.Video{tr.root, tr.expired, tr.expiredChild, tr.fresh},
+			wantErr:   errFake,
+		},
+		{
+			name:      "YouTube に上げた動画の記録を読めなければ、行を残して包んで返す",
+			uploadErr: errFake,
+			// other は YouTube に上げた動画の記録も読むので、どのまとまりも消えない
+			wantLeft: tr.videos(),
+			wantErr:  errFake,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			videos := &fakeVideoRepository{videos: tr.videos()}
+			requests := &fakeRequestRepository{maxPosition: 4, createErr: tt.createErr}
+			waker := &fakeQueueWaker{}
+			notifier := &fakeNotifier{}
+			c := NewCleanup(
+				CleanupRecords{
+					Videos:         videos,
+					Projects:       &fakeProjectRepository{projects: []*project.Project{tr.project}},
+					YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tr.uploads(now), err: tt.uploadErr},
+					Requests:       requests,
+				},
+				recordingTxManager{},
+				&fakeFolderClient{},
+				notifier,
+				waker,
+			)
+			c.now = func() time.Time { return now }
+
+			err := c.Run(t.Context())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Run() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			hidden, positions := hiddenUploads(t, requests, tr.project.ID(), now)
+			if !slices.Equal(hidden, tt.wantHidden) || !slices.Equal(positions, tt.wantPositions) {
+				t.Errorf("非公開にする依頼 = %v %v, want %v %v", hidden, positions, tt.wantHidden, tt.wantPositions)
+			}
+
+			if got, want := videoIDs(videos.videos), videoIDs(tt.wantLeft); !slices.Equal(got, want) {
+				t.Errorf("残った動画 = %v, want %v", got, want)
+			}
+
+			queued := slices.DeleteFunc(
+				slices.Clone(notifier.calls),
+				func(c string) bool { return c != "queue_changed:" },
+			)
+			if waker.count() != tt.wantWoken || len(queued) != tt.wantWoken {
+				t.Errorf("処理役を起こした回数 = %d・作成キューの知らせ = %d, want %d", waker.count(), len(queued), tt.wantWoken)
 			}
 		})
 	}
@@ -157,4 +261,52 @@ func videoIDs(videos []*video.Video) []video.ID {
 	}
 
 	return ids
+}
+
+// uploads は、掃除のテストの YouTube に上げた動画。expired に限定公開の今の行と前の行と非公開の行、expiredChild に限定公開の
+// 今の行、消さない root と fresh に限定公開の今の行を置く。
+func (tr cleanupTree) uploads(now time.Time) []*youtubeupload.YouTubeUpload {
+	row := func(id youtubeupload.ID, v *video.Video, p youtubeupload.Privacy, cur bool) *youtubeupload.YouTubeUpload {
+		return youtubeupload.Reconstruct(youtubeupload.Record{
+			ID: id, VideoID: v.ID(), ProjectID: tr.project.ID(), ContentRevision: 1, Privacy: p, Current: cur,
+			UploadedAt: now.AddDate(0, -2, 0),
+		})
+	}
+
+	return []*youtubeupload.YouTubeUpload{
+		row("expired-new", tr.expired, youtubeupload.PrivacyUnlisted, true),
+		row("expired-old", tr.expired, youtubeupload.PrivacyUnlisted, false),
+		row("expired-hidden", tr.expired, youtubeupload.PrivacyPrivate, false),
+		row("child", tr.expiredChild, youtubeupload.PrivacyUnlisted, true),
+		row("root", tr.root, youtubeupload.PrivacyUnlisted, true),
+		row("fresh", tr.fresh, youtubeupload.PrivacyUnlisted, true),
+	}
+}
+
+// hiddenUploads は、掃除が入れた依頼が、プロジェクト projectID の動画を持たない非公開にする待ちの依頼で、トランザクションの中で
+// 入れたことを確かめ、その YouTube の動画の ID と待ちの並びを入れた順に返す。
+func hiddenUploads(
+	t *testing.T, requests *fakeRequestRepository, projectID project.ID, now time.Time,
+) ([]youtubeupload.ID, []int64) {
+	t.Helper()
+
+	if requests.createdOutsideTx != 0 {
+		t.Errorf("トランザクションの外で依頼を %d 件入れた", requests.createdOutsideTx)
+	}
+
+	hidden := make([]youtubeupload.ID, 0, len(requests.requests))
+	positions := make([]int64, 0, len(requests.requests))
+
+	for _, r := range requests.requests {
+		change := r.YouTubeChange()
+		if r.Kind() != request.KindYouTubeUpdate || r.State() != request.StateWaiting || r.ProjectID() != projectID ||
+			r.VideoID() != "" || !change.Hides() || !r.CreatedAt().Equal(now) {
+			t.Errorf("入れた依頼 = %+v", r)
+		}
+
+		hidden = append(hidden, change.YouTubeVideoID)
+		positions = append(positions, r.QueuePosition())
+	}
+
+	return hidden, positions
 }

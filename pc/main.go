@@ -311,6 +311,7 @@ func prepare(
 	projectRepo := sqlite.NewProjectRepository(db)
 	videoRepo := sqlite.NewVideoRepository(db)
 	requestRepo := sqlite.NewRequestRepository(db)
+	youtubeUploadRepo := sqlite.NewYouTubeUploadRepository(db)
 	requestLogRepo := sqlite.NewRequestLogRepository(db)
 	watchedRangeRepo := sqlite.NewWatchedRangeRepository(db)
 	collapsedBranchRepo := sqlite.NewCollapsedBranchRepository(db)
@@ -394,7 +395,9 @@ func prepare(
 			Fixes:        videoRepo,
 			// YouTube に上げる依頼の送信先の場所と、上げ終えた動画を記録する
 			Params:         requestRepo,
-			YouTubeUploads: sqlite.NewYouTubeUploadRepository(db),
+			YouTubeUploads: youtubeUploadRepo,
+			// 取り消しより先に上げ終えた動画を非公開にする依頼を入れる
+			YouTubeUpdateRequests: requestRepo,
 		},
 		usecase.QueueWorkerClients{
 			Agents:   agents,
@@ -409,6 +412,8 @@ func prepare(
 			YouTube:     youtubeClient,
 			Credentials: credentials,
 			Voicevox:    voicevoxClient,
+			// YouTube の設定を変える依頼で使う
+			YouTubeUpdate: youtubeClient,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -500,7 +505,7 @@ func prepare(
 			Branches:  collapsedBranchRepo,
 			Fixes:     videoRepo,
 
-			YouTubeUploads: sqlite.NewYouTubeUploadRepository(db),
+			YouTubeUploads: youtubeUploadRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -545,7 +550,16 @@ func prepare(
 	videoFiles.Store(wails.NewVideoFileHandler(videos))
 
 	// 30日後の掃除を、起動時と起動している間の24時間ごとに行う。画面の受付を待たせないよう別の流れで行い、終了の手順8で止める
-	cleanup := usecase.NewCleanup(videoRepo, projectRepo, folders, notifier)
+	// 削除から30日たった動画を消し、限定公開のままの YouTube の動画を非公開にする依頼を入れて処理役を起こす
+	cleanup := usecase.NewCleanup(
+		usecase.CleanupRecords{
+			Videos: videoRepo, Projects: projectRepo, YouTubeUploads: youtubeUploadRepo, Requests: requestRepo,
+		},
+		sqlite.NewTxManager(db),
+		folders,
+		notifier,
+		worker,
+	)
 	res.stopCleanup = runUntilStopped(ctx, func(ctx context.Context) error {
 		runCleanup(ctx, cleanup)
 

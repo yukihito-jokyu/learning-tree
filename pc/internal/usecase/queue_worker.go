@@ -67,8 +67,10 @@ type QueueWorkerRecords struct {
 	Fixes        VideoFixRepository
 	// Params は、YouTube に上げる依頼の送信先の場所を、本体を送る前に記録するのに使う
 	Params RequestParamsRepository
-	// YouTubeUploads は、上げ終えた動画を記録するのに使う
+	// YouTubeUploads は、上げ終えた動画と、設定を変えた後の公開の設定を記録するのに使う
 	YouTubeUploads YouTubeUploadRepository
+	// YouTubeUpdateRequests は、取り消しより先に上げ終えた動画を非公開にする依頼を作るのに使う
+	YouTubeUpdateRequests RequestExportRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -86,6 +88,8 @@ type QueueWorkerClients struct {
 	YouTube     YouTubeUploadClient
 	Credentials YouTubeCredentialFinder
 	Voicevox    VoicevoxClient
+	// YouTubeUpdate は YouTube の設定を変えるのに使う（アクセスの鍵は YouTube の Refresh で得る）
+	YouTubeUpdate YouTubeUpdateClient
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -136,6 +140,8 @@ type outcome struct {
 	// youtubeVideoID と contentRevision は、YouTube に上げ終えた動画の ID と、上げた MP4 の内容の版
 	youtubeVideoID  youtubeupload.ID
 	contentRevision int64
+	// privacy は、YouTube の設定を変える依頼で、YouTube が返した変えた後の公開の設定。題だけを変えたときは空
+	privacy youtubeupload.Privacy
 	// narration は、ナレーションを作った声（声を作り直した反映の依頼）。nil なら動画の声を変えない
 	narration *voice.Selection
 }
@@ -596,6 +602,8 @@ func (w *QueueWorker) execute(ctx, runCtx context.Context, r *request.Request) {
 		o = w.runExport(runCtx, r)
 	case request.KindYouTubeUpload:
 		o = w.runYouTubeUpload(runCtx, r)
+	case request.KindYouTubeUpdate:
+		o = w.runYouTubeUpdate(runCtx, r)
 	case request.KindApplyFix:
 		o = w.runApplyFix(runCtx, r)
 	case request.KindInstructFix:
@@ -909,10 +917,16 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	return nil
 }
 
-// wantImages は、動画の中身を作り終えたら（書き出しと YouTube に上げるのほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
+// wantImages は、動画の中身を作り終えたら（書き出しと YouTube の2種類のほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む
 // （人が決めた（2026-12-08、PR #221 の質問で答えた））。撮るのは確定と知らせの後で、撮れなくても動画は完了のままにする。
 func (w *QueueWorker) wantImages(claimed *request.Request, o outcome, projectID string) {
-	if o.kind == outcomeDone && claimed.Kind() != request.KindExport && claimed.Kind() != request.KindYouTubeUpload {
+	switch claimed.Kind() {
+	case request.KindExport, request.KindYouTubeUpload, request.KindYouTubeUpdate:
+		return
+	case request.KindRootCreate, request.KindDeriveCreate, request.KindApplyFix, request.KindInstructFix:
+	}
+
+	if o.kind == outcomeDone {
 		w.clients.Images.WantImages(projectID)
 	}
 }
@@ -926,6 +940,8 @@ func (w *QueueWorker) settle(ctx context.Context, r *request.Request, o outcome,
 			return w.settleExport(ctx, r, o, now)
 		case request.KindYouTubeUpload:
 			return w.settleYouTubeUpload(ctx, r, o, now)
+		case request.KindYouTubeUpdate:
+			return w.settleYouTubeUpdate(ctx, r, o, now)
 		case request.KindApplyFix, request.KindInstructFix:
 			return w.settleFixed(ctx, r, o, now)
 		case request.KindRootCreate, request.KindDeriveCreate:
@@ -1012,9 +1028,13 @@ func (w *QueueWorker) settleOrCancel(
 		return o, "", w.settle(ctx, r, o, now)
 	}
 
-	// 取り消しより先に YouTube に上げ終えていたら、取り消しを優先しつつ、上がった動画は記録する（公開の設計の
+	// 取り消しより先に YouTube に上げ終えていたら、取り消しを優先しつつ、上がった動画は記録して非公開にする依頼を入れる（公開の設計の
 	// 「YouTubeに動画を上げる」の canceling → canceled の success）
 	if err := w.recordYouTubeUpload(ctx, r, o, now); err != nil {
+		return o, "", err
+	}
+
+	if err := w.hideCanceledUpload(ctx, r, o, now); err != nil {
 		return o, "", err
 	}
 
