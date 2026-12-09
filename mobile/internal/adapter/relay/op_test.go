@@ -19,6 +19,7 @@ type opRequestSeen struct {
 	method        string
 	path          string
 	authorization string
+	protocol      string
 	body          any
 }
 
@@ -102,6 +103,20 @@ func TestClient_ListProjects(t *testing.T) {
 			wantErr:  usecase.ErrResultUnknown,
 		},
 		{
+			name:     "426 APP_UPDATE_REQUIRED",
+			status:   http.StatusUpgradeRequired,
+			body:     `{"code":"APP_UPDATE_REQUIRED"}`,
+			wantBody: `{"op":"list_projects","payload":{}}`,
+			wantErr:  usecase.ErrAppUpdateRequired,
+		},
+		{
+			name:     "426 で表にないコードは答えないものとする",
+			status:   http.StatusUpgradeRequired,
+			body:     `{"code":"OTHER"}`,
+			wantBody: `{"op":"list_projects","payload":{}}`,
+			wantErr:  usecase.ErrRelayUnavailable,
+		},
+		{
 			name:     "JSON でない答え（Cloudflare の枠の切れなど）",
 			status:   http.StatusServiceUnavailable,
 			body:     `<html>error</html>`,
@@ -172,7 +187,7 @@ func TestClient_ListVideos(t *testing.T) {
 	}
 }
 
-// checkOpRequest は、/api/op に POST で、スマホの鍵を Bearer で付け、wantBody の本文を送ったことを確かめる。
+// checkOpRequest は、/api/op に POST で、スマホの鍵を Bearer で、取り決めの版を LT-Protocol で付け、wantBody の本文を送ったことを確かめる。
 func checkOpRequest(t *testing.T, seen opRequestSeen, wantBody string) {
 	t.Helper()
 
@@ -182,8 +197,8 @@ func checkOpRequest(t *testing.T, seen opRequestSeen, wantBody string) {
 	}
 
 	if seen.method != http.MethodPost || seen.path != "/api/op" || seen.authorization != "Bearer "+testDeviceToken ||
-		!reflect.DeepEqual(seen.body, want) {
-		t.Errorf("request = %+v, want POST /api/op Bearer %s", seen, wantBody)
+		seen.protocol != "1" || !reflect.DeepEqual(seen.body, want) {
+		t.Errorf("request = %+v, want POST /api/op Bearer LT-Protocol 1 %s", seen, wantBody)
 	}
 }
 
@@ -211,7 +226,10 @@ func newOpServer(t *testing.T, status int, body string) (*httptest.Server, <-cha
 
 	received := make(chan opRequestSeen, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen := opRequestSeen{method: r.Method, path: r.URL.Path, authorization: r.Header.Get("Authorization")}
+		seen := opRequestSeen{
+			method: r.Method, path: r.URL.Path, authorization: r.Header.Get("Authorization"),
+			protocol: r.Header.Get("LT-Protocol"),
+		}
 
 		data, err := io.ReadAll(r.Body)
 		if err != nil {

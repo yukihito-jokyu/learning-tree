@@ -32,6 +32,11 @@ func TestToAppError(t *testing.T) {
 		{name: "PC がつながっていない", input: fmt.Errorf("op: %w", usecase.ErrPCOffline), wantCode: "PC_OFFLINE"},
 		{name: "答えが分からない", input: fmt.Errorf("op: %w", usecase.ErrResultUnknown), wantCode: "RESULT_UNKNOWN"},
 		{
+			name:     "取り次ぎ役が受けない版",
+			input:    fmt.Errorf("op: %w", usecase.ErrAppUpdateRequired),
+			wantCode: "APP_UPDATE_REQUIRED",
+		},
+		{
 			name:     "PC が断ったコードはそのまま",
 			input:    fmt.Errorf("list videos: %w", &usecase.RejectedError{Code: "PROJECT_NOT_FOUND"}),
 			wantCode: "PROJECT_NOT_FOUND",

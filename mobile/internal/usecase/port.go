@@ -17,6 +17,8 @@ var (
 	ErrPCOffline = errors.New("usecase: pc offline")
 	// ErrResultUnknown は、待ち時間を過ぎて PC で処理されたかが分からないこと（504 RESULT_UNKNOWN）を表す。
 	ErrResultUnknown = errors.New("usecase: result unknown")
+	// ErrAppUpdateRequired は、取り次ぎ役がこのアプリの取り決めの版を受けないこと（426 APP_UPDATE_REQUIRED）を表す。
+	ErrAppUpdateRequired = errors.New("usecase: app update required")
 )
 
 // RejectedError は、PC の境界が操作を断ったこと（409 の rejected）を表す。Code は PC の AppError のコード、

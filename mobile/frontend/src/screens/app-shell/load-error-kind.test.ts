@@ -8,6 +8,8 @@ describe("loadErrorKind（読めなかった誤りの示し方）", () => {
     { name: "このスマホをつないでいないは設定", error: appError("DEVICE_NOT_PAIRED"), want: "settings" },
     { name: "PC から外されたは設定", error: appError("UNAUTHORIZED"), want: "settings" },
     { name: "答えが分からないは読み直す", error: appError("RESULT_UNKNOWN"), want: "retry" },
+    // 新しい版を入れるまで直らないが、帯の種類は足さず読み直しのまま（作業役の案（人の確認待ち、#262））
+    { name: "スマホアプリが古いは読み直す", error: appError("APP_UPDATE_REQUIRED"), want: "retry" },
     { name: "PC が断ったコードは読み直す", error: appError("PROJECT_NOT_FOUND"), want: "retry" },
     { name: "コードの無い誤り", error: new Error("boom"), want: "retry" },
   ];
