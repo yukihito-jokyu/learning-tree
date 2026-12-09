@@ -98,6 +98,10 @@ type session struct {
 	// pending は、答えを待つ1通の id ごとの受け口。接続が終わったら全て閉じ、ended を true にする
 	pending map[string]chan message
 	ended   bool
+
+	// work は、この接続で動いている外したことの送り直しとスマホの操作（serveOp）。接続が終わったら、その ctx を止めて
+	// 全て戻るのを待つ
+	work sync.WaitGroup
 }
 
 // hello は、つないだ後に最初に送る1通（設計書の要求の項目）。
@@ -153,6 +157,9 @@ func (c *Client) Connect(
 		return nil, err
 	}
 
+	// 外したことの送り直しとスマホの操作は、この接続の間だけ動かす（workCtx と s.work）。接続が終わったら workCtx を止め、
+	// 全て戻るのを待ってから理由を送る。次の接続やアプリの終わりの後に、前の接続の処理が残らないため
+	workCtx, stopWork := context.WithCancel(ctx)
 	s := &session{conn: conn, pending: map[string]chan message{}}
 
 	c.mu.Lock()
@@ -166,21 +173,13 @@ func (c *Client) Connect(
 		in := usecase.SyncDevicesInput{Devices: syncInputs(known)}
 		c.devices.Sync(ctx, in)
 
-		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる。この接続が終わったら
-		// ctx を止め、戻るのを待ってから理由を送る。次の接続やアプリの終わりの後に、前の接続の送り直しが残らないため
-		resendCtx, stopResend := context.WithCancel(ctx)
-		resent := make(chan struct{})
+		// 外したことの送り直しは device_revoked を待つので、読みを止めないように並べて走らせる
+		s.work.Go(func() { c.devices.Resend(workCtx, in) })
 
-		go func() {
-			defer close(resent)
-
-			c.devices.Resend(resendCtx, in)
-		}()
-
-		reason := c.keep(ctx, s)
+		reason := c.keep(ctx, workCtx, s)
 		c.end(s)
-		stopResend()
-		<-resent
+		stopWork()
+		s.work.Wait()
 
 		ended <- reason
 	}()
@@ -260,8 +259,8 @@ func sendHello(ctx context.Context, conn *websocket.Conn, pcID string) ([]knownD
 }
 
 // keep は、接続を読み続け、pingInterval ごとに ping を送る。pong が pongTimeout のうちに来なければ、相手を待たずに閉じる
-// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。
-func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
+// （#11 の試しで、Close が相手を最大5秒待ち、切れたと分かるまで延びたため）。終わった理由を返す。workCtx は read へ渡す。
+func (c *Client) keep(ctx, workCtx context.Context, s *session) relayconnection.Reason {
 	conn := s.conn
 	//nolint:errcheck // 終わった理由はもう決まっていて、閉じられなくても返す理由は変わらない
 	defer conn.CloseNow()
@@ -270,7 +269,7 @@ func (c *Client) keep(ctx context.Context, s *session) relayconnection.Reason {
 	readErr := make(chan error, 1)
 
 	go func() {
-		readErr <- c.read(ctx, s, pongs)
+		readErr <- c.read(ctx, workCtx, s, pongs)
 	}()
 
 	ticker := time.NewTicker(c.pingInterval)
@@ -331,9 +330,9 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 }
 
 // read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result と device_revoked は同じ id で
-// 待つ受け口に渡し、paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で答える。
-// ほかの type は捨てる。
-func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) error {
+// 待つ受け口に渡し、paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で、接続の間だけ動く
+// workCtx で答える。ほかの type は捨てる。
+func (c *Client) read(ctx, workCtx context.Context, s *session, pongs chan<- struct{}) error {
 	for {
 		_, raw, err := s.conn.Read(ctx)
 		if err != nil {
@@ -359,7 +358,7 @@ func (c *Client) read(ctx context.Context, s *session, pongs chan<- struct{}) er
 			c.devices.Pair(ctx, usecase.PairDeviceInput{DeviceID: m.DeviceID, Name: m.Name})
 
 		case typeOp:
-			go c.serveOp(ctx, s, raw)
+			s.work.Go(func() { c.serveOp(workCtx, s, raw) })
 		}
 	}
 }
