@@ -262,6 +262,43 @@ func (p *Publication) ReplaceMap(mapRevision int64) error {
 	return nil
 }
 
+// Unpublish は公開をやめる。遷移「published → stopping」「preparing → stopping」「updating → stopping」（公開をやめる）で
+// 進め、新しい run_id を付ける（古い run の依頼が後で完了しても次の段階へ進まないように）。公開をやめている間に呼ぶと、状態を
+// 変えずに新しい run_id にする（止まった依頼を作り直す。設計書の「公開をやめる」の許可状態）。公開していなければ
+// ErrInvalidTransition を返す。
+func (p *Publication) Unpublish() error {
+	if p.state == StateUnpublished {
+		return ErrInvalidTransition
+	}
+
+	p.state = StateStopping
+	p.runID = NewRunID()
+	p.revision++
+
+	return nil
+}
+
+// FinishUnpublish は、run の公開の情報を mapRevision で消し、非公開にする依頼が全て完了したことを記録し、遷移
+// 「stopping → unpublished（公開をやめ終えた）」で公開していないにする。run_id を外す。公開をやめていないか、run が今の run_id で
+// ないか、mapRevision が置いた版より古ければ ErrInvalidTransition を返す。
+func (p *Publication) FinishUnpublish(run RunID, mapRevision int64) error {
+	if p.state != StateStopping || p.runID != run || mapRevision < p.mapRevision {
+		return ErrInvalidTransition
+	}
+
+	p.state = StateUnpublished
+	p.runID = ""
+	p.mapRevision = mapRevision
+	p.revision++
+
+	return nil
+}
+
+// Stopping は、公開をやめている途中かを返す。
+func (p *Publication) Stopping() bool {
+	return p.state == StateStopping
+}
+
 // InProgress は、公開の処理（準備中か反映中）が進んでいるかを返す。
 func (p *Publication) InProgress() bool {
 	return p.state == StatePreparing || p.state == StateUpdating
