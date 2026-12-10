@@ -109,6 +109,10 @@ describe("useViewerMap", () => {
         });
       }
       expect(sentRequests.map((request) => request.body)).toStrictEqual(tt.wantBodies);
+      // 取り次ぎ役は application/json でない要求を INVALID_INPUT で断る
+      expect(sentRequests.map((request) => request.contentType)).toStrictEqual(
+        tt.wantBodies.map(() => "application/json"),
+      );
       expect(result.current.view).toStrictEqual(tt.wantView);
     });
   }
@@ -163,4 +167,37 @@ describe("useViewerMap の送っている間", () => {
       });
     });
   }
+});
+
+describe("useViewerMap のやり直し", () => {
+  it("合言葉を送った後の失敗から「もう一度試す」を押した間は、合言葉の入力ではなく読み込み中を出す", async () => {
+    answerWith(required, { status: 400, body: { code: "FAILED" } }, "hold", ok);
+    const { result } = renderViewer();
+    await waitFor(() => {
+      expect(result.current.view.kind).toBe("passphrase");
+    });
+    act(() => {
+      result.current.submit("abcdefgh2345");
+    });
+    await waitFor(() => {
+      expect(result.current.view.kind).toBe("error");
+    });
+    act(() => {
+      result.current.retry();
+    });
+    await waitFor(() => {
+      // 合言葉なし・合言葉・やり直しの3回
+      expect(sentRequests).toHaveLength(firstRequests + 1 + 1);
+      expect(result.current.view).toStrictEqual({ kind: "loading" });
+    });
+    act(releaseHeld);
+    await waitFor(() => {
+      expect(result.current.view).toStrictEqual({ kind: "map", map: mapBody.map });
+    });
+    expect(sentRequests.map((request) => request.body)).toStrictEqual([
+      {},
+      { passphrase: "abcdefgh2345" },
+      { passphrase: "abcdefgh2345" },
+    ]);
+  });
 });

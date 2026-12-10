@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 // 公開ページのフックのテストで使う、手書きの差し替え。fetch の代わりに置き、送った本文を順に残して、決めた答えを順に返す。
 // テストのファイルが vi.stubGlobal("fetch", fakeFetch) で置く
 
-// 送った先と本文の記録
-export const sentRequests: Array<{ url: string; body: unknown }> = [];
+// 送った先と Content-Type と本文の記録（取り次ぎ役は application/json でない要求を断るので、見出しも残す）
+export const sentRequests: Array<{ url: string; contentType: string | null; body: unknown }> = [];
 
 // 次に返す答え。status と本文。hold は答えを止めたままにする（送っている間を見るため）
 type Answer = { status: number; body: unknown } | "hold";
@@ -63,7 +63,11 @@ function nextAnswer(): Answer {
 }
 
 export function fakeFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  sentRequests.push({ url, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
+  sentRequests.push({
+    url,
+    contentType: new Headers(init.headers).get("Content-Type"),
+    body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+  });
   const answer = nextAnswer();
   if (answer !== "hold") {
     return Promise.resolve(respond(answer));

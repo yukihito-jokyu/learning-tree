@@ -22,7 +22,7 @@ type MapViewerProps = {
 export function MapViewer({ slug, map }: MapViewerProps) {
   const search = useSearch({ from: "/p/$slug/" });
   const navigate = useNavigate({ from: "/p/$slug/" });
-  const { plays, select } = usePlaySelection((next) => {
+  const { plays, select } = usePlaySelection(search, (next) => {
     void navigate({ search: next });
   });
   const items = layoutVideos(map.videos);

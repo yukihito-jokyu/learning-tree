@@ -1,12 +1,17 @@
 import { useState } from "react";
 import type { ViewerSearch } from "./viewer-search";
 
-// マップで動画と時刻を選んだときの判断。選んだ動画と時刻は住所の問い合わせ（v・t）へ移し、選んだ回数を数える。
-// 回数を再生の枠の key に足すので、同じ切り出し点をもう一度選んで住所が変わらないときも、その時刻から再生し直す
-export function usePlaySelection(onNavigate: (search: Required<ViewerSearch>) => void) {
+// マップで動画と時刻を選んだときの判断。今の住所と違う動画か時刻なら、住所の問い合わせ（v・t）へ移す（住所が変わるので
+// 再生の枠は作り直される）。今の住所と同じなら、住所は変わらないので選んだ回数を数え、それを再生の枠の key に足して
+// その時刻から再生し直す。両方を同時にすると、住所が届く前に前の動画で枠を1回むだに作り直すので、どちらか一方にする
+// （作業役の案（人の確認待ち、#89）。PR #267 の2回目の見直しの指摘6で直した）
+export function usePlaySelection(current: ViewerSearch, onNavigate: (search: Required<ViewerSearch>) => void) {
   const [plays, setPlays] = useState(0);
   const select = (videoId: string, atMs: number) => {
-    setPlays((count) => count + 1);
+    if (current.v === videoId && current.t === atMs) {
+      setPlays((count) => count + 1);
+      return;
+    }
     onNavigate({ v: videoId, t: atMs });
   };
   return { plays, select };

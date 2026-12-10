@@ -18,10 +18,14 @@ export type ViewerMapView =
 export function useViewerMap(slug: string) {
   // 送った合言葉。まだ送っていなければ undefined（合言葉なしで取る）
   const [sent, setSent] = useState<string | undefined>();
+  // 合言葉の答えを待っている間か。送ったときに立て、「もう一度試す」で下ろす。合言葉と関わりの無い失敗（FAILED など）から
+  // やり直す間は、合言葉の入力ではなく読み込み中を出すため（作業役の案（人の確認待ち、#89）。PR #267 の2回目の見直しの指摘7で直した）
+  const [asking, setAsking] = useState(false);
   const map = useQuery(mapQueryOptions(slug, sent ?? ""));
   const message = map.isError ? passphraseMessage(map.error) : undefined;
 
   const submit = (passphrase: string) => {
+    setAsking(true);
     // 同じ合言葉を送り直すときは、キーが同じなので読み直す
     if (passphrase === sent) {
       void map.refetch();
@@ -30,12 +34,13 @@ export function useViewerMap(slug: string) {
     setSent(passphrase);
   };
   const retry = () => {
+    setAsking(false);
     void map.refetch();
   };
 
   const view = ((): ViewerMapView => {
     // 合言葉の答えを待っている間（送った合言葉での初めての読み込み中か、間違えた後の読み直し中）も、合言葉の入力を出す
-    if (message !== undefined || (sent !== undefined && map.isPending)) {
+    if (message !== undefined || (asking && map.isPending)) {
       return { kind: "passphrase", message: map.isFetching ? "" : (message ?? ""), pending: map.isFetching };
     }
     if (map.isPending) {
