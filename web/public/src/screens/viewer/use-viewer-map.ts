@@ -19,7 +19,7 @@ export function useViewerMap(slug: string) {
   // 送った合言葉。まだ送っていなければ undefined（合言葉なしで取る）
   const [sent, setSent] = useState<string | undefined>();
   // 合言葉の答えを待っている間か。送ったときに立て、「もう一度試す」で下ろす。合言葉と関わりの無い失敗（FAILED など）から
-  // やり直す間は、合言葉の入力ではなく読み込み中を出すため（作業役の案（人の確認待ち、#89）。PR #267 の2回目の見直しの指摘7で直した）
+  // やり直す間は、合言葉の入力ではなく読み込み中を出すため（人が決めた（2026-12-10、PR #267 の質問で答えた）。PR #267 の2回目の見直しの指摘7で直した）
   const [asking, setAsking] = useState(false);
   const map = useQuery(mapQueryOptions(slug, sent ?? ""));
   const message = map.isError ? passphraseMessage(map.error) : undefined;
