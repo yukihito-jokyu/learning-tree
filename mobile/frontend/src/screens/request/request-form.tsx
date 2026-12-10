@@ -1,5 +1,4 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Button } from "@learning-tree/ui/components/button";
 import type {
   ProjectResponse,
   TemplateListResponse,
@@ -8,6 +7,7 @@ import type {
 import { RequestBanner } from "./request-banner";
 import { AgentSelect, KindChoice, ProjectSelect } from "./request-choices";
 import type { RequestKind } from "./request-fields";
+import { RequestSend } from "./request-send";
 import { RequestSent } from "./request-sent";
 import { DeriveFields, RootFields } from "./request-text-fields";
 import { TemplateChoices } from "./template-choices";
@@ -27,7 +27,8 @@ type RequestFormProps = {
 };
 
 // 頼む画面のフォーム。元の動画（題・解説する内容）と派生（動画・用語・時刻）を切り替え、テンプレートと作成の AI を選んで
-// 「PCに送る」。送った後は「PCに送りました」を示す（ui.md の「スマホアプリ 頼む」、デザインの PhoneRequest2.dc.html）
+// 「PCに送る」。送った後は「PCに送りました」を示す（ui.md の「スマホアプリ 頼む」、デザインの PhoneRequest2.dc.html）。
+// 作成キューを読めたら、送るボタンの上に「PCにつながっています」の枠を置く
 export function RequestForm({
   kind,
   projects,
@@ -42,7 +43,14 @@ export function RequestForm({
   const form = useRequestForm({ kind, project, parent, templates: choices });
 
   if (form.sent !== undefined) {
-    return <RequestSent title={form.sent.title} duplicate={form.sent.duplicate} onAgain={form.again} />;
+    return (
+      <RequestSent
+        title={form.sent.title}
+        duplicate={form.sent.duplicate}
+        requestId={form.sent.requestId}
+        onAgain={form.again}
+      />
+    );
   }
 
   return (
@@ -75,9 +83,7 @@ export function RequestForm({
         error={form.errors.agent}
         focusRef={form.refOf("agent")}
       />
-      <Button type="submit" pending={form.pending} disabled={choices.length === 0} className="w-full">
-        PCに送る
-      </Button>
+      <RequestSend pending={form.pending} disabled={choices.length === 0} />
     </form>
   );
 }

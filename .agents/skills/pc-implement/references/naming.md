@@ -751,3 +751,17 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の画面の `RequestScreen`・`RequestPanel`・`RequestForm`・`RequestBanner`・`KindChoice`・`ProjectSelect`・`AgentSelect`・`RootFields`・`DeriveFields`・`DeriveSource`・`TemplateChoices`・`RequestSent`・`RequestVideosScreen`・`VideoPickRows`・`DeriveLink`・`useRequestForm`・`useCreateRequestMutation`・`templateKeys`（`["template"]`）・`templateListQueryOptions`、住所の `/request`（`kind`・`projectId`・`videoId`）・`/request/videos`（`projectId`） | mobile の頼む画面、派生を頼む動画を選ぶ画面、動画の画面の「派生を頼む」 | 住所は 1.6 の形 |
 | mobile の画面の `RequestDraft`・`PendingRequest`・`SentRequest`（`duplicate`）・`useRequestDraft`・`updateRequestDraft`・`closeRequestSent`・`resetRequestDraft`（`request-draft.ts`） | 頼む画面の書きかけ（入れた値・送りかけの client_request_id・送った後の表示）を、画面の外に持つ置き場と、それを読む・変える・送った後の表示を閉じる・空に戻す関数 | 形は既にある `use<名前>`・`<集約><名前>` から作った（人が決めた（2026-12-10、PR #270 の質問で答えた）） |
 | mobile の画面の `pcAnswered`・`answeredCodes`（`request-errors.ts`）、`PendingRequest` の `bodies` | PC が同じ組の前の依頼を探した後に返す断り（送りかけを作り直す誤り）かを見る関数とそのコードの一覧、その client_request_id で送った中身 | 形は既にある名前から作った（人が決めた（2026-12-10、PR #270 の質問で答えた）） |
+
+### 2.25 スマホで作成キューを見て操作する
+
+この節の名前は、印を付けた行のほかは人が決めた（2026-12-10、PR #276 の質問で答えた）。形は 1.3・1.7 と、2.22・2.24 の同じ種類の名前から作った。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| pc の `RetryRequestInput.DeviceID`・`RequestUsecase.checkRetryable` | pc の usecase の、スマホからのもう一度試すで作成の AI の接続を確かめる処理 | `CreateRequestInput.DeviceID` と同じ形 |
+| adapter/relay の `queueOperator`・`listQueue`・`cancelRequest`・`retryRequest`・`queueItem`・`canceledItem`・`retriedItem`・`readRequestID`・`fieldRequestID`・`startedAtLayout`・`Ops.Queue` | pc の、list_queue・cancel_request・retry_request の op の答え | 1.7 の振り分け（3つとも → `request`）。項目の名前は設計書の列のまま |
+| mobile の `PCClient`（`ListQueue`・`CancelRequest`・`RetryRequest`）・`ListQueueParams`・`ListQueueResult`・`RequestSummary`・`CancelRequestParams`・`CancelRequestResult`・`RetryRequestParams`・`RetryRequestResult`・`RequestUsecase`（`List`・`Cancel`・`Retry`）・`RequestOutput`・`RequestListOutput`・`CancelRequestInput`・`CancelRequestOutput`・`RetryRequestInput`・`RetryRequestOutput`・`sendWithDevice` | mobile の usecase の、作成キューの一覧・取り消し・もう一度試すと、つないだスマホで1回送る共通の処理 | mobile rules 3 の `<操作>Params`・`<操作>Result` の形 |
+| mobile の adapter/relay の `listQueueRequest`・`queueItem`・`requestIDPayload`、adapter/wails の `RequestService`（`List`・`Cancel`・`Retry`）・`RequestResponse`・`RequestListResponse`・`CancelRequestRequest`・`CancelRequestResponse`・`RetryRequestRequest`・`RetryRequestResponse` | mobile の、取り次ぎ役へ送る形と、画面から呼ぶ操作 | 4.2 の形 |
+| web/ui の `BottomSheet`（`bottom-sheet.tsx`） | 晴天の下から出る枠 | 部品の名前は晴天の rules 3.3 のまま |
+| mobile の画面の `QueueScreen`・`QueueList`・`QueueSheet`・`QueueTab`・`QueueRow`・`queueRows`・`formatElapsed`・`hasFailedRequest`・`nextQueuePlace`・`queuePlace`・`useQueueSheet`・`queueSearch`・`requestKeys`（`["request"]`）・`requestListQueryOptions`・`useCancelRequestMutation`・`useRetryRequestMutation`・`RequestSend`・`SentRequest.requestId`・`clock.ts`（`subscribeClock`・`getClock`・`subscribeNothing`）、住所の `/queue`（`requestId`） | mobile のキューの画面、下のタブの「キュー」、頼む画面の「PCにつながっています」の枠と送った後の番目 | `formatElapsed` と `clock.ts` は pc の画面と同じ名前。住所は 1.6 の形 |
+| web/ui の `BottomSheet` の `focusAfterClose`、mobile の画面の `QueueSheet` の `focusAfterClose`・`useQueueSheet` の返す `row`・`gone`・`GoneSheet` | 閉じるときに開く前の場所が無くなっていたらフォーカスを移す先と、一覧から消えても枠に出す最後に見えた行・消えたか・そのときの枠 | React の props の名前の形（人が決めた（2026-12-10、寝る前に推奨どおりと答えた）） |

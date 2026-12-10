@@ -28,7 +28,7 @@ describe("useRequestForm の client_request_id", () => {
     const [first, second] = createRequests;
     expect(first?.clientRequestId).toMatch(/^[0-9a-f-]{36}$/u);
     expect(second?.clientRequestId).toBe(first?.clientRequestId);
-    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false, requestId: "r1" });
     act(() => {
       result.current.again();
     });
@@ -60,7 +60,7 @@ describe("useRequestForm の client_request_id", () => {
     const [first, second, third] = createRequests;
     expect(second?.clientRequestId).toBe(first?.clientRequestId);
     expect(third?.clientRequestId).toBe(first?.clientRequestId);
-    expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: false });
+    expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: false, requestId: "r2" });
   });
 
   it("中身を直して送り直し、前の依頼が PC に入っていたら、直した中身はまだ送っていないと示し、入れた値は残す", async () => {
@@ -78,7 +78,7 @@ describe("useRequestForm の client_request_id", () => {
     await act(async () => {
       await result.current.submit();
     });
-    expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: true });
+    expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: true, requestId: "r1" });
     act(() => {
       result.current.again();
     });

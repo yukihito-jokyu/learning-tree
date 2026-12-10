@@ -614,7 +614,14 @@ func prepare(
 	relayClient := relay.NewClient(
 		&http.Client{},
 		devices,
-		relay.Ops{Devices: devices, Projects: projects, Videos: videos, Templates: templates, Requests: requests},
+		relay.Ops{
+			Devices:   devices,
+			Projects:  projects,
+			Videos:    videos,
+			Templates: templates,
+			Requests:  requests,
+			Queue:     requests,
+		},
 	)
 	deviceRelay.client.Store(relayClient)
 

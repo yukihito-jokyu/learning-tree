@@ -92,7 +92,11 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     patchDraft({
       pending: null,
       // 前の依頼が入っていても、送った中身がどれも今と同じなら、入ったのは今の中身なので、ふつうに送れたと示す
-      sent: { title, duplicate: created?.duplicate === true && sending.bodies.some((b) => b !== key) },
+      sent: {
+        title,
+        duplicate: created?.duplicate === true && sending.bodies.some((b) => b !== key),
+        requestId: created?.requestId ?? "",
+      },
     });
   };
 

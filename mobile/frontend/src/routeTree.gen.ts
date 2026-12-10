@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as QueueIndexRouteImport } from './routes/queue/index'
 import { Route as RequestIndexRouteImport } from './routes/request/index'
 import { Route as RequestVideosRouteImport } from './routes/request/videos'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
@@ -25,6 +26,11 @@ const IndexRoute = IndexRouteImport.update({
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueIndexRoute = QueueIndexRouteImport.update({
+  id: '/queue/',
+  path: '/queue/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RequestIndexRoute = RequestIndexRouteImport.update({
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/request/videos': typeof RequestVideosRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/queue/': typeof QueueIndexRoute
   '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
@@ -67,6 +74,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/request/videos': typeof RequestVideosRoute
   '/projects': typeof ProjectsIndexRoute
+  '/queue': typeof QueueIndexRoute
   '/request': typeof RequestIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
@@ -77,6 +85,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/request/videos': typeof RequestVideosRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/queue/': typeof QueueIndexRoute
   '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
@@ -88,6 +97,7 @@ export interface FileRouteTypes {
     | '/'
     | '/request/videos'
     | '/projects/'
+    | '/queue/'
     | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
@@ -97,6 +107,7 @@ export interface FileRouteTypes {
     | '/'
     | '/request/videos'
     | '/projects'
+    | '/queue'
     | '/request'
     | '/settings'
     | '/projects/$projectId'
@@ -106,6 +117,7 @@ export interface FileRouteTypes {
     | '/'
     | '/request/videos'
     | '/projects/'
+    | '/queue/'
     | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
@@ -116,6 +128,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   RequestVideosRoute: typeof RequestVideosRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
+  QueueIndexRoute: typeof QueueIndexRoute
   RequestIndexRoute: typeof RequestIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
@@ -136,6 +149,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects/'
       preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue/': {
+      id: '/queue/'
+      path: '/queue'
+      fullPath: '/queue/'
+      preLoaderRoute: typeof QueueIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/request/': {
@@ -180,6 +200,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   RequestVideosRoute: RequestVideosRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
+  QueueIndexRoute: QueueIndexRoute,
   RequestIndexRoute: RequestIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,

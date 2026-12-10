@@ -112,6 +112,25 @@ const messages: Record<string, ErrorText> = {
     title: "PCの設定の既定のモデルが使えません。",
     description: "PCの設定で選び直してください。",
   },
+  // ここから下はキューの画面（ui.md の「スマホアプリ キューと設定」）で PC が断ったときの文。題は PC の画面と同じ文。説明は、PC の画面の
+  // 「保存」の文を、スマホのキューの画面に合わせて直した（人が決めた（2026-12-10、PR #276 の質問で答えた））
+  REQUEST_NOT_FOUND: {
+    title: "依頼が見つかりませんでした。",
+    description: "作成キューの一覧から選び直してください。",
+  },
+  REQUEST_INVALID_REQUEST_ID: {
+    title: "依頼が見つかりませんでした。",
+    description: "作成キューの一覧から選び直してください。",
+  },
+  REVISION_CONFLICT: {
+    title: "別の画面で変わりました。",
+    description: "作成キューを読み直しました。確かめてから、もう一度お試しください。",
+  },
+  PARENT_DELETED: {
+    title: "切り出し元の動画が削除されています。",
+    description: "PCで削除した動画を元に戻してから、もう一度お試しください。",
+  },
+  SAVE_FAILED: { title: "保存できませんでした。", description: "もう一度お試しください。" },
   REQUEST_INVALID_CLIENT_REQUEST_ID: {
     title: "このアプリの版では、PCに依頼を送れません。",
     description: "アプリを新しい版にしてからお試しください。",

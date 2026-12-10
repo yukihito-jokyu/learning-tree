@@ -92,7 +92,19 @@ describe("useRequestForm の送った結果", () => {
         agent: "codex",
       }),
     ]);
-    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false, requestId: "r1" });
+  });
+
+  it("送った後の表示に、作成キューで何番目かを探すための依頼の ID を持つ", async () => {
+    answerCreate({ requestId: "r9", videoId: "v9", duplicate: false });
+    const { result } = renderForm(rootOptions);
+    act(() => {
+      result.current.changeTitle("固有値");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.sent?.requestId).toBe("r9");
   });
 
   it("派生は動画と用語と時刻（ミリ秒）を送り、AI が PC の既定なら agent を null にする", async () => {
@@ -115,7 +127,7 @@ describe("useRequestForm の送った結果", () => {
         agent: null,
       }),
     ]);
-    expect(result.current.sent).toEqual({ title: "io.Copy", duplicate: false });
+    expect(result.current.sent).toEqual({ title: "io.Copy", duplicate: false, requestId: "r1" });
   });
 });
 

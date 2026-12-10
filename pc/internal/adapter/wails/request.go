@@ -123,9 +123,9 @@ func (s *RequestService) Cancel(ctx context.Context, req CancelRequestRequest) (
 }
 
 // Retry は、失敗した依頼を待ちに戻し、待ちの最後に並べる（設計書の「失敗した依頼をもう一度試す」）。
-// 入力と usecase の入力は同じ項目なので、型の変換で渡す。
+// PC の画面からなので、スマホの ID は付けない。
 func (s *RequestService) Retry(ctx context.Context, req RetryRequestRequest) (*RetryRequestResponse, error) {
-	out, err := s.uc.Retry(ctx, usecase.RetryRequestInput(req))
+	out, err := s.uc.Retry(ctx, usecase.RetryRequestInput{RequestID: req.RequestID})
 	if err != nil {
 		return nil, toAppError(ctx, err, fallbackSaveFailed)
 	}

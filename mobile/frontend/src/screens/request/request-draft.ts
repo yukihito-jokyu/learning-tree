@@ -9,8 +9,9 @@ export type PendingRequest = { clientRequestId: string; bodies: string[] };
 
 // 送った後に示す依頼の題（元の動画は題、派生は用語。PC が仮の題にするのと同じ）と、前に送った依頼が入っていて、今の中身とは
 // 違ったか。違ったときは、直した中身はまだ送っていないと示し、前の依頼の題はこの画面では分からないので示さない
-// （人が決めた（2026-12-10、PR #270 の質問で答えた））
-export type SentRequest = { title: string; duplicate: boolean };
+// （人が決めた（2026-12-10、PR #270 の質問で答えた））。requestId は PC が返した依頼の ID で、作成キューの何番目に入ったかを
+// 探すのに使う（人が決めた（2026-12-10、PR #276 の質問で答えた））
+export type SentRequest = { title: string; duplicate: boolean; requestId: string };
 
 // 頼む画面の書きかけ。住所を移ると画面が外れるので画面の外に持ち、タブを移ったり動画を選び直したりして戻っても、入れた値・
 // 送りかけ・送った後の表示を残す。送った後の表示も残すのは、残さないと送った値のまま送り直せてしまうため。持つのはアプリを
