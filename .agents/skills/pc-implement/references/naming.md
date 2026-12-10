@@ -754,7 +754,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 ### 2.25 スマホで作成キューを見て操作する
 
-この節の名前は全て作業役の案（人の確認待ち、#79）。形は 1.3・1.7 と、2.22・2.24 の同じ種類の名前から作った。
+この節の名前は、印を付けた行のほかは人が決めた（2026-12-10、PR #276 の質問で答えた）。形は 1.3・1.7 と、2.22・2.24 の同じ種類の名前から作った。
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
@@ -764,3 +764,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の adapter/relay の `listQueueRequest`・`queueItem`・`requestIDPayload`、adapter/wails の `RequestService`（`List`・`Cancel`・`Retry`）・`RequestResponse`・`RequestListResponse`・`CancelRequestRequest`・`CancelRequestResponse`・`RetryRequestRequest`・`RetryRequestResponse` | mobile の、取り次ぎ役へ送る形と、画面から呼ぶ操作 | 4.2 の形 |
 | web/ui の `BottomSheet`（`bottom-sheet.tsx`） | 晴天の下から出る枠 | 部品の名前は晴天の rules 3.3 のまま |
 | mobile の画面の `QueueScreen`・`QueueList`・`QueueSheet`・`QueueTab`・`QueueRow`・`queueRows`・`formatElapsed`・`hasFailedRequest`・`nextQueuePlace`・`queuePlace`・`useQueueSheet`・`queueSearch`・`requestKeys`（`["request"]`）・`requestListQueryOptions`・`useCancelRequestMutation`・`useRetryRequestMutation`・`RequestSend`・`SentRequest.requestId`・`clock.ts`（`subscribeClock`・`getClock`・`subscribeNothing`）、住所の `/queue`（`requestId`） | mobile のキューの画面、下のタブの「キュー」、頼む画面の「PCにつながっています」の枠と送った後の番目 | `formatElapsed` と `clock.ts` は pc の画面と同じ名前。住所は 1.6 の形 |
+| web/ui の `BottomSheet` の `focusAfterClose`、mobile の画面の `QueueSheet` の `focusAfterClose`・`useQueueSheet` の返す `row` | 閉じるときに開く前の場所が無くなっていたらフォーカスを移す先と、押した後に読み直して行が消えても枠に出す行 | React の props の名前の形（作業役の案（人の確認待ち、#79）） |

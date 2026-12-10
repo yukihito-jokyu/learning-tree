@@ -24,7 +24,7 @@ const (
 )
 
 // queueItem は、list_queue の1件（設計書の op=queue の依頼の項目のうち、スマホのキューの画面に要るもの。
-// stage・started_at は作成中だけ、error_summary は失敗の要約が在るときだけ入れ、ほかは null。作業役の案（人の確認待ち、#79））。
+// stage・started_at は作成中だけ、error_summary は失敗の要約が在るときだけ入れ、ほかは null。人が決めた（2026-12-10、PR #276 の質問で答えた））。
 type queueItem struct {
 	ID            string  `json:"id"`
 	Kind          string  `json:"kind"`

@@ -23,7 +23,7 @@ const stateConflictText: ErrorText = {
 };
 
 // もう一度試すで、その依頼の作成の AI がつながっていなかったときの文。頼む画面の AGENT_OFFLINE は「選んだAI」の文なので、
-// キューの画面では依頼の AI と分かる文にする（作業役の案（人の確認待ち、#79））
+// キューの画面では依頼の AI と分かる文にする（人が決めた（2026-12-10、PR #276 の質問で答えた））
 const retryAgentOfflineText: ErrorText = {
   title: "この依頼のAIがPCでつながっていません。",
   description: "PCで作成のAIをつないでから、もう一度お試しください。",

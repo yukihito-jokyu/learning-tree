@@ -10,7 +10,7 @@ type StateView = {
   badge: BadgeKind;
 };
 
-// 出す状態と札（PC の作成キューの画面と同じ名前）。完了は出さない（ui.md の項目に無い。作業役の案（人の確認待ち、#79））
+// 出す状態と札（PC の作成キューの画面と同じ名前）。完了は出さない（ui.md の項目に無い。人が決めた（2026-12-10、PR #276 の質問で答えた））
 const stateViews: Record<string, StateView> = {
   running: { label: "作成中", badge: "warning" },
   canceling: { label: "取り消し中", badge: "default" },

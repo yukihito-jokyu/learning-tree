@@ -20,7 +20,7 @@ type listQueueResponse struct {
 }
 
 // queueItem は list_queue の1件。stage・started_at は作成中だけ、error_summary は失敗の要約が在るときだけ入り、ほかは null
-// （作業役の案（人の確認待ち、#79））。started_at は RFC 3339 で、読めなければ答え全体を読めないものとする。
+// （人が決めた（2026-12-10、PR #276 の質問で答えた））。started_at は RFC 3339 で、読めなければ答え全体を読めないものとする。
 type queueItem struct {
 	ID            string     `json:"id"`
 	Kind          string     `json:"kind"`

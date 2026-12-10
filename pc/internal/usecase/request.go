@@ -488,7 +488,7 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // 無いか削除済みなら ErrParentDeleted を返し、記録を変えない（断って待ちの依頼を残さないことは、人が決めた（2026-12-08、#215））。
 // スマホからのもう一度試す（DeviceID がある）は、依頼があることを確かめた後、状態より先に、その依頼の作成の AI とつながっているかを
 // 確かめ、つながっていなければ ErrAgentOffline を返す（設計書の「スマホの操作を取り次ぐ」の許可状態と検査順。依頼の AI は依頼を
-// 読まないと分からないので、依頼の有無だけは先に見る。AI を使わない依頼は確かめない。作業役の案（人の確認待ち、#79））。
+// 読まないと分からないので、依頼の有無だけは先に見る。AI を使わない依頼は確かめない。人が決めた（2026-12-10、PR #276 の質問で答えた））。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
 	if err != nil {

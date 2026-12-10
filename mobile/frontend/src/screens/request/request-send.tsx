@@ -6,7 +6,7 @@ import { nextQueuePlace } from "../queue/queue-rows";
 
 // 頼む画面の「PCにつながっています」の枠（デザインの「自宅のPCにつながっています」「送ると作成キューのN番目に入ります。」）。
 // 作成キューを読めたとき（PC が取り次ぎ役とつながっている）だけ出す。PC の名前は持たないので「自宅の」は付けない
-// （作業役の案（人の確認待ち、#79））。読めなければ出さない（PC がつながっていないときは、#77 のとおり送って PC_OFFLINE を示す）
+// （人が決めた（2026-12-10、PR #276 の質問で答えた））。読めなければ出さない（PC がつながっていないときは、#77 のとおり送って PC_OFFLINE を示す）
 function QueueNote() {
   const queue = useQuery(requestListQueryOptions());
   if (!queue.isSuccess) {
