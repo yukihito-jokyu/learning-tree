@@ -106,7 +106,7 @@ tasks:
     desc: テストを流す（共通の部品（web/ui）・PC とスマホの画面・取り次ぎ役・Go）
     deps: [test:go]
     cmds:
-      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/relay test
+      - pnpm --filter @learning-tree/ui --filter @learning-tree/pc-frontend --filter @learning-tree/mobile-frontend --filter @learning-tree/public --filter @learning-tree/relay test
 
   test:go:
     desc: Go のテスト（画面をビルドしてから）

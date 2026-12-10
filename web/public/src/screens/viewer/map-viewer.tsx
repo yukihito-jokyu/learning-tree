@@ -1,9 +1,9 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
 import { derivedVideos } from "@learning-tree/ui/lib/band-map-layout";
 import type { MapResponse } from "../../schemas/map";
 import { EmptyMap } from "./empty-map";
 import { layoutVideos } from "./layout-videos";
+import { usePlaySelection } from "./use-play-selection";
 import { VideoLists } from "./video-lists";
 import { ViewerHeader } from "./viewer-header";
 import { ViewerPlayer } from "./viewer-player";
@@ -18,11 +18,13 @@ type MapViewerProps = {
 // プロジェクトの名前、その下に再生の枠とつながる動画の一覧を並べ（狭い幅では縦に積む）、いちばん下に帯のマップを置く。
 // 再生する動画と時刻は住所の問い合わせ（v・t）に置き、無ければ最初の元の動画を始まりで止めて待つ。
 // マップで選んだ回数を画面の状態に持ち、同じ切り出し点をもう一度選んで住所が変わらないときも、その時刻から再生し直す。
-// デザインの検索・元の動画の選択・線だけと画面も表示・すべて開く／閉じるは、設計書の項目に無いので出さない（作業役の案（人の確認待ち、#89））
+// デザインの検索・元の動画の選択・線だけと画面も表示・すべて開く／閉じるは、設計書の項目に無いので出さない（人が決めた（2026-12-10、PR #267 の質問で答えた））
 export function MapViewer({ slug, map }: MapViewerProps) {
   const search = useSearch({ from: "/p/$slug/" });
   const navigate = useNavigate({ from: "/p/$slug/" });
-  const [plays, setPlays] = useState(0);
+  const { plays, select } = usePlaySelection((next) => {
+    void navigate({ search: next });
+  });
   const items = layoutVideos(map.videos);
   const current = items.find((video) => video.id === search.v) ?? items.find((video) => video.parentId === null);
 
@@ -50,15 +52,7 @@ export function MapViewer({ slug, map }: MapViewerProps) {
           parent={parent === undefined ? undefined : { video: parent.video, atMs: current.cutTimeMs ?? 0 }}
         />
       </div>
-      <ViewerBandMap
-        slug={slug}
-        items={items}
-        playingId={current.id}
-        onPlay={(videoId, atMs) => {
-          setPlays((count) => count + 1);
-          void navigate({ search: { v: videoId, t: atMs } });
-        }}
-      />
+      <ViewerBandMap slug={slug} items={items} playingId={current.id} onPlay={select} />
     </div>
   );
 }
