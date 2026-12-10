@@ -90,7 +90,6 @@ export function DeriveFields({ form, project, parent, parentLoading }: DeriveFie
             form.changeTime(event.target.value);
           }}
           {...invalidProps(form.errors.time, timeErrorId)}
-          inputMode="numeric"
           placeholder="05:10"
         />
       </div>
