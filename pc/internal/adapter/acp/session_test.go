@@ -133,21 +133,21 @@ func TestRunSession(t *testing.T) {
 			wantReason:  agentconnection.ReasonExited,
 		},
 		{
-			name:        "取り消し中に届いた許可の要求には、許す範囲でも取り消しで答える",
-			scenario:    "cancel_permission",
-			cancelAfter: 300 * time.Millisecond,
-			wantResult:  &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled)},
-			wantAnswers: []string{cancelledAnswer()},
-			wantKilled:  true,
-			wantReason:  agentconnection.ReasonExited,
+			name:           "取り消し中に届いた許可の要求には、許す範囲でも取り消しで答える",
+			scenario:       "cancel_permission",
+			cancelOnPrompt: true,
+			wantResult:     &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled)},
+			wantAnswers:    []string{cancelledAnswer()},
+			wantKilled:     true,
+			wantReason:     agentconnection.ReasonExited,
 		},
 		{
-			name:        "ctx を止めると session/cancel を送り、返らなければ待ってから、別のグループの命令ごと部品を止める",
-			scenario:    "hang",
-			cancelAfter: 500 * time.Millisecond,
-			wantResult:  &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled)},
-			wantKilled:  true,
-			wantReason:  agentconnection.ReasonExited,
+			name:           "ctx を止めると session/cancel を送り、返らなければ待ってから、別のグループの命令ごと部品を止める",
+			scenario:       "hang",
+			cancelOnPrompt: true,
+			wantResult:     &usecase.AgentResult{StopReason: string(sdk.StopReasonCancelled)},
+			wantKilled:     true,
+			wantReason:     agentconnection.ReasonExited,
 		},
 	}
 
@@ -287,11 +287,11 @@ func TestClient_Prompt_notConnected(t *testing.T) {
 type sessionCase struct {
 	name     string
 	scenario string
-	// cancelAfter が 0 でなければ、送ってからその時間で ctx を止める（終了の手順8）
-	cancelAfter time.Duration
-	wantResult  *usecase.AgentResult
-	wantFailure agentconnection.SessionFailure
-	wantResetAt time.Time
+	// cancelOnPrompt なら、台本の部品が指示文を受けたら ctx を止める（終了の手順8）
+	cancelOnPrompt bool
+	wantResult     *usecase.AgentResult
+	wantFailure    agentconnection.SessionFailure
+	wantResetAt    time.Time
 	// wantUpdates は、onUpdate に渡した「<種類> <文>」。<outside> は、出力先の外のフォルダの実体に置き換える
 	wantUpdates []string
 	// wantAnswers は、台本の部品が受けた許可の要求への答えに、順に含まれる文
@@ -307,11 +307,13 @@ func (tt sessionCase) run(t *testing.T, lc *liveConn, dir string) (*usecase.Agen
 
 	ctx := t.Context()
 
-	if tt.cancelAfter > 0 {
+	if tt.cancelOnPrompt {
 		var cancel context.CancelFunc
 
-		ctx, cancel = context.WithTimeout(ctx, tt.cancelAfter)
+		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
+
+		cancelOnPrompt(ctx, dir, cancel)
 	}
 
 	var updates []string
@@ -410,6 +412,25 @@ func (tt sessionCase) checkStopped(t *testing.T, reasons <-chan agentconnection.
 	}
 
 	waitGone(t, pid)
+}
+
+// promptedRecord は、台本の部品が session/prompt を受けたときに書く記録の名前。
+const promptedRecord = "prompted"
+
+// cancelOnPrompt は、台本の部品が session/prompt を受けたら（dir に promptedRecord ができたら）cancel を呼ぶ。
+// 送ってからの時間で止めると、混んでいるときに指示文を送り終える前に止めてしまうため（#275）。ctx が先に止まったら待つのをやめる。
+func cancelOnPrompt(ctx context.Context, dir string, cancel func()) {
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(filepath.Join(dir, promptedRecord)); err == nil {
+				cancel()
+
+				return
+			}
+
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
 }
 
 // startFakeAgent は、台本の部品を起こして初めのやり取りを済ませ、セッションを開ける接続と、終わった理由を返す。
@@ -695,8 +716,10 @@ func (a *fakeAgent) askNext() bool {
 	return true
 }
 
-// onPrompt は、session/prompt に台本どおりに答える。
+// onPrompt は、session/prompt に台本どおりに答える。受けたことを prompted に残す（cancelOnPrompt が待つ）。
 func (a *fakeAgent) onPrompt() {
+	a.record(promptedRecord, "")
+
 	switch a.scenario {
 	case "end":
 		a.chunk("台本を")

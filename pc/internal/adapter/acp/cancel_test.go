@@ -54,7 +54,7 @@ func TestRunSession_requestCancel(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 
-	time.AfterFunc(300*time.Millisecond, func() { cancel(usecase.ErrRequestCanceled) })
+	cancelOnPrompt(ctx, dir, func() { cancel(usecase.ErrRequestCanceled) })
 
 	start := time.Now()
 
@@ -165,8 +165,11 @@ func TestRunSession_shutdownWhileCanceling(t *testing.T) {
 
 	shutdown := make(chan struct{})
 
-	time.AfterFunc(300*time.Millisecond, func() { cancel(usecase.ErrRequestCanceled) })
-	time.AfterFunc(time.Second, func() { close(shutdown) })
+	// 取り消しを始めてから少し後に閉じる
+	cancelOnPrompt(ctx, dir, func() {
+		cancel(usecase.ErrRequestCanceled)
+		time.AfterFunc(700*time.Millisecond, func() { close(shutdown) })
+	})
 
 	start := time.Now()
 
