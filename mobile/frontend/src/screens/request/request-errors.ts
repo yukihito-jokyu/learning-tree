@@ -23,7 +23,7 @@ const requestTexts = new Map<string, ErrorText>([
     "RESULT_UNKNOWN",
     {
       title: "送れたか分かりません。",
-      description: "内容を変えずにもう一度送ると、PCに届いたかを確かめます。そのときは同じ依頼が2つ入りません。",
+      description: "もう一度送ると、PCに届いたかを確かめます。前の依頼が届いていれば、同じ依頼を2つ入れません。",
     },
   ],
   [
@@ -47,6 +47,14 @@ export type SplitRequestError = {
   // フォームの上の帯に出すなら、その文と、「設定を開く」を添えるか
   banner?: RequestBanner;
 };
+
+// PC の答えが来ていない誤り（送れたか分からない・取り次ぎ役が答えない・コードの無い誤り）。このときは、同じ client_request_id で
+// 送り直す（人が決めた（2026-12-10、PR #270 の質問で答えた））。取り次ぎ役が答えないときとコードの無い誤りも含めるのは、PC に届いたかが分からないため（作業役の案（人の確認待ち、#77））
+const unansweredCodes = new Set(["RESULT_UNKNOWN", "RELAY_UNAVAILABLE", ""]);
+
+export function unanswered(error: unknown): boolean {
+  return unansweredCodes.has(errorCode(error) ?? "");
+}
 
 // 送った結果の誤りを、欄の下に出すものと、フォームの上の帯に出すものに分ける
 export function splitRequestError(error: unknown): SplitRequestError {

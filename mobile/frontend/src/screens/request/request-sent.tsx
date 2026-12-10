@@ -15,7 +15,7 @@ export function RequestSent({ title, duplicate, onAgain }: RequestSentProps) {
         <h2 className="text-heading">PCに送りました</h2>
         <p className="text-body">
           {duplicate
-            ? `前に送った「${title}」がPCに入っていました。同じ依頼は2つ入れていません。`
+            ? "前に送った依頼がPCに入っていました。同じ依頼は2つ入れていません。"
             : `「${title}」をPCの作成キューに入れました。`}
         </p>
       </output>

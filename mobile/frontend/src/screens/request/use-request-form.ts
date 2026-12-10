@@ -5,11 +5,11 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 import { useCreateRequestMutation } from "../../queries/request";
-import { checkRequest, emptyValues, requestBody, requestErrors } from "./request-check";
+import { checkRequest, requestBody, requestErrors } from "./request-check";
 import type { AgentChoice, CheckTarget, DeriveParent, RequestBody, RequestValues } from "./request-check";
-import { updateRequestDraft, useRequestDraft } from "./request-draft";
+import { closeRequestSent, updateRequestDraft, useRequestDraft } from "./request-draft";
 import type { RequestDraft } from "./request-draft";
-import { splitRequestError } from "./request-errors";
+import { splitRequestError, unanswered } from "./request-errors";
 import { initialTemplateId, newClientRequestId } from "./request-fields";
 import type { RequestKind } from "./request-fields";
 import { cutTimeError, parseCutInput } from "./request-time";
@@ -65,14 +65,17 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     changed();
   };
 
-  // 答え（成功）が来るまでは、中身を変えても前と同じ client_request_id で送る。断りでは PC に入らないので、同じ値のままでよい
+  // 答えが来るまでは、中身を変えても前と同じ client_request_id で送る。PC が断ったら答えが来たので、次は作り直す
   const send = async (body: RequestBody, title: string) => {
-    const current = pending ?? { clientRequestId: newClientRequestId(), title };
+    const current = pending ?? { clientRequestId: newClientRequestId() };
     patchDraft({ pending: current });
     let created;
     try {
       created = await mutation.mutateAsync({ ...body, clientRequestId: current.clientRequestId });
     } catch (error_) {
+      if (!unanswered(error_)) {
+        patchDraft({ pending: null });
+      }
       const { field } = splitRequestError(error_);
       focusAfter(
         () => {
@@ -85,7 +88,7 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     setFailure(null);
     patchDraft({
       pending: null,
-      sent: created?.duplicate === true ? { title: current.title, duplicate: true } : { title, duplicate: false },
+      sent: { title, duplicate: created?.duplicate === true },
     });
   };
 
@@ -103,9 +106,9 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     await send(body, (kind === "root" ? values.title : values.term).trim());
   };
 
-  // 続けて頼む。プロジェクト・種類・テンプレート・AI は残し、入れた文と時刻を空ける
+  // 続けて頼む。プロジェクト・種類・テンプレート・AI は残し、入れた文と時刻を空ける（前の依頼が入っていたときは残す。closeRequestSent）
   const again = () => {
-    patchDraft({ sent: undefined, values: emptyValues });
+    closeRequestSent();
     setChecked(false);
   };
 

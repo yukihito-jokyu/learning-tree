@@ -133,7 +133,7 @@ describe("splitRequestError", () => {
       want: {
         banner: {
           title: "送れたか分かりません。",
-          description: "内容を変えずにもう一度送ると、PCに届いたかを確かめます。そのときは同じ依頼が2つ入りません。",
+          description: "もう一度送ると、PCに届いたかを確かめます。前の依頼が届いていれば、同じ依頼を2つ入れません。",
           settings: false,
         },
       },
