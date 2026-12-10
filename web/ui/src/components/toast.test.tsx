@@ -74,6 +74,28 @@ describe("Toast の見た目", () => {
     advance(unmountMs);
     expect(screen.queryByText("削除しました")).toBeNull();
   });
+
+  // #265。本文とボタンは1行の flex に並ぶので、ボタンが縮まず折れないことを、縮まない印と折り返さない印で確かめる
+  it.each([
+    { name: "本文が長くても「閉じる」は縮まず1行のまま", action: undefined },
+    {
+      name: "本文が長くても操作のボタンは縮まず1行のまま",
+      action: { label: "元に戻す", onClick: vi.fn<() => void>() },
+    },
+  ])("$name", ({ action }) => {
+    render(<Toast />);
+    act(() => {
+      showToast({
+        message: "「とても長い名前のプロジェクト」を削除しています。YouTube の動画を非公開にし終えたら消えます",
+        action,
+      });
+    });
+    advance(0);
+    const [button] = screen.getAllByRole("button");
+    for (const name of ["shrink-0", "whitespace-nowrap"]) {
+      expect(button?.classList).toContain(name);
+    }
+  });
 });
 
 describe("Toast の消えるまで", () => {
