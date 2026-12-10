@@ -15,6 +15,8 @@ export {
 };
 
 export type {
+    CancelRequestRequest,
+    CancelRequestResponse,
     CreateRequestRequest,
     CreateRequestResponse,
     DeviceResponse,
@@ -23,6 +25,10 @@ export type {
     PairDeviceRequest,
     ProjectListResponse,
     ProjectResponse,
+    RequestListResponse,
+    RequestResponse,
+    RetryRequestRequest,
+    RetryRequestResponse,
     TemplateListResponse,
     TemplateResponse,
     VideoListResponse,

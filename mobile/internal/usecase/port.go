@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
 )
@@ -44,6 +45,9 @@ type PCClient interface {
 	ListVideos(ctx context.Context, d *device.Device, p ListVideosParams) (*ListVideosResult, error)
 	ListTemplates(ctx context.Context, d *device.Device, p ListTemplatesParams) (*ListTemplatesResult, error)
 	CreateRequest(ctx context.Context, d *device.Device, p CreateRequestParams) (*CreateRequestResult, error)
+	ListQueue(ctx context.Context, d *device.Device, p ListQueueParams) (*ListQueueResult, error)
+	CancelRequest(ctx context.Context, d *device.Device, p CancelRequestParams) (*CancelRequestResult, error)
+	RetryRequest(ctx context.Context, d *device.Device, p RetryRequestParams) (*RetryRequestResult, error)
 }
 
 // ListProjectsParams は list_projects の入力。Cursor は前の答えの続きの位置で、空は始めから。
@@ -138,6 +142,50 @@ type CreateRequestResult struct {
 	RequestID string
 	VideoID   string
 	Duplicate bool
+}
+
+// ListQueueParams は list_queue の入力。
+type ListQueueParams struct {
+	Cursor string
+}
+
+// ListQueueResult は list_queue の答えの1回分。Items は PC の待ちの並びの順（取り消し済みは含まない）。
+type ListQueueResult struct {
+	Items      []RequestSummary
+	NextCursor string
+}
+
+// RequestSummary は作成キューの依頼の1件。Stage・StartedAt は作成中だけに入り、ほかは空とゼロの値。ErrorSummary は失敗の要約で、
+// 無ければ空。Kind・State・Stage は PC の値（root_create・running・voice など）のまま。
+type RequestSummary struct {
+	ID            string
+	Kind          string
+	State         string
+	Title         string
+	QueuePosition int64
+	Stage         string
+	StartedAt     time.Time
+	ErrorSummary  string
+}
+
+// CancelRequestParams は cancel_request の入力。
+type CancelRequestParams struct {
+	RequestID string
+}
+
+// CancelRequestResult は cancel_request の答え。State は取り消した後の状態（canceled か canceling）。
+type CancelRequestResult struct {
+	State string
+}
+
+// RetryRequestParams は retry_request の入力。
+type RetryRequestParams struct {
+	RequestID string
+}
+
+// RetryRequestResult は retry_request の答え。QueuePosition は待ちに戻した依頼の新しい並び（今の最大 + 1）。
+type RetryRequestResult struct {
+	QueuePosition int64
 }
 
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。

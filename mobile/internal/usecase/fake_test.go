@@ -71,9 +71,13 @@ type fakePCClient struct {
 	// templates は cursor ごとの list_templates の答え、created は create_request の答え
 	templates map[string]*ListTemplatesResult
 	created   *CreateRequestResult
-	err       error    // 設定すると全メソッドがこのエラーを返す
-	tokens    []string // 操作に付けたスマホの鍵を順に残す
-	sent      []string // 送った操作を「<op> <project_id> <cursor>」で順に残す
+	// queue は cursor ごとの list_queue の答え、canceled・retried は cancel_request・retry_request の答え
+	queue    map[string]*ListQueueResult
+	canceled *CancelRequestResult
+	retried  *RetryRequestResult
+	err      error    // 設定すると全メソッドがこのエラーを返す
+	tokens   []string // 操作に付けたスマホの鍵を順に残す
+	sent     []string // 送った操作を「<op> <project_id> <cursor>」で順に残す
 }
 
 func (c *fakePCClient) ListProjects(
@@ -135,4 +139,47 @@ func (c *fakePCClient) CreateRequest(
 	}
 
 	return c.created, nil
+}
+
+func (c *fakePCClient) ListQueue(_ context.Context, d *device.Device, p ListQueueParams) (*ListQueueResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "list_queue - "+p.Cursor)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.queue[p.Cursor], nil
+}
+
+// CancelRequest は、送った取り消しを「cancel_request <request_id>」で残す。
+func (c *fakePCClient) CancelRequest(
+	_ context.Context,
+	d *device.Device,
+	p CancelRequestParams,
+) (*CancelRequestResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "cancel_request "+p.RequestID)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.canceled, nil
+}
+
+// RetryRequest は、送ったもう一度試すを「retry_request <request_id>」で残す。
+func (c *fakePCClient) RetryRequest(
+	_ context.Context,
+	d *device.Device,
+	p RetryRequestParams,
+) (*RetryRequestResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "retry_request "+p.RequestID)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.retried, nil
 }

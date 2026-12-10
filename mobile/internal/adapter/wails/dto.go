@@ -163,3 +163,64 @@ func nullIfEmpty(s string) *string {
 
 	return &s
 }
+
+// RequestResponse は、キューの画面に返す作成キューの依頼の1件。kind・state・stage は PC の値のまま。stage と startedAt
+// （処理役が取り出した日時。UTC のミリ秒）は作成中だけ、errorSummary は失敗の要約が在るときだけ入れ、ほかは null。
+type RequestResponse struct {
+	ID            string  `json:"id"`
+	Kind          string  `json:"kind"`
+	State         string  `json:"state"`
+	Title         string  `json:"title"`
+	QueuePosition int64   `json:"queuePosition"`
+	Stage         *string `json:"stage"`
+	StartedAt     *int64  `json:"startedAt"`
+	ErrorSummary  *string `json:"errorSummary"`
+}
+
+// RequestListResponse は、キューの画面に返す PC の作成キューの依頼の一覧（PC の待ちの並びの順。取り消し済みは含まない）。
+type RequestListResponse struct {
+	Items []RequestResponse `json:"items"`
+}
+
+func newRequestListResponse(out *usecase.RequestListOutput) RequestListResponse {
+	res := RequestListResponse{Items: make([]RequestResponse, 0, len(out.Items))}
+	for _, r := range out.Items {
+		item := RequestResponse{
+			ID:            r.ID,
+			Kind:          r.Kind,
+			State:         r.State,
+			Title:         r.Title,
+			QueuePosition: r.QueuePosition,
+			Stage:         nullIfEmpty(r.Stage),
+			ErrorSummary:  nullIfEmpty(r.ErrorSummary),
+		}
+		if !r.StartedAt.IsZero() {
+			started := r.StartedAt.UnixMilli()
+			item.StartedAt = &started
+		}
+
+		res.Items = append(res.Items, item)
+	}
+
+	return res
+}
+
+// CancelRequestRequest は、キューの画面から取り消す依頼。
+type CancelRequestRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// CancelRequestResponse は、取り消した後の依頼の状態（canceled か canceling）。
+type CancelRequestResponse struct {
+	State string `json:"state"`
+}
+
+// RetryRequestRequest は、キューの画面からもう一度試す失敗した依頼。
+type RetryRequestRequest struct {
+	RequestID string `json:"requestId"`
+}
+
+// RetryRequestResponse は、待ちに戻した依頼の新しい待ちの並び（今の最大 + 1）。
+type RetryRequestResponse struct {
+	QueuePosition int64 `json:"queuePosition"`
+}

@@ -31,6 +31,27 @@ func forgetIfUnauthorized(ctx context.Context, store DeviceStore, err error) err
 	return err
 }
 
+// sendWithDevice は、つなぎ込みを保管から読み、send で PC へ1つの操作を送る。つないでいなければ device.ErrNotPaired を返し、
+// 送らない。鍵を断られたら保管から鍵を消す。what は誤りに付ける操作の名前。
+func sendWithDevice[R any](
+	ctx context.Context,
+	store DeviceStore,
+	what string,
+	send func(d *device.Device) (*R, error),
+) (*R, error) {
+	d, err := store.Load(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load device: %w", err)
+	}
+
+	res, err := send(d)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, forgetIfUnauthorized(ctx, store, err))
+	}
+
+	return res, nil
+}
+
 // listItem は、PC の一覧の1件。listID は、続きを読むときに重なりを除く ID。
 type listItem interface {
 	listID() string
@@ -39,6 +60,7 @@ type listItem interface {
 func (p ProjectSummary) listID() string  { return p.ID }
 func (v VideoSummary) listID() string    { return v.ID }
 func (t TemplateSummary) listID() string { return t.ID }
+func (r RequestSummary) listID() string  { return r.ID }
 
 // listPage は、PC の一覧の答えの1回分。page は、その回の項目と続きの位置（空なら終わり）を返す。
 type listPage[T listItem] interface {
@@ -48,6 +70,7 @@ type listPage[T listItem] interface {
 func (r *ListProjectsResult) page() ([]ProjectSummary, string)   { return r.Items, r.NextCursor }
 func (r *ListVideosResult) page() ([]VideoSummary, string)       { return r.Items, r.NextCursor }
 func (r *ListTemplatesResult) page() ([]TemplateSummary, string) { return r.Items, r.NextCursor }
+func (r *ListQueueResult) page() ([]RequestSummary, string)      { return r.Items, r.NextCursor }
 
 // listAll は、つなぎ込みを保管から読み、read で PC の一覧を続きまで全て読んで（readAllPages）、1件ずつ convert で返す形に
 // する。つないでいなければ device.ErrNotPaired を返し、送らない。鍵を断られたら保管から鍵を消す。what は誤りに付ける操作の名前。
