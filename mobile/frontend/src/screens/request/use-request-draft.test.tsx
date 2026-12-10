@@ -47,7 +47,7 @@ describe("useRequestForm の書きかけ", () => {
     });
     first.unmount();
     const { result } = renderForm(rootOptions);
-    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false, requestId: "r1" });
   });
 
   it("送った後の表示が無いときに閉じても（派生を頼む）、入れた値と送りかけは残る", async () => {
