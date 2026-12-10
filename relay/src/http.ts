@@ -7,6 +7,9 @@ const statusByCode = {
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
+  // スマホアプリの取り決めの版を受けない（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目）。Upgrade の見出しは付けない
+  // （RFC 9110 の 15.5.22 から外れる理由は同じ節。人が決めた（2026-12-10、PR #266 の質問で答えた））
+  APP_UPDATE_REQUIRED: 426,
   // より新しい revision がある（設計書「公開の情報を置く・消す」の stale）
   STALE: 409,
   // コードが無い・期限切れ・使用済み・無効（設計書「コードでスマホをつなぐ」の code_invalid）

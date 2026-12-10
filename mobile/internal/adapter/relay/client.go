@@ -18,12 +18,18 @@ const (
 	// maxResponseBytes は、読む答えの大きさの上限。窓口の1通の上限でいちばん大きい /api/op の 1MiB に合わせる。
 	maxResponseBytes = 1 << 20
 
-	codeInvalidInput  = "INVALID_INPUT"
-	codeCodeInvalid   = "CODE_INVALID"
-	codeDeviceLimit   = "DEVICE_LIMIT"
-	codeUnauthorized  = "UNAUTHORIZED"
-	codePCOffline     = "PC_OFFLINE"
-	codeResultUnknown = "RESULT_UNKNOWN"
+	// protocolHeader と protocolVersion は、全ての要求に付ける取り決めの版の見出しと、このアプリの版
+	// （設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。今は1）。
+	protocolHeader  = "LT-Protocol"
+	protocolVersion = "1"
+
+	codeInvalidInput      = "INVALID_INPUT"
+	codeCodeInvalid       = "CODE_INVALID"
+	codeDeviceLimit       = "DEVICE_LIMIT"
+	codeUnauthorized      = "UNAUTHORIZED"
+	codePCOffline         = "PC_OFFLINE"
+	codeResultUnknown     = "RESULT_UNKNOWN"
+	codeAppUpdateRequired = "APP_UPDATE_REQUIRED"
 )
 
 var (
@@ -86,6 +92,7 @@ func (c *Client) do(ctx context.Context, ep endpoint, token string, body, out an
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(protocolHeader, protocolVersion)
 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -141,6 +148,8 @@ func responseError(ep endpoint, status int, data []byte) error {
 		return usecase.ErrPCOffline
 	case status == http.StatusGatewayTimeout && e.Code == codeResultUnknown:
 		return usecase.ErrResultUnknown
+	case status == http.StatusUpgradeRequired && e.Code == codeAppUpdateRequired:
+		return usecase.ErrAppUpdateRequired
 	default:
 		return fmt.Errorf("status %d: code %q: %w", status, e.Code, usecase.ErrRelayUnavailable)
 	}

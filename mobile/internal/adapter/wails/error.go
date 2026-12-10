@@ -28,6 +28,7 @@ var errorMappings = []struct {
 	{err: device.ErrUnauthorized, code: "UNAUTHORIZED"},
 	{err: usecase.ErrPCOffline, code: "PC_OFFLINE"},
 	{err: usecase.ErrResultUnknown, code: "RESULT_UNKNOWN"},
+	{err: usecase.ErrAppUpdateRequired, code: "APP_UPDATE_REQUIRED"},
 }
 
 // AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。

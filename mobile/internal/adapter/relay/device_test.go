@@ -25,6 +25,7 @@ type receivedRequest struct {
 	method      string
 	path        string
 	contentType string
+	protocol    string
 	body        map[string]any
 }
 
@@ -63,6 +64,12 @@ func TestClient_Pair(t *testing.T) {
 			wantErr: device.ErrDeviceLimit,
 		},
 		{
+			name:    "426 APP_UPDATE_REQUIRED",
+			status:  http.StatusUpgradeRequired,
+			body:    `{"code":"APP_UPDATE_REQUIRED"}`,
+			wantErr: usecase.ErrAppUpdateRequired,
+		},
+		{
 			name:    "409 で表にないコードは答えないものとする",
 			status:  http.StatusConflict,
 			body:    `{"code":"OTHER"}`,
@@ -89,11 +96,12 @@ func TestClient_Pair(t *testing.T) {
 		},
 	}
 
-	// 取り次ぎ役は未知のキーを断るので、送るのは code と device_name の2つだけ
+	// 取り次ぎ役は未知のキーを断るので、送るのは code と device_name の2つだけ。取り決めの版は見出しで送る
 	wantRequest := receivedRequest{
 		method:      http.MethodPost,
 		path:        "/api/pair",
 		contentType: "application/json",
+		protocol:    "1",
 		body:        map[string]any{"code": "482913", "device_name": testDeviceName},
 	}
 
@@ -107,7 +115,7 @@ func TestClient_Pair(t *testing.T) {
 
 			req := <-received
 			if req.method != wantRequest.method || req.path != wantRequest.path ||
-				req.contentType != wantRequest.contentType ||
+				req.contentType != wantRequest.contentType || req.protocol != wantRequest.protocol ||
 				!maps.Equal(req.body, wantRequest.body) {
 				t.Errorf("request = %+v, want %+v", req, wantRequest)
 			}
@@ -178,7 +186,12 @@ func newRelayServer(t *testing.T, status int, body string) (*httptest.Server, <-
 
 	received := make(chan receivedRequest, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := receivedRequest{method: r.Method, path: r.URL.Path, contentType: r.Header.Get("Content-Type")}
+		got := receivedRequest{
+			method:      r.Method,
+			path:        r.URL.Path,
+			contentType: r.Header.Get("Content-Type"),
+			protocol:    r.Header.Get("LT-Protocol"),
+		}
 
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
