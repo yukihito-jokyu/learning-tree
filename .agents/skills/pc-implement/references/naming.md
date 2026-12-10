@@ -765,3 +765,15 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | web/ui の `BottomSheet`（`bottom-sheet.tsx`） | 晴天の下から出る枠 | 部品の名前は晴天の rules 3.3 のまま |
 | mobile の画面の `QueueScreen`・`QueueList`・`QueueSheet`・`QueueTab`・`QueueRow`・`queueRows`・`formatElapsed`・`hasFailedRequest`・`nextQueuePlace`・`queuePlace`・`useQueueSheet`・`queueSearch`・`requestKeys`（`["request"]`）・`requestListQueryOptions`・`useCancelRequestMutation`・`useRetryRequestMutation`・`RequestSend`・`SentRequest.requestId`・`clock.ts`（`subscribeClock`・`getClock`・`subscribeNothing`）、住所の `/queue`（`requestId`） | mobile のキューの画面、下のタブの「キュー」、頼む画面の「PCにつながっています」の枠と送った後の番目 | `formatElapsed` と `clock.ts` は pc の画面と同じ名前。住所は 1.6 の形 |
 | web/ui の `BottomSheet` の `focusAfterClose`、mobile の画面の `QueueSheet` の `focusAfterClose`・`useQueueSheet` の返す `row`・`gone`・`GoneSheet` | 閉じるときに開く前の場所が無くなっていたらフォーカスを移す先と、一覧から消えても枠に出す最後に見えた行・消えたか・そのときの枠 | React の props の名前の形（人が決めた（2026-12-10、寝る前に推奨どおりと答えた）） |
+
+### 2.26 スマホで動画の中身を手直しする
+
+この節の名前は、作業役の案（人の確認待ち、#80）。形は 1.3・1.7 と、2.24・2.25 の同じ種類の名前から作った。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| pc の `UpdateVideoInput.DeviceID`・`VideoUsecase.checkDefaultAgent`・`VideoRecords.Settings`・`VideoClients.Agents` | pc の usecase の、スマホからの保存で設定の既定の作成の AI の接続を確かめる処理 | 2.25 の `RetryRequestInput.DeviceID`・`checkRetryable` と同じ形 |
+| adapter/relay の `videoFixer`・`getFixContent`・`saveFix`・`readEdits`・`Ops.Fixes` | pc の、get_fix_content・save_fix の op の答え | 1.7 の振り分け（2つとも → `video`）。項目の名前は設計書の列のまま |
+| mobile の `PCClient`（`GetFixContent`・`SaveFix`）・`GetFixContentParams`・`GetFixContentResult`・`FixScene`・`FixElement`・`SaveFixParams`・`FixEdit`・`SaveFixResult`・`VideoUsecase`（`ListFixContent`・`Update`）・`ListFixContentVideoInput`・`VideoFixContentOutput`・`UpdateVideoInput`・`UpdateVideoOutput`・`RejectedError.CurrentState`・`CreateRequestParams`（`VideoID`・`Instruction`） | mobile の usecase の、手直しの中身を読む・保存する・指示での手直しを頼む | mobile rules 3 の `<操作>Params`・`<操作>Result` の形。usecase の名前は pc の同じ操作と同じ |
+| mobile の adapter/relay の `createInstructFixPayload`、adapter/wails の `VideoService`（`ListFixContent`・`Update`）・`ListFixContentVideoRequest`・`VideoFixContentResponse`・`VideoFixSceneResponse`・`VideoFixElementResponse`・`UpdateVideoRequest`・`VideoEditRequest`・`UpdateVideoResponse`・`AppError.currentState` | mobile の、取り次ぎ役へ送る形と、画面から呼ぶ操作 | 4.2 の形。画面の型は pc の adapter/wails の同じ型と同じ名前 |
+| mobile の画面の `VideoFixScreen`・`VideoFixBody`・`VideoFixScenes`・`InstructFixSection`・`FixLink`・`useVideoFix`・`useVideoInstructFix`・`fixScenes`・`fixEdits`・`fixBanner`・`fixAnswered`・`FixAction`・`video-fix-draft.ts`（`useVideoFixDraft`・`updateVideoFixDraft`）・`errorCurrentState`・`videoKeys.fix`・`videoFixContentQueryOptions`・`useUpdateVideoMutation`・`requestKeys.create`、住所の `/projects/$projectId/videos/$videoId/fix` | mobile の手直しの画面と、動画の画面の「手直しする」 | `useVideoFix`・`useVideoInstructFix`・`fixBanner` は pc の画面と同じ名前。住所は 1.6 の形 |

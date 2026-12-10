@@ -121,13 +121,13 @@ type ProjectSummary struct {
 pc rules 4 と同じ。違うところは次のとおり。
 
 - pc rules 3.6 の `usecase/errors.go`（`DescribeError`）は作らない。スマホは記録を持たず、返すコードは取り次ぎ役と PC が決めるため。代わりに `error.go` の `errorMappings` に、2 章の `device` のエラーと、5.3 の取り次ぎ役のエラーを並べる（下の形）
-- PC の境界が断った操作（HTTP 409 の `rejected`）は、`*relay.RejectedError` ではなく usecase の `*RejectedError`（5.3）で受け、`AppError{Code: e.Code}` として PC のコードをそのまま画面に返す。画面の `error-messages.ts` には、PC と同じコードに PC と同じ文を書く
+- PC の境界が断った操作（HTTP 409 の `rejected`）は、`*relay.RejectedError` ではなく usecase の `*RejectedError`（5.3）で受け、`AppError{Code: e.Code}` として PC のコードをそのまま画面に返す。画面の `error-messages.ts` には、PC と同じコードに PC と同じ文を書く。STATE_CONFLICT の detail の `current_state` は `AppError.CurrentState`（JSON は `currentState`）で画面へ渡し、画面は `errorCurrentState` で読む（作業役の案（人の確認待ち、#80））
 - スマホの中核から画面への知らせは、7.2 の `push_received` だけにする。PC の知らせ（`queue_changed` など）はスマホには届かない
 
 ```go
 func toAppError(ctx context.Context, err error) error {
 	if rejected, ok := errors.AsType[*usecase.RejectedError](err); ok {
-		return &AppError{Code: rejected.Code}
+		return &AppError{Code: rejected.Code, CurrentState: rejected.CurrentState}
 	}
 
 	for _, m := range errorMappings {
@@ -187,8 +187,9 @@ func toAppError(ctx context.Context, err error) error {
 ```go
 // RejectedError は PC の境界が操作を断ったことを表す。Code は PC の AppError のコード。
 type RejectedError struct {
-	Code   string
-	Detail string
+	Code         string
+	Detail       string
+	CurrentState string
 }
 
 func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
