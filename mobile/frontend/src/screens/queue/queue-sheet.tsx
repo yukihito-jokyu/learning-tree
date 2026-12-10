@@ -2,8 +2,10 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { BottomSheet } from "@learning-tree/ui/components/bottom-sheet";
 import { Button } from "@learning-tree/ui/components/button";
+import { useRef } from "react";
 import type { RefObject } from "react";
 import type { QueueRow } from "./queue-rows";
+import { GoneSheet } from "./gone-sheet";
 import { useQueueSheet } from "./use-queue-sheet";
 
 type QueueSheetProps = {
@@ -22,17 +24,28 @@ const focusNode = (node: HTMLButtonElement | null) => {
 // キューの画面で選んだ依頼の、下から出る枠（デザインの PhoneRequest2.dc.html のキューの sheet）。状態の札・題・補足、失敗の要約、
 // 「もう一度試す」「依頼を取り消す」「閉じる」を置き、取り消すは枠の中で確かめてから送る
 export function QueueSheet({ row: current, onClose, focusAfterClose }: QueueSheetProps) {
-  const sheet = useQueueSheet({ row: current, onClose });
+  // 閉じるのは1回だけ。「閉じる」を続けて押したときなどに、2回戻らないようにする
+  const closed = useRef(false);
+  const close = () => {
+    if (!closed.current) {
+      closed.current = true;
+      onClose();
+    }
+  };
+  const sheet = useQueueSheet({ row: current, onClose: close });
   const { row } = sheet;
   if (row === undefined) {
     return null;
+  }
+  if (sheet.gone) {
+    return <GoneSheet row={row} failure={sheet.failure} onClose={close} focusAfterClose={focusAfterClose} />;
   }
   return (
     <BottomSheet
       open
       title={row.title}
       badge={<Badge kind={row.status.kind}>{row.status.label}</Badge>}
-      onClose={onClose}
+      onClose={close}
       closeDisabled={sheet.pending}
       focusAfterClose={focusAfterClose}
     >
@@ -78,7 +91,7 @@ export function QueueSheet({ row: current, onClose, focusAfterClose }: QueueShee
               依頼を取り消す
             </Button>
           ) : null}
-          <Button variant="outline" disabled={sheet.pending} onClick={onClose} className="w-full">
+          <Button variant="outline" disabled={sheet.pending} onClick={close} className="w-full">
             閉じる
           </Button>
         </div>

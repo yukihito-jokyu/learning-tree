@@ -20,6 +20,8 @@ function settle(value: unknown): Promise<unknown> {
 
 // 次の答え。Error なら失敗として返す
 let answer: unknown = null;
+// 答えを待たせるときの、答えを返す関数（answerLater で置く）
+let later: ((value: unknown) => void) | null = null;
 // 送った依頼を、答える前に作成キューから外すか（PC で完了・取り消し済みになっていて、読み直すと一覧から消える形）
 let goneOnSend = false;
 
@@ -31,7 +33,12 @@ function sent(op: string, requestId: string, value: unknown): Promise<unknown> {
       1,
     );
   }
-  return settle(answer ?? value);
+  if (later === null) {
+    return settle(answer ?? value);
+  }
+  return new Promise((resolve) => {
+    later = resolve;
+  }).then(() => settle(answer ?? value));
 }
 
 export const fakeRequestService = {
@@ -49,7 +56,18 @@ export function answerNext(value: unknown, { gone = false }: { gone?: boolean } 
   goneOnSend = gone;
 }
 
+// 次の答えを、返す関数を呼ぶまで待たせる（送っている間の操作を試す）
+export function answerLater(): () => void {
+  later = () => {
+    // sent が待つ関数に置き換える
+  };
+  return () => {
+    later?.(null);
+  };
+}
+
 export function resetQueueFakes() {
+  later = null;
   sentOps.length = 0;
   shownToasts.length = 0;
   queueItems.length = 0;

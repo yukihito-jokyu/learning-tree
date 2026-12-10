@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "../../routeTree.gen";
-import { answerNext, appError, queueItems, resetQueueFakes, sentOps, shownToasts } from "./queue-fakes";
+import { answerLater, answerNext, appError, queueItems, resetQueueFakes, sentOps, shownToasts } from "./queue-fakes";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
   RequestService: (await import("./queue-fakes")).fakeRequestService,
@@ -64,8 +64,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderAt(url: string) {
-  const history = createMemoryHistory({ initialEntries: [url] });
+// urls の最後を今の住所にし、前のものを戻る先の履歴にする
+function renderAt(...urls: string[]) {
+  const history = createMemoryHistory({ initialEntries: urls, initialIndex: urls.length - 1 });
   const router = createRouter({ routeTree, history });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -73,7 +74,12 @@ function renderAt(url: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return router;
+  return Object.assign(router, { queryClient });
+}
+
+// 枠の中のボタンの名前
+function sheetButtons() {
+  return [...screen.getByRole("dialog").querySelectorAll("button")].map((b) => b.textContent);
 }
 
 async function openRow(title: string) {
@@ -83,17 +89,109 @@ async function openRow(title: string) {
 
 describe("キューの画面の下から出る枠", () => {
   it.each([
-    { code: "STATE_CONFLICT", want: "状態が変わりました。" },
-    { code: "REQUEST_NOT_FOUND", want: "依頼が見つかりませんでした。" },
-  ])("取り消しが $code で断られ、読み直すと行が消えていても、枠を残して断られたことを示す", async ({ code, want }) => {
-    answerNext(appError(code), { gone: true });
-    renderAt("/queue");
+    {
+      name: "取り消しが STATE_CONFLICT",
+      button: "依頼を取り消す",
+      code: "STATE_CONFLICT",
+      want: "状態が変わりました。",
+      op: "cancel w1",
+      row: "io.Copy",
+    },
+    {
+      name: "取り消しが REQUEST_NOT_FOUND",
+      button: "依頼を取り消す",
+      code: "REQUEST_NOT_FOUND",
+      want: "依頼が見つかりませんでした。",
+      op: "cancel w1",
+      row: "io.Copy",
+    },
+    {
+      name: "もう一度試すが REQUEST_NOT_FOUND",
+      button: "もう一度試す",
+      code: "REQUEST_NOT_FOUND",
+      want: "依頼が見つかりませんでした。",
+      op: "retry f1",
+      row: "第4回",
+    },
+  ])(
+    "$name で断られ、読み直すと行が消えていても、枠を残して帯と「閉じる」だけを示す",
+    async ({ button, code, want, op, row }) => {
+      answerNext(appError(code), { gone: true });
+      renderAt("/queue");
+      await openRow(row);
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      if (button === "依頼を取り消す") {
+        fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+      }
+      expect(await screen.findByText(want)).toBeTruthy();
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(sheetButtons()).toEqual(["閉じる"]);
+      expect(sentOps).toEqual([op]);
+    },
+  );
+
+  it("押す前に開いている依頼が一覧から消えたら、枠を残して無くなったことと「閉じる」だけを示し、閉じると戻る", async () => {
+    const router = renderAt("/queue");
+    await openRow("io.Copy");
+    queueItems.splice(0, 1);
+    await act(async () => {
+      await router.queryClient.invalidateQueries();
+    });
+    expect(await screen.findByText("この依頼は作成キューの一覧から無くなりました。")).toBeTruthy();
+    expect(sheetButtons()).toEqual(["閉じる"]);
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(router.state.location.search).toEqual({});
+    expect(router.history.canGoBack()).toBe(false);
+  });
+
+  it("住所から直に開いて戻る先が無ければ、「閉じる」で検索の値を外して置き換える", async () => {
+    const router = renderAt("/queue?requestId=w1");
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(router.state.location.search).toEqual({});
+    expect(router.history.canGoBack()).toBe(false);
+  });
+});
+
+describe("キューの画面の枠の閉じ方", () => {
+  it("送っている間に戻ってから取り消せても、もう1回は戻らずキューの画面に残る", async () => {
+    const reply = answerLater();
+    const router = renderAt("/projects", "/queue");
     await openRow("io.Copy");
     fireEvent.click(screen.getByRole("button", { name: "依頼を取り消す" }));
     fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
-    expect(await screen.findByText(want)).toBeTruthy();
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(sentOps).toEqual(["cancel w1"]);
+    act(() => {
+      router.history.back();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await act(async () => {
+      reply();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(shownToasts).toEqual(["「io.Copy」の依頼を取り消しました"]);
+    });
+    expect(router.state.location.pathname).toBe("/queue");
+  });
+
+  it("「閉じる」を2回続けて押しても、1回だけ戻る", async () => {
+    const router = renderAt("/projects", "/queue");
+    await openRow("io.Copy");
+    const closeButton = screen.getByRole("button", { name: "閉じる" });
+    fireEvent.click(closeButton);
+    fireEvent.click(closeButton);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(router.state.location.pathname).toBe("/queue");
   });
 
   it("行を選ぶと履歴に積み、戻ると枠だけを閉じてキューの画面に残る", async () => {

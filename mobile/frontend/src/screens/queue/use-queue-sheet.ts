@@ -45,11 +45,14 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
   // 取り消しの確かめを出しているか（デザインの枠の中の「この依頼を取り消しますか。」）
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<ErrorText | null>(null);
-  // 取り消す・もう一度試すを押したときの行。送った後の読み直しで行が消えても（PC で完了・取り消し済みになっていた、
-  // 依頼が無くなっていた）、枠を残して断られたことを帯で示すために持つ。押していなければ、行が消えると枠を出さない
-  // （作業役の案（人の確認待ち、#79））
-  const [held, setHeld] = useState<QueueRow>();
-  const shown = row ?? held;
+  // 最後に見えた行。読み直して一覧から消えても（PC で完了・取り消し済みになった、依頼が無くなった）、枠を残して
+  // 無くなったこと・断られたことを帯で示すために持つ。描画の中で、今の行が変わったときだけ置き直す（useEffect を使わない）
+  // （枠を残して帯で示すことは人が決めた（2026-12-10、PR #276 の質問で答えた））
+  const [last, setLast] = useState(row);
+  if (row !== undefined && JSON.stringify(row) !== JSON.stringify(last)) {
+    setLast(row);
+  }
+  const shown = row ?? last;
   const cancelMutation = useCancelRequestMutation();
   const retryMutation = useRetryRequestMutation();
 
@@ -57,7 +60,6 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
     if (shown === undefined) {
       return;
     }
-    setHeld(shown);
     try {
       const out = await cancelMutation.mutateAsync({ requestId: shown.id });
       showToast({ message: canceledToast(out?.state ?? "", shown.title) });
@@ -72,7 +74,6 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
     if (shown === undefined) {
       return;
     }
-    setHeld(shown);
     setFailure(null);
     try {
       await retryMutation.mutateAsync({ requestId: shown.id });
@@ -83,8 +84,11 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
     }
   };
 
+  const pending = cancelMutation.isPending || retryMutation.isPending;
   return {
     row: shown,
+    // 開いている依頼が今の一覧に無いか。送っている間は、成功して消えた形と見分けられないので無いとしない
+    gone: row === undefined && shown !== undefined && !pending,
     confirming,
     confirmText: cancelText(shown?.state ?? ""),
     askCancel: () => {
@@ -96,7 +100,7 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
     },
     cancel,
     retry,
-    pending: cancelMutation.isPending || retryMutation.isPending,
+    pending,
     failure,
   };
 }

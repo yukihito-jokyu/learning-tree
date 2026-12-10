@@ -146,3 +146,38 @@ describe("useQueueSheet のもう一度試す", () => {
     expect(result.current.failure).toBeNull();
   });
 });
+
+// 行を後から替えられる形でフックを回す。initial を省くと、まだ一度も見えていない行にする
+function renderWithRow(initial?: QueueRow) {
+  return renderHook(({ row }: { row: QueueRow | undefined }) => useQueueSheet({ row, onClose: vi.fn<() => void>() }), {
+    wrapper: queryWrapper(),
+    initialProps: { row: initial },
+  });
+}
+
+describe("useQueueSheet の、一覧から消えた行", () => {
+  it("一度も見えていない行は返さない", () => {
+    const { result } = renderWithRow();
+    expect(result.current.row).toBeUndefined();
+  });
+
+  it("見えていた行が一覧から消えたら、最後に見えた行を返し、消えたことを示す", () => {
+    const { result, rerender } = renderWithRow(failedRow);
+    expect(result.current.gone).toBe(false);
+    rerender({ row: undefined });
+    expect(result.current.row?.title).toBe("ACPのセッション");
+    expect(result.current.gone).toBe(true);
+  });
+
+  it("押した後に断られて行が消えても、押した時の行と断られた文を返し、消えたことを示す", async () => {
+    answerNext(appError("REQUEST_NOT_FOUND"));
+    const { result, rerender } = renderWithRow(failedRow);
+    await act(async () => {
+      await result.current.retry();
+    });
+    rerender({ row: undefined });
+    expect(result.current.row?.id).toBe("f1");
+    expect(result.current.gone).toBe(true);
+    expect(result.current.failure?.title).toBe("依頼が見つかりませんでした。");
+  });
+});
