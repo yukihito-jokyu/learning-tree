@@ -54,18 +54,20 @@ func TestRunSession_requestCancel(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 
-	cancelOnPrompt(ctx, dir, func() { cancel(usecase.ErrRequestCanceled) })
-
-	start := time.Now()
+	canceled := cancelOnPrompt(ctx, dir, func() { cancel(usecase.ErrRequestCanceled) })
 
 	got, err := runSession(ctx, lc, usecase.AgentPrompt{
 		Agent: agentconnection.AgentClaudeCode, Cwd: dir, Text: "行列を3分で",
 	}, func(usecase.AgentUpdate) {})
+
+	// 待ち時間は、取り消した時から測る
+	canceledAt := canceledAfterPrompt(t, dir, canceled)
+
 	if err != nil {
 		t.Fatalf("runSession() error = %v", err)
 	}
 
-	if elapsed := time.Since(start); elapsed < requestCancelWait {
+	if elapsed := time.Since(canceledAt); elapsed < requestCancelWait {
 		t.Errorf("返るまで %v, want 取り消しの待ち時間 %v 以上", elapsed, requestCancelWait)
 	}
 
@@ -166,19 +168,22 @@ func TestRunSession_shutdownWhileCanceling(t *testing.T) {
 	shutdown := make(chan struct{})
 
 	// 取り消しを始めてから少し後に閉じる
-	cancelOnPrompt(ctx, dir, func() {
+	canceled := cancelOnPrompt(ctx, dir, func() {
 		cancel(usecase.ErrRequestCanceled)
 		time.AfterFunc(700*time.Millisecond, func() { close(shutdown) })
 	})
 
-	start := time.Now()
-
 	in := usecase.AgentPrompt{Agent: agentconnection.AgentClaudeCode, Cwd: dir, Text: "行列を3分で", Shutdown: shutdown}
-	if _, err := runSession(ctx, lc, in, func(usecase.AgentUpdate) {}); err != nil {
+	_, err := runSession(ctx, lc, in, func(usecase.AgentUpdate) {})
+
+	// 待ち時間は、取り消しを始めた時から測る
+	canceledAt := canceledAfterPrompt(t, dir, canceled)
+
+	if err != nil {
 		t.Fatalf("runSession() error = %v", err)
 	}
 
-	if elapsed := time.Since(start); elapsed < cancelWait || elapsed >= requestCancelWait {
+	if elapsed := time.Since(canceledAt); elapsed < cancelWait || elapsed >= requestCancelWait {
 		t.Errorf("返るまで %v, want 終了の待ち時間 %v 以上、取り消しの %v 未満", elapsed, cancelWait, requestCancelWait)
 	}
 
