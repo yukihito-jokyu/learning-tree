@@ -26,8 +26,8 @@ function VideoRow({ slug, video }: { slug: string; video: MapVideo }) {
 }
 
 // 再生している動画のつながり（デザインの WebViewer の「この動画から切り出した派生」と WebPhone の「同じ元から切り出した動画」）。
-// 設計書の項目の「派生と、同じ親から切り出したほかの派生（切り出し点の時刻の順）の一覧」で、PC の幅でも同じに出す
-// （作業役の案（人の確認待ち、#89））
+// 設計書の項目の「派生と、同じ親から切り出したほかの派生（切り出し点の時刻の順）の一覧」で、PC の幅でも同じに出し、
+// 派生を見ているときは「元の動画に戻る」を置く（人が決めた（2026-12-10、PR #267 の見直しの指摘7で答えた））
 export function VideoLists({ slug, derived, siblings, parent }: VideoListsProps) {
   return (
     <aside aria-label="つながる動画" className="flex flex-col gap-5">

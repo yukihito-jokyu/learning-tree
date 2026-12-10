@@ -20,7 +20,7 @@ function imageSrc(slug: string, hash: string | null): string | null {
 
 // 見るだけの帯のマップ（設計書の項目「マップ」と操作「切り出し点を選ぶとその時刻から再生する」）。共通の部品の BandMap に、
 // 「…」・枝の開き閉じ・見た範囲を持たない帯を渡す（見るだけで、端末に何も残さないため）。
-// 狭い幅でも同じマップを枠の中で横に送って見せる（作業役の案（人の確認待ち、#89））
+// 狭い幅でも同じマップを枠の中で横に送って見せる（人が決めた（2026-12-10、PR #267 の質問で答えた））
 export function ViewerBandMap({ slug, items, playingId, onPlay }: ViewerBandMapProps) {
   const lanes: BandMapLane[] = layoutBandRows(items).map((row) => {
     const { video } = row.video;

@@ -8,7 +8,7 @@ const messages: Record<string, ErrorText> = {
     title: "公開中のプロジェクトを読み込めませんでした。",
     description: "しばらくしてからもう一度お試しください。",
   },
-  // 設計書「マップの情報を取る」の NOT_FOUND（公開していない・やめた）。文は作業役の案（人の確認待ち、#89）
+  // 設計書「マップの情報を取る」の NOT_FOUND（公開していない・やめた）。文は人が決めた（2026-12-10、PR #267 の質問で答えた）
   NOT_FOUND: {
     title: "このプロジェクトは公開されていません。",
     description: "公開をやめたか、住所が違います。公開中のプロジェクトから選び直してください。",
@@ -29,7 +29,7 @@ export function errorMessage(error: unknown): ErrorText {
 }
 
 // 合言葉の入力欄の下に出す文（設計書「公開ページ（トップ・合言葉・動画とマップ）」の保存結果）。WRONG_PASSPHRASE は設計書の文、
-// RATE_LIMITED と INVALID_INPUT は作業役の案（人の確認待ち、#89）。PASSPHRASE_REQUIRED は欄を出すだけで文を出さない
+// RATE_LIMITED と INVALID_INPUT は人が決めた（2026-12-10、PR #267 の質問で答えた）。PASSPHRASE_REQUIRED は欄を出すだけで文を出さない
 const passphraseMessages: Record<string, string> = {
   WRONG_PASSPHRASE: "合言葉が違います",
   RATE_LIMITED: "合言葉を5回間違えたため、しばらく見られません。15分ほどおいてから、もう一度お試しください。",
