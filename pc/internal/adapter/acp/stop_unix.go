@@ -30,7 +30,7 @@ func stopGroup(cmd *exec.Cmd) error {
 
 	// 残ったものが無いときは ESRCH になる。止めるものが無いだけなので、誤りにしない。
 	// macOS では、ctx で止めたグループに、止まって引き取られる前のものしか残っていないと EPERM になる（#275 の試しで50回に5回）。
-	// これも止めるものが無いだけなので、誤りにしない
+	// これも止めるものが無いだけなので、どの unix でも誤りにしない（人が決めた（2026-12-10、PR #277 の質問で答えた））
 	err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
 		return fmt.Errorf("kill group %d: %w", cmd.Process.Pid, err)
