@@ -67,6 +67,7 @@ func TestClient_OpListQueue(t *testing.T) {
 			ID: "r1", Kind: "derive_create", State: "running", Title: "io.Copy", QueuePosition: 1,
 			Stage: "voice", StartedAt: started, LastLine: "読み上げています", Agent: "codex",
 		},
+		{ID: "d1", Kind: "root_create", State: "done", Title: "第3回", QueuePosition: 2},
 		{ID: "r2", Kind: "root_create", State: "waiting", Title: "第4回", QueuePosition: 2},
 		{ID: "r3", Kind: "export", State: "failed", Title: "", QueuePosition: 3, ErrorSummary: "書き出せませんでした"},
 	}
@@ -77,7 +78,7 @@ func TestClient_OpListQueue(t *testing.T) {
 		want    string
 	}{
 		{
-			name:    "作成キューの依頼を待ちの並びの順で返す",
+			name:    "作成キューの依頼を待ちの並びの順で返し、完了は除く",
 			payload: `{}`,
 			want: success(`{"items":[` +
 				`{"id":"r1","kind":"derive_create","state":"running","title":"io.Copy","queue_position":1,` +
@@ -89,7 +90,7 @@ func TestClient_OpListQueue(t *testing.T) {
 				`],"next_cursor":null}`),
 		},
 		{
-			name:    "cursor から続きを返す",
+			name:    "cursor から続きを返す（完了を除いた並びで数える）",
 			payload: `{"cursor":"2"}`,
 			want: success(`{"items":[` +
 				`{"id":"r3","kind":"export","state":"failed","title":"","queue_position":3,` +

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/usecase"
 )
 
@@ -45,7 +46,8 @@ type retriedItem struct {
 	QueuePosition int64 `json:"queue_position"`
 }
 
-// listQueue は、作成キューの依頼を、取り消し済みを除いて待ちの並びの順で返す（設計書の「記録を読み取る」の op=queue）。
+// listQueue は、作成キューの依頼を、取り消し済みと完了を除いて待ちの並びの順で返す（設計書の「記録を読み取る」の op=queue）。
+// スマホは完了を出さないので、PC の画面の一覧（完了を含む）から除いて送る（人が決めた（2026-12-10、PR #276 の質問で答えた））。
 // payload は cursor だけ。
 func listQueue(ctx context.Context, ops Ops, m opMessage) (any, error) {
 	fields, err := readPayload(m.Payload, "cursor")
@@ -65,6 +67,10 @@ func listQueue(ctx context.Context, ops Ops, m opMessage) (any, error) {
 
 	items := make([]queueItem, 0, len(out.Items))
 	for _, r := range out.Items {
+		if r.State == string(request.StateDone) {
+			continue
+		}
+
 		items = append(items, newQueueItem(r))
 	}
 
