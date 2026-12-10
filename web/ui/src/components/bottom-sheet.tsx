@@ -14,7 +14,7 @@ type BottomSheetProps = {
   // 送っている間など。Esc でも閉じない
   closeDisabled?: boolean;
   // 閉じたときに、開く前の場所が無くなっていたら（取り消して消えた行など）フォーカスを移す先。web/ui の dialog.tsx の注記の
-  // 「行き先は使う側が決める」を、閉じた後に部品の中で行えるようにした（作業役の案（人の確認待ち、#79））
+  // 「行き先は使う側が決める」を、閉じた後に部品の中で行えるようにした（人が決めた（2026-12-10、寝る前に推奨どおりと答えた））
   focusAfterClose?: RefObject<HTMLElement | null>;
 };
 
