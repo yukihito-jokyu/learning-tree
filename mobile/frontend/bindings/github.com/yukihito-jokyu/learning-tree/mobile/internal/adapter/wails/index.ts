@@ -20,6 +20,7 @@ export type {
     CreateRequestRequest,
     CreateRequestResponse,
     DeviceResponse,
+    ListFixContentVideoRequest,
     ListTemplateRequest,
     ListVideoRequest,
     PairDeviceRequest,
@@ -31,6 +32,12 @@ export type {
     RetryRequestResponse,
     TemplateListResponse,
     TemplateResponse,
+    UpdateVideoRequest,
+    UpdateVideoResponse,
+    VideoEditRequest,
+    VideoFixContentResponse,
+    VideoFixElementResponse,
+    VideoFixSceneResponse,
     VideoListResponse,
     VideoResponse
 } from "./models.js";

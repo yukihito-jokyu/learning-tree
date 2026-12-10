@@ -92,6 +92,7 @@ pc rules 3 と同じ。違うところは次のとおり。
 - 鍵は usecase が `DeviceStore.Load` で取り、`PCClient` のメソッドの第2引数（`*device.Device`）で渡す。画面には渡さない
 - `PCClient` のメソッドが `device.ErrUnauthorized` を返したら、`DeviceStore.Delete` を呼んでからそのエラーを返す
 - 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、画面が UUID（v4）を作り、サービスと usecase は受け取ったまま送る。答えが分からなかった（RESULT_UNKNOWN）ときの送り直しで同じ値を送り、PC に同じ依頼を返させるため（usecase で毎回作ると、送り直しが別の依頼になる）。画面は、答え（成功か断り）が来るまで、中身を変えても同じ値で送り直し、答えが来たら作り直す。送りかけの値は、画面を離れても消えないよう画面の外に持つ（人が決めた（2026-12-10、PR #270 の質問で答えた））。画面の外に持つのはアプリを開いているあいだだけで、閉じた後の送り直しは別の依頼になりうる（人が決めた（2026-12-10、PR #270 の質問で答えた））
+  - `save_fix` は例外で、PC は `client_request_id` を記録せず、内容の版（`expected_content_revision`）で二重の保存を防ぐ。送り直しは、前の保存で版が進んでいれば REVISION_CONFLICT で断られ、画面は中身を読み直す。値は上と同じ形で送る（人が決めた（2026-12-11、PR #278 の質問で答えた））
 
 ```go
 // PCClient は取り次ぎ役を通して PC の中核に操作を送る。
@@ -121,13 +122,13 @@ type ProjectSummary struct {
 pc rules 4 と同じ。違うところは次のとおり。
 
 - pc rules 3.6 の `usecase/errors.go`（`DescribeError`）は作らない。スマホは記録を持たず、返すコードは取り次ぎ役と PC が決めるため。代わりに `error.go` の `errorMappings` に、2 章の `device` のエラーと、5.3 の取り次ぎ役のエラーを並べる（下の形）
-- PC の境界が断った操作（HTTP 409 の `rejected`）は、`*relay.RejectedError` ではなく usecase の `*RejectedError`（5.3）で受け、`AppError{Code: e.Code}` として PC のコードをそのまま画面に返す。画面の `error-messages.ts` には、PC と同じコードに PC と同じ文を書く
+- PC の境界が断った操作（HTTP 409 の `rejected`）は、`*relay.RejectedError` ではなく usecase の `*RejectedError`（5.3）で受け、`AppError{Code: e.Code}` として PC のコードをそのまま画面に返す。画面の `error-messages.ts` には、PC と同じコードに PC と同じ文を書く。STATE_CONFLICT の detail の `current_state` は `AppError.CurrentState`（JSON は `currentState`）で画面へ渡し、画面は `errorCurrentState` で読む（人が決めた（2026-12-11、PR #278 の質問で答えた））
 - スマホの中核から画面への知らせは、7.2 の `push_received` だけにする。PC の知らせ（`queue_changed` など）はスマホには届かない
 
 ```go
 func toAppError(ctx context.Context, err error) error {
 	if rejected, ok := errors.AsType[*usecase.RejectedError](err); ok {
-		return &AppError{Code: rejected.Code}
+		return &AppError{Code: rejected.Code, CurrentState: rejected.CurrentState}
 	}
 
 	for _, m := range errorMappings {
@@ -187,8 +188,9 @@ func toAppError(ctx context.Context, err error) error {
 ```go
 // RejectedError は PC の境界が操作を断ったことを表す。Code は PC の AppError のコード。
 type RejectedError struct {
-	Code   string
-	Detail string
+	Code         string
+	Detail       string
+	CurrentState string
 }
 
 func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }

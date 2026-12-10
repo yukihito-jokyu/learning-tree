@@ -167,6 +167,8 @@ type VideoRecords struct {
 	Exports   RequestEnqueueRepository
 	Branches  CollapsedBranchRepository
 	Fixes     VideoFixRepository
+	// Settings は、スマホからの手直しの保存で、判定に使う作成の AI（設定の既定）を読むのに使う。
+	Settings AppSettingRepository
 
 	YouTubeUploads YouTubeUploadRepository
 }
@@ -174,13 +176,15 @@ type VideoRecords struct {
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
 // Waker は書き出しの依頼を足した後に作成の処理役を起こすのに使う。
 // Images は画面の画像があるかを確かめて読むのに、ImageWaker は一覧で足りない画像を画面の画像の処理役に頼むのに使う。
-// Files は手直しで動画のファイルを読み書きするのに使う。
+// Files は手直しで動画のファイルを読み書きするのに使う。Agents は、スマホからの手直しの保存を、設定の既定の作成の AI と
+// つながっていなければ断るのに使う。
 type VideoClients struct {
 	Folders    FolderClient
 	Waker      QueueWaker
 	Images     ImageClient
 	ImageWaker ImageWaker
 	Files      VideoFileClient
+	Agents     AgentStateReader
 }
 
 // VideoUsecase は、動画の操作（マップの一覧、再生の枠で開く動画、題を変える、削除する、切り出し元を付け替える）。
@@ -194,6 +198,7 @@ type VideoUsecase struct {
 	exports   RequestEnqueueRepository
 	branches  CollapsedBranchRepository
 	fixes     VideoFixRepository
+	settings  AppSettingRepository
 	uploads   YouTubeUploadRepository
 	tx        TxManager
 	notifier  Notifier
@@ -203,6 +208,7 @@ type VideoUsecase struct {
 	// imageWaker は、一覧で足りない画面の画像を、画面の画像の処理役に頼む。
 	imageWaker ImageWaker
 	files      VideoFileClient
+	agents     AgentStateReader
 	now        func() time.Time
 	// fixing は、手直しの保存を1本ずつにする（ファイルを読んで書き戻す間に、別の保存が同じファイルを書かないように）。
 	fixing sync.Mutex
@@ -220,6 +226,7 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		exports:    records.Exports,
 		branches:   records.Branches,
 		fixes:      records.Fixes,
+		settings:   records.Settings,
 		uploads:    records.YouTubeUploads,
 		tx:         tx,
 		notifier:   notifier,
@@ -228,6 +235,7 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		images:     clients.Images,
 		imageWaker: clients.ImageWaker,
 		files:      clients.Files,
+		agents:     clients.Agents,
 		now:        time.Now,
 	}
 }

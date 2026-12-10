@@ -16,7 +16,8 @@ import { Route as RequestIndexRouteImport } from './routes/request/index'
 import { Route as RequestVideosRouteImport } from './routes/request/videos'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
-import { Route as ProjectsProjectIdVideosVideoIdRouteImport } from './routes/projects/$projectId/videos/$videoId'
+import { Route as ProjectsProjectIdVideosVideoIdIndexRouteImport } from './routes/projects/$projectId/videos/$videoId/index'
+import { Route as ProjectsProjectIdVideosVideoIdFixRouteImport } from './routes/projects/$projectId/videos/$videoId/fix'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,10 +54,16 @@ const ProjectsProjectIdIndexRoute = ProjectsProjectIdIndexRouteImport.update({
   path: '/projects/$projectId/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProjectsProjectIdVideosVideoIdRoute =
-  ProjectsProjectIdVideosVideoIdRouteImport.update({
-    id: '/projects/$projectId/videos/$videoId',
-    path: '/projects/$projectId/videos/$videoId',
+const ProjectsProjectIdVideosVideoIdIndexRoute =
+  ProjectsProjectIdVideosVideoIdIndexRouteImport.update({
+    id: '/projects/$projectId/videos/$videoId/',
+    path: '/projects/$projectId/videos/$videoId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ProjectsProjectIdVideosVideoIdFixRoute =
+  ProjectsProjectIdVideosVideoIdFixRouteImport.update({
+    id: '/projects/$projectId/videos/$videoId/fix',
+    path: '/projects/$projectId/videos/$videoId/fix',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -68,7 +75,8 @@ export interface FileRoutesByFullPath {
   '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
+  '/projects/$projectId/videos/$videoId/fix': typeof ProjectsProjectIdVideosVideoIdFixRoute
+  '/projects/$projectId/videos/$videoId/': typeof ProjectsProjectIdVideosVideoIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,7 +86,8 @@ export interface FileRoutesByTo {
   '/request': typeof RequestIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
+  '/projects/$projectId/videos/$videoId/fix': typeof ProjectsProjectIdVideosVideoIdFixRoute
+  '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,7 +98,8 @@ export interface FileRoutesById {
   '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
+  '/projects/$projectId/videos/$videoId/fix': typeof ProjectsProjectIdVideosVideoIdFixRoute
+  '/projects/$projectId/videos/$videoId/': typeof ProjectsProjectIdVideosVideoIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,7 +111,8 @@ export interface FileRouteTypes {
     | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
-    | '/projects/$projectId/videos/$videoId'
+    | '/projects/$projectId/videos/$videoId/fix'
+    | '/projects/$projectId/videos/$videoId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +122,7 @@ export interface FileRouteTypes {
     | '/request'
     | '/settings'
     | '/projects/$projectId'
+    | '/projects/$projectId/videos/$videoId/fix'
     | '/projects/$projectId/videos/$videoId'
   id:
     | '__root__'
@@ -121,7 +133,8 @@ export interface FileRouteTypes {
     | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
-    | '/projects/$projectId/videos/$videoId'
+    | '/projects/$projectId/videos/$videoId/fix'
+    | '/projects/$projectId/videos/$videoId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,7 +145,8 @@ export interface RootRouteChildren {
   RequestIndexRoute: typeof RequestIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
-  ProjectsProjectIdVideosVideoIdRoute: typeof ProjectsProjectIdVideosVideoIdRoute
+  ProjectsProjectIdVideosVideoIdFixRoute: typeof ProjectsProjectIdVideosVideoIdFixRoute
+  ProjectsProjectIdVideosVideoIdIndexRoute: typeof ProjectsProjectIdVideosVideoIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -186,11 +200,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/projects/$projectId/videos/$videoId': {
-      id: '/projects/$projectId/videos/$videoId'
+    '/projects/$projectId/videos/$videoId/': {
+      id: '/projects/$projectId/videos/$videoId/'
       path: '/projects/$projectId/videos/$videoId'
-      fullPath: '/projects/$projectId/videos/$videoId'
-      preLoaderRoute: typeof ProjectsProjectIdVideosVideoIdRouteImport
+      fullPath: '/projects/$projectId/videos/$videoId/'
+      preLoaderRoute: typeof ProjectsProjectIdVideosVideoIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/videos/$videoId/fix': {
+      id: '/projects/$projectId/videos/$videoId/fix'
+      path: '/projects/$projectId/videos/$videoId/fix'
+      fullPath: '/projects/$projectId/videos/$videoId/fix'
+      preLoaderRoute: typeof ProjectsProjectIdVideosVideoIdFixRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -204,7 +225,10 @@ const rootRouteChildren: RootRouteChildren = {
   RequestIndexRoute: RequestIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
-  ProjectsProjectIdVideosVideoIdRoute: ProjectsProjectIdVideosVideoIdRoute,
+  ProjectsProjectIdVideosVideoIdFixRoute:
+    ProjectsProjectIdVideosVideoIdFixRoute,
+  ProjectsProjectIdVideosVideoIdIndexRoute:
+    ProjectsProjectIdVideosVideoIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

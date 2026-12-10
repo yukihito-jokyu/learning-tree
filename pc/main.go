@@ -594,6 +594,8 @@ func prepare(
 			Exports:   requestRepo,
 			Branches:  collapsedBranchRepo,
 			Fixes:     videoRepo,
+			// スマホからの手直しの保存で、判定に使う既定の作成の AI を読む
+			Settings: settingRepo,
 
 			YouTubeUploads: youtubeUploadRepo,
 		},
@@ -601,7 +603,10 @@ func prepare(
 		notifier,
 		// 書き出しと声の作り直しを頼んだ後に処理役を起こす
 		// 一覧で画面の画像があるかを確かめ、足りなければ画像の処理役に頼む
-		usecase.VideoClients{Folders: folders, Waker: worker, Images: commands, ImageWaker: images, Files: folders},
+		// スマホからの手直しの保存は、既定の作成の AI とのつながりで断る
+		usecase.VideoClients{
+			Folders: folders, Waker: worker, Images: commands, ImageWaker: images, Files: folders, Agents: connections,
+		},
 	)
 
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
@@ -621,6 +626,7 @@ func prepare(
 			Templates: templates,
 			Requests:  requests,
 			Queue:     requests,
+			Fixes:     videos,
 		},
 	)
 	deviceRelay.client.Store(relayClient)

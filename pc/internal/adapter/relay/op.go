@@ -50,7 +50,7 @@ type videoLister interface {
 }
 
 // Ops は、スマホの操作（op）に答える usecase。画面と同じ usecase を、wails のサービスを通さずに呼ぶ（pc-implement の rules 6）。
-// #80 などの op は、ここに usecase を足し、opHandlers に行を足す。
+// ほかの op は、ここに usecase を足し、opHandlers に行を足す。
 type Ops struct {
 	Devices   deviceAuthorizer
 	Projects  projectLister
@@ -58,6 +58,7 @@ type Ops struct {
 	Templates templateLister
 	Requests  requestCreator
 	Queue     queueOperator
+	Fixes     videoFixer
 }
 
 // opMessage は、取り次ぎ役が渡すスマホの操作（設計書の op。id・device_id・op・payload・client_request_id）。
@@ -88,6 +89,9 @@ var opHandlers = map[string]opHandler{
 	"list_queue":     listQueue,
 	"cancel_request": cancelRequest,
 	"retry_request":  retryRequest,
+	// 手直しの op（#80）
+	"get_fix_content": getFixContent,
+	"save_fix":        saveFix,
 }
 
 // serveOp は、取り次ぎ役が渡したスマホの操作 raw に答え、同じ id の op_result を s で返す。読みを止めないよう、別の goroutine で呼ぶ

@@ -21,3 +21,18 @@ import * as $models from "./models.js";
 export function List(req: $models.ListVideoRequest): $CancellablePromise<$models.VideoListResponse | null> {
     return $Call.ByID(2977086201, req);
 }
+
+/**
+ * ListFixContent は、完了の動画の場面ごとの文字とナレーションの文と内容の版を返す（設計書の「スマホの操作を取り次ぐ」の
+ * get_fix_content）。
+ */
+export function ListFixContent(req: $models.ListFixContentVideoRequest): $CancellablePromise<$models.VideoFixContentResponse | null> {
+    return $Call.ByID(3812462281, req);
+}
+
+/**
+ * Update は、手直しの画面で直した文を保存する（設計書の「スマホの操作を取り次ぐ」の save_fix）。
+ */
+export function Update(req: $models.UpdateVideoRequest): $CancellablePromise<$models.UpdateVideoResponse | null> {
+    return $Call.ByID(1726112908, req);
+}

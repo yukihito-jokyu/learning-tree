@@ -139,6 +139,22 @@ const messages: Record<string, ErrorText> = {
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
 
+// 中核が返した AppError の今の状態（error.cause.currentState。PC が STATE_CONFLICT で断ったとき）を返す。無ければ undefined
+export function errorCurrentState(error: unknown): string | undefined {
+  if (
+    error instanceof Error &&
+    typeof error.cause === "object" &&
+    error.cause !== null &&
+    "currentState" in error.cause
+  ) {
+    const { currentState } = error.cause;
+    if (typeof currentState === "string") {
+      return currentState;
+    }
+  }
+  return undefined;
+}
+
 // 中核の AppError のコードを返す。コードが無ければ undefined
 export function errorCode(error: unknown): string | undefined {
   if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "code" in error.cause) {
