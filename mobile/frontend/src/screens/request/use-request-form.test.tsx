@@ -99,9 +99,9 @@ describe("useRequestForm の入力の検査", () => {
 });
 
 describe("useRequestForm の初めの選択", () => {
-  it("テンプレートはプロジェクトの既定、無ければ PC の既定を選ぶ", () => {
+  it("テンプレートはプロジェクトの既定、無ければ先頭を選ぶ", () => {
     expect(renderForm(rootOptions).result.current.templateId).toBe("r2");
-    expect(renderForm(deriveOptions).result.current.templateId).toBe("d2");
+    expect(renderForm(deriveOptions).result.current.templateId).toBe("d1");
   });
 
   it("作成の AI は PC の既定（null で送る）", () => {
@@ -146,7 +146,7 @@ describe("useRequestForm の送った結果", () => {
       expect.objectContaining({
         kind: "derive",
         projectId: "p1",
-        templateId: "d2",
+        templateId: "d1",
         parentVideoId: "v1",
         cutTimeMs: 310_000,
         term: "io.Copy",

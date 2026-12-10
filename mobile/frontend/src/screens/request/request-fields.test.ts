@@ -87,13 +87,13 @@ describe("initialTemplateId", () => {
       want: "d2",
     },
     {
-      name: "プロジェクトの既定が一覧に無ければ PC の既定",
+      name: "プロジェクトの既定が一覧に無ければ、ほかのプロジェクトの既定（isDefault）ではなく先頭",
       ids: [
         ["d1", false],
         ["d3", true],
       ],
       kind: "derive",
-      want: "d3",
+      want: "d1",
     },
     {
       name: "どちらも無ければ先頭",

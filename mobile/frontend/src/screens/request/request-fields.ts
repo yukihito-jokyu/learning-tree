@@ -7,14 +7,15 @@ import type {
 
 export type RequestKind = "root" | "derive";
 
-// テンプレートの初めの選択。プロジェクトの既定、無いか一覧に無ければ PC の既定（isDefault）、それも無ければ先頭
+// テンプレートの初めの選択。PC の頼むモーダル（pc/frontend の video-create-fields.ts の initialTemplateId）と同じく、
+// プロジェクトの既定、無いか一覧に無ければ先頭。isDefault は「どれかのプロジェクトの既定か」なので使わない
 export function initialTemplateId(
   templates: readonly TemplateResponse[],
   project: ProjectResponse | undefined,
   kind: RequestKind,
 ): string {
   const preferred = kind === "root" ? project?.defaultRootTemplateId : project?.defaultDeriveTemplateId;
-  const chosen = templates.find((t) => t.id === preferred) ?? templates.find((t) => t.isDefault) ?? templates.at(0);
+  const chosen = templates.find((t) => t.id === preferred) ?? templates.at(0);
   return chosen?.id ?? "";
 }
 
