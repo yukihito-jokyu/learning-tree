@@ -2053,4 +2053,4 @@ flowchart LR
 
 ### 確認方法
 
-[取り次ぎ役と公開ページを配備し、スマホアプリを入れてつないである](verification.md#C052) — 取り次ぎ役と公開ページを配備し、スマホアプリを入れてつないである。 / 公開の住所の/api/op（鍵なし）と、別の住所の/api/opと、公開の住所の/に送り、答えの見出しを見る。次に新しい版を配備し、前の版のスマホアプリで操作する。 / 鍵の無い/api/opは401のUNAUTHORIZED、別の住所はNOT_FOUNDになる。公開の住所の/はWorkerを通さずにindex.htmlを返し、Content-Security-PolicyとX-Robots-Tagが付き、Cache-ControlはCloudflareの既定である。新しい版の後も前の版のアプリで操作でき、スマホの鍵は残る。
+[取り次ぎ役と公開ページを配備し、スマホアプリを入れてつないである](verification.md#C052) — 取り次ぎ役と公開ページを配備し、スマホアプリを入れてつないである。 / 公開の住所の/api/op（鍵なし。見出しLT-Protocolに取り次ぎ役の今の版を付ける）と、別の住所の/api/opと、公開の住所の/に送り、答えの見出しを見る。次に新しい版を配備し、前の版のスマホアプリで操作する。 / 鍵の無い/api/opは401のUNAUTHORIZED、別の住所はNOT_FOUNDになる。公開の住所の/はWorkerを通さずにindex.htmlを返し、Content-Security-PolicyとX-Robots-Tagが付き、Cache-ControlはCloudflareの既定である。新しい版の後も前の版のアプリで操作でき、スマホの鍵は残る。
