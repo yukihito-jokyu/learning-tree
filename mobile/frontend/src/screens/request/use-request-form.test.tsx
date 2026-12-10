@@ -1,8 +1,7 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { answerCreate, appError, createRequests, queryWrapper, resetFakes } from "./request-fakes";
-import { useRequestForm } from "./use-request-form";
-import type { RequestFormOptions } from "./use-request-form";
+import { answerCreate, appError, createRequests, resetFakes } from "./request-fakes";
+import { deriveOptions, renderForm, rootOptions } from "./request-form-fixtures";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
   RequestService: (await import("./request-fakes")).fakeRequestService,
@@ -10,43 +9,6 @@ vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/intern
 
 beforeEach(resetFakes);
 afterEach(cleanup);
-
-const project = {
-  id: "p1",
-  name: "Go標準パッケージ",
-  description: "",
-  videoCount: 3,
-  making: false,
-  defaultRootTemplateId: "r2",
-  defaultDeriveTemplateId: null,
-};
-const template = (id: string, kind: string, isDefault = false) => ({
-  id,
-  kind,
-  name: id,
-  description: "",
-  lengthLabel: "",
-  isDefault,
-});
-const rootOptions: RequestFormOptions = {
-  kind: "root",
-  project,
-  parent: undefined,
-  templates: [template("r1", "root", true), template("r2", "root")],
-};
-const deriveOptions: RequestFormOptions = {
-  kind: "derive",
-  project,
-  parent: { id: "v1", title: "第3回 io", durationMs: 504_000 },
-  templates: [template("d1", "derive"), template("d2", "derive", true)],
-};
-
-function renderForm(options: RequestFormOptions) {
-  return renderHook((props: RequestFormOptions) => useRequestForm(props), {
-    wrapper: queryWrapper(),
-    initialProps: options,
-  });
-}
 
 describe("useRequestForm の入力の検査", () => {
   it("題が空なら送らずに題の欄の下に示す", async () => {
@@ -130,7 +92,7 @@ describe("useRequestForm の送った結果", () => {
         agent: "codex",
       }),
     ]);
-    expect(result.current.sent).toEqual({ title: "固有値" });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
   });
 
   it("派生は動画と用語と時刻（ミリ秒）を送り、AI が PC の既定なら agent を null にする", async () => {
@@ -153,7 +115,7 @@ describe("useRequestForm の送った結果", () => {
         agent: null,
       }),
     ]);
-    expect(result.current.sent).toEqual({ title: "io.Copy" });
+    expect(result.current.sent).toEqual({ title: "io.Copy", duplicate: false });
   });
 });
 
@@ -175,11 +137,15 @@ describe("useRequestForm の client_request_id", () => {
     const [first, second] = createRequests;
     expect(first?.clientRequestId).toMatch(/^[0-9a-f-]{36}$/u);
     expect(second?.clientRequestId).toBe(first?.clientRequestId);
-    expect(result.current.sent).toEqual({ title: "固有値" });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: true });
   });
 
-  it("中身を変えて送り直すと、別の client_request_id を送る", async () => {
-    answerCreate(appError("RESULT_UNKNOWN"), { requestId: "r2", videoId: "v2", duplicate: false });
+  it("送れたか分からない後は、中身を変えても答えが来るまで同じ client_request_id を送る", async () => {
+    answerCreate(appError("RESULT_UNKNOWN"), appError("RESULT_UNKNOWN"), {
+      requestId: "r2",
+      videoId: "v2",
+      duplicate: false,
+    });
     const { result } = renderForm(rootOptions);
     act(() => {
       result.current.changeTitle("固有値");
@@ -193,8 +159,31 @@ describe("useRequestForm の client_request_id", () => {
     await act(async () => {
       await result.current.submit();
     });
-    const [first, second] = createRequests;
-    expect(second?.clientRequestId).not.toBe(first?.clientRequestId);
+    await act(async () => {
+      await result.current.submit();
+    });
+    const [first, second, third] = createRequests;
+    expect(second?.clientRequestId).toBe(first?.clientRequestId);
+    expect(third?.clientRequestId).toBe(first?.clientRequestId);
+    expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: false });
+  });
+
+  it("前に送った依頼が PC に入っていたら（duplicate）、前の依頼の題で入っていたと示す", async () => {
+    answerCreate(appError("RESULT_UNKNOWN"), { requestId: "r1", videoId: "v1", duplicate: true });
+    const { result } = renderForm(rootOptions);
+    act(() => {
+      result.current.changeTitle("固有値");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    act(() => {
+      result.current.changeTitle("固有ベクトル");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: true });
   });
 
   it("続けて頼むと、送った後の表示を閉じて欄を空け、次は別の client_request_id を送る", async () => {

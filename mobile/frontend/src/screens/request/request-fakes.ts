@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import type { ReactNode } from "react";
+import { resetRequestDraft } from "./request-draft";
 import type { CreateRequestRequest } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 
 // 頼む画面のフックのテストで使う、手書きの差し替え。bindings の RequestService の代わりに置き、中核へ送った中身を残す。
@@ -26,6 +27,7 @@ export function answerCreate(...values: unknown[]) {
 }
 
 export function resetFakes() {
+  resetRequestDraft();
   createRequests.length = 0;
   answers = [];
 }

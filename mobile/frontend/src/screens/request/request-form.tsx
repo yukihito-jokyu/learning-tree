@@ -42,7 +42,7 @@ export function RequestForm({
   const form = useRequestForm({ kind, project, parent, templates: choices });
 
   if (form.sent !== undefined) {
-    return <RequestSent title={form.sent.title} onAgain={form.again} />;
+    return <RequestSent title={form.sent.title} duplicate={form.sent.duplicate} onAgain={form.again} />;
   }
 
   return (

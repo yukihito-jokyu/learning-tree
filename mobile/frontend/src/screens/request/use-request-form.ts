@@ -7,6 +7,8 @@ import type {
 import { useCreateRequestMutation } from "../../queries/request";
 import { checkRequest, emptyValues, requestBody, requestErrors } from "./request-check";
 import type { AgentChoice, CheckTarget, DeriveParent, RequestBody, RequestValues } from "./request-check";
+import { updateRequestDraft, useRequestDraft } from "./request-draft";
+import type { RequestDraft } from "./request-draft";
 import { splitRequestError } from "./request-errors";
 import { initialTemplateId, newClientRequestId } from "./request-fields";
 import type { RequestKind } from "./request-fields";
@@ -22,14 +24,6 @@ export type RequestFormOptions = {
   templates: readonly TemplateResponse[];
 };
 
-// 送った後に示す依頼の題（元の動画は題、派生は用語。PC が仮の題にするのと同じ）
-export type SentRequest = { title: string };
-
-// 送りかけている依頼。中身が同じあいだは同じ client_request_id で送り直す（答えが分からなかったときに、PC が同じ依頼を
-// 返して2つ入らないようにする。設計書の「作成キューに入れる依頼を作る」の再送）。中身を変えたら新しく作る（作業役の案
-// （人の確認待ち、#77））
-type Pending = { key: string; clientRequestId: string };
-
 // フォーカスを移す先。誤りの欄と、PC の断りを示す帯
 type FocusTarget = CheckTarget | "banner";
 
@@ -39,18 +33,20 @@ function focusAfter(update: () => void, target: HTMLElement | null | undefined) 
   target?.focus();
 }
 
+// 書きかけの一部を変える
+function patchDraft(patch: Partial<RequestDraft>) {
+  updateRequestDraft((current) => ({ ...current, ...patch }));
+}
+
 // 頼む画面のフォームの判断。欄の値と初めの選択、送る前の題・用語・時刻の検査、誤りを欄の下と帯に分けること、
-// client_request_id、フォーカスの行き先、送った後の表示を持つ（ui.md の「スマホアプリ 頼む」）
+// client_request_id、フォーカスの行き先、送った後の表示を持つ（ui.md の「スマホアプリ 頼む」）。入れた値・送りかけ・
+// 送った後の表示は、画面を離れても残るよう書きかけ（request-draft.ts）に持つ
 export function useRequestForm({ kind, project, parent, templates }: RequestFormOptions) {
-  const [values, setValues] = useState<RequestValues>(emptyValues);
-  // 選び直したテンプレート。選んでいないか、種類を変えて一覧に無くなったら、初めの選択に戻る
-  const [pickedTemplateId, setPickedTemplateId] = useState<string | null>(null);
-  const [agent, setAgent] = useState<AgentChoice>("");
+  // pickedTemplateId は選び直したテンプレート。選んでいないか、種類を変えて一覧に無くなったら、初めの選択に戻る
+  const { values, pickedTemplateId, agent, pending, sent } = useRequestDraft();
   // 送る前の検査をしたか。した後は、直すたびに欄の下の文を直す
   const [checked, setChecked] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [sent, setSent] = useState<SentRequest>();
   const mutation = useCreateRequestMutation();
   const targets = useRef<Partial<Record<FocusTarget, HTMLElement | null>>>({});
 
@@ -65,16 +61,17 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     setFailure(null);
   };
   const changeValue = (key: keyof RequestValues) => (value: string) => {
-    setValues((current) => ({ ...current, [key]: value }));
+    updateRequestDraft((current) => ({ ...current, values: { ...current.values, [key]: value } }));
     changed();
   };
 
-  const send = async (body: RequestBody) => {
-    const key = JSON.stringify(body);
-    const clientRequestId = pending?.key === key ? pending.clientRequestId : newClientRequestId();
-    setPending({ key, clientRequestId });
+  // 答え（成功）が来るまでは、中身を変えても前と同じ client_request_id で送る。断りでは PC に入らないので、同じ値のままでよい
+  const send = async (body: RequestBody, title: string) => {
+    const current = pending ?? { clientRequestId: newClientRequestId(), title };
+    patchDraft({ pending: current });
+    let created;
     try {
-      await mutation.mutateAsync({ ...body, clientRequestId });
+      created = await mutation.mutateAsync({ ...body, clientRequestId: current.clientRequestId });
     } catch (error_) {
       const { field } = splitRequestError(error_);
       focusAfter(
@@ -85,9 +82,11 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
       );
       return;
     }
-    setPending(null);
     setFailure(null);
-    setSent({ title: (kind === "root" ? values.title : values.term).trim() });
+    patchDraft({
+      pending: null,
+      sent: created?.duplicate === true ? { title: current.title, duplicate: true } : { title, duplicate: false },
+    });
   };
 
   const submit = async () => {
@@ -100,13 +99,13 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
       return;
     }
     setChecked(false);
-    await send(requestBody({ kind, values, projectId: project?.id ?? "", parent, templateId, agent }));
+    const body = requestBody({ kind, values, projectId: project?.id ?? "", parent, templateId, agent });
+    await send(body, (kind === "root" ? values.title : values.term).trim());
   };
 
   // 続けて頼む。プロジェクト・種類・テンプレート・AI は残し、入れた文と時刻を空ける
   const again = () => {
-    setSent(undefined);
-    setValues(emptyValues);
+    patchDraft({ sent: undefined, values: emptyValues });
     setChecked(false);
   };
 
@@ -126,12 +125,12 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
       parent !== undefined && cutTimeError(values.time, parent.durationMs) === null ? parseCutInput(values.time) : null,
     templateId,
     changeTemplateId: (value: string) => {
-      setPickedTemplateId(value);
+      patchDraft({ pickedTemplateId: value });
       changed();
     },
     agent,
     changeAgent: (value: AgentChoice) => {
-      setAgent(value);
+      patchDraft({ agent: value });
       changed();
     },
     errors,
