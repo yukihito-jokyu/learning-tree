@@ -1,5 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requestListQueryOptions } from "../../queries/request";
+import { videoListQueryOptions } from "../../queries/video";
 import { resetVideoFixDraft } from "./video-fix-draft";
 import {
   answerNext,
@@ -65,6 +68,29 @@ async function save(result: { current: Fix }) {
 
 // 保存の後に読み直したときの、中身を読んだ回数（開いたときと読み直し）
 const readsAfterReread = 2;
+
+function callCount(op: string): number {
+  return fixCalls.filter((call) => call.op === op).length;
+}
+
+// 作成キューと動画の一覧も画面に出ている形で手直しのフックを動かす（読み直されたかを、読んだ回数で見る）
+async function renderFixWithLists() {
+  const options: VideoFixOptions = { video: { id: "v1", title: "第1回" }, openQueue: vi.fn<() => void>() };
+  const view = renderHook(
+    () => {
+      useQuery(requestListQueryOptions());
+      useQuery(videoListQueryOptions("p1"));
+      return useVideoFix(options);
+    },
+    { wrapper: queryWrapper() },
+  );
+  await waitFor(() => {
+    expect(view.result.current.status).toBe("success");
+    expect(callCount("ListQueue")).toBe(1);
+    expect(callCount("List")).toBe(1);
+  });
+  return view;
+}
 
 function readCount(): number {
   return fixCalls.filter((call) => call.op === "ListFixContent").length;
@@ -212,5 +238,48 @@ describe("useVideoFix の保存", () => {
     edit(result, "文字 1", "序");
     await save(result);
     expect(result.current.banner).toMatchObject({ title: "PCとつながっていません。", settings: true });
+  });
+});
+
+describe("useVideoFix の読み直しと送りかけ", () => {
+  it("声の作り直しを作成キューに入れたら、作成キューと動画の一覧も読み直す", async () => {
+    const { result } = await renderFixWithLists();
+    answerNext({ contentRevision: 3, requestId: "rq" });
+    edit(result, "ナレーション 1", "直した文です。");
+    await save(result);
+    await waitFor(() => {
+      expect(callCount("ListQueue")).toBe(readsAfterReread);
+      expect(callCount("List")).toBe(readsAfterReread);
+    });
+  });
+
+  it("文字だけの保存では、作成キューと動画の一覧を読み直さない", async () => {
+    const { result } = await renderFixWithLists();
+    edit(result, "文字 1", "序");
+    await save(result);
+    await waitFor(() => {
+      expect(readCount()).toBe(readsAfterReread);
+    });
+    expect(callCount("ListQueue")).toBe(1);
+    expect(callCount("List")).toBe(1);
+  });
+
+  it("直した文は、画面を開き直しても残る", async () => {
+    const first = await renderFix();
+    edit(first.result, "文字 1", "序");
+    first.unmount();
+    const second = await renderFix();
+    expect(second.result.current.scenes[0]?.fields[0]?.value).toBe("序");
+    expect(second.result.current.unsaved).toBe(true);
+  });
+
+  it("PC の表に無い誤り（INTERNAL）では、次も同じ client_request_id で送る", async () => {
+    const { result } = await renderFix();
+    answerNext(appError("INTERNAL"));
+    edit(result, "文字 1", "序");
+    await save(result);
+    await save(result);
+    const [first, second] = sentIds("Update");
+    expect(second).toBe(first);
   });
 });

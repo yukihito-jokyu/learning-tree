@@ -130,6 +130,21 @@ describe("useVideoInstructFix", () => {
     expect(sentIds("Create")[2]).not.toBe(first);
   });
 
+  it.each([
+    { code: "INTERNAL", renewed: false },
+    { code: "UNKNOWN_CODE", renewed: false },
+    { code: "REQUEST_INVALID_INSTRUCTION", renewed: true },
+    { code: "AGENT_OFFLINE", renewed: true },
+  ])("$code で断られたら、client_request_id を作り直すか（$renewed）", async ({ code, renewed }) => {
+    const { result } = renderInstruct();
+    answerNext(appError(code));
+    write(result, "図を大きく");
+    await request(result);
+    await request(result);
+    const [first, second] = sentIds("Create");
+    expect(second !== first).toBe(renewed);
+  });
+
   it("送れたか分からなければ次も同じ client_request_id で頼み、PC が断ったら次は作り直す", async () => {
     const { result } = renderInstruct();
     answerNext(appError("RESULT_UNKNOWN"), appError("STATE_CONFLICT"));

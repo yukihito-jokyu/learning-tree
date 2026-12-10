@@ -7,7 +7,7 @@ import { newClientRequestId } from "../request/request-fields";
 import type { RequestBanner } from "../request/request-errors";
 import { fieldValue, fixEdits, fixScenes } from "./video-fix-fields";
 import { updateVideoFixDraft, useVideoFixDraft } from "./video-fix-draft";
-import { fixAnswered, fixBanner } from "./video-fix-errors";
+import { saveAnswered, fixBanner } from "./video-fix-errors";
 import type { FixAction } from "./video-fix-errors";
 
 export type VideoFixOptions = {
@@ -37,8 +37,7 @@ function showSaved(title: string, requestId: string | null, openQueue: () => voi
 export function useVideoFix({ video, openQueue }: VideoFixOptions) {
   const content = useQuery(videoFixContentQueryOptions(video.id));
   const mutation = useUpdateVideoMutation();
-  const { saving } = useVideoFixDraft(video.id);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const { saving, edits: drafts } = useVideoFixDraft(video.id);
   const [failure, setFailure] = useState<{ error: unknown; action: FixAction } | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
   const bannerElement = useRef<HTMLElement | null>(null);
@@ -56,7 +55,10 @@ export function useVideoFix({ video, openQueue }: VideoFixOptions) {
 
   const change = (key: string, value: string) => {
     setFailure(null);
-    setDrafts((current) => ({ ...current, [key]: fieldValue(key, value) }));
+    updateVideoFixDraft(video.id, (current) => ({
+      ...current,
+      edits: { ...current.edits, [key]: fieldValue(key, value) },
+    }));
   };
 
   const fieldRef = (key: string) => (element: HTMLElement | null) => {
@@ -99,13 +101,13 @@ export function useVideoFix({ video, openQueue }: VideoFixOptions) {
         edits,
       });
     } catch (error) {
-      keepSaving(fixAnswered(error) ? null : clientRequestId);
+      keepSaving(saveAnswered(error) ? null : clientRequestId);
       fail(error, "保存して");
       return;
     }
     keepSaving(null);
     // 読み直した中身は要素のハッシュが変わるので、保存した欄の直した文は使われなくなる。残さないよう空ける
-    setDrafts({});
+    updateVideoFixDraft(video.id, (current) => ({ ...current, edits: {} }));
     showSaved(video.title, res?.requestId ?? null, openQueue);
   };
 

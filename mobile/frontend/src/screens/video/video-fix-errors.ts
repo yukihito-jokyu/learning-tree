@@ -1,5 +1,6 @@
 import { errorCode, errorCurrentState, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
+import { pcAnswered } from "../request/request-errors";
 import type { RequestBanner } from "../request/request-errors";
 
 // 手直しの画面（ui.md の「スマホアプリ 手直し」）の誤りを、画面の上の帯の文にする。文は PC の手直しのモーダルと同じにし、
@@ -76,17 +77,25 @@ export function fixBanner(error: unknown, action: FixAction): RequestBanner {
   return { ...text, settings: settingsCodes.has(code) };
 }
 
-// PC に届いたかが分からないか、届いていない誤り。このときは同じ client_request_id で送り直し、ほか（PC が答えた断り）は次に作り直す
-const unansweredCodes = new Set([
-  "RESULT_UNKNOWN",
-  "RELAY_UNAVAILABLE",
-  "PC_OFFLINE",
-  "INVALID_INPUT",
-  "APP_UPDATE_REQUIRED",
-  "DEVICE_NOT_PAIRED",
-  "UNAUTHORIZED",
+// 作り直すかの判断は、頼む画面の pcAnswered と同じく、PC が答えたと分かる断りのコードだけを並べ、一覧に無いコード（送れたか分からない・
+// 取り次ぎ役が答えない・PC とつながっていない・INTERNAL・知らないコードなど）では同じ値で送り直す。
+// 頼むは同じ create_request なので、頼む画面の一覧に、指示での手直しだけで返る REQUEST_INVALID_INSTRUCTION を足す
+const instructAnsweredCodes = new Set(["REQUEST_INVALID_INSTRUCTION"]);
+
+export function instructAnswered(error: unknown): boolean {
+  return pcAnswered(error) || instructAnsweredCodes.has(errorCode(error) ?? "");
+}
+
+// 保存（save_fix）で PC の境界が答える断り。PC は save_fix の client_request_id を記録せず、内容の版で二重の保存を防ぐ
+const saveAnsweredCodes = new Set([
+  "AGENT_OFFLINE",
+  "VIDEO_NOT_FOUND",
+  "STATE_CONFLICT",
+  "REVISION_CONFLICT",
+  "VIDEO_INVALID_EDITS",
+  "VIDEO_INVALID_EXPECTED_CONTENT_REVISION",
 ]);
 
-export function fixAnswered(error: unknown): boolean {
-  return !unansweredCodes.has(errorCode(error) ?? "");
+export function saveAnswered(error: unknown): boolean {
+  return saveAnsweredCodes.has(errorCode(error) ?? "");
 }

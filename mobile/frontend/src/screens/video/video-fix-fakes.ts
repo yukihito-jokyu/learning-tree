@@ -29,6 +29,10 @@ function sent(op: string, request: unknown, fallback: unknown): Promise<unknown>
 }
 
 export const fakeVideoService = {
+  List: (request: unknown) => {
+    fixCalls.push({ op: "List", request });
+    return Promise.resolve({ items: [] });
+  },
   ListFixContent: (request: unknown) => {
     fixCalls.push({ op: "ListFixContent", request });
     return Promise.resolve(structuredClone(fixContent.current));
@@ -37,6 +41,10 @@ export const fakeVideoService = {
 };
 
 export const fakeRequestService = {
+  List: () => {
+    fixCalls.push({ op: "ListQueue", request: null });
+    return Promise.resolve({ items: [] });
+  },
   Create: (request: unknown) => sent("Create", request, { requestId: "rq", videoId: "v1", duplicate: false }),
 };
 

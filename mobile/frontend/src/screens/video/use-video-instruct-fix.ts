@@ -6,7 +6,7 @@ import { useCreateRequestMutation } from "../../queries/request";
 import { newClientRequestId } from "../request/request-fields";
 import { updateVideoFixDraft, useVideoFixDraft } from "./video-fix-draft";
 import type { PendingInstruct } from "./video-fix-draft";
-import { fixAnswered } from "./video-fix-errors";
+import { instructAnswered } from "./video-fix-errors";
 
 // 直したいことが空のまま頼んだときに、欄の下に出す文（ui.md の「手直し（PCアプリ）」の「指示は1文字以上」。PC の画面と同じ文）
 export const instructionEmptyText = "直したいことを入れてください。";
@@ -118,7 +118,7 @@ export function useVideoInstructFix({
     try {
       created = await mutation.mutateAsync(instructFixBody(projectId, video.id, instruction, sending.clientRequestId));
     } catch (error) {
-      keepRequesting(fixAnswered(error) ? null : sending);
+      keepRequesting(instructAnswered(error) ? null : sending);
       failed(error);
       return;
     }
