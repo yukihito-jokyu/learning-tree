@@ -353,7 +353,8 @@ flowchart TD
 2. mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、変数LT_PUBLIC_HOSTが空なら配備せずに止め、relayの版のwranglerでwrangler deploy --domain 公開の住所を行う（relay/wrangler.jsoncに公開の住所をcustom domainとして足す。配備の命令が書く設定と同じroutesになる）。wrangler-actionは使ってよい外のアクションの表に無いため使わず、設定のファイルも作らない（人が決めた（2026-12-09、PR #250 の質問で答えた））。秘密の値は渡さない。手動の実行（workflow_dispatch）でもmain以外の枝からは配備しない（人が決めた（2026-12-09、PR #250 の質問で答えた））。
 3. 同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。
 4. 取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためである。
-5. 配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmainより古い取り次ぎ役に戻さないためである。
+5. スマホの取り決めの版（見出しLT-Protocol）を上げるときは、先に取り次ぎ役の版（relay/src/api.tsのphoneProtocolVersion）を上げる変更をmainへ入れて配備し、配備が終わってから、スマホの版（mobile/internal/adapter/relay/client.goのprotocolVersion）を同じ値に上げたAPKを作って入れる。取り次ぎ役は今の版と1つ前の版だけを受ける（[「スマホの操作を取り次ぐ」](../app/interfaces.md#IF031)の要求の欠落と未知項目）ため、逆の順だと、取り次ぎ役の配備が終わるまで新しいアプリの要求が全て426のAPP_UPDATE_REQUIREDになる。取り次ぎ役の版を上げると、2つ前の版のアプリは426になる。版を2以上にすると、見出しの無い要求（版0として扱う）も426になる。配備の後は、確認方法C052（見出しに取り次ぎ役の今の版を付けた、鍵の無い/api/opが401になる）で確かめる。
+6. 配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmainより古い取り次ぎ役に戻さないためである。
 [github_settings](data.md#T001) — CIの配備に要る、リポジトリの秘密の値と変数である。値はリポジトリのファイルに置かない。 / GitHubの画面で1つずつ差し替える。 / 使わなくなったトークンはCloudflareで消し、ここからも消す。
 なし
 
@@ -370,14 +371,16 @@ flowchart TD
   n2["mainへのpushのときだけ、検査が通った後に配備の仕事（Ubuntu、環境production）を動かす：公開ページを作り、変数LT_PUBLIC_HOSTが空なら配備せずに止め、relayの版のwrangler…"]
   n3["同じ枝の実行は1つずつにする。main以外は新しいpushで古い実行を取り消し、mainは取り消さない（並行制御「Cloudflareの取り次ぎ役の版」）。"]
   n4["取り次ぎ役の取り決めの版（PROTOCOL_VERSION）を上げる変更は、PCアプリの更新と同時にmainへ入れる。古いPCアプリはVERSION_MISMATCHでつながらなくなるためであ…"]
-  n5["配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmain…"]
-  n6["結果: mainのコードがCloudflareの新しい版になり、秘密の値は前のまま使われる。"]
+  n5["スマホの取り決めの版（見出しLT-Protocol）を上げるときは、先に取り次ぎ役の版（relay/src/api.tsのphoneProtocolVersion）を上げる変更をmainへ入れ…"]
+  n6["配備の命令は同梱の取り次ぎ役のコードで上書きするため、mainが新しくなった後に--rekeyを使うときは、先にPCアプリをmainの版に更新してから行う。古いPCアプリの配備の命令でmain…"]
+  n7["結果: mainのコードがCloudflareの新しい版になり、秘密の値は前のまま使われる。"]
   n0 --> n1
   n1 --> n2
   n2 --> n3
   n3 --> n4
   n4 --> n5
   n5 --> n6
+  n6 --> n7
 ```
 
 </details>
