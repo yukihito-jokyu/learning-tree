@@ -9,7 +9,7 @@ import { checkRequest, requestBody, requestErrors } from "./request-check";
 import type { AgentChoice, CheckTarget, DeriveParent, RequestBody, RequestValues } from "./request-check";
 import { closeRequestSent, updateRequestDraft, useRequestDraft } from "./request-draft";
 import type { RequestDraft } from "./request-draft";
-import { splitRequestError, unanswered } from "./request-errors";
+import { pcAnswered, splitRequestError } from "./request-errors";
 import { initialTemplateId, newClientRequestId } from "./request-fields";
 import type { RequestKind } from "./request-fields";
 import { cutTimeError, parseCutInput } from "./request-time";
@@ -65,15 +65,18 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     changed();
   };
 
-  // 答えが来るまでは、中身を変えても前と同じ client_request_id で送る。PC が断ったら答えが来たので、次は作り直す
+  // 答えが来るまでは、中身を変えても前と同じ client_request_id で送る。PC が前の依頼を探した後に断ったら、次は作り直す。
+  // その値で送った中身を覚えておき、PC が前の依頼を返したとき（duplicate）に、今の中身がどれとも同じかを見る
   const send = async (body: RequestBody, title: string) => {
-    const current = pending ?? { clientRequestId: newClientRequestId() };
-    patchDraft({ pending: current });
+    const key = JSON.stringify(body);
+    const current = pending ?? { clientRequestId: newClientRequestId(), bodies: [] };
+    const sending = { ...current, bodies: current.bodies.includes(key) ? current.bodies : [...current.bodies, key] };
+    patchDraft({ pending: sending });
     let created;
     try {
-      created = await mutation.mutateAsync({ ...body, clientRequestId: current.clientRequestId });
+      created = await mutation.mutateAsync({ ...body, clientRequestId: sending.clientRequestId });
     } catch (error_) {
-      if (!unanswered(error_)) {
+      if (pcAnswered(error_)) {
         patchDraft({ pending: null });
       }
       const { field } = splitRequestError(error_);
@@ -88,7 +91,8 @@ export function useRequestForm({ kind, project, parent, templates }: RequestForm
     setFailure(null);
     patchDraft({
       pending: null,
-      sent: { title, duplicate: created?.duplicate === true },
+      // 前の依頼が入っていても、送った中身がどれも今と同じなら、入ったのは今の中身なので、ふつうに送れたと示す
+      sent: { title, duplicate: created?.duplicate === true && sending.bodies.some((b) => b !== key) },
     });
   };
 

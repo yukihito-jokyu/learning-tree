@@ -11,7 +11,7 @@ beforeEach(resetFakes);
 afterEach(cleanup);
 
 describe("useRequestForm の client_request_id", () => {
-  it("送れたか分からないとき、同じ中身の送り直しは同じ client_request_id を送る", async () => {
+  it("送れたか分からないとき、同じ中身の送り直しは同じ client_request_id を送り、前の依頼が入っていればふつうに送れたと示す", async () => {
     answerCreate(appError("RESULT_UNKNOWN"), { requestId: "r1", videoId: "v1", duplicate: true });
     const { result } = renderForm(rootOptions);
     act(() => {
@@ -28,7 +28,11 @@ describe("useRequestForm の client_request_id", () => {
     const [first, second] = createRequests;
     expect(first?.clientRequestId).toMatch(/^[0-9a-f-]{36}$/u);
     expect(second?.clientRequestId).toBe(first?.clientRequestId);
-    expect(result.current.sent).toEqual({ title: "固有値", duplicate: true });
+    expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
+    act(() => {
+      result.current.again();
+    });
+    expect(result.current.title).toBe("");
   });
 
   it("送れたか分からない後は、中身を変えても答えが来るまで同じ client_request_id を送る", async () => {
@@ -59,7 +63,7 @@ describe("useRequestForm の client_request_id", () => {
     expect(result.current.sent).toEqual({ title: "固有ベクトル", duplicate: false });
   });
 
-  it("前に送った依頼が PC に入っていたら（duplicate）、入っていたと示し、続けて頼んでも入れた値は残す", async () => {
+  it("中身を直して送り直し、前の依頼が PC に入っていたら、直した中身はまだ送っていないと示し、入れた値は残す", async () => {
     answerCreate(appError("RESULT_UNKNOWN"), { requestId: "r1", videoId: "v1", duplicate: true });
     const { result } = renderForm(rootOptions);
     act(() => {
@@ -137,5 +141,29 @@ describe("useRequestForm の断りと答えが無いとき", () => {
     });
     const [first, second] = createRequests;
     expect(second?.clientRequestId).toBe(first?.clientRequestId);
+  });
+
+  it("送れたか分からない後に PC とつながっていないと断られても、次は同じ client_request_id を送る", async () => {
+    answerCreate(appError("RESULT_UNKNOWN"), appError("PC_OFFLINE"), {
+      requestId: "r1",
+      videoId: "v1",
+      duplicate: true,
+    });
+    const { result } = renderForm(rootOptions);
+    act(() => {
+      result.current.changeTitle("固有値");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    const [first, second, third] = createRequests;
+    expect(second?.clientRequestId).toBe(first?.clientRequestId);
+    expect(third?.clientRequestId).toBe(first?.clientRequestId);
   });
 });

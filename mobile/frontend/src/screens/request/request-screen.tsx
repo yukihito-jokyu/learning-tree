@@ -11,8 +11,7 @@ import { RequestPanel } from "./request-panel";
 const skeletonFields = 4;
 
 // スマホアプリの頼む画面（ui.md の「スマホアプリ 頼む」、デザインの PhoneRequest2.dc.html の頼む）。最上位の画面なので、題を左に置く。
-// 種類・プロジェクト・派生の動画は住所の検索の値に持ち、動画の画面の「派生を頼む」と動画を選ぶ画面から渡す（作業役の案
-// （人の確認待ち、#77））
+// 種類・プロジェクト・派生の動画は住所の検索の値に持ち、動画の画面の「派生を頼む」と動画を選ぶ画面から渡す（人が決めた（2026-12-10、PR #270 の質問で答えた））
 export function RequestScreen() {
   const search = useSearch({ from: "/request/" });
   const navigate = useNavigate({ from: "/request/" });

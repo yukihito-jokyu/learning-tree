@@ -1,6 +1,7 @@
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerCreate, appError, createRequests, resetFakes } from "./request-fakes";
+import { closeRequestSent } from "./request-draft";
 import { renderForm, rootOptions } from "./request-form-fixtures";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
@@ -47,5 +48,25 @@ describe("useRequestForm の書きかけ", () => {
     first.unmount();
     const { result } = renderForm(rootOptions);
     expect(result.current.sent).toEqual({ title: "固有値", duplicate: false });
+  });
+
+  it("送った後の表示が無いときに閉じても（派生を頼む）、入れた値と送りかけは残る", async () => {
+    answerCreate(appError("RESULT_UNKNOWN"), { requestId: "r1", videoId: "v1", duplicate: false });
+    const { result } = renderForm(rootOptions);
+    act(() => {
+      result.current.changeTitle("固有値");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    act(() => {
+      closeRequestSent();
+    });
+    expect(result.current.title).toBe("固有値");
+    await act(async () => {
+      await result.current.submit();
+    });
+    const [first, second] = createRequests;
+    expect(second?.clientRequestId).toBe(first?.clientRequestId);
   });
 });
