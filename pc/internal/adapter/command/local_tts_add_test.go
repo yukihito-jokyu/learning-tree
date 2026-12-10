@@ -100,13 +100,20 @@ func TestLocalTTSClient_AddVoice_Stop(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name       string
-		cancel     bool // true なら呼び手が取り消す。false なら addTimeout で打ち切る
+		name   string
+		cancel bool // true なら呼び手が取り消す。false なら addTimeout で打ち切る
+		// addTimeout は、テストで短くした voice add の上限。取り消しの場合も置き、子が番号を書かないときに止まらずに落ちるようにする
+		addTimeout time.Duration
 		wantErr    error
 		wantReason string
 	}{
-		{name: "10分の上限で打ち切れば、打ち切ったことを理由にする", wantErr: &usecase.VoiceAddError{}, wantReason: addTimeoutText},
-		{name: "呼び手が取り消せば、取り消しの誤りにする", cancel: true, wantErr: context.Canceled},
+		{
+			name:       "10分の上限で打ち切れば、打ち切ったことを理由にする",
+			addTimeout: 5 * time.Second,
+			wantErr:    &usecase.VoiceAddError{},
+			wantReason: addTimeoutText,
+		},
+		{name: "呼び手が取り消せば、取り消しの誤りにする", cancel: true, addTimeout: 30 * time.Second, wantErr: context.Canceled},
 	}
 
 	for _, tt := range tests {
@@ -122,19 +129,18 @@ func TestLocalTTSClient_AddVoice_Stop(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
+			c.addTimeout = tt.addTimeout
+
+			child := filepath.Join(rec, "child")
 			if tt.cancel {
-				go func() {
-					waitForFile(t, filepath.Join(rec, "child"))
-					cancel()
-				}()
-			} else {
-				c.addTimeout = 5 * time.Second
+				cancelWhenExists(ctx, child, cancel)
 			}
 
 			_, err := c.AddVoice(
 				ctx,
 				usecase.TTSVoiceAddition{Name: "v", Transcript: "a", Engine: "voxcpm2", WAV: []byte("x")},
 			)
+			checkChildStarted(t, child, c.addTimeout)
 			checkAddErr(t, err, tt.wantErr, tt.wantReason)
 			checkNoSpeakDir(t, c)
 
@@ -231,19 +237,29 @@ func checkStopped(t *testing.T, pid string) {
 	}
 }
 
-// waitForFile は、path ができるまで（30秒まで）待つ。
-func waitForFile(t *testing.T, path string) {
+// checkChildStarted は、uv の台本が子の番号を child に書いたかを確かめる。書かないまま上限で打ち切ったら、分かる文で落ちる。
+func checkChildStarted(t *testing.T, child string, limit time.Duration) {
 	t.Helper()
 
-	for range 600 {
-		if _, err := os.Stat(path); err == nil {
-			return
-		}
-
-		time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(child); err != nil {
+		t.Fatalf("uv の台本が子の番号を書かないまま、%v の上限で打ち切った", limit)
 	}
+}
 
-	t.Errorf("%s ができない", path)
+// cancelWhenExists は、path ができたら cancel を呼ぶ。ctx が先に止まったら待つのをやめる。
+// テストが先に終わったら defer の cancel で ctx が止まる（テストが終わった後に t を使うと、テストの実行ファイルごと落ちるので t を使わない）。
+func cancelWhenExists(ctx context.Context, path string, cancel func()) {
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(path); err == nil {
+				cancel()
+
+				return
+			}
+
+			time.Sleep(50 * time.Millisecond)
+		}
+	}()
 }
 
 // addRecorder は、uv の台本が受けた引数・録音・話した内容・NO_PROXY・作業のフォルダを rec のフォルダに書き残す sh の行。

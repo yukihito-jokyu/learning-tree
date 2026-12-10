@@ -15,4 +15,6 @@ export default defineConfig({
       },
     }),
   ],
+  // 入口の読み込みをテストの時間の外に出す（test/setup.ts）
+  test: { setupFiles: ["./test/setup.ts"] },
 });

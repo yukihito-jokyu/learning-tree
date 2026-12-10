@@ -261,17 +261,6 @@ func (f fixture) prepareVideo(t *testing.T, motionDeck, folder bool, timeline st
 	return dir
 }
 
-// writeScript は、実行できる台本を書く。
-func writeScript(t *testing.T, path, body string) {
-	t.Helper()
-
-	writeFile(t, path, "#!/bin/sh\n"+body)
-
-	if err := os.Chmod(path, 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func writeFile(t *testing.T, path, body string) {
 	t.Helper()
 

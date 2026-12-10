@@ -483,10 +483,7 @@ func newFakeClient(t *testing.T, env []string, hc *http.Client) (*Client, string
 	log := filepath.Join(t.TempDir(), "log")
 
 	for name, body := range map[string]string{"node": fakeNode, "npm": fakeNPM} {
-		script := filepath.Join(bin, name)
-		if err := os.WriteFile(script, []byte(body), 0o700); err != nil { //nolint:gosec // G306: 動かす台本なので実行の権限が要る
-			t.Fatal(err)
-		}
+		writeScript(t, filepath.Join(bin, name), body)
 	}
 
 	environ := append([]string{"PATH=/usr/bin:/bin", "FAKE_LOG=" + log}, env...)
