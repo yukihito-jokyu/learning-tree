@@ -13,7 +13,7 @@ type listTemplatesRequest struct {
 	Cursor       string `json:"cursor,omitempty"`
 }
 
-// listTemplatesResponse は list_templates の result（保存済みのテンプレートだけ。作業役の案（人の確認待ち、#77））。
+// listTemplatesResponse は list_templates の result（保存済みのテンプレートだけ。人が決めた（2026-12-10、PR #270 の質問で答えた））。
 type listTemplatesResponse struct {
 	Items      []templateItem `json:"items"`
 	NextCursor *string        `json:"next_cursor"`

@@ -66,7 +66,7 @@ const messages: Record<string, ErrorText> = {
     description: "プロジェクトの一覧から選び直してください。",
   },
   // ここから下は頼む画面（ui.md の「スマホアプリ 頼む」）で PC が断ったときの文。PC の画面と同じ文にする（mobile-implement の
-  // patterns 5 の6）。スマホの画面に合わせて説明の文を変えたものは、作業役の案（人の確認待ち、#77）
+  // patterns 5 の6）。スマホの画面に合わせて説明の文を変えたものは、人が決めた（2026-12-10、PR #270 の質問で答えた）
   VIDEO_INVALID_TITLE: {
     title: "題が正しくありません。",
     description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",

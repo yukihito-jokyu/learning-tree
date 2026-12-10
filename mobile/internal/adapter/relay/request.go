@@ -33,7 +33,7 @@ type createDerivePayload struct {
 	Agent         string `json:"agent,omitempty"`
 }
 
-// createRequestResponse は create_request の result（duplicate は作業役の案（人の確認待ち、#77））。
+// createRequestResponse は create_request の result（duplicate は人が決めた（2026-12-10、PR #270 の質問で答えた））。
 type createRequestResponse struct {
 	RequestID string `json:"request_id"`
 	VideoID   string `json:"video_id"`

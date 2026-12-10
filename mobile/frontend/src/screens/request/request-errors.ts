@@ -17,7 +17,7 @@ const fieldCodes = new Map<string, RequestField>([
 ]);
 
 // 頼む画面に合わせて文を変える誤り。送れたか分からないときは、ui.md の「送れたか分かりません。もう一度送ると確かめます」。
-// PC がつながっていないときは、ui.md の「送れないことと設定からつなぐ方法」（説明の文は作業役の案（人の確認待ち、#77））
+// PC がつながっていないときは、ui.md の「送れないことと設定からつなぐ方法」（説明の文は人が決めた（2026-12-10、PR #270 の質問で答えた））
 const requestTexts = new Map<string, ErrorText>([
   [
     "RESULT_UNKNOWN",

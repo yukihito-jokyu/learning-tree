@@ -738,7 +738,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 ### 2.24 スマホから動画の作成を頼む
 
-この節の名前は、どれも作業役の案（人の確認待ち、#77）。形は 1.3・1.7 と、既にある同じ種類の名前から作った。
+この節の名前は、印を付けた行のほかは人が決めた（2026-12-10、PR #270 の質問で答えた）。形は 1.3・1.7 と、既にある同じ種類の名前から作った。
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
@@ -749,3 +749,4 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の `PCClient`（`ListTemplates`・`CreateRequest`）・`ListTemplatesParams`・`ListTemplatesResult`・`TemplateSummary`・`CreateRequestParams`・`CreateRequestResult`・`TemplateUsecase`（`List`）・`ListTemplateInput`・`TemplateOutput`・`TemplateListOutput`・`RequestUsecase`（`Create`）・`CreateRequestInput`・`CreateRequestOutput`・`listAll`・`listItem`・`listPage`、`ProjectSummary` の `DefaultRootTemplateID`・`DefaultDeriveTemplateID` | mobile の usecase の、テンプレートの一覧と作成の依頼、一覧を続きまで読む共通の処理 | mobile rules 3 の `<操作>Params`・`<操作>Result` の形 |
 | mobile の adapter/wails の `TemplateService`（`List`）・`ListTemplateRequest`・`TemplateResponse`・`TemplateListResponse`・`RequestService`（`Create`）・`CreateRequestRequest`・`CreateRequestResponse` | mobile の、画面から呼ぶテンプレートの一覧と作成の依頼 | 4.2 の形 |
 | mobile の画面の `RequestScreen`・`RequestPanel`・`RequestForm`・`RequestBanner`・`KindChoice`・`ProjectSelect`・`AgentSelect`・`RootFields`・`DeriveFields`・`DeriveSource`・`TemplateChoices`・`RequestSent`・`RequestVideosScreen`・`VideoPickRows`・`DeriveLink`・`useRequestForm`・`useCreateRequestMutation`・`templateKeys`（`["template"]`）・`templateListQueryOptions`、住所の `/request`（`kind`・`projectId`・`videoId`）・`/request/videos`（`projectId`） | mobile の頼む画面、派生を頼む動画を選ぶ画面、動画の画面の「派生を頼む」 | 住所は 1.6 の形（作業役の案） |
+| mobile の画面の `RequestDraft`・`PendingRequest`・`SentRequest`（`duplicate`）・`useRequestDraft`・`updateRequestDraft`・`resetRequestDraft`（`request-draft.ts`） | 頼む画面の書きかけ（入れた値・送りかけの client_request_id と初めの題・送った後の表示）を、画面の外に持つ置き場と、それを読む・変える・空に戻す関数 | 形は既にある `use<名前>`・`<集約><名前>` から作った（作業役の案（人の確認待ち、#77）） |

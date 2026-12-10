@@ -232,7 +232,7 @@ func NewRequestUsecase(
 // スマホから頼んだとき（DeviceID がある）は、先に同じスマホの同じ client_request_id の依頼を探し、あればそれを返して作らない。
 // 続けて判定に使う作成の AI とつながっているかを確かめ、つながっていなければ ErrAgentOffline を返す（設計書の「スマホの操作を
 // 取り次ぐ」の検査順で、AI の接続は境界の検査より先）。重複を AI の接続より先に見るのは、答えを受け取れなかったスマホの送り直しを、
-// その間に AI が切れても前の依頼で答えるため（作業役の案（人の確認待ち、#77））。
+// その間に AI が切れても前の依頼で答えるため（人が決めた（2026-12-10、PR #270 の質問で答えた））。
 func (uc *RequestUsecase) Create(ctx context.Context, in CreateRequestInput) (*CreateRequestOutput, error) {
 	kind, err := request.ParseKind(in.Kind)
 	if err != nil {

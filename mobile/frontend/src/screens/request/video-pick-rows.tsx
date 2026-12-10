@@ -13,7 +13,7 @@ function indentOf(depth: number): string {
   return indentByDepth[Math.min(depth, indentByDepth.length - 1)] ?? "pl-0";
 }
 
-// 切り出せない動画の札。作成中・失敗のほかは、完了でない（作り直しなど）ことを示す（作業役の案（人の確認待ち、#77））
+// 切り出せない動画の札。作成中・失敗のほかは、完了でない（作り直しなど）ことを示す（人が決めた（2026-12-10、PR #270 の質問で答えた））
 function badgeOf(video: VideoResponse) {
   if (video.state === "making") {
     return <Badge kind={video.failed ? "destructive" : "warning"}>{video.failed ? "失敗" : "作成中"}</Badge>;

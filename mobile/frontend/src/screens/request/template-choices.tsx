@@ -7,7 +7,7 @@ import { Skeleton } from "@learning-tree/ui/components/skeleton";
 import type { TemplateListResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 import { errorMessage } from "../../error-messages";
 
-// Radio で並べるテンプレートの数の上限（晴天の Radio は2〜5個）。多ければ Select にする（作業役の案（人の確認待ち、#77））
+// Radio で並べるテンプレートの数の上限（晴天の Radio は2〜5個）。多ければ Select にする（人が決めた（2026-12-10、PR #270 の質問で答えた））
 const radioLimit = 5;
 const errorId = "request-template-error";
 
