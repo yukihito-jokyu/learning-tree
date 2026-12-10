@@ -199,7 +199,7 @@ func TestClient_Op(t *testing.T) {
 		},
 		{
 			name:    "まだ作っていない op は INVALID_INPUT（field=op）",
-			op:      "list_queue",
+			op:      "get_fix_content",
 			payload: `{}`,
 			want:    rejected("INVALID_INPUT", `{"field":"op"}`),
 		},
