@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { showToast } from "@learning-tree/ui/components/toast";
-import { useUpdateVideoMutation, videoFixContentQueryOptions } from "../../queries/video";
+import { useUpdateVideoMutation, videoFixContentQueryOptions } from "../../queries/video-fix";
 import { newClientRequestId } from "../request/request-fields";
 import type { RequestBanner } from "../request/request-errors";
-import { fixEdits, fixScenes } from "./video-fix-fields";
+import { fieldValue, fixEdits, fixScenes } from "./video-fix-fields";
 import { updateVideoFixDraft, useVideoFixDraft } from "./video-fix-draft";
 import { fixAnswered, fixBanner } from "./video-fix-errors";
 import type { FixAction } from "./video-fix-errors";
@@ -56,7 +56,7 @@ export function useVideoFix({ video, openQueue }: VideoFixOptions) {
 
   const change = (key: string, value: string) => {
     setFailure(null);
-    setDrafts((current) => ({ ...current, [key]: value }));
+    setDrafts((current) => ({ ...current, [key]: fieldValue(key, value) }));
   };
 
   const fieldRef = (key: string) => (element: HTMLElement | null) => {

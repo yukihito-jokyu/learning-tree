@@ -5,12 +5,44 @@ import { errorCode } from "../../error-messages";
 import { useCreateRequestMutation } from "../../queries/request";
 import { newClientRequestId } from "../request/request-fields";
 import { updateVideoFixDraft, useVideoFixDraft } from "./video-fix-draft";
+import type { PendingInstruct } from "./video-fix-draft";
 import { fixAnswered } from "./video-fix-errors";
 
 // 直したいことが空のまま頼んだときに、欄の下に出す文（ui.md の「手直し（PCアプリ）」の「指示は1文字以上」。PC の画面と同じ文）
 export const instructionEmptyText = "直したいことを入れてください。";
 // 場面の欄で直した文を保存していない間に、「頼む」の下に出す文（PC の画面と同じ文。人が決めた（2026-12-08、PR #227 の質問で答えた））
 export const unsavedFixText = "直した文を保存してから頼んでください。";
+
+// 指示での手直しの create_request の中身（kind に関係しない項目は空にする。agent は送らず PC の設定の既定にする）
+function instructFixBody(projectId: string, videoId: string, instruction: string, clientRequestId: string) {
+  return {
+    clientRequestId,
+    kind: "instruct_fix",
+    projectId,
+    templateId: "",
+    title: "",
+    description: "",
+    parentVideoId: "",
+    cutTimeMs: 0,
+    term: "",
+    videoId,
+    instruction,
+    agent: null,
+  };
+}
+
+// 送りかけの client_request_id を使い続け（無ければ作り）、送る直したいことを覚える
+function nextPending(pending: PendingInstruct | null, instruction: string): PendingInstruct {
+  const current = pending ?? { clientRequestId: newClientRequestId(), instructions: [] };
+  return current.instructions.includes(instruction)
+    ? current
+    : { ...current, instructions: [...current.instructions, instruction] };
+}
+
+// PC が前の依頼を返し（duplicate）、その値で送った直したいことに今のものと違うものがあるか
+function otherWasCreated(duplicate: boolean, sent: PendingInstruct, instruction: string): boolean {
+  return duplicate && sent.instructions.some((other) => other !== instruction);
+}
 
 export type InstructFixOptions = {
   projectId: string;
@@ -45,6 +77,22 @@ export function useVideoInstructFix({
   const instructionElement = useRef<HTMLTextAreaElement | null>(null);
   const empty = instruction.trim() === "";
 
+  const keepRequesting = (pending: PendingInstruct | null) => {
+    updateVideoFixDraft(video.id, (current) => ({ ...current, requesting: pending }));
+  };
+
+  // 直したいことの形の誤りは欄の下に出して欄へ移り、ほかは画面の上の帯に出す
+  const failed = (error: unknown) => {
+    if (errorCode(error) !== "REQUEST_INVALID_INSTRUCTION") {
+      onFailed(error);
+      return;
+    }
+    flushSync(() => {
+      setFieldError("前後の空白を除いて、1文字以上4000文字以下で入れてください。");
+    });
+    instructionElement.current?.focus();
+  };
+
   const changeInstruction = (value: string) => {
     setFieldError(undefined);
     updateVideoFixDraft(video.id, (current) => ({ ...current, instruction: value }));
@@ -64,38 +112,26 @@ export function useVideoInstructFix({
     }
     onStart();
     setFieldError(undefined);
-    const clientRequestId = requesting ?? newClientRequestId();
-    updateVideoFixDraft(video.id, (current) => ({ ...current, requesting: clientRequestId }));
+    const sending = nextPending(requesting, instruction);
+    keepRequesting(sending);
+    let created;
     try {
-      await mutation.mutateAsync({
-        clientRequestId,
-        kind: "instruct_fix",
-        projectId,
-        templateId: "",
-        title: "",
-        description: "",
-        parentVideoId: "",
-        cutTimeMs: 0,
-        term: "",
-        videoId: video.id,
-        instruction,
-        agent: null,
-      });
+      created = await mutation.mutateAsync(instructFixBody(projectId, video.id, instruction, sending.clientRequestId));
     } catch (error) {
-      if (fixAnswered(error)) {
-        updateVideoFixDraft(video.id, (current) => ({ ...current, requesting: null }));
-      }
-      if (errorCode(error) === "REQUEST_INVALID_INSTRUCTION") {
-        flushSync(() => {
-          setFieldError("前後の空白を除いて、1文字以上4000文字以下で入れてください。");
-        });
-        instructionElement.current?.focus();
-        return;
-      }
-      onFailed(error);
+      keepRequesting(fixAnswered(error) ? null : sending);
+      failed(error);
       return;
     }
-    updateVideoFixDraft(video.id, (current) => ({ ...current, requesting: null, instruction: "" }));
+    keepRequesting(null);
+    // 送れたか分からなかった前の依頼が入っていて、今の直したいことがそれと違うなら、今の直したいことは残して画面に残る
+    if (otherWasCreated(created?.duplicate === true, sending, instruction)) {
+      showToast({
+        message: `前に送った「${video.title}」の手直しが入っていました。今の直したいことはまだ送っていません`,
+        action: { label: "キューを見る", onClick: openQueue },
+      });
+      return;
+    }
+    changeInstruction("");
     showToast({
       message: `「${video.title}」の手直しを作成キューに入れました`,
       action: { label: "キューを見る", onClick: openQueue },

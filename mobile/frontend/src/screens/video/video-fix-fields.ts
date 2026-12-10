@@ -48,6 +48,11 @@ function sceneElements(scene: VideoFixSceneResponse): Array<{ target: Target; el
   ];
 }
 
+// fieldValue は、欄に入れた文を直した文にする。ナレーションは文の区切りを変えないよう改行を除く（PC の欄は1行なので改行を入れられない）
+export function fieldValue(key: string, value: string): string {
+  return key.split("\u0000")[1] === "narration" ? value.replaceAll(/[\r\n]/gu, "") : value;
+}
+
 // fixScenes は、読んだ中身と直した文（drafts）から場面の欄を作る。空にした欄には誤りの文を付ける
 export function fixScenes(
   content: VideoFixContentResponse | null | undefined,

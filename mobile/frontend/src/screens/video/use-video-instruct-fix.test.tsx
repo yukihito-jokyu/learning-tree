@@ -109,6 +109,27 @@ describe("useVideoInstructFix", () => {
     expect(second.result.current.instruction).toBe("図を大きく");
   });
 
+  it("送れたか分からなかった後に直したいことを変えて頼み、前の依頼が入っていたら、今の直したいことを残して画面に残る", async () => {
+    const { result, options } = renderInstruct();
+    answerNext(appError("RESULT_UNKNOWN"), { requestId: "rq", videoId: "v1", duplicate: true });
+    write(result, "図を大きく");
+    await request(result);
+    write(result, "説明を短く");
+    await request(result);
+    const [first, second] = sentIds("Create");
+    expect(second).toBe(first);
+    expect(shownToasts).toEqual([
+      {
+        message: "前に送った「第1回」の手直しが入っていました。今の直したいことはまだ送っていません",
+        action: "キューを見る",
+      },
+    ]);
+    expect(result.current.instruction).toBe("説明を短く");
+    expect(options.onRequested).not.toHaveBeenCalled();
+    await request(result);
+    expect(sentIds("Create")[2]).not.toBe(first);
+  });
+
   it("送れたか分からなければ次も同じ client_request_id で頼み、PC が断ったら次は作り直す", async () => {
     const { result } = renderInstruct();
     answerNext(appError("RESULT_UNKNOWN"), appError("STATE_CONFLICT"));

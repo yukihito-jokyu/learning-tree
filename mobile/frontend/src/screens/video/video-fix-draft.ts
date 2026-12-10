@@ -6,11 +6,14 @@ import { useSyncExternalStore } from "react";
 export type VideoFixDraft = {
   // 保存（save_fix）の送りかけの client_request_id。答えが来たら null
   saving: string | null;
-  // 指示での手直し（create_request）の送りかけの client_request_id。答えが来たら null
-  requesting: string | null;
+  // 指示での手直し（create_request）の送りかけの client_request_id と、その値で送った直したいこと。答えが来たら null。
+  // 答えが来るまでは直したいことを変えても同じ値で送り（頼む画面と同じ）、PC が前の依頼を返したら、送った中身と今の中身を比べる
+  requesting: PendingInstruct | null;
   // 書きかけの直したいこと
   instruction: string;
 };
+
+export type PendingInstruct = { clientRequestId: string; instructions: string[] };
 
 const emptyDraft: VideoFixDraft = { saving: null, requesting: null, instruction: "" };
 

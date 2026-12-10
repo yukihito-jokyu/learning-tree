@@ -89,6 +89,17 @@ describe("useVideoFix の場面の欄", () => {
     expect(result.current.unsaved).toBe(true);
   });
 
+  it("ナレーションの改行は除き、コードの改行は残す", async () => {
+    const { result } = await renderFix();
+    edit(result, "ナレーション 1", "前の文。\n次の文。");
+    edit(result, "コード 1", "x := 1\ny := 2");
+    expect(result.current.scenes[0]?.fields.map((f) => f.value)).toEqual([
+      "はじめに",
+      "x := 1\ny := 2",
+      "前の文。次の文。",
+    ]);
+  });
+
   it("直した文を空にすると欄に誤りを出し、送らない", async () => {
     const { result } = await renderFix();
     edit(result, "文字 1", "  ");
