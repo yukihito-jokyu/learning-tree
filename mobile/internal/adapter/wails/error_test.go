@@ -13,9 +13,10 @@ func TestToAppError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name     string
-		input    error
-		wantCode string
+		name      string
+		input     error
+		wantCode  string
+		wantState string
 	}{
 		{name: "コードの形の誤り", input: device.ErrInvalidCode, wantCode: "DEVICE_INVALID_CODE"},
 		{name: "コードが違うか期限切れ", input: fmt.Errorf("pair device: %w", device.ErrCodeInvalid), wantCode: "CODE_INVALID"},
@@ -41,6 +42,14 @@ func TestToAppError(t *testing.T) {
 			input:    fmt.Errorf("list videos: %w", &usecase.RejectedError{Code: "PROJECT_NOT_FOUND"}),
 			wantCode: "PROJECT_NOT_FOUND",
 		},
+		{
+			name: "PC が断った STATE_CONFLICT は今の状態も返す",
+			input: fmt.Errorf(
+				"save fix: %w", &usecase.RejectedError{Code: "STATE_CONFLICT", CurrentState: "failed"},
+			),
+			wantCode:  "STATE_CONFLICT",
+			wantState: "failed",
+		},
 		{name: "表にないエラー（端末の保管が使えないなど）", input: errors.New("secure storage is not supported"), wantCode: "INTERNAL"},
 	}
 
@@ -49,8 +58,8 @@ func TestToAppError(t *testing.T) {
 			t.Parallel()
 
 			got, ok := errors.AsType[*AppError](toAppError(t.Context(), tt.input))
-			if !ok || got.Code != tt.wantCode {
-				t.Errorf("code = %v, want %s", got, tt.wantCode)
+			if !ok || got.Code != tt.wantCode || got.CurrentState != tt.wantState {
+				t.Errorf("AppError = %+v, want %s %s", got, tt.wantCode, tt.wantState)
 			}
 		})
 	}

@@ -31,9 +31,11 @@ var errorMappings = []struct {
 	{err: usecase.ErrAppUpdateRequired, code: "APP_UPDATE_REQUIRED"},
 }
 
-// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。
+// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。currentState は、PC が STATE_CONFLICT で断ったときの
+// 今の状態で、無ければ出さない（手直しの画面が、前の声の作り直しの写しが残って断られたことを見分ける。PC の画面の AppError と同じ名前）。
 type AppError struct {
-	Code string `json:"code"`
+	Code         string `json:"code"`
+	CurrentState string `json:"currentState,omitempty"`
 }
 
 func (e AppError) Error() string { return e.Code }
@@ -41,7 +43,7 @@ func (e AppError) Error() string { return e.Code }
 func toAppError(ctx context.Context, err error) error {
 	// PC の境界が断った操作は、PC のコードをそのまま返す（mobile-implement の rules 4）
 	if rejected, ok := errors.AsType[*usecase.RejectedError](err); ok {
-		return &AppError{Code: rejected.Code}
+		return &AppError{Code: rejected.Code, CurrentState: rejected.CurrentState}
 	}
 
 	for _, m := range errorMappings {

@@ -16,9 +16,9 @@ export interface CancelRequestResponse {
 }
 
 /**
- * CreateRequestRequest は、頼む画面から送る依頼。clientRequestId は画面が作った UUID で、答えが分からなかった送り直しでは
- * 同じ値を送る。title・description は root だけ、parentVideoId・cutTimeMs・term は derive だけで使う。agent は null なら
- * PC の設定の既定の作成の AI にする。
+ * CreateRequestRequest は、頼む画面と手直しの画面から送る依頼。clientRequestId は画面が作った UUID で、答えが分からなかった
+ * 送り直しでは同じ値を送る。title・description は root だけ、parentVideoId・cutTimeMs・term は derive だけ、videoId・
+ * instruction は instruct_fix だけで使う。agent は null なら PC の設定の既定の作成の AI にする。
  */
 export interface CreateRequestRequest {
     "clientRequestId": string;
@@ -30,6 +30,8 @@ export interface CreateRequestRequest {
     "parentVideoId": string;
     "cutTimeMs": number;
     "term": string;
+    "videoId": string;
+    "instruction": string;
     "agent": string | null;
 }
 
@@ -47,6 +49,13 @@ export interface CreateRequestResponse {
  */
 export interface DeviceResponse {
     "paired": boolean;
+}
+
+/**
+ * ListFixContentVideoRequest は、手直しの中身を読む動画。
+ */
+export interface ListFixContentVideoRequest {
+    "videoId": string;
 }
 
 /**
@@ -144,6 +153,61 @@ export interface TemplateResponse {
     "description": string;
     "lengthLabel": string;
     "isDefault": boolean;
+}
+
+/**
+ * UpdateVideoRequest は、手直しの画面から送る保存。clientRequestId は画面が作った UUID で、答えが分からなかった送り直しでは
+ * 同じ値を送る。expectedContentRevision は読んだときの内容の版。
+ */
+export interface UpdateVideoRequest {
+    "clientRequestId": string;
+    "videoId": string;
+    "expectedContentRevision": number;
+    "edits": VideoEditRequest[] | null;
+}
+
+/**
+ * UpdateVideoResponse は、保存後の内容の版と、ナレーションを直したときの声の作り直しの依頼の ID（文字だけなら null）。
+ */
+export interface UpdateVideoResponse {
+    "contentRevision": number;
+    "requestId": string | null;
+}
+
+/**
+ * VideoEditRequest は、画面で直した1つの要素。target は text か narration。
+ */
+export interface VideoEditRequest {
+    "sceneId": string;
+    "target": string;
+    "elementId": string;
+    "value": string;
+}
+
+/**
+ * VideoFixContentResponse は、画面に返す手直しの中身（場面の配列と内容の版）。
+ */
+export interface VideoFixContentResponse {
+    "contentRevision": number;
+    "scenes": VideoFixSceneResponse[] | null;
+}
+
+/**
+ * VideoFixElementResponse は、画面に返す手直しの1つの要素。kind は text・code・narration のどれか。
+ */
+export interface VideoFixElementResponse {
+    "elementId": string;
+    "kind": string;
+    "value": string;
+}
+
+/**
+ * VideoFixSceneResponse は、画面に返す手直しの1つの場面。texts は場面の文字、narrations はナレーションの文。
+ */
+export interface VideoFixSceneResponse {
+    "sceneId": string;
+    "texts": VideoFixElementResponse[] | null;
+    "narrations": VideoFixElementResponse[] | null;
 }
 
 /**

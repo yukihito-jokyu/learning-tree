@@ -17,6 +17,8 @@ type CreateRequestInput struct {
 	ParentVideoID   string
 	CutTimeMs       int64
 	Term            string
+	VideoID         string
+	Instruction     string
 	Agent           string
 }
 

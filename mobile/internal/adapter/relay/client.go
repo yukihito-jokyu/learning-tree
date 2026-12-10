@@ -59,9 +59,10 @@ type errorBody struct {
 	Detail *errorDetail `json:"detail"`
 }
 
-// errorDetail は、PC が断ったときの detail。field だけを読む。
+// errorDetail は、PC が断ったときの detail。field と、STATE_CONFLICT の今の状態（current_state。null は空）を読む。
 type errorDetail struct {
-	Field string `json:"field"`
+	Field        string  `json:"field"`
+	CurrentState *string `json:"current_state"`
 }
 
 // New は Client を作る。base は取り次ぎ役の住所（https://<公開の住所>）で、APK を作るときに埋め込んだ main.relayBase を渡す。
@@ -140,6 +141,7 @@ func responseError(ep endpoint, status int, data []byte) error {
 		rejected := &usecase.RejectedError{Code: e.Code}
 		if e.Detail != nil {
 			rejected.Detail = e.Detail.Field
+			rejected.CurrentState = stringOf(e.Detail.CurrentState)
 		}
 
 		return rejected

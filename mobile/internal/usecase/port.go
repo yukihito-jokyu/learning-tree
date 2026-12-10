@@ -23,10 +23,12 @@ var (
 )
 
 // RejectedError は、PC の境界が操作を断ったこと（409 の rejected）を表す。Code は PC の AppError のコード、
-// Detail は補足の field（無ければ空）。
+// Detail は補足の field（無ければ空）。CurrentState は STATE_CONFLICT の今の状態（無ければ空。手直しの保存で、前の声の
+// 作り直しの写しが残って断られたことを見分けるのに使う）。
 type RejectedError struct {
-	Code   string
-	Detail string
+	Code         string
+	Detail       string
+	CurrentState string
 }
 
 func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
@@ -48,6 +50,8 @@ type PCClient interface {
 	ListQueue(ctx context.Context, d *device.Device, p ListQueueParams) (*ListQueueResult, error)
 	CancelRequest(ctx context.Context, d *device.Device, p CancelRequestParams) (*CancelRequestResult, error)
 	RetryRequest(ctx context.Context, d *device.Device, p RetryRequestParams) (*RetryRequestResult, error)
+	GetFixContent(ctx context.Context, d *device.Device, p GetFixContentParams) (*GetFixContentResult, error)
+	SaveFix(ctx context.Context, d *device.Device, p SaveFixParams) (*SaveFixResult, error)
 }
 
 // ListProjectsParams は list_projects の入力。Cursor は前の答えの続きの位置で、空は始めから。
@@ -123,7 +127,8 @@ type TemplateSummary struct {
 }
 
 // CreateRequestParams は create_request の入力。ClientRequestID はスマホが作った依頼の UUID。Title・Description は root だけ、
-// ParentVideoID・CutTimeMs・Term は derive だけで送る。Agent は空なら送らず、PC の設定の既定にする。
+// ParentVideoID・CutTimeMs・Term は derive だけ、VideoID・Instruction は instruct_fix だけで送る。TemplateID は instruct_fix では
+// 送らない。Agent は空なら送らず、PC の設定の既定にする。
 type CreateRequestParams struct {
 	ClientRequestID string
 	Kind            string
@@ -134,6 +139,8 @@ type CreateRequestParams struct {
 	ParentVideoID   string
 	CutTimeMs       int64
 	Term            string
+	VideoID         string
+	Instruction     string
 	Agent           string
 }
 
@@ -186,6 +193,53 @@ type RetryRequestParams struct {
 // RetryRequestResult は retry_request の答え。QueuePosition は待ちに戻した依頼の新しい並び（今の最大 + 1）。
 type RetryRequestResult struct {
 	QueuePosition int64
+}
+
+// GetFixContentParams は get_fix_content の入力。
+type GetFixContentParams struct {
+	VideoID string
+}
+
+// GetFixContentResult は get_fix_content の答え（場面の配列と内容の版）。
+type GetFixContentResult struct {
+	ContentRevision int64
+	Scenes          []FixScene
+}
+
+// FixScene は、手直しの中身の1つの場面。Texts は場面の文字、Narrations はナレーションの文。
+type FixScene struct {
+	SceneID    string
+	Texts      []FixElement
+	Narrations []FixElement
+}
+
+// FixElement は、手直しの中身の1つの要素。Kind は text・code・narration のどれか。
+type FixElement struct {
+	ElementID string
+	Kind      string
+	Value     string
+}
+
+// SaveFixParams は save_fix の入力。ClientRequestID はスマホが作った UUID。
+type SaveFixParams struct {
+	ClientRequestID         string
+	VideoID                 string
+	ExpectedContentRevision int64
+	Edits                   []FixEdit
+}
+
+// FixEdit は、画面で直した1つの要素。Target は text か narration。
+type FixEdit struct {
+	SceneID   string
+	Target    string
+	ElementID string
+	Value     string
+}
+
+// SaveFixResult は save_fix の答え。RequestID は、ナレーションを直したときの声の作り直しの依頼の ID で、文字だけなら空。
+type SaveFixResult struct {
+	ContentRevision int64
+	RequestID       string
 }
 
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。

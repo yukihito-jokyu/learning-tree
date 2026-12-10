@@ -71,7 +71,7 @@ type BodyInput = {
   agent: AgentChoice;
 };
 
-// 送る中身。元の動画は題と解説する内容、派生は動画と用語と時刻だけを入れ、ほかは空にする
+// 送る中身。元の動画は題と解説する内容、派生は動画と用語と時刻だけを入れ、ほかは空にする（指示での手直しの項目は手直しの画面だけが使う）
 export function requestBody({ kind, values, projectId, parent, templateId, agent }: BodyInput): RequestBody {
   const root = kind === "root";
   return {
@@ -83,6 +83,8 @@ export function requestBody({ kind, values, projectId, parent, templateId, agent
     parentVideoId: root ? "" : (parent?.id ?? ""),
     cutTimeMs: root ? 0 : (parseCutInput(values.time) ?? 0),
     term: root ? "" : values.term,
+    videoId: "",
+    instruction: "",
     agent: agent === "" ? null : agent,
   };
 }

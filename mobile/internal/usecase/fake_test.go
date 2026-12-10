@@ -75,9 +75,12 @@ type fakePCClient struct {
 	queue    map[string]*ListQueueResult
 	canceled *CancelRequestResult
 	retried  *RetryRequestResult
-	err      error    // 設定すると全メソッドがこのエラーを返す
-	tokens   []string // 操作に付けたスマホの鍵を順に残す
-	sent     []string // 送った操作を「<op> <project_id> <cursor>」で順に残す
+	// fixContent・saved は get_fix_content・save_fix の答え
+	fixContent *GetFixContentResult
+	saved      *SaveFixResult
+	err        error    // 設定すると全メソッドがこのエラーを返す
+	tokens     []string // 操作に付けたスマホの鍵を順に残す
+	sent       []string // 送った操作を「<op> <project_id> <cursor>」で順に残す
 }
 
 func (c *fakePCClient) ListProjects(
@@ -182,4 +185,38 @@ func (c *fakePCClient) RetryRequest(
 	}
 
 	return c.retried, nil
+}
+
+// GetFixContent は、読んだ手直しの中身を「get_fix_content <video_id>」で残す。
+func (c *fakePCClient) GetFixContent(
+	_ context.Context,
+	d *device.Device,
+	p GetFixContentParams,
+) (*GetFixContentResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "get_fix_content "+p.VideoID)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.fixContent, nil
+}
+
+// SaveFix は、送った保存を「save_fix <client_request_id> <video_id> <内容の版> <場面>/<種類>/<要素>=<文> …」で残す。
+func (c *fakePCClient) SaveFix(_ context.Context, d *device.Device, p SaveFixParams) (*SaveFixResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+
+	parts := []string{"save_fix", p.ClientRequestID, p.VideoID, strconv.FormatInt(p.ExpectedContentRevision, 10)}
+	for _, e := range p.Edits {
+		parts = append(parts, e.SceneID+"/"+e.Target+"/"+e.ElementID+"="+e.Value)
+	}
+
+	c.sent = append(c.sent, strings.Join(parts, " "))
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.saved, nil
 }
