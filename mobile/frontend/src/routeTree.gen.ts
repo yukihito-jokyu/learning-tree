@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as RequestIndexRouteImport } from './routes/request/index'
+import { Route as RequestVideosRouteImport } from './routes/request/videos'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
 import { Route as ProjectsProjectIdVideosVideoIdRouteImport } from './routes/projects/$projectId/videos/$videoId'
@@ -23,6 +25,16 @@ const IndexRoute = IndexRouteImport.update({
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestIndexRoute = RequestIndexRouteImport.update({
+  id: '/request/',
+  path: '/request/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestVideosRoute = RequestVideosRouteImport.update({
+  id: '/request/videos',
+  path: '/request/videos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
@@ -44,14 +56,18 @@ const ProjectsProjectIdVideosVideoIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/request/videos': typeof RequestVideosRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/request/videos': typeof RequestVideosRoute
   '/projects': typeof ProjectsIndexRoute
+  '/request': typeof RequestIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
@@ -59,7 +75,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/request/videos': typeof RequestVideosRoute
   '/projects/': typeof ProjectsIndexRoute
+  '/request/': typeof RequestIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/videos/$videoId': typeof ProjectsProjectIdVideosVideoIdRoute
@@ -68,21 +86,27 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/request/videos'
     | '/projects/'
+    | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
     | '/projects/$projectId/videos/$videoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/request/videos'
     | '/projects'
+    | '/request'
     | '/settings'
     | '/projects/$projectId'
     | '/projects/$projectId/videos/$videoId'
   id:
     | '__root__'
     | '/'
+    | '/request/videos'
     | '/projects/'
+    | '/request/'
     | '/settings/'
     | '/projects/$projectId/'
     | '/projects/$projectId/videos/$videoId'
@@ -90,7 +114,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  RequestVideosRoute: typeof RequestVideosRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
+  RequestIndexRoute: typeof RequestIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
   ProjectsProjectIdVideosVideoIdRoute: typeof ProjectsProjectIdVideosVideoIdRoute
@@ -110,6 +136,20 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects/'
       preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/request/': {
+      id: '/request/'
+      path: '/request'
+      fullPath: '/request/'
+      preLoaderRoute: typeof RequestIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/request/videos': {
+      id: '/request/videos'
+      path: '/request/videos'
+      fullPath: '/request/videos'
+      preLoaderRoute: typeof RequestVideosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/': {
@@ -138,7 +178,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  RequestVideosRoute: RequestVideosRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
+  RequestIndexRoute: RequestIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
   ProjectsProjectIdVideosVideoIdRoute: ProjectsProjectIdVideosVideoIdRoute,

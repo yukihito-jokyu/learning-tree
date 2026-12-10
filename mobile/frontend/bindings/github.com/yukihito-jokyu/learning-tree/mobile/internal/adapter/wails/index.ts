@@ -3,19 +3,28 @@
 
 import * as DeviceService from "./deviceservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as RequestService from "./requestservice.js";
+import * as TemplateService from "./templateservice.js";
 import * as VideoService from "./videoservice.js";
 export {
     DeviceService,
     ProjectService,
+    RequestService,
+    TemplateService,
     VideoService
 };
 
 export type {
+    CreateRequestRequest,
+    CreateRequestResponse,
     DeviceResponse,
+    ListTemplateRequest,
     ListVideoRequest,
     PairDeviceRequest,
     ProjectListResponse,
     ProjectResponse,
+    TemplateListResponse,
+    TemplateResponse,
     VideoListResponse,
     VideoResponse
 } from "./models.js";

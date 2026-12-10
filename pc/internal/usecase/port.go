@@ -277,6 +277,13 @@ type RequestRepository interface {
 	UpdateState(ctx context.Context, r *request.Request) error
 }
 
+// RequestSourceReader は、スマホが頼んだ依頼を、スマホと client_request_id の組で探す（設計書の「作成キューに入れる依頼を作る」の
+// 再送・重複）。
+type RequestSourceReader interface {
+	// FindBySource は、source のスマホが同じ client_request_id で頼んだ依頼を取る。なければ request.ErrNotFound を返す。
+	FindBySource(ctx context.Context, source request.Source) (*request.Request, error)
+}
+
 // OpenRequestReader は、動画の進行中か失敗の依頼を読む。指示での手直しを頼むときに、対象の動画の進行中の依頼を確かめるのに使う。
 type OpenRequestReader interface {
 	// ListOpenByVideos は、videoIDs の動画の依頼のうち、待ち・作成中・取り消し中・失敗のものを、待ちの並びの順で返す。
@@ -328,6 +335,13 @@ type AgentClient interface {
 	// （設計書の判断「作成のAIのモデルは依頼ごとに選び、つないだときに読んだ…」）。指示文は送らない。
 	// つながっていない、セッションを開けない、15秒で答えない、モデルの項目が無いときはエラーを返す。
 	Models(ctx context.Context, agent agentconnection.Agent) ([]agentconnection.Model, error)
+}
+
+// AgentStateReader は、作成の AI と今つながっているかを読む。スマホからの作成の依頼を、判定に使う AI とつながっていなければ
+// 断るのに使う（設計書の「スマホの操作を取り次ぐ」の AGENT_OFFLINE）。
+type AgentStateReader interface {
+	// Connected は agent と今つながっている（connected）かを返す。
+	Connected(agent agentconnection.Agent) bool
 }
 
 // AgentModelReader は、作成の AI ごとの今のモデルの一覧（つないだときに読んだもの）を読む。頼むときと既定のモデルを保存するときに、

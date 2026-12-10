@@ -67,7 +67,7 @@ func (uc *RequestUsecase) createDerive(
 		return nil, err
 	}
 
-	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+	return uc.saveCreated(ctx, in.source, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		return uc.newDeriveCreate(ctx, target, templateID, cues, in)
 	})
 }
@@ -163,9 +163,9 @@ func (uc *RequestUsecase) newDeriveCreate(
 	cues []request.Cue,
 	in CreateRequestInput,
 ) (*request.Request, *video.Video, error) {
-	p, err := uc.projects.FindByID(ctx, target.projectID)
+	p, err := uc.findOpenProject(ctx, target.projectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("find project: %w", err)
+		return nil, nil, err
 	}
 
 	parent, err := uc.findCuttable(ctx, target)
@@ -211,6 +211,7 @@ func (uc *RequestUsecase) newDeriveCreate(
 		Agent:          agent,
 		Model:          model,
 		QueuePosition:  maxPosition + 1,
+		Source:         in.source,
 	}, now)
 	if err != nil {
 		return nil, nil, err

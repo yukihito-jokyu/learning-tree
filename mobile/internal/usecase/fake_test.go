@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
 )
@@ -66,9 +68,12 @@ func (s *fakeDeviceStore) Delete(_ context.Context) error {
 type fakePCClient struct {
 	projects map[string]*ListProjectsResult // cursor ごとの list_projects の答え
 	videos   map[string]*ListVideosResult   // cursor ごとの list_videos の答え
-	err      error                          // 設定すると全メソッドがこのエラーを返す
-	tokens   []string                       // 操作に付けたスマホの鍵を順に残す
-	sent     []string                       // 送った操作を「<op> <project_id> <cursor>」で順に残す
+	// templates は cursor ごとの list_templates の答え、created は create_request の答え
+	templates map[string]*ListTemplatesResult
+	created   *CreateRequestResult
+	err       error    // 設定すると全メソッドがこのエラーを返す
+	tokens    []string // 操作に付けたスマホの鍵を順に残す
+	sent      []string // 送った操作を「<op> <project_id> <cursor>」で順に残す
 }
 
 func (c *fakePCClient) ListProjects(
@@ -95,4 +100,39 @@ func (c *fakePCClient) ListVideos(_ context.Context, d *device.Device, p ListVid
 	}
 
 	return c.videos[p.Cursor], nil
+}
+
+func (c *fakePCClient) ListTemplates(
+	_ context.Context,
+	d *device.Device,
+	p ListTemplatesParams,
+) (*ListTemplatesResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "list_templates "+p.Kind+" "+p.Cursor)
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.templates[p.Cursor], nil
+}
+
+// CreateRequest は、送った依頼を「create_request <client_request_id> <kind> <project_id> <template_id> <parent_video_id>
+// <cut_time_ms> <term> <agent>」で残す。
+func (c *fakePCClient) CreateRequest(
+	_ context.Context,
+	d *device.Device,
+	p CreateRequestParams,
+) (*CreateRequestResult, error) {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, strings.Join([]string{
+		"create_request", p.ClientRequestID, p.Kind, p.ProjectID, p.TemplateID, p.ParentVideoID,
+		strconv.FormatInt(p.CutTimeMs, 10), p.Term, p.Agent,
+	}, " "))
+
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return c.created, nil
 }

@@ -65,6 +65,57 @@ const messages: Record<string, ErrorText> = {
     title: "プロジェクトが見つかりませんでした。",
     description: "プロジェクトの一覧から選び直してください。",
   },
+  // ここから下は頼む画面（ui.md の「スマホアプリ 頼む」）で PC が断ったときの文。PC の画面と同じ文にする（mobile-implement の
+  // patterns 5 の6）。スマホの画面に合わせて説明の文を変えたものは、人が決めた（2026-12-10、PR #270 の質問で答えた）
+  VIDEO_INVALID_TITLE: {
+    title: "題が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  REQUEST_INVALID_DESCRIPTION: { title: "解説する内容が長すぎます。", description: "4000文字以下にしてください。" },
+  VIDEO_INVALID_TERM: {
+    title: "用語が正しくありません。",
+    description: "前後の空白を除いて、1文字以上100文字以下で入れてください。",
+  },
+  VIDEO_INVALID_CUT_TIME_MS: {
+    title: "時刻が動画の長さの外です。",
+    description: "0:00 から、切り出し元の長さより前の時刻を入れてください。",
+  },
+  REQUEST_INVALID_TEMPLATE_ID: {
+    title: "このテンプレートは使えません。",
+    description: "保存した、この種類のテンプレートを選び直してください。",
+  },
+  REQUEST_INVALID_AGENT: {
+    title: "作成のAIが正しくありません。",
+    description: "Claude Code か Codex を選んでください。",
+  },
+  TEMPLATE_NOT_FOUND: {
+    title: "テンプレートが見つかりませんでした。",
+    description: "テンプレートを選び直してください。",
+  },
+  // 題は PC の画面と同じ文。説明は、動画の一覧に戻るスマホの画面に合わせた
+  VIDEO_NOT_FOUND: {
+    title: "動画が見つかりませんでした。",
+    description: "削除されたかもしれません。動画を選び直してください。",
+  },
+  // 派生の切り出し元が完了でなくなった（作り直している）。題は PC の画面と同じ文
+  STATE_CONFLICT: {
+    title: "今の状態ではこの操作はできません。",
+    description: "一覧を読み直してから、もう一度お試しください。",
+  },
+  // 題は ui.md の「選んだAIがPCでつながっていません」
+  AGENT_OFFLINE: {
+    title: "選んだAIがPCでつながっていません。",
+    description: "PCで作成のAIをつなぐか、ほかのAIを選んでから、もう一度送ってください。",
+  },
+  // スマホではモデルを選ばないので、PC の設定で直す（ui.md の文。人が決めた（2026-12-07、PR #196））
+  REQUEST_INVALID_MODEL: {
+    title: "PCの設定の既定のモデルが使えません。",
+    description: "PCの設定で選び直してください。",
+  },
+  REQUEST_INVALID_CLIENT_REQUEST_ID: {
+    title: "このアプリの版では、PCに依頼を送れません。",
+    description: "アプリを新しい版にしてからお試しください。",
+  },
 };
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };

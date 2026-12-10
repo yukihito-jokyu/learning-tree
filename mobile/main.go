@@ -51,6 +51,12 @@ func main() {
 		application.NewService(wails.NewProjectService(usecase.NewProjectUsecase(deviceStore, pcClient))),
 	)
 	app.RegisterService(application.NewService(wails.NewVideoService(usecase.NewVideoUsecase(deviceStore, pcClient))))
+	app.RegisterService(
+		application.NewService(wails.NewTemplateService(usecase.NewTemplateUsecase(deviceStore, pcClient))),
+	)
+	app.RegisterService(
+		application.NewService(wails.NewRequestService(usecase.NewRequestUsecase(deviceStore, pcClient))),
+	)
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "学習ツリー",

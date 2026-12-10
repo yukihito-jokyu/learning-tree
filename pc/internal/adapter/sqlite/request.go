@@ -240,6 +240,41 @@ func (r *RequestRepository) FindByID(ctx context.Context, id request.ID) (*reque
 	return findRequest(conn(ctx, r.db).QueryRowContext(ctx, q, id.String()))
 }
 
+// FindBySource は、source のスマホが同じ client_request_id で頼んだ依頼を取る（設計書の「作成キューに入れる依頼を作る」の
+// 再送・重複）。なければ request.ErrNotFound を返す。
+func (r *RequestRepository) FindBySource(ctx context.Context, source request.Source) (*request.Request, error) {
+	const q = `
+		SELECT
+			r.id,
+			r.project_id,
+			r.video_id,
+			r.kind,
+			r.origin,
+			r.template_id,
+			r.agent,
+			r.model,
+			r.instruction,
+			r.params_json,
+			r.result_json,
+			r.state,
+			r.queue_position,
+			r.revision,
+			r.error_summary,
+			r.created_at,
+			r.started_at,
+			r.finished_at,
+			v.title
+		FROM requests AS r
+		LEFT JOIN videos AS v ON v.id = r.video_id
+		WHERE r.device_id = ?
+			AND r.client_request_id = ?
+	`
+
+	row := conn(ctx, r.db).QueryRowContext(ctx, q, source.DeviceID().String(), source.ClientRequestID())
+
+	return findRequest(row)
+}
+
 // FindAdjacentWaiting は、待ちの並びが position の待ちの依頼の、direction の向きのすぐ隣の待ちの依頼を取る。
 // 待ちでない依頼は飛ばす。隣に待ちの依頼が無ければ request.ErrNotFound を返す。
 func (r *RequestRepository) FindAdjacentWaiting(
@@ -810,9 +845,13 @@ func (r *RequestRepository) insert(ctx context.Context, req *request.Request, ru
 			queue_position,
 			publish_run_id,
 			revision,
-			created_at
+			created_at,
+			device_id,
+			client_request_id
 		)
 		VALUES (
+			?,
+			?,
 			?,
 			?,
 			?,
@@ -848,6 +887,9 @@ func (r *RequestRepository) insert(ctx context.Context, req *request.Request, ru
 		nullIfEmpty(run.String()),
 		req.Revision(),
 		req.CreatedAt().UnixMilli(),
+		// スマホから頼んだ依頼だけが持ち、PC の依頼は NULL にする（data.md の requests.device_id・client_request_id）
+		nullIfEmpty(req.Source().DeviceID().String()),
+		nullIfEmpty(req.Source().ClientRequestID()),
 	)
 	if err != nil {
 		return fmt.Errorf("insert request: %w", err)

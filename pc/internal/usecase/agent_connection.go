@@ -63,7 +63,10 @@ type AgentConnectionUsecase struct {
 	modelsCauses map[agentconnection.Agent]error
 }
 
-var _ AgentModelReader = (*AgentConnectionUsecase)(nil)
+var (
+	_ AgentModelReader = (*AgentConnectionUsecase)(nil)
+	_ AgentStateReader = (*AgentConnectionUsecase)(nil)
+)
 
 // NewAgentConnectionUsecase は AgentConnectionUsecase を作る。どの作成の AI もつながっていない状態で始まる。
 // waker は、つながったときに作成の処理役を起こす（待ちに入れた作成の依頼を取り出せるようになるため）。
@@ -126,6 +129,16 @@ func (uc *AgentConnectionUsecase) Models(agent agentconnection.Agent) []agentcon
 	}
 
 	return c.Models()
+}
+
+// Connected は、agent と今つながっている（connected）かを返す（AgentStateReader）。名前が決まった作成の AI でなければ false。
+func (uc *AgentConnectionUsecase) Connected(agent agentconnection.Agent) bool {
+	uc.mu.Lock()
+	defer uc.mu.Unlock()
+
+	c, ok := uc.conns[agent]
+
+	return ok && c.State() == agentconnection.StateConnected
 }
 
 // Reconnect は、作成の AI の接続の部品を止めてから、つなぎ直す（設定の「接続し直す」）。

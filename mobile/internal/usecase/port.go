@@ -42,6 +42,8 @@ type DeviceStore interface {
 type PCClient interface {
 	ListProjects(ctx context.Context, d *device.Device, p ListProjectsParams) (*ListProjectsResult, error)
 	ListVideos(ctx context.Context, d *device.Device, p ListVideosParams) (*ListVideosResult, error)
+	ListTemplates(ctx context.Context, d *device.Device, p ListTemplatesParams) (*ListTemplatesResult, error)
+	CreateRequest(ctx context.Context, d *device.Device, p CreateRequestParams) (*CreateRequestResult, error)
 }
 
 // ListProjectsParams は list_projects の入力。Cursor は前の答えの続きの位置で、空は始めから。
@@ -55,13 +57,16 @@ type ListProjectsResult struct {
 	NextCursor string
 }
 
-// ProjectSummary はプロジェクトの一覧の1件。
+// ProjectSummary はプロジェクトの一覧の1件。DefaultRootTemplateID・DefaultDeriveTemplateID はプロジェクトの既定の
+// テンプレートで、選んでいなければ空。
 type ProjectSummary struct {
-	ID          string
-	Name        string
-	Description string
-	VideoCount  int64
-	Making      bool
+	ID                      string
+	Name                    string
+	Description             string
+	VideoCount              int64
+	Making                  bool
+	DefaultRootTemplateID   string
+	DefaultDeriveTemplateID string
 }
 
 // ListVideosParams は list_videos の入力。
@@ -89,6 +94,50 @@ type VideoSummary struct {
 	Depth          int64
 	YouTubeVideoID string
 	Failed         bool
+}
+
+// ListTemplatesParams は list_templates の入力。Kind は root か derive で、空なら絞らない。
+type ListTemplatesParams struct {
+	Kind   string
+	Cursor string
+}
+
+// ListTemplatesResult は list_templates の答えの1回分（保存済みのテンプレートだけ）。
+type ListTemplatesResult struct {
+	Items      []TemplateSummary
+	NextCursor string
+}
+
+// TemplateSummary はテンプレートの一覧の1件。IsDefault は、どれかのプロジェクトの既定か。
+type TemplateSummary struct {
+	ID          string
+	Kind        string
+	Name        string
+	Description string
+	LengthLabel string
+	IsDefault   bool
+}
+
+// CreateRequestParams は create_request の入力。ClientRequestID はスマホが作った依頼の UUID。Title・Description は root だけ、
+// ParentVideoID・CutTimeMs・Term は derive だけで送る。Agent は空なら送らず、PC の設定の既定にする。
+type CreateRequestParams struct {
+	ClientRequestID string
+	Kind            string
+	ProjectID       string
+	TemplateID      string
+	Title           string
+	Description     string
+	ParentVideoID   string
+	CutTimeMs       int64
+	Term            string
+	Agent           string
+}
+
+// CreateRequestResult は create_request の答え。Duplicate は、同じ client_request_id の前の依頼を返したか。
+type CreateRequestResult struct {
+	RequestID string
+	VideoID   string
+	Duplicate bool
 }
 
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。

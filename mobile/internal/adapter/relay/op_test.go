@@ -41,12 +41,12 @@ func TestClient_ListProjects(t *testing.T) {
 		{
 			name:   "200 の result を読み、続きの位置を返す",
 			status: http.StatusOK,
-			body: `{"result":{"items":[{"id":"p1","name":"Go","description":"標準","video_count":3,"making":true}],` +
-				`"next_cursor":"100"}}`,
+			body: `{"result":{"items":[{"id":"p1","name":"Go","description":"標準","video_count":3,"making":true,` +
+				`"default_root_template_id":"tr","default_derive_template_id":null}],"next_cursor":"100"}}`,
 			wantBody: `{"op":"list_projects","payload":{}}`,
 			want: &usecase.ListProjectsResult{
 				Items: []usecase.ProjectSummary{
-					{ID: "p1", Name: "Go", Description: "標準", VideoCount: 3, Making: true},
+					{ID: "p1", Name: "Go", Description: "標準", VideoCount: 3, Making: true, DefaultRootTemplateID: "tr"},
 				},
 				NextCursor: "100",
 			},

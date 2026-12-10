@@ -534,6 +534,7 @@ func prepare(
 	requests := usecase.NewRequestUsecase(
 		usecase.RequestRecords{
 			Requests:  requestRepo,
+			Sources:   requestRepo,
 			Open:      requestRepo,
 			Videos:    videoRepo,
 			Projects:  projectRepo,
@@ -548,6 +549,7 @@ func prepare(
 			Canceler: worker,
 			Folders:  folders,
 			Models:   connections,
+			Agents:   connections,
 			Cues:     commands,
 			Files:    folders,
 		},
@@ -605,14 +607,14 @@ func prepare(
 	// 取り次ぎ役との常時の接続。WebSocket にした後の接続は時間で切らないので、http.Client に Timeout を付けない
 	// （つなぐときの待ちは adapter/relay が ctx で区切る）
 	// hello_ok の一覧と paired で届いたスマホを、devices に加えて画面へ知らせる。スマホの操作（op）には、画面と同じ
-	// usecase で答えるので、プロジェクトと動画の usecase を作った後に作る
+	// usecase で答えるので、プロジェクト・動画・テンプレート・依頼の usecase を作った後に作る
 	// 外したスマホを取り次ぎ役でも外させるのに、作った後の relayClient を使う
 	deviceRelay := &deviceRelayLater{}
 	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier, deviceRelay)
 	relayClient := relay.NewClient(
 		&http.Client{},
 		devices,
-		relay.Ops{Devices: devices, Projects: projects, Videos: videos},
+		relay.Ops{Devices: devices, Projects: projects, Videos: videos, Templates: templates, Requests: requests},
 	)
 	deviceRelay.client.Store(relayClient)
 

@@ -50,20 +50,23 @@ type videoLister interface {
 }
 
 // Ops は、スマホの操作（op）に答える usecase。画面と同じ usecase を、wails のサービスを通さずに呼ぶ（pc-implement の rules 6）。
-// #77・#79 の op は、ここに usecase を足し、opHandlers に行を足す。
+// #79 などの op は、ここに usecase を足し、opHandlers に行を足す。
 type Ops struct {
-	Devices  deviceAuthorizer
-	Projects projectLister
-	Videos   videoLister
+	Devices   deviceAuthorizer
+	Projects  projectLister
+	Videos    videoLister
+	Templates templateLister
+	Requests  requestCreator
 }
 
 // opMessage は、取り次ぎ役が渡すスマホの操作（設計書の op。id・device_id・op・payload・client_request_id）。
-// client_request_id は作成の op（#77）で読む。
+// client_request_id は作成の op だけが持ち、ほかの op では null。
 type opMessage struct {
-	ID       string          `json:"id"`
-	DeviceID string          `json:"device_id"`
-	Op       string          `json:"op"`
-	Payload  json.RawMessage `json:"payload"`
+	ID              string          `json:"id"`
+	DeviceID        string          `json:"device_id"`
+	Op              string          `json:"op"`
+	Payload         json.RawMessage `json:"payload"`
+	ClientRequestID *string         `json:"client_request_id"`
 }
 
 // fieldError は、payload の項目の誤り。field は不合格の項目のパス。
@@ -71,14 +74,16 @@ type fieldError struct{ field string }
 
 func (e *fieldError) Error() string { return "relay: invalid op field " + e.field }
 
-// opHandler は、1つの op に答える。payload は確かめる前の中身で、答えは result にそのまま入れる値。
-type opHandler func(ctx context.Context, ops Ops, payload json.RawMessage) (any, error)
+// opHandler は、1つの op に答える。m の payload は確かめる前の中身で、答えは result にそのまま入れる値。
+type opHandler func(ctx context.Context, ops Ops, m opMessage) (any, error)
 
 // opHandlers は、op ごとの答え方（設計書の「スマホの操作を取り次ぐ」の op。名前は naming.md 1.7）。
 // 表に無い op（設計書にあってまだ作っていないものを含む）は INVALID_INPUT（field=op）で断る（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 var opHandlers = map[string]opHandler{
-	"list_projects": listProjects,
-	"list_videos":   listVideos,
+	"list_projects":  listProjects,
+	"list_videos":    listVideos,
+	"list_templates": listTemplates,
+	"create_request": createRequest,
 }
 
 // serveOp は、取り次ぎ役が渡したスマホの操作 raw に答え、同じ id の op_result を s で返す。読みを止めないよう、別の goroutine で呼ぶ
@@ -126,7 +131,7 @@ func (c *Client) answerOp(ctx context.Context, m opMessage) map[string]any {
 		return rejectedAnswer(&fieldError{field: "op"})
 	}
 
-	result, err := handle(ctx, c.ops, m.Payload)
+	result, err := handle(ctx, c.ops, m)
 	if err != nil {
 		return rejectedAnswer(err)
 	}
@@ -201,8 +206,13 @@ func pageOf[T any](items []T, start int) listPage[T] {
 	return page
 }
 
-// keyOutcome は、op_result の答えの種類の項目の名前。
-const keyOutcome = "outcome"
+// keyOutcome は、op_result の答えの種類の項目の名前。jsonNull は、payload の項目の null。
+const (
+	keyOutcome = "outcome"
+	jsonNull   = "null"
+	// fieldProjectID は、list_videos と create_request のプロジェクトの項目。
+	fieldProjectID = "project_id"
+)
 
 // readPayload は、payload を項目ごとに読む。allowed にない項目は、名前の順で最初のものを field にして断る
 // （設計書の「記録を読み取る」の要求の欠落と未知項目）。
@@ -224,7 +234,7 @@ func readPayload(raw json.RawMessage, allowed ...string) (map[string]json.RawMes
 // readString は、必須の文字列の項目を読む。
 func readString(fields map[string]json.RawMessage, name string) (string, error) {
 	var value string
-	if raw, ok := fields[name]; !ok || json.Unmarshal(raw, &value) != nil || string(raw) == "null" {
+	if raw, ok := fields[name]; !ok || json.Unmarshal(raw, &value) != nil || string(raw) == jsonNull {
 		return "", &fieldError{field: name}
 	}
 
@@ -234,7 +244,7 @@ func readString(fields map[string]json.RawMessage, name string) (string, error) 
 // readCursor は、cursor を読み、続きの位置を返す。無いか null なら0（始めから）、ほかは0以上の十進の文字列だけを受ける。
 func readCursor(fields map[string]json.RawMessage) (int, error) {
 	raw, ok := fields["cursor"]
-	if !ok || string(raw) == "null" {
+	if !ok || string(raw) == jsonNull {
 		return 0, nil
 	}
 
@@ -252,17 +262,21 @@ func readCursor(fields map[string]json.RawMessage) (int, error) {
 }
 
 // projectItem は、list_projects の1件（スマホのプロジェクトの一覧に要る列。人が決めた（2026-12-09、PR #260 の質問で答えた））。
+// default_root_template_id・default_derive_template_id は、スマホの頼む画面のテンプレートの初めの選択に使うプロジェクトの既定で、
+// 選んでいなければ null（PC の画面の頼むモーダルと同じ決め方にするため。人が決めた（2026-12-10、PR #270 の質問で答えた））。
 type projectItem struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	VideoCount  int    `json:"video_count"`
-	Making      bool   `json:"making"`
+	ID                      string  `json:"id"`
+	Name                    string  `json:"name"`
+	Description             string  `json:"description"`
+	VideoCount              int     `json:"video_count"`
+	Making                  bool    `json:"making"`
+	DefaultRootTemplateID   *string `json:"default_root_template_id"`
+	DefaultDeriveTemplateID *string `json:"default_derive_template_id"`
 }
 
 // listProjects は、プロジェクトを最近開いた順に返す（設計書の「記録を読み取る」の op=projects）。payload は cursor だけ。
-func listProjects(ctx context.Context, ops Ops, payload json.RawMessage) (any, error) {
-	fields, err := readPayload(payload, "cursor")
+func listProjects(ctx context.Context, ops Ops, m opMessage) (any, error) {
+	fields, err := readPayload(m.Payload, "cursor")
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +315,14 @@ func newProjectItem(ctx context.Context, ops Ops, p usecase.ProjectOutput) (proj
 		return projectItem{}, fmt.Errorf("list videos of %s: %w", p.ID, err)
 	}
 
-	item := projectItem{ID: p.ID, Name: p.Name, Description: p.Description, VideoCount: len(videos.Items)}
+	item := projectItem{
+		ID:                      p.ID,
+		Name:                    p.Name,
+		Description:             p.Description,
+		VideoCount:              len(videos.Items),
+		DefaultRootTemplateID:   nullIfEmpty(p.DefaultRootTemplateID),
+		DefaultDeriveTemplateID: nullIfEmpty(p.DefaultDeriveTemplateID),
+	}
 	for _, v := range videos.Items {
 		if v.State == "making" && !v.Failed {
 			item.Making = true
@@ -328,13 +349,13 @@ type videoItem struct {
 
 // listVideos は、プロジェクトの削除していない動画を、親の下に派生が続く順（深さ優先、兄弟は作った順）で返す
 // （設計書の「記録を読み取る」の op=map。payload は project_id と cursor）。
-func listVideos(ctx context.Context, ops Ops, payload json.RawMessage) (any, error) {
-	fields, err := readPayload(payload, "project_id", "cursor")
+func listVideos(ctx context.Context, ops Ops, m opMessage) (any, error) {
+	fields, err := readPayload(m.Payload, fieldProjectID, "cursor")
 	if err != nil {
 		return nil, err
 	}
 
-	projectID, err := readString(fields, "project_id")
+	projectID, err := readString(fields, fieldProjectID)
 	if err != nil {
 		return nil, err
 	}

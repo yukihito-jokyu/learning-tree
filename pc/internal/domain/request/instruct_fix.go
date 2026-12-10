@@ -25,6 +25,8 @@ type InstructFix struct {
 	Model string
 	// QueuePosition は待ちの並び。今の最大 + 1。
 	QueuePosition int64
+	// Source は頼んだ端末。ゼロの値は PC の画面。
+	Source Source
 }
 
 // NewInstructFix は、指示での手直しの依頼を、待ちの状態で作る（設計書の「動画の中身を手直しする」の5と、
@@ -46,7 +48,8 @@ func NewInstructFix(in InstructFix, now time.Time) (*Request, error) {
 		projectID:     in.Video.ProjectID(),
 		videoID:       in.Video.ID(),
 		kind:          KindInstructFix,
-		origin:        OriginPC,
+		origin:        in.Source.Origin(),
+		source:        in.Source,
 		agent:         in.Agent,
 		model:         in.Model,
 		instruction:   instruction,

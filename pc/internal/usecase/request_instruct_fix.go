@@ -49,16 +49,16 @@ func (uc *RequestUsecase) createInstructFix(
 		return nil, err
 	}
 
-	p, err := uc.projects.FindByID(ctx, projectID)
+	p, err := uc.findOpenProject(ctx, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("find project: %w", err)
+		return nil, err
 	}
 
 	if err = checkNoLeftBackup(ctx, uc.files, uc.requests.FindByID, p.FolderPath(), v.ID()); err != nil {
 		return nil, err
 	}
 
-	return uc.saveCreated(ctx, func(ctx context.Context) (*request.Request, *video.Video, error) {
+	return uc.saveCreated(ctx, in.source, func(ctx context.Context) (*request.Request, *video.Video, error) {
 		r, buildErr := uc.newInstructFix(ctx, projectID, videoID, in)
 
 		return r, nil, buildErr
@@ -100,6 +100,7 @@ func (uc *RequestUsecase) newInstructFix(
 		Agent:         agent,
 		Model:         model,
 		QueuePosition: maxPosition + 1,
+		Source:        in.source,
 	}, uc.now())
 }
 

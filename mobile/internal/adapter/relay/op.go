@@ -19,7 +19,7 @@ var opEndpoint = endpoint{method: http.MethodPost, path: "/api/op", maxBytes: ma
 
 var errNoResult = errors.New("relay: op answer without result")
 
-// opRequest は /api/op の要求（設計書の op・payload・client_request_id）。client_request_id は作成の op（#77）で使う。
+// opRequest は /api/op の要求（設計書の op・payload・client_request_id）。client_request_id は作成の op だけが送る。
 type opRequest struct {
 	Op              string `json:"op"`
 	Payload         any    `json:"payload"`
@@ -33,8 +33,15 @@ type opResponse struct {
 
 // op は、スマホの鍵を付けて /api/op に op と payload を送り、答えの result を out に読む。
 func (c *Client) op(ctx context.Context, d *device.Device, name string, payload, out any) error {
+	return c.send(ctx, d, opRequest{Op: name, Payload: payload}, out)
+}
+
+// send は、スマホの鍵を付けて /api/op に req を送り、答えの result を out に読む。
+func (c *Client) send(ctx context.Context, d *device.Device, req opRequest, out any) error {
+	name := req.Op
+
 	var res opResponse
-	if err := c.do(ctx, opEndpoint, d.Token(), opRequest{Op: name, Payload: payload}, &res); err != nil {
+	if err := c.do(ctx, opEndpoint, d.Token(), req, &res); err != nil {
 		return fmt.Errorf("op %s: %w", name, err)
 	}
 
