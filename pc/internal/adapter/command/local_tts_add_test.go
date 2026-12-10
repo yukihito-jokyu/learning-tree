@@ -123,10 +123,7 @@ func TestLocalTTSClient_AddVoice_Stop(t *testing.T) {
 			defer cancel()
 
 			if tt.cancel {
-				go func() {
-					waitForFile(t, filepath.Join(rec, "child"))
-					cancel()
-				}()
+				cancelWhenExists(ctx, filepath.Join(rec, "child"), cancel)
 			} else {
 				c.addTimeout = 5 * time.Second
 			}
@@ -231,19 +228,20 @@ func checkStopped(t *testing.T, pid string) {
 	}
 }
 
-// waitForFile は、path ができるまで（30秒まで）待つ。
-func waitForFile(t *testing.T, path string) {
-	t.Helper()
+// cancelWhenExists は、path ができたら cancel を呼ぶ。ctx が先に止まったら待つのをやめる。
+// テストが先に終わったら defer の cancel で ctx が止まる（テストが終わった後に t を使うと、テストの実行ファイルごと落ちるので t を使わない）。
+func cancelWhenExists(ctx context.Context, path string, cancel func()) {
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(path); err == nil {
+				cancel()
 
-	for range 600 {
-		if _, err := os.Stat(path); err == nil {
-			return
+				return
+			}
+
+			time.Sleep(50 * time.Millisecond)
 		}
-
-		time.Sleep(50 * time.Millisecond)
-	}
-
-	t.Errorf("%s ができない", path)
+	}()
 }
 
 // addRecorder は、uv の台本が受けた引数・録音・話した内容・NO_PROXY・作業のフォルダを rec のフォルダに書き残す sh の行。
