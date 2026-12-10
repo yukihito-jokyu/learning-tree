@@ -10,7 +10,8 @@ import type { QueueRow } from "./queue-rows";
 // 依頼を選び直すと作り直す（使う側が key に依頼の ID を渡す）
 
 export type QueueSheetOptions = {
-  row: QueueRow;
+  // 作成キューを読み直した今の行。読み直して一覧から消えたら undefined
+  row: QueueRow | undefined;
   // 取り消せた・もう一度試せたときに枠を閉じる
   onClose: () => void;
 };
@@ -44,13 +45,22 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
   // 取り消しの確かめを出しているか（デザインの枠の中の「この依頼を取り消しますか。」）
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<ErrorText | null>(null);
+  // 取り消す・もう一度試すを押したときの行。送った後の読み直しで行が消えても（PC で完了・取り消し済みになっていた、
+  // 依頼が無くなっていた）、枠を残して断られたことを帯で示すために持つ。押していなければ、行が消えると枠を出さない
+  // （作業役の案（人の確認待ち、#79））
+  const [held, setHeld] = useState<QueueRow>();
+  const shown = row ?? held;
   const cancelMutation = useCancelRequestMutation();
   const retryMutation = useRetryRequestMutation();
 
   const cancel = async () => {
+    if (shown === undefined) {
+      return;
+    }
+    setHeld(shown);
     try {
-      const out = await cancelMutation.mutateAsync({ requestId: row.id });
-      showToast({ message: canceledToast(out?.state ?? "", row.title) });
+      const out = await cancelMutation.mutateAsync({ requestId: shown.id });
+      showToast({ message: canceledToast(out?.state ?? "", shown.title) });
       onClose();
     } catch (error) {
       setConfirming(false);
@@ -59,10 +69,14 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
   };
 
   const retry = async () => {
+    if (shown === undefined) {
+      return;
+    }
+    setHeld(shown);
     setFailure(null);
     try {
-      await retryMutation.mutateAsync({ requestId: row.id });
-      showToast({ message: `「${row.title}」をもう一度キューに入れました` });
+      await retryMutation.mutateAsync({ requestId: shown.id });
+      showToast({ message: `「${shown.title}」をもう一度キューに入れました` });
       onClose();
     } catch (error) {
       setFailure(errorCode(error) === "AGENT_OFFLINE" ? retryAgentOfflineText : errorMessage(error));
@@ -70,8 +84,9 @@ export function useQueueSheet({ row, onClose }: QueueSheetOptions) {
   };
 
   return {
+    row: shown,
     confirming,
-    confirmText: cancelText(row.state),
+    confirmText: cancelText(shown?.state ?? ""),
     askCancel: () => {
       setFailure(null);
       setConfirming(true);

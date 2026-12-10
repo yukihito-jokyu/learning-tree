@@ -17,7 +17,7 @@ type QueueListProps = {
 const skeletonRows = 4;
 
 // キューの画面の一覧。読み込み中・読めない・空・行の4つの表示。行はデザインどおり題・補足・状態の札で、選ぶと住所の検索の値に
-// 依頼の ID を入れて下から出る枠を開く（枠は画面ではないので、履歴を積まずに置き換える）
+// 依頼の ID を入れて下から出る枠を開く。履歴に積み、Android の戻るで枠だけを閉じる（人が決めた（2026-12-10、PR #276 の質問で答えた））
 export function QueueList({ requests, rows }: QueueListProps) {
   if (requests.isPending) {
     return (
@@ -47,7 +47,6 @@ export function QueueList({ requests, rows }: QueueListProps) {
           <RowLink
             to="/queue"
             search={{ requestId: row.id }}
-            replace
             label={row.title}
             description={row.detail}
             aside={<Badge kind={row.status.kind}>{row.status.label}</Badge>}

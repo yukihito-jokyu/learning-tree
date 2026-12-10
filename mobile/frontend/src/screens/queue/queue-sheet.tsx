@@ -2,12 +2,16 @@ import { Badge } from "@learning-tree/ui/components/badge";
 import { Banner } from "@learning-tree/ui/components/banner";
 import { BottomSheet } from "@learning-tree/ui/components/bottom-sheet";
 import { Button } from "@learning-tree/ui/components/button";
+import type { RefObject } from "react";
 import type { QueueRow } from "./queue-rows";
 import { useQueueSheet } from "./use-queue-sheet";
 
 type QueueSheetProps = {
-  row: QueueRow;
+  // 選んだ依頼の今の行。読み直して一覧から消えたら undefined
+  row: QueueRow | undefined;
   onClose: () => void;
+  // 閉じたときに、選んだ行が消えていたらフォーカスを移す先（画面の題「キュー」）
+  focusAfterClose: RefObject<HTMLElement | null>;
 };
 
 // 確かめを出したら「やめる」へフォーカスを移す。押した「依頼を取り消す」が無くなるため。フックの外に置いて同じ関数のままにする
@@ -17,8 +21,12 @@ const focusNode = (node: HTMLButtonElement | null) => {
 
 // キューの画面で選んだ依頼の、下から出る枠（デザインの PhoneRequest2.dc.html のキューの sheet）。状態の札・題・補足、失敗の要約、
 // 「もう一度試す」「依頼を取り消す」「閉じる」を置き、取り消すは枠の中で確かめてから送る
-export function QueueSheet({ row, onClose }: QueueSheetProps) {
-  const sheet = useQueueSheet({ row, onClose });
+export function QueueSheet({ row: current, onClose, focusAfterClose }: QueueSheetProps) {
+  const sheet = useQueueSheet({ row: current, onClose });
+  const { row } = sheet;
+  if (row === undefined) {
+    return null;
+  }
   return (
     <BottomSheet
       open
@@ -26,6 +34,7 @@ export function QueueSheet({ row, onClose }: QueueSheetProps) {
       badge={<Badge kind={row.status.kind}>{row.status.label}</Badge>}
       onClose={onClose}
       closeDisabled={sheet.pending}
+      focusAfterClose={focusAfterClose}
     >
       <p className="text-caption text-muted-foreground">{row.detail}</p>
       {row.errorSummary === "" ? null : (

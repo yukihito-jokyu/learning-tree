@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useCallback, useId } from "react";
 
 type BottomSheetProps = {
@@ -13,13 +13,24 @@ type BottomSheetProps = {
   onClose: () => void;
   // 送っている間など。Esc でも閉じない
   closeDisabled?: boolean;
+  // 閉じたときに、開く前の場所が無くなっていたら（取り消して消えた行など）フォーカスを移す先。web/ui の dialog.tsx の注記の
+  // 「行き先は使う側が決める」を、閉じた後に部品の中で行えるようにした（作業役の案（人の確認待ち、#79））
+  focusAfterClose?: RefObject<HTMLElement | null>;
 };
 
 // 晴天の BottomSheet（rules 3.1）。スマホで、選んだものの中身と操作を下から出す。Dialog・FormDialog と同じく HTML の dialog を
 // showModal で開き、背後を覆ってほかの場所を押せなくし、Tab を中に閉じ込め、閉じるとブラウザが開く前の場所へフォーカスを戻す。
 // 閉じる操作（「閉じる」のボタンなど）は使う側が中身に置く。覆いを押して閉じる形は、dialog に押す操作を付けると
 // 読み上げで操作できない要素の押す操作になるので作らない
-export function BottomSheet({ open, title, badge, children, onClose, closeDisabled = false }: BottomSheetProps) {
+export function BottomSheet({
+  open,
+  title,
+  badge,
+  children,
+  onClose,
+  closeDisabled = false,
+  focusAfterClose,
+}: BottomSheetProps) {
   const titleId = useId();
 
   // open が替わるたびに付け直す。片付けは、open が替わるときと、開いたまま外されるときに DOM から外れる前に走り、
@@ -32,10 +43,15 @@ export function BottomSheet({ open, title, badge, children, onClose, closeDisabl
       return () => {
         if (dialog?.open === true) {
           dialog.close();
+          // 開く前の場所が無くなっていると、ブラウザはフォーカスを body に落とす。外す途中の枠の中に残ることもある
+          const active = document.activeElement;
+          if (active === null || active === document.body || dialog.contains(active)) {
+            focusAfterClose?.current?.focus();
+          }
         }
       };
     },
-    [open],
+    [open, focusAfterClose],
   );
 
   return (

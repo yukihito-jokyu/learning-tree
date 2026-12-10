@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Badge } from "@learning-tree/ui/components/badge";
 import { BottomSheet } from "@learning-tree/ui/components/bottom-sheet";
@@ -17,6 +18,9 @@ function close(this: HTMLDialogElement) {
   const opener = openers.get(this);
   if (opener instanceof HTMLElement && opener.isConnected) {
     opener.focus();
+  } else if (document.activeElement instanceof HTMLElement) {
+    // ブラウザと同じく、戻す先が無ければ body に落とす
+    document.activeElement.blur();
   }
 }
 
@@ -80,5 +84,35 @@ describe("BottomSheet の操作", () => {
     sheet.removeAttribute("open");
     fireEvent(sheet, new Event("close"));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 開く前に行を押してフォーカスを置き、枠を開いてから行を消す（取り消して消えた行のまね）
+function Screen({ open, keepOpener }: { open: boolean; keepOpener: boolean }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <>
+      <h1 ref={headingRef} tabIndex={-1}>
+        キュー
+      </h1>
+      {keepOpener ? <button type="button">行</button> : null}
+      <BottomSheet open={open} title="io.Copy" onClose={vi.fn<() => void>()} focusAfterClose={headingRef}>
+        <button type="button">閉じる</button>
+      </BottomSheet>
+    </>
+  );
+}
+
+describe("BottomSheet を閉じた後のフォーカス", () => {
+  it.each([
+    { name: "開く前の場所が無くなっていたら、focusAfterClose へ移す", keepOpener: false, want: "キュー" },
+    { name: "開く前の場所が残っていれば、そこへ戻す", keepOpener: true, want: "行" },
+  ])("$name", ({ keepOpener, want }) => {
+    const { rerender } = render(<Screen open={false} keepOpener />);
+    screen.getByRole("button", { name: "行" }).focus();
+    rerender(<Screen open keepOpener />);
+    rerender(<Screen open keepOpener={keepOpener} />);
+    rerender(<Screen open={false} keepOpener={keepOpener} />);
+    expect(document.activeElement?.textContent).toBe(want);
   });
 });
