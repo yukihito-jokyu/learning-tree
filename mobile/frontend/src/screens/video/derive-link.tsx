@@ -22,3 +22,22 @@ export function DeriveLink({ projectId, video }: DeriveLinkProps) {
     </Link>
   );
 }
+
+type FixLinkProps = { projectId: string; video: { id: string; state: string; failed: boolean } };
+
+// 動画の画面の「手直しする」（ui.md の「スマホアプリ 手直し」の入口。PC の「…」の「手直しする」と同じ文）。完了の動画にだけ置き、
+// 手直しの画面へ移る
+export function FixLink({ projectId, video }: FixLinkProps) {
+  if (video.state !== "ready" || video.failed) {
+    return null;
+  }
+  return (
+    <Link
+      to="/projects/$projectId/videos/$videoId/fix"
+      params={{ projectId, videoId: video.id }}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      手直しする
+    </Link>
+  );
+}

@@ -11,6 +11,8 @@ import { videoKeys } from "./video";
 export const requestKeys = {
   all: ["request"] as const,
   list: () => [...requestKeys.all, "list"] as const,
+  // 作成の依頼を送っている間を、ほかの操作から見る（手直しの画面の保存を、頼んでいる間は押せなくする）
+  create: () => [...requestKeys.all, "create"] as const,
 };
 
 // PC の作成キューの依頼（「スマホの操作を取り次ぐ」の list_queue）。staleTime は既定の0なので、画面を開くたびに読み直す
@@ -24,6 +26,7 @@ export function requestListQueryOptions() {
 export function useCreateRequestMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: requestKeys.create(),
     mutationFn: (request: CreateRequestRequest) => RequestService.Create(request),
     onSuccess: async (_, request) => {
       await Promise.all([
