@@ -77,7 +77,7 @@ func TestMachineClient_Spec(t *testing.T) {
 
 			command := filepath.Join(t.TempDir(), "command")
 			if tt.script != "" {
-				writeTTSScript(t, command, tt.script)
+				writeScript(t, command, tt.script)
 			}
 
 			c := NewMachineClient(tt.goos, "arm64", command, command, cmp.Or(tt.timeout, 5*time.Second))

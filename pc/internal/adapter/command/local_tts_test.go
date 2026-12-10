@@ -196,7 +196,7 @@ func newTTSFixture(t *testing.T, f ttsFixture) *LocalTTSClient {
 
 	mkdirTTS(t, home)
 	mkdirTTS(t, filepath.Dir(uv))
-	writeTTSScript(t, uv, f.uv)
+	writeScript(t, uv, f.uv)
 
 	if !f.noLocalTTS {
 		mkdirTTS(t, filepath.Join(localTTS, "tools"))
@@ -210,7 +210,7 @@ func newTTSFixture(t *testing.T, f ttsFixture) *LocalTTSClient {
 		shell = "echo 'shell rc output'\n" + answer + "\n"
 	}
 
-	writeTTSScript(t, filepath.Join(dir, "shell"), shell)
+	writeScript(t, filepath.Join(dir, "shell"), shell)
 
 	voicesDir := filepath.Join(home, "local-tts", "voices")
 	for name, body := range f.voices {
@@ -239,16 +239,6 @@ func mkdirTTS(t *testing.T, dir string) {
 	t.Helper()
 
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// writeTTSScript は、body を中身とする sh の台本を path に置く。
-func writeTTSScript(t *testing.T, path, body string) {
-	t.Helper()
-
-	// 台本は動かすので実行の権限が要る
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o700); err != nil { //nolint:gosec // G306: 実行の権限が要る
 		t.Fatal(err)
 	}
 }

@@ -281,19 +281,6 @@ func writeScript(t *testing.T, path, body string) string {
 	return writeExecutable(t, path, "#!/bin/sh\n"+body)
 }
 
-// writeExecutable は、path に content（#! の行から）を書いて、実行できるようにする。
-func writeExecutable(t *testing.T, path, content string) string {
-	t.Helper()
-
-	writeFile(t, path, content)
-
-	if err := os.Chmod(path, 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	return path
-}
-
 // assertFoundNode は、findNode が node の場所と、node のフォルダから始まるシェルの PATH を返したかを確かめる。
 func assertFoundNode(t *testing.T, got, path, node string) {
 	t.Helper()

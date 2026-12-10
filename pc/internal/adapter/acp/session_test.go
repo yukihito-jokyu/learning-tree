@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	m.Run()
+	os.Exit(runWithLaunchers(m))
 }
 
 func TestRunSession(t *testing.T) {

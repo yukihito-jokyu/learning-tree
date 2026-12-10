@@ -157,14 +157,14 @@ func newFFmpegFixture(t *testing.T, shell, ffmpegScript string, wav []byte, pcm 
 	mkdirTTS(t, f.argsDir)
 	mkdirTTS(t, filepath.Dir(ffmpeg))
 	writeTestFile(t, wavPath, wav)
-	writeTTSScript(t, ffmpeg, ffmpegScript)
+	writeScript(t, ffmpeg, ffmpegScript)
 
 	if shell == "" {
 		// シェルの初期化が出す文字に混ざっても読めることも確かめる
 		shell = "echo 'shell rc output'\nprintf '\\n__LT_FFMPEG__%s__LT_FFMPEG_END__\\n' '" + ffmpeg + "'\n"
 	}
 
-	writeTTSScript(t, filepath.Join(dir, "shell"), shell)
+	writeScript(t, filepath.Join(dir, "shell"), shell)
 
 	environ := []string{
 		ttsBasePath, "HOME=" + filepath.Join(dir, "home"), "WAV=" + wavPath, "ARGS_DIR=" + f.argsDir,
