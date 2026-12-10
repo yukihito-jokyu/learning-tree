@@ -3,12 +3,14 @@ package usecase
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -253,6 +255,72 @@ func TestVideoUsecase_Update(t *testing.T) {
 	}
 }
 
+// TestVideoUsecase_Update_phone は、スマホからの保存（DeviceID がある）が、境界の検査より先に、設定の既定の作成の AI と
+// つながっているかを確かめることを見る（設計書の「スマホの操作を取り次ぐ」の save_fix の AGENT_OFFLINE と検査順）。
+func TestVideoUsecase_Update_phone(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		agents   fakeAgentStates
+		settings map[string]string
+		videoID  func(f *fixFixture) string
+		wantErr  error
+	}{
+		{
+			name:    "既定の AI とつながっていれば保存する",
+			agents:  fakeAgentStates{agentconnection.AgentClaudeCode: false, agentconnection.AgentCodex: true},
+			videoID: func(f *fixFixture) string { return f.ready.ID().String() },
+		},
+		{
+			name:    "既定の AI とつながっていなければ AGENT_OFFLINE で、ファイルを変えない",
+			agents:  fakeAgentStates{agentconnection.AgentClaudeCode: true, agentconnection.AgentCodex: false},
+			videoID: func(f *fixFixture) string { return f.ready.ID().String() },
+			wantErr: ErrAgentOffline,
+		},
+		{
+			name:    "AI の接続は動画の ID の形より先に見る",
+			agents:  fakeAgentStates{agentconnection.AgentClaudeCode: false, agentconnection.AgentCodex: false},
+			videoID: func(*fixFixture) string { return "not-uuid" },
+			wantErr: ErrAgentOffline,
+		},
+		{
+			name:     "既定の AI が無ければ Claude Code で確かめる",
+			agents:   fakeAgentStates{agentconnection.AgentClaudeCode: true, agentconnection.AgentCodex: false},
+			settings: map[string]string{},
+			videoID:  func(f *fixFixture) string { return f.ready.ID().String() },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixFixture(t)
+			edit := VideoEditInput{SceneID: "intro", Target: "text", ElementID: f.elementID(t, "text", 0), Value: "序"}
+
+			for k := range f.agents {
+				delete(f.agents, k)
+			}
+
+			maps.Copy(f.agents, tt.agents)
+
+			if tt.settings != nil {
+				f.settings.settings = tt.settings
+			}
+
+			got, err := f.uc.Update(t.Context(), UpdateVideoInput{
+				VideoID: tt.videoID(f), ExpectedContentRevision: 2, Edits: []VideoEditInput{edit}, DeviceID: "phone-1",
+			})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Update() error = %v, want %v", err, tt.wantErr)
+			}
+
+			checkPhoneFixSaved(t, f, got, err)
+		})
+	}
+}
+
 func TestVideoUsecase_Recover(t *testing.T) {
 	t.Parallel()
 
@@ -288,6 +356,25 @@ func TestVideoUsecase_Recover(t *testing.T) {
 
 			checkFixRecovered(t, f, tt.wantContent, tt.wantQueued)
 		})
+	}
+}
+
+// checkPhoneFixSaved は、保存できたなら内容の版が3になって場面の文字が「序」に変わり、断ったならファイルが元のままであることを
+// 確かめる。
+func checkPhoneFixSaved(t *testing.T, f *fixFixture, got *UpdateVideoOutput, err error) {
+	t.Helper()
+
+	want := fixFixtureHTML
+	if err == nil {
+		want = strings.Replace(fixFixtureHTML, "はじめに", "序", 1)
+
+		if got.ContentRevision != 3 {
+			t.Errorf("ContentRevision = %d, want 3", got.ContentRevision)
+		}
+	}
+
+	if f.file("index.html") != want {
+		t.Errorf("index.html = %s, want %s", f.file("index.html"), want)
 	}
 }
 
@@ -399,6 +486,8 @@ type fixFixture struct {
 	files    *fakeVideoFileClient
 	notifier *fakeNotifier
 	waker    *fakeQueueWaker
+	settings *fakeAppSettingRepository
+	agents   fakeAgentStates
 	uc       *VideoUsecase
 }
 
@@ -420,6 +509,8 @@ func newFixFixture(t *testing.T) *fixFixture {
 		requests: &fakeRequestRepository{maxPosition: 4},
 		notifier: &fakeNotifier{},
 		waker:    &fakeQueueWaker{},
+		settings: &fakeAppSettingRepository{settings: map[string]string{"default_agent": "codex"}},
+		agents:   fakeAgentStates{agentconnection.AgentClaudeCode: false, agentconnection.AgentCodex: true},
 	}
 	f.videos = &fakeVideoRepository{videos: []*video.Video{ready, f.making, f.deleted}}
 	f.files = newFakeVideoFileClient(map[string][]byte{
@@ -431,9 +522,10 @@ func newFixFixture(t *testing.T) *fixFixture {
 			Videos: f.videos, Deletions: f.videos, Exports: f.requests, Requests: f.requests, Fixes: f.videos,
 			Projects: &fakeProjectRepository{projects: []*project.Project{p}},
 			Ranges:   &fakeWatchedRangeRepository{},
+			Settings: f.settings,
 		},
 		recordingTxManager{}, f.notifier,
-		VideoClients{Folders: &fakeFolderClient{}, Waker: f.waker, Files: f.files},
+		VideoClients{Folders: &fakeFolderClient{}, Waker: f.waker, Files: f.files, Agents: f.agents},
 	)
 	f.uc.now = func() time.Time { return now }
 

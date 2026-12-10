@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
@@ -49,11 +51,13 @@ type VideoEditInput struct {
 	Value     string
 }
 
-// UpdateVideoInput は、手直しを保存するときの入力（設計書の「手直しを保存する（画面で直す）」）。
+// UpdateVideoInput は、手直しを保存するときの入力（設計書の「手直しを保存する（画面で直す）」）。DeviceID は、スマホから
+// 保存したとき（「スマホの操作を取り次ぐ」の save_fix）だけ入る、送ってきたスマホの ID。
 type UpdateVideoInput struct {
 	VideoID                 string
 	ExpectedContentRevision int64
 	Edits                   []VideoEditInput
+	DeviceID                string
 }
 
 // UpdateVideoOutput は、保存後の内容の版と、ナレーションを直したときの声の作り直しの依頼の ID（文字だけなら空）。
@@ -114,7 +118,16 @@ func (uc *VideoUsecase) ListFixContent(
 // 同じ保存の中で画面での手直しの反映の依頼を作成キューに入れる。検査は、ID の形・内容の版・直しの形、動画の有無と状態、
 // 進行中の依頼が無いか、内容の版、場面と要素の有無とハッシュ、の順にする。保存は1本ずつ行う。
 // ファイルは一時ファイルと記録のファイルを通して置き換え、記録を確定できなければ元のファイルに戻す。
+// スマホからの保存（DeviceID がある）は、どの検査よりも先に、設定の既定の作成の AI とつながっているかを確かめ、つながって
+// いなければ ErrAgentOffline を返す（設計書の「スマホの操作を取り次ぐ」の許可状態と検査順。AI を使わない save_fix の判定に
+// 使う AI は app_settings.default_agent）。
 func (uc *VideoUsecase) Update(ctx context.Context, in UpdateVideoInput) (*UpdateVideoOutput, error) {
+	if in.DeviceID != "" {
+		if err := uc.checkDefaultAgent(ctx); err != nil {
+			return nil, err
+		}
+	}
+
 	id, edits, err := parseUpdateVideoInput(in)
 	if err != nil {
 		return nil, err
@@ -238,6 +251,25 @@ func (uc *VideoUsecase) saveRecoveredFix(ctx context.Context, v *video.Video, re
 
 		return err
 	})
+}
+
+// checkDefaultAgent は、設定の既定の作成の AI（無ければ Claude Code）とつながっているかを確かめる。
+func (uc *VideoUsecase) checkDefaultAgent(ctx context.Context) error {
+	settings, err := uc.settings.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list app settings: %w", err)
+	}
+
+	agent, err := request.ResolveAgent(nil, findSetting(settings, appsetting.KeyDefaultAgent))
+	if err != nil {
+		return fmt.Errorf("resolve default agent: %w", err)
+	}
+
+	if !uc.agents.Connected(agentconnection.Agent(agent)) {
+		return ErrAgentOffline
+	}
+
+	return nil
 }
 
 // parseUpdateVideoInput は、入力だけで決まる検査（ID の形・内容の版・直しの形）をして、動画の ID と直しを返す。
