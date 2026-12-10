@@ -42,7 +42,7 @@ var createRequestKeys = map[string][]string{
 }
 
 // createdItem は、create_request の result。duplicate は、同じスマホが同じ client_request_id で前に頼んだ依頼を返したか
-// （設計書の duplicate を success の result の項目で返す。人が決めた（2026-12-10、PR #270 の質問で答えた））。
+// （設計書の duplicate を success の result の項目で返す。作業役の案（人の確認待ち、#77））。
 type createdItem struct {
 	RequestID string `json:"request_id"`
 	VideoID   string `json:"video_id"`
@@ -136,7 +136,7 @@ func readCreateFields(fields map[string]json.RawMessage, in *usecase.CreateReque
 }
 
 // templateItem は、list_templates の1件（スマホの頼む画面のテンプレートの選択に要る列。本文・版・使った回数は返さない。
-// 人が決めた（2026-12-10、PR #270 の質問で答えた））。
+// 作業役の案（人の確認待ち、#77））。
 type templateItem struct {
 	ID          string `json:"id"`
 	Kind        string `json:"kind"`

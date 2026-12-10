@@ -91,7 +91,7 @@ pc rules 3 と同じ。違うところは次のとおり。
 - `PCClient` のメソッドの名前は、`op` の値を PascalCase にしたもの（`list_projects` → `ListProjects`）。引数と戻り値の型は `port.go` に `<操作>Params`・`<操作>Result` として置く。フィールドは文字列・数値・`time.Time` だけで、`json` タグを付けない
 - 鍵は usecase が `DeviceStore.Load` で取り、`PCClient` のメソッドの第2引数（`*device.Device`）で渡す。画面には渡さない
 - `PCClient` のメソッドが `device.ErrUnauthorized` を返したら、`DeviceStore.Delete` を呼んでからそのエラーを返す
-- 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、画面が UUID（v4）を作り、サービスと usecase は受け取ったまま送る。答えが分からなかった（RESULT_UNKNOWN）ときの送り直しで同じ値を送り、PC に同じ依頼を返させるため（usecase で毎回作ると、送り直しが別の依頼になる）。画面は、答え（成功）が来るまで、中身を変えても同じ値で送り直し、成功したら作り直す。送りかけの値は、画面を離れても消えないよう画面の外（アプリを開いているあいだの置き場）に持つ（人が決めた（2026-12-10、PR #270 の質問で答えた））
+- 作成の操作（`create_request`・`save_fix`）の `client_request_id` は、画面が UUID（v4）を作り、サービスと usecase は受け取ったまま送る。答えが分からなかった（RESULT_UNKNOWN）ときの送り直しで同じ値を送り、PC に同じ依頼を返させるため（usecase で毎回作ると、送り直しが別の依頼になる）。画面は、答え（成功か断り）が来るまで、中身を変えても同じ値で送り直し、答えが来たら作り直す。送りかけの値は、画面を離れても消えないよう画面の外（アプリを開いているあいだの置き場）に持つ（人が決めた（2026-12-10、PR #270 の質問で答えた））
 
 ```go
 // PCClient は取り次ぎ役を通して PC の中核に操作を送る。
