@@ -20,7 +20,23 @@ export const fixContent: { current: VideoFixContentResponse } = {
 const answers: unknown[] = [];
 
 function settle(value: unknown): Promise<unknown> {
+  if (value instanceof Promise) {
+    return value;
+  }
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
+}
+
+// 次に送る操作を、answer を呼ぶまで待たせる（答えを待っている間の操作を確かめる）
+export function answerLater(): (value: unknown) => void {
+  const resolvers: Array<(value: unknown) => void> = [];
+  answers.push(
+    new Promise((resolve) => {
+      resolvers.push(resolve);
+    }),
+  );
+  return (value) => {
+    resolvers[0]?.(value);
+  };
 }
 
 function sent(op: string, request: unknown, fallback: unknown): Promise<unknown> {

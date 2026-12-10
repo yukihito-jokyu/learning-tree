@@ -5,6 +5,7 @@ import { requestListQueryOptions } from "../../queries/request";
 import { videoListQueryOptions } from "../../queries/video";
 import { resetVideoFixDraft } from "./video-fix-draft";
 import {
+  answerLater,
   answerNext,
   appError,
   fixCalls,
@@ -262,6 +263,42 @@ describe("useVideoFix の読み直しと送りかけ", () => {
     });
     expect(callCount("ListQueue")).toBe(1);
     expect(callCount("List")).toBe(1);
+  });
+
+  it("保存を待っている間にほかの欄を直すと、保存できた後もその文が残り、送った欄は空く", async () => {
+    const { result } = await renderFix();
+    const answer = answerLater();
+    edit(result, "文字 1", "序", 1);
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = result.current.save();
+    });
+    edit(result, "ナレーション 1", "直した文です。");
+    await act(async () => {
+      answer({ contentRevision: 3, requestId: null });
+      await saving;
+    });
+    await waitFor(() => {
+      expect(readCount()).toBe(readsAfterReread);
+    });
+    expect(result.current.scenes[0]?.fields[2]?.value).toBe("直した文です。");
+    expect(result.current.scenes[1]?.fields[0]?.value).toBe("本文");
+  });
+
+  it("保存を待っている間に送った欄を直し続けたら、その文は残る", async () => {
+    const { result } = await renderFix();
+    const answer = answerLater();
+    edit(result, "文字 1", "序", 1);
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = result.current.save();
+    });
+    edit(result, "文字 1", "序章", 1);
+    await act(async () => {
+      answer({ contentRevision: 3, requestId: null });
+      await saving;
+    });
+    expect(result.current.scenes[1]?.fields[0]?.value).toBe("序章");
   });
 
   it("直した文は、画面を開き直しても残る", async () => {

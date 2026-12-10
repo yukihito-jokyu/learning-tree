@@ -17,6 +17,11 @@ export type VideoFixOptions = {
   openQueue: () => void;
 };
 
+// unsentEdits は、直した文から、送ったとき（sent）のままのものを除く
+function unsentEdits(edits: Record<string, string>, sent: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(edits).filter(([key, value]) => sent[key] !== value));
+}
+
 // showSaved は、保存できたことを知らせる。ナレーションを直して声の作り直しを作成キューに入れたときは「キューを見る」を付ける
 function showSaved(title: string, requestId: string | null, openQueue: () => void) {
   if (requestId === null) {
@@ -90,6 +95,8 @@ export function useVideoFix({ video, openQueue }: VideoFixOptions) {
       return;
     }
     setFailure(null);
+    // 送ったときの直した文（答えが来たら、このときのままの文だけを空ける）
+    const sent = drafts;
     const clientRequestId = saving ?? newClientRequestId();
     keepSaving(clientRequestId);
     let res;
@@ -106,8 +113,9 @@ export function useVideoFix({ video, openQueue }: VideoFixOptions) {
       return;
     }
     keepSaving(null);
-    // 読み直した中身は要素のハッシュが変わるので、保存した欄の直した文は使われなくなる。残さないよう空ける
-    updateVideoFixDraft(video.id, (current) => ({ ...current, edits: {} }));
+    // 読み直した中身は要素のハッシュが変わるので、保存した欄の直した文は使われなくなる。送ったときのままの文だけを空け、
+    // 答えを待っている間に直した文（ほかの欄や、送った欄を直し続けたもの）は残す
+    updateVideoFixDraft(video.id, (current) => ({ ...current, edits: unsentEdits(current.edits, sent) }));
     showSaved(video.title, res?.requestId ?? null, openQueue);
   };
 

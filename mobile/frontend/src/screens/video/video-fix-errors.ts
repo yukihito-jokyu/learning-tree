@@ -89,6 +89,8 @@ export function instructAnswered(error: unknown): boolean {
 // 保存（save_fix）で PC の境界が答える断り。PC は save_fix の client_request_id を記録せず、内容の版で二重の保存を防ぐ
 const saveAnsweredCodes = new Set([
   "AGENT_OFFLINE",
+  "VIDEO_INVALID_VIDEO_ID",
+  "PROJECT_NOT_FOUND",
   "VIDEO_NOT_FOUND",
   "STATE_CONFLICT",
   "REVISION_CONFLICT",
