@@ -61,7 +61,7 @@ async function putMap(slug: string, viewer: "link" | "passphrase", phrase = pass
 function getMap(slug: string, body: unknown, ip = "192.0.2.1"): Promise<Response> {
   return exports.default.fetch(`${base}/pub/maps/${slug}`, {
     method: "POST",
-    headers: { "CF-Connecting-IP": ip },
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }

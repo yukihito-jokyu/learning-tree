@@ -168,7 +168,7 @@ export type PassphraseAttemptInput = {
 };
 
 // 間違いを1回数え、5回目で止める。期限を過ぎた行は0から数え直す。
-// 5回目の間違いの答えは、確認条件 C043 の「5回目から RATE_LIMITED」に合わせて RATE_LIMITED にする（作業役の案（人の確認待ち、#89））
+// 5回目の間違いの答えは、確認条件 C043 の「5回目から RATE_LIMITED」に合わせて RATE_LIMITED にする（人が決めた（2026-12-10、PR #267 の質問で答えた））
 function countWrong(
   sql: SqlStorage,
   input: PassphraseAttemptInput,
@@ -189,7 +189,7 @@ function countWrong(
 
 // 照合の結果を記録する。照合（PBKDF2）の間に公開をやめたり合言葉を作り直したり、別の要求が止めたりしたかもしれないので、
 // 公開の情報と止めているかを読み直してから数える。公開をやめていれば NOT_FOUND で何も書かない（行を残さない）。
-// 見る人を link に変えていれば、合言葉は要らないので何も書かずに今のマップを返す。
+// 見る人を link に変えていれば、合言葉は要らないので何も書かずに今のマップを返す（作業役の案（人の確認待ち、#89））。
 // 合言葉を作り直していれば、古い合言葉では通さず数えもせずに WRONG_PASSPHRASE を返す（作業役の案（人の確認待ち、#89））。
 // 正しければ行を消し、今のマップを返す
 export function recordPassphraseAttemptInTransaction(
@@ -234,7 +234,7 @@ function mapHasImage(mapJson: string, imageHash: string): boolean {
 }
 
 // 公開ページの画像の本体（設計書「公開ページの画像を取る」）。公開の情報が無いか、今のマップが指さない画像なら undefined
-// （画像は公開の情報より先に置くので、マップを置く前や、次の反映のために置いた画像を返さない）
+// （画像は公開の情報より先に置くので、マップを置く前や、次の反映のために置いた画像を返さない。作業役の案（人の確認待ち、#89））
 export function findViewerImage(sql: SqlStorage, slug: string, imageHash: string): ArrayBuffer | undefined {
   const map = findPublicMap(sql, slug);
   if (map === undefined || !mapHasImage(map.map_json, imageHash)) {

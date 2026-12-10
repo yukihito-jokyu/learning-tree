@@ -55,7 +55,7 @@ export async function authorizePc(request: Request, env: Env): Promise<boolean> 
 
 // 見る人の住所（Cloudflare が付ける CF-Connecting-IP）の SHA-256 の小文字16進。表 relay_passphrase_attempts の client_key で、
 // 住所そのものは置かない（設計書）。見出しが無い（手元で動かすとき）なら、空の文字列のハッシュを1つの住所として数える
-// （作業役の案（人の確認待ち、#89））
+// （人が決めた（2026-12-10、PR #267 の質問で答えた））
 export function clientKey(request: Request): Promise<string> {
   return sha256Hex(request.headers.get("CF-Connecting-IP") ?? "");
 }

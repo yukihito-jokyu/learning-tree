@@ -9,13 +9,13 @@ import { mapRequestSchema } from "./schemas/pub";
 const maxListBytes = 1_048_576;
 
 const maxMapBytes = 1_048_576;
-// 要求の本文は合言葉だけなので 1KiB までにする（作業役の案（人の確認待ち、#89））
+// 要求の本文は合言葉だけなので 1KiB までにする（人が決めた（2026-12-10、PR #267 の質問で答えた））
 const maxMapRequestBytes = 1024;
 
 const mapPattern = new URLPattern({ pathname: "/pub/maps/:slug" });
 const imagePattern = new URLPattern({ pathname: "/pub/images/:slug/:image_hash" });
 
-// Durable Object を呼ぶ。届かなければ FAILED にする（作業役の案（人の確認待ち、#89））
+// Durable Object を呼ぶ。届かなければ FAILED にする（人が決めた（2026-12-10、PR #267 の質問で答えた））
 async function callHub<T>(call: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
   try {
     return await call();
@@ -24,7 +24,7 @@ async function callHub<T>(call: () => Promise<HubResult<T>>): Promise<HubResult<
   }
 }
 
-// マップの答え。応答は1MiB以下（設計書「マップの情報を取る」の最大サイズ）で、超えれば FAILED（作業役の案（人の確認待ち、#89））
+// マップの答え。応答は1MiB以下（設計書「マップの情報を取る」の最大サイズ）で、超えれば FAILED（人が決めた（2026-12-10、PR #267 の質問で答えた））
 function parseMap(mapJson: string): unknown {
   try {
     return JSON.parse(mapJson);
@@ -83,9 +83,18 @@ async function verifyPassphrase(
   return mapResponse(recorded.value.mapJson);
 }
 
+// 本文が JSON と名乗っているか（引数の charset と大文字小文字は問わない）。よそのページは前の問い合わせ（CORS）なしで
+// text/plain などの POST を送らせられるので、application/json でない要求を断る。ブラウザはよその住所への application/json の
+// POST に前の問い合わせを出し、取り次ぎ役は CORS を許さないので、よそのページの要求は本文まで届かない
+function isJsonRequest(request: Request): boolean {
+  const [mediaType = ""] = (request.headers.get("Content-Type") ?? "").split(";");
+  return mediaType.trim().toLowerCase() === "application/json";
+}
+
 // POST /pub/maps/{slug}。検査順は設計書のとおり、slug の有無、合言葉の要否、見る人の住所の止める期限、合言葉の照合の順にする。
 // slug の形が違えば NOT_FOUND。本文の形の誤り（未知のキーを含む）は slug の有無の後に見て、間違いに数えずに INVALID_INPUT を返す
-// （INVALID_INPUT は設計書のこの窓口のエラーに無いので、作業役の案（人の確認待ち、#89））
+// （人が決めた（2026-12-10、PR #267 の質問で答えた））。Content-Type が application/json でないときも、同じく slug の有無の後に
+// INVALID_INPUT（field は content_type）を返して数えない（人が決めた（2026-12-10、PR #267 の見直しの指摘3で答えた））
 async function handleGetMap(request: Request, env: Env, rawSlug: string): Promise<Response> {
   const slug = slugSchema.safeParse(rawSlug);
   if (!slug.success) {
@@ -96,6 +105,9 @@ async function handleGetMap(request: Request, env: Env, rawSlug: string): Promis
   const result = await callHub(() => env.RELAY.getByName(env.PC_ID).findViewerMap(slug.data, key, Date.now()));
   if (!result.ok) {
     return errorResponse(result.code);
+  }
+  if (!isJsonRequest(request)) {
+    return errorResponse("INVALID_INPUT", { field: "content_type" });
   }
   const parsed = mapRequestSchema.safeParse(read.tooLarge ? undefined : read.value);
   if (!parsed.success) {

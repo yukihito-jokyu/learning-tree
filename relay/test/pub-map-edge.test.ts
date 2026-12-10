@@ -35,7 +35,7 @@ async function putMap(slug: string, viewer: "link" | "passphrase"): Promise<void
 function getMap(slug: string, body: unknown, ip = "192.0.2.1"): Promise<Response> {
   return exports.default.fetch(`${base}/pub/maps/${slug}`, {
     method: "POST",
-    headers: { "CF-Connecting-IP": ip },
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
@@ -111,6 +111,7 @@ describe("POST /pub/maps/{slug} の境目", () => {
     await putMap(slug, "passphrase");
     const response = await exports.default.fetch(`${base}/pub/maps/${slug}`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ passphrase: "wrongwrong22" }),
     });
     expect(response.status).toBe(403);
@@ -168,5 +169,53 @@ describe("POST /pub/maps/{slug} の境目", () => {
     });
     expect(recorded).toStrictEqual({ ok: false, code: "WRONG_PASSPHRASE" });
     expect(await countAttempts(slug)).toBe(0);
+  });
+});
+
+// よそのページは、前の問い合わせ（CORS）なしで text/plain の POST を送らせられる。application/json でなければ断り、数えない
+function postWithType(slug: string, contentType: string | undefined): Promise<Response> {
+  return exports.default.fetch(`${base}/pub/maps/${slug}`, {
+    method: "POST",
+    headers:
+      contentType === undefined
+        ? { "CF-Connecting-IP": "192.0.2.20" }
+        : { "Content-Type": contentType, "CF-Connecting-IP": "192.0.2.20" },
+    body: JSON.stringify({ passphrase: "wrongwrong22" }),
+  });
+}
+
+describe("POST /pub/maps/{slug} の Content-Type", () => {
+  it.each([
+    { name: "text/plain", contentType: "text/plain;charset=UTF-8" },
+    { name: "フォームの形", contentType: "application/x-www-form-urlencoded" },
+    { name: "Content-Type が無い", contentType: undefined },
+    { name: "application/json に似た別の型", contentType: "application/jsonp" },
+  ])("$name ときは INVALID_INPUT で断り、間違いに数えない", async ({ contentType }) => {
+    const slug = newSlug();
+    await putMap(slug, "passphrase");
+    const response = await postWithType(slug, contentType);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toStrictEqual({ code: "INVALID_INPUT", field: "content_type" });
+    expect(await countAttempts(slug)).toBe(0);
+  });
+
+  it("誰でも見られるマップでも、application/json でなければ INVALID_INPUT にする", async () => {
+    const slug = newSlug();
+    await putMap(slug, "link");
+    const response = await postWithType(slug, "text/plain");
+    expect(response.status).toBe(400);
+  });
+
+  it("slug の有無を先に見る。無い slug は Content-Type が違っても NOT_FOUND", async () => {
+    const response = await postWithType(newSlug(), "text/plain");
+    expect(response.status).toBe(404);
+  });
+
+  it("charset などの引数と大文字は許し、照合して数える", async () => {
+    const slug = newSlug();
+    await putMap(slug, "passphrase");
+    const response = await postWithType(slug, "Application/JSON; charset=utf-8");
+    expect(response.status).toBe(403);
+    expect(await countAttempts(slug)).toBe(1);
   });
 });
