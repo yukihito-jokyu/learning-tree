@@ -64,9 +64,9 @@ export function ProjectsScreen() {
 ## 3 合言葉の要るマップを開く
 
 1. 画面に TextField（合言葉）と主ボタン（「見る」）を置き、合言葉は `useState` にだけ持つ（rules 2）
-2. 最初は合言葉なしで取る：`useQuery(mapQueryOptions(slug, sent))` の `sent` は送った合言葉で、初めは `""`。誰でも見られるプロジェクトはそのまま見られ、合言葉の要るものは `PASSPHRASE_REQUIRED` が返る。`enabled: passphrase !== ""` で止めると、誰でも見られるプロジェクトが開けない（#89 で直した）。「空なら送らない」は、入力欄の空の合言葉を送らないことで守る
-3. `mapQueryOptions` は `requestPub(\`maps/${slug}\`, mapResponseSchema, { method: "POST", body: JSON.stringify(passphrase === "" ? {} : { passphrase }) })` を呼ぶ。間違えた合言葉を自動で送り直して回数を使わないよう、`refetchOnWindowFocus` と `refetchOnReconnect` を `false` にする。同じ合言葉を送り直すときはキーが同じなので `refetch` する
-4. `PASSPHRASE_REQUIRED` なら合言葉の入力を出し、`WRONG_PASSPHRASE` なら入力欄の下に FieldError で「合言葉が違います」を出す。`RATE_LIMITED` は設計書の文にする
+2. 最初は合言葉なしで取る：`useQuery(mapQueryOptions(slug, sent ?? ""))` の `sent` は送った合言葉で、送るまでは `undefined`（`useViewerMap`。人が決めた（2026-12-10、PR #267 の質問で答えた））。誰でも見られるプロジェクトはそのまま見られ、合言葉の要るものは `PASSPHRASE_REQUIRED` が返る。`enabled: passphrase !== ""` で止めると、誰でも見られるプロジェクトが開けない（#89 で直した）。「空なら送らない」は、入力欄の空の合言葉を送らないことで守る
+3. `mapQueryOptions` は `requestPub(\`maps/${slug}\`, mapResponseSchema, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(passphrase === "" ? {} : { passphrase }) })` を呼ぶ。取り次ぎ役は Content-Type が application/json でない要求を INVALID_INPUT で断る（interfaces.md「マップの情報を取る」）。間違えた合言葉を自動で送り直して回数を使わないよう、`refetchOnWindowFocus` と `refetchOnReconnect` を `false` にする。同じ合言葉を送り直すときはキーが同じなので `refetch` する
+4. `PASSPHRASE_REQUIRED` なら合言葉の入力を出し、`WRONG_PASSPHRASE` なら入力欄の下に FieldError で「合言葉が違います」を出す。`RATE_LIMITED` は設計書の文にする。送っている間も合言葉の入力を出したままにし（`useViewerMap` の `pending`）、主ボタンを押せなくする（人が決めた（2026-12-10、PR #267 の質問で答えた））
 
 ---
 

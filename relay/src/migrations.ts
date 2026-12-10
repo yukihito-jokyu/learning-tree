@@ -42,7 +42,8 @@ export const migrations: readonly string[] = [
     paired_at              INTEGER NOT NULL
   ) STRICT`,
   // 公開ページの合言葉の間違い（設計書 publish/data.md の relay_passphrase_attempts）。client_key は見る人の住所の SHA-256 の
-  // 小文字16進で、住所そのものは置かない。slug は relay_public_images と同じく参照の制約にしない（公開をやめると store/publish.ts が消す）
+  // 小文字16進で、住所そのものは置かない。slug は参照の制約にせず、公開をやめると store/publish.ts が消し、照合の結果を書くときは
+  // 同じトランザクションで公開の情報を読み直して、無ければ書かない（人が決めた（2026-12-10、PR #267 の質問で答えた））
   `CREATE TABLE relay_passphrase_attempts (
     slug         TEXT    NOT NULL CHECK (length(slug) = 12),
     client_key   TEXT    NOT NULL CHECK (length(client_key) = 64),
