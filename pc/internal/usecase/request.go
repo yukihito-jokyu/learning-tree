@@ -132,8 +132,10 @@ type CancelRequestOutput struct {
 }
 
 // RetryRequestInput は、失敗した依頼をもう一度試すときの入力（設計書の「失敗した依頼をもう一度試す」）。
+// DeviceID は、スマホから「スマホの操作を取り次ぐ」で頼んだときだけ入れ、PC の画面からは空にする。
 type RetryRequestInput struct {
 	RequestID string
+	DeviceID  string
 }
 
 // RetryRequestOutput は、待ちに戻した依頼の新しい待ちの並び（今の最大 + 1）。
@@ -484,6 +486,9 @@ func (uc *RequestUsecase) Cancel(ctx context.Context, in CancelRequestInput) (*C
 // 確定の後に、作成キューと、マップ（帯の「失敗」が外れる）が変わったことを知らせ、取り出せるように処理役を起こす。
 // 失敗かを確かめた後に、対象の動画が要る種類（request.NeedsTargetVideo）の対象の動画か、派生の作成の切り出し元が
 // 無いか削除済みなら ErrParentDeleted を返し、記録を変えない（断って待ちの依頼を残さないことは、人が決めた（2026-12-08、#215））。
+// スマホからのもう一度試す（DeviceID がある）は、依頼があることを確かめた後、状態より先に、その依頼の作成の AI とつながっているかを
+// 確かめ、つながっていなければ ErrAgentOffline を返す（設計書の「スマホの操作を取り次ぐ」の許可状態と検査順。依頼の AI は依頼を
+// 読まないと分からないので、依頼の有無だけは先に見る。AI を使わない依頼は確かめない。作業役の案（人の確認待ち、#79））。
 func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*RetryRequestOutput, error) {
 	id, err := request.ParseID(in.RequestID)
 	if err != nil {
@@ -501,11 +506,7 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 			return fmt.Errorf("find request: %w", txErr)
 		}
 
-		if r.State() != request.StateFailed {
-			return &StateConflictError{CurrentState: string(r.State())}
-		}
-
-		if txErr = uc.checkParentKept(ctx, r); txErr != nil {
+		if txErr = uc.checkRetryable(ctx, r, in); txErr != nil {
 			return txErr
 		}
 
@@ -536,6 +537,19 @@ func (uc *RequestUsecase) Retry(ctx context.Context, in RetryRequestInput) (*Ret
 	uc.waker.Wake()
 
 	return &RetryRequestOutput{QueuePosition: position}, nil
+}
+
+// checkRetryable は、もう一度試せるかを、スマホからなら作成の AI の接続、失敗か、対象の動画が残っているか、の順に確かめる。
+func (uc *RequestUsecase) checkRetryable(ctx context.Context, r *request.Request, in RetryRequestInput) error {
+	if in.DeviceID != "" && r.NeedsAgent() && !uc.agents.Connected(agentconnection.Agent(r.Agent())) {
+		return ErrAgentOffline
+	}
+
+	if r.State() != request.StateFailed {
+		return &StateConflictError{CurrentState: string(r.State())}
+	}
+
+	return uc.checkParentKept(ctx, r)
 }
 
 // preparePhone は、スマホからの依頼の頼み手を決め、同じ組の依頼があればそれを返す（duplicate）。無ければ、判定に使う作成の AI
