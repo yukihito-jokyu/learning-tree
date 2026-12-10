@@ -1,6 +1,8 @@
 import type { HubResult } from "../hub";
 import type { PublicMap, PutMapRequest } from "../schemas/pc-publish";
-import { deletePublicImage, insertPublicImage, listPublicImage } from "./public-images";
+import type { PassphraseAttemptRow } from "./passphrase-attempts";
+import { deletePassphraseAttempt, findPassphraseAttempt, insertPassphraseAttempt } from "./passphrase-attempts";
+import { deletePublicImage, findPublicImage, insertPublicImage, listPublicImage } from "./public-images";
 import type { PublicMapSummaryRow } from "./public-maps";
 import { deletePublicMap, findPublicMap, insertPublicMap } from "./public-maps";
 
@@ -76,6 +78,7 @@ export function deleteMapInTransaction(
   }
   deletePublicMap(sql, slug);
   deletePublicImage(sql, slug);
+  deletePassphraseAttempt(sql, slug);
   return { ok: true, value: {} };
 }
 
@@ -88,4 +91,154 @@ export function putImage(sql: SqlStorage, image: PutImageInput): void {
     bytes: image.bytes,
     created_at: image.now,
   });
+}
+
+// 合言葉の塩・反復回数・ハッシュ（PC が置いた passphrase_json。16進の小文字）
+export type StoredPassphrase = { salt: string; iterations: number; hash: string };
+
+// 見る人に渡す公開の情報（設計書「マップの情報を取る」）。合言葉の要るものは、照合に使う値と、この住所を止めているかを添える
+export type ViewerMap =
+  | { viewer: "link"; mapJson: string }
+  | { viewer: "passphrase"; mapJson: string; passphraseJson: string; passphrase: StoredPassphrase; locked: boolean };
+
+// 照合の後の答え。通したなら、記録と同じトランザクションで読み直したマップを返す。WRONG_PASSPHRASE は間違えた（または照合の間に
+// 合言葉を作り直した）、RATE_LIMITED は止めている、NOT_FOUND は照合の間に公開をやめた
+export type PassphraseVerdict =
+  { matched: true; mapJson: string } | { matched: false; code: "WRONG_PASSPHRASE" | "RATE_LIMITED" | "NOT_FOUND" };
+
+// 5回目の間違いで、今 + 900000 ミリ秒まで止める（設計書「マップの情報を取る」の検査順と表 relay_passphrase_attempts）
+const maxFailedCount = 5;
+const lockMs = 900_000;
+
+// 止める期限の中か。期限と等しい時刻は期限切れにする（relay の rules 4.1）
+function isLocked(lockedUntil: number | null, now: number): boolean {
+  return lockedUntil !== null && now < lockedUntil;
+}
+
+function parsePassphrase(json: string | null): StoredPassphrase | undefined {
+  if (json === null) {
+    return undefined;
+  }
+  const value: unknown = JSON.parse(json);
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "salt" in value &&
+    typeof value.salt === "string" &&
+    "iterations" in value &&
+    typeof value.iterations === "number" &&
+    "hash" in value &&
+    typeof value.hash === "string"
+  ) {
+    return { salt: value.salt, iterations: value.iterations, hash: value.hash };
+  }
+  return undefined;
+}
+
+// slug の公開の情報を見る人の向けに取る。無ければ undefined。合言葉の値が読めなければ例外にする（hub.ts が FAILED にする）
+export function findViewerMap(sql: SqlStorage, slug: string, clientKey: string, now: number): ViewerMap | undefined {
+  const row = findPublicMap(sql, slug);
+  if (row === undefined) {
+    return undefined;
+  }
+  if (row.viewer === "link") {
+    return { viewer: "link", mapJson: row.map_json };
+  }
+  const passphrase = parsePassphrase(row.passphrase_json);
+  if (passphrase === undefined || row.passphrase_json === null) {
+    throw new Error("passphrase_json を読めない");
+  }
+  const attempt = findPassphraseAttempt(sql, slug, clientKey);
+  return {
+    viewer: "passphrase",
+    mapJson: row.map_json,
+    passphraseJson: row.passphrase_json,
+    passphrase,
+    locked: isLocked(attempt?.locked_until ?? null, now),
+  };
+}
+
+// passphraseJson は照合に使った置いた合言葉の値（findViewerMap の passphraseJson）
+export type PassphraseAttemptInput = {
+  slug: string;
+  clientKey: string;
+  passphraseJson: string;
+  matched: boolean;
+  now: number;
+};
+
+// 間違いを1回数え、5回目で止める。期限を過ぎた行は0から数え直す。
+// 5回目の間違いの答えは、確認条件 C043 の「5回目から RATE_LIMITED」に合わせて RATE_LIMITED にする（人が決めた（2026-12-10、PR #267 の質問で答えた））
+function countWrong(
+  sql: SqlStorage,
+  input: PassphraseAttemptInput,
+  row: PassphraseAttemptRow | undefined,
+): PassphraseVerdict {
+  const restart = row === undefined || row.locked_until !== null;
+  const failedCount = restart ? 1 : row.failed_count + 1;
+  const locked = failedCount >= maxFailedCount;
+  insertPassphraseAttempt(sql, {
+    slug: input.slug,
+    client_key: input.clientKey,
+    failed_count: failedCount,
+    locked_until: locked ? input.now + lockMs : null,
+    updated_at: input.now,
+  });
+  return { matched: false, code: locked ? "RATE_LIMITED" : "WRONG_PASSPHRASE" };
+}
+
+// 照合の結果を記録する。照合（PBKDF2）の間に公開をやめたり合言葉を作り直したり、別の要求が止めたりしたかもしれないので、
+// 公開の情報と止めているかを読み直してから数える。公開をやめていれば NOT_FOUND で何も書かない（行を残さない）。
+// 見る人を link に変えていれば、合言葉は要らないので何も書かずに今のマップを返す（人が決めた（2026-12-10、PR #267 の質問で答えた））。
+// 合言葉を作り直していれば、古い合言葉では通さず数えもせずに WRONG_PASSPHRASE を返す（人が決めた（2026-12-10、PR #267 の質問で答えた））。
+// 正しければ行を消し、今のマップを返す
+export function recordPassphraseAttemptInTransaction(
+  sql: SqlStorage,
+  input: PassphraseAttemptInput,
+): PassphraseVerdict {
+  const { slug, clientKey, now } = input;
+  const map = findPublicMap(sql, slug);
+  if (map === undefined) {
+    return { matched: false, code: "NOT_FOUND" };
+  }
+  if (map.viewer === "link") {
+    return { matched: true, mapJson: map.map_json };
+  }
+  if (map.passphrase_json !== input.passphraseJson) {
+    return { matched: false, code: "WRONG_PASSPHRASE" };
+  }
+  const row = findPassphraseAttempt(sql, slug, clientKey);
+  if (isLocked(row?.locked_until ?? null, now)) {
+    return { matched: false, code: "RATE_LIMITED" };
+  }
+  if (input.matched) {
+    deletePassphraseAttempt(sql, slug, clientKey);
+    return { matched: true, mapJson: map.map_json };
+  }
+  return countWrong(sql, input, row);
+}
+
+// マップが指す画像のハッシュか（設計書の確認条件 C042「マップに無いハッシュは NOT_FOUND」）
+function mapHasImage(mapJson: string, imageHash: string): boolean {
+  const value: unknown = JSON.parse(mapJson);
+  if (typeof value !== "object" || value === null || !("videos" in value) || !Array.isArray(value.videos)) {
+    return false;
+  }
+  return value.videos.some(
+    (video: unknown) =>
+      typeof video === "object" &&
+      video !== null &&
+      (("start_image_hash" in video && video.start_image_hash === imageHash) ||
+        ("cut_image_hash" in video && video.cut_image_hash === imageHash)),
+  );
+}
+
+// 公開ページの画像の本体（設計書「公開ページの画像を取る」）。公開の情報が無いか、今のマップが指さない画像なら undefined
+// （画像は公開の情報より先に置くので、マップを置く前や、次の反映のために置いた画像を返さない。人が決めた（2026-12-10、PR #267 の質問で答えた））
+export function findViewerImage(sql: SqlStorage, slug: string, imageHash: string): ArrayBuffer | undefined {
+  const map = findPublicMap(sql, slug);
+  if (map === undefined || !mapHasImage(map.map_json, imageHash)) {
+    return undefined;
+  }
+  return findPublicImage(sql, slug, imageHash);
 }

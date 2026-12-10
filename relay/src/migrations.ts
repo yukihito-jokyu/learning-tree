@@ -41,6 +41,17 @@ export const migrations: readonly string[] = [
     notify_failed          INTEGER NOT NULL DEFAULT 1 CHECK (notify_failed IN (0, 1)),
     paired_at              INTEGER NOT NULL
   ) STRICT`,
+  // 公開ページの合言葉の間違い（設計書 publish/data.md の relay_passphrase_attempts）。client_key は見る人の住所の SHA-256 の
+  // 小文字16進で、住所そのものは置かない。slug は参照の制約にせず、公開をやめると store/publish.ts が消し、照合の結果を書くときは
+  // 同じトランザクションで公開の情報を読み直して、無ければ書かない（人が決めた（2026-12-10、PR #267 の質問で答えた））
+  `CREATE TABLE relay_passphrase_attempts (
+    slug         TEXT    NOT NULL CHECK (length(slug) = 12),
+    client_key   TEXT    NOT NULL CHECK (length(client_key) = 64),
+    failed_count INTEGER NOT NULL DEFAULT 0 CHECK (failed_count BETWEEN 0 AND 5),
+    locked_until INTEGER,
+    updated_at   INTEGER NOT NULL,
+    PRIMARY KEY (slug, client_key)
+  ) STRICT`,
 ];
 
 // 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。

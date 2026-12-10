@@ -5,6 +5,10 @@ const statusByCode = {
   // 公開の情報を置けなかった（設計書「公開の情報を置く・消す」の failed。項目の不合格を含む）
   FAILED: 400,
   UNAUTHORIZED: 401,
+  // 合言葉が要る・違う・試行が多すぎる（設計書「マップの情報を取る」。状態の番号は人が決めた（2026-12-10、PR #267 の質問で答えた））
+  PASSPHRASE_REQUIRED: 401,
+  WRONG_PASSPHRASE: 403,
+  RATE_LIMITED: 429,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
   // スマホアプリの取り決めの版を受けない（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目）。Upgrade の見出しは付けない
@@ -39,6 +43,17 @@ const responseHeaders = {
 
 export function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: responseHeaders });
+}
+
+// 公開ページの画像の答え（設計書「公開ページの画像を取る」）。中身が変わらないので長く覚えてよい印を付け、ほかの見出しは窓口の答えと同じにする
+export function imageResponse(bytes: ArrayBuffer): Response {
+  return new Response(bytes, {
+    headers: {
+      ...responseHeaders,
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
 }
 
 // エラーの答えは {"code": "<コード>"} に、設計書が決めた項目（field など）だけを足す

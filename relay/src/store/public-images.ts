@@ -47,3 +47,13 @@ export function deletePublicImage(sql: SqlStorage, slug: string, imageHash?: str
   `;
   sql.exec(q, slug, imageHash);
 }
+
+// 1枚の本体を取る（公開ページの画像を取る）。無ければ undefined
+export function findPublicImage(sql: SqlStorage, slug: string, imageHash: string): ArrayBuffer | undefined {
+  const q = `
+    SELECT bytes
+    FROM relay_public_images
+    WHERE slug = ? AND image_hash = ?
+  `;
+  return sql.exec<{ bytes: ArrayBuffer }>(q, slug, imageHash).toArray()[0]?.bytes;
+}

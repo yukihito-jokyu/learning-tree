@@ -206,6 +206,7 @@ createRoot(root).render(
 - 幅で段組みを変える：PC の幅（`desktop:`）では PC と同じ部品で横に並べ、狭くなったら縦に積む。スマホの幅では、どの画面にも戻る操作を置く（設計書の「フォーカスとキーボード操作」）。PC だけの部品（Menu・Tooltip・Table）を狭い幅で使わない
 - エラーの文は `error-messages.ts` に書く。設計書が文を決めているコードは、その文にする（`WRONG_PASSPHRASE` → 「合言葉が違います」）。`RELAY_UNAVAILABLE` は「ページを読み込めませんでした。しばらくしてからもう一度お試しください。」にする
 - `errorMessage(error)` は、`error instanceof PubError` のときに `error.code` で表を引く。それ以外と表にないコードは pc rules 10.5 の既定の文にする
+- 部品が状態・取得の判断・フォーカスの移動を持つときは、pc rules 10.9 のとおり `screens/<画面>/use-<名前>.ts` のフックに分け、pc rules 9.3 の形でテストを書く（`pnpm --filter @learning-tree/public test`。`task check` の中で回る）。`fetch` は画面のフォルダの手書きの差し替え（`<画面>-fakes.ts`。例：`screens/viewer/viewer-fakes.ts`）を `vi.stubGlobal` で置き、送った本文を順に残して決めた答えを返す。web/public に Vitest と Testing Library（版はほかの画面と同じ）を足すことも、フックに分ける条件と差し替えの置き方も、人が決めた（2026-12-10、PR #267 の質問で答えた）
 
 ---
 
