@@ -263,7 +263,7 @@ func readCursor(fields map[string]json.RawMessage) (int, error) {
 
 // projectItem は、list_projects の1件（スマホのプロジェクトの一覧に要る列。人が決めた（2026-12-09、PR #260 の質問で答えた））。
 // default_root_template_id・default_derive_template_id は、スマホの頼む画面のテンプレートの初めの選択に使うプロジェクトの既定で、
-// 選んでいなければ null（PC の画面の頼むモーダルと同じ決め方にするため。作業役の案（人の確認待ち、#77））。
+// 選んでいなければ null（PC の画面の頼むモーダルと同じ決め方にするため。人が決めた（2026-12-10、PR #270 の質問で答えた））。
 type projectItem struct {
 	ID                      string  `json:"id"`
 	Name                    string  `json:"name"`

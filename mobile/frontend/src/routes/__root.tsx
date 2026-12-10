@@ -8,7 +8,7 @@ import { TabLink } from "../screens/app-shell/tab-link";
 
 // 最上位の画面のプロジェクト・頼む・設定を、デザインの PhoneRequest2.dc.html の並びで TabBar に置く。デザインの「キュー」は、
 // それを作る #79 で足す（人が決めた（2026-12-09、PR #260 の質問で答えた））。置く所はデザインのとおり「頼む」と「設定」の間
-// （作業役の案（人の確認待ち、#77））。画面は TabBar の上で送り、TabBar は下に固定する
+// （人が決めた（2026-12-10、PR #270 の質問で答えた））。画面は TabBar の上で送り、TabBar は下に固定する
 function RootLayout() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">

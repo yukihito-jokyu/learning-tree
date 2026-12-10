@@ -263,7 +263,7 @@ erDiagram
 | 主キーの列構成 | id |
 | 一意キーの列構成 | device_id<br>client_request_id |
 | キーの理由 | idで1件を識別する。スマホからの再送を同じ依頼にまとめるため、device_idとclient_request_idの組の重複を許さない（どちらかがNULLの行はSQLiteでは重複と比べない）。 |
-| 制約 | CHECK(origin='pc' OR device_id IS NOT NULL)。CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))。 device_idのON DELETE SET NULLとこのCHECKは、スマホの依頼が残るあいだdevicesの行を消すと両立せず、消す方が失敗する。devicesの行は外しても消さない（revoked_atを書く）ので今は起きない。行を消す処理を足すときは、先にスマホの依頼の扱いを決める（作業役の案（人の確認待ち、#77））。 |
+| 制約 | CHECK(origin='pc' OR device_id IS NOT NULL)。CHECK(model IS NULL OR (agent IS NOT NULL AND model <> ''))。 device_idのON DELETE SET NULLとこのCHECKは、スマホの依頼が残るあいだdevicesの行を消すと両立せず、消す方が失敗する。devicesの行は外しても消さない（revoked_atを書く）ので今は起きない。行を消す処理を足すときは、先にスマホの依頼の扱いを決める（人が決めた（2026-12-10、PR #270 の質問で答えた））。 |
 | 索引 | idx_requests_state_position(state, queue_position)<br>idx_requests_run(publish_run_id)<br>idx_requests_video_state(video_id, state) |
 | 索引の採用理由 | 処理役の取り出し、公開の処理の完了の判定、動画ごとの進行中の依頼の確認に使う。 |
 | 更新の単位 | 状態の変更は1行の条件付き更新（WHERE state=? AND revision=?）で行う。 |

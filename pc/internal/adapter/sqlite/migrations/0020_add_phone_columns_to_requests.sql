@@ -4,7 +4,7 @@
 -- 一意の制約は、どちらかが NULL の行（PC の依頼）を重複と比べない。
 -- ON DELETE SET NULL と CHECK は、スマホの依頼が残るあいだ devices の行を消すと両立しない（NULL にすると CHECK に落ち、
 -- 消す方が失敗する）。どちらも data.md のとおりに置いた。devices の行は外しても消さず（revoked_at を書く）、行を消す処理は
--- 無いので、今は起きない。行を消す処理を足すときは、先にスマホの依頼の扱いを決める（作業役の案（人の確認待ち、#77））。
+-- 無いので、今は起きない。行を消す処理を足すときは、先にスマホの依頼の扱いを決める（人が決めた（2026-12-10、PR #270 の質問で答えた））。
 ALTER TABLE requests ADD COLUMN device_id TEXT REFERENCES devices (id) ON DELETE SET NULL CHECK (
     origin = 'pc' OR device_id IS NOT NULL
 );
