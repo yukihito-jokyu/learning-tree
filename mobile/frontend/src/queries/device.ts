@@ -20,3 +20,15 @@ export function usePairDeviceMutation() {
     },
   });
 }
+
+// このスマホを外す。端末の鍵を消すので、PC から読んだもの（一覧・キュー・つなぎ込み）を全て空にして読み直させる
+// （ほかのタブに外す前の中身を残さない。作業役の案（人の確認待ち、#261））
+export function useUnpairDeviceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => DeviceService.Unpair(),
+    onSuccess: async () => {
+      await queryClient.resetQueries();
+    },
+  });
+}

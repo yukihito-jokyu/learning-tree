@@ -9,9 +9,13 @@ import type { ReactNode } from "react";
 export const pairRequests: unknown[] = [];
 // 出した知らせの文
 export const shownToasts: string[] = [];
+// 中核の Unpair を呼んだ回数
+export const unpairCalls = { count: 0 };
 
 // Pair の答え。Error なら失敗として返す
 let pairAnswer: unknown = { paired: true };
+// Unpair の答え。Error なら失敗として返す
+let unpairAnswer: unknown = { pcUnpaired: true };
 
 function settle(value: unknown): Promise<unknown> {
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
@@ -21,6 +25,10 @@ export const fakeDeviceService = {
   Pair: (request: unknown) => {
     pairRequests.push(request);
     return settle(pairAnswer);
+  },
+  Unpair: () => {
+    unpairCalls.count += 1;
+    return settle(unpairAnswer);
   },
 };
 
@@ -32,10 +40,16 @@ export function answerPair(value: unknown) {
   pairAnswer = value;
 }
 
+export function answerUnpair(value: unknown) {
+  unpairAnswer = value;
+}
+
 export function resetFakes() {
   pairRequests.length = 0;
   shownToasts.length = 0;
+  unpairCalls.count = 0;
   pairAnswer = { paired: true };
+  unpairAnswer = { pcUnpaired: true };
 }
 
 // 中核が返す AppError の形（error.cause.code）
