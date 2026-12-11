@@ -1,7 +1,5 @@
 import type { HubResult } from "../hub";
-import { logEvent } from "../log";
-import type { OpAnswer, OpInput } from "../op-waits";
-import type { RevokeDevice } from "../schemas/pc";
+import type { OpResult, RevokeDevice } from "../schemas/pc";
 import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
 import {
   deletePairingCode,
@@ -49,10 +47,14 @@ export function revokeDevice(sql: SqlStorage, pcId: string, message: RevokeDevic
 // スマホが自分を外す op（unpair_self）に PC が success で答えたら、取り次ぎ役でもそのスマホを外す（設計書「スマホとPCをつなぐ・外す」の4。
 // PC へは何も送らない）。行は残して届け先を消し、外した後はそのスマホの鍵を断る。PC が断ったとき・答えなかったときは外さない
 // （PC の記録と食い違わないようにする。作業役の案（人の確認待ち、#261））
-export function revokeSelf(sql: SqlStorage, pcId: string, input: OpInput, result: HubResult<OpAnswer>): void {
+export function revokeSelf(
+  sql: SqlStorage,
+  pcId: string,
+  input: { op: string; deviceId: string },
+  result: HubResult<OpResult>,
+): void {
   if (input.op === "unpair_self" && result.ok && result.value.outcome === "success") {
     updateDevice(sql, pcId, input.deviceId);
-    logEvent({ type: "device_unpaired_self" });
   }
 }
 
