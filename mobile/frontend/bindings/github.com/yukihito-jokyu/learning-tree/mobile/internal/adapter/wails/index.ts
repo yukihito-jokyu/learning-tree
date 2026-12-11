@@ -32,6 +32,7 @@ export type {
     RetryRequestResponse,
     TemplateListResponse,
     TemplateResponse,
+    UnpairDeviceResponse,
     UpdateVideoRequest,
     UpdateVideoResponse,
     VideoEditRequest,

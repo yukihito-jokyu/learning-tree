@@ -16,6 +16,12 @@ func newDeviceResponse(out *usecase.DeviceOutput) DeviceResponse {
 	return DeviceResponse{Paired: out.Paired}
 }
 
+// UnpairDeviceResponse は、このスマホを外した結果。端末の鍵は消してある。pcUnpaired は PC の記録でも外したかで、false なら
+// 画面は「PCの一覧からも外してください」と示す。
+type UnpairDeviceResponse struct {
+	PCUnpaired bool `json:"pcUnpaired"`
+}
+
 // ProjectResponse は、画面に返すプロジェクトの一覧の1件。videoCount は動画の本数、making は作成中の動画があるか。
 // defaultRootTemplateId・defaultDeriveTemplateId は頼む画面のテンプレートの初めの選択に使う既定で、選んでいなければ null。
 type ProjectResponse struct {

@@ -40,7 +40,7 @@ func TestDeviceUsecase_Get(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			uc := NewDeviceUsecase(tt.store, &fakeRelayClient{}, testDeviceName)
+			uc := NewDeviceUsecase(tt.store, &fakeRelayClient{}, &fakePCClient{}, testDeviceName)
 
 			got, err := uc.Get(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -139,7 +139,7 @@ func TestDeviceUsecase_Pair(t *testing.T) {
 			t.Parallel()
 
 			relay := &fakeRelayClient{device: paired, err: tt.relayErr}
-			uc := NewDeviceUsecase(tt.store, relay, testDeviceName)
+			uc := NewDeviceUsecase(tt.store, relay, &fakePCClient{}, testDeviceName)
 
 			got, err := uc.Pair(t.Context(), tt.input)
 			if !slices.Equal(relay.sent, tt.wantSent) {

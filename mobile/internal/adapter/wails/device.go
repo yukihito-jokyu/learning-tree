@@ -10,6 +10,7 @@ import (
 type deviceUsecase interface {
 	Get(ctx context.Context) (*usecase.DeviceOutput, error)
 	Pair(ctx context.Context, in usecase.PairDeviceInput) (*usecase.DeviceOutput, error)
+	Unpair(ctx context.Context) (*usecase.UnpairDeviceOutput, error)
 }
 
 // DeviceService は、画面から呼ぶこのスマホのつなぎ込みの操作（設定の「PC」の区画）。
@@ -45,4 +46,15 @@ func (s *DeviceService) Pair(ctx context.Context, req PairDeviceRequest) (*Devic
 	res := newDeviceResponse(out)
 
 	return &res, nil
+}
+
+// Unpair は、このスマホを外す（設計書「スマホとPCをつなぐ・外す」の4）。PC で外せなくても端末の鍵は消し、pcUnpaired を false で返す。
+// つないでいなければ DEVICE_NOT_PAIRED、鍵を消せなければ INTERNAL を返す。
+func (s *DeviceService) Unpair(ctx context.Context) (*UnpairDeviceResponse, error) {
+	out, err := s.uc.Unpair(ctx)
+	if err != nil {
+		return nil, toAppError(ctx, err)
+	}
+
+	return &UnpairDeviceResponse{PCUnpaired: out.PCUnpaired}, nil
 }

@@ -52,6 +52,8 @@ type PCClient interface {
 	RetryRequest(ctx context.Context, d *device.Device, p RetryRequestParams) (*RetryRequestResult, error)
 	GetFixContent(ctx context.Context, d *device.Device, p GetFixContentParams) (*GetFixContentResult, error)
 	SaveFix(ctx context.Context, d *device.Device, p SaveFixParams) (*SaveFixResult, error)
+	// UnpairSelf は、このスマホを外すよう頼む（op=unpair_self。payload も答えの result も空）。
+	UnpairSelf(ctx context.Context, d *device.Device) error
 }
 
 // ListProjectsParams は list_projects の入力。Cursor は前の答えの続きの位置で、空は始めから。
