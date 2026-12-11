@@ -80,3 +80,19 @@ func TestNotifier_DevicePaired(t *testing.T) {
 		t.Errorf("data = %#v, want %#v", events.data[0], want)
 	}
 }
+
+func TestNotifier_DeviceUnpaired(t *testing.T) {
+	t.Parallel()
+
+	events := &recordEmitter{}
+	NewNotifier(events).DeviceUnpaired(t.Context(), "d1")
+
+	if events.name != "device_unpaired" || len(events.data) != 1 {
+		t.Fatalf("送った知らせ = %q %v, want %q と data 1つ", events.name, events.data, "device_unpaired")
+	}
+
+	want := map[string]string{"device_id": "d1"}
+	if got, ok := events.data[0].(map[string]string); !ok || !maps.Equal(got, want) {
+		t.Errorf("data = %#v, want %#v", events.data[0], want)
+	}
+}

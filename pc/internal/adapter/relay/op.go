@@ -59,6 +59,8 @@ type Ops struct {
 	Requests  requestCreator
 	Queue     queueOperator
 	Fixes     videoFixer
+	// SelfUnpair は、スマホが自分を外す op（#261）
+	SelfUnpair selfUnpairer
 }
 
 // opMessage は、取り次ぎ役が渡すスマホの操作（設計書の op。id・device_id・op・payload・client_request_id）。
@@ -92,6 +94,8 @@ var opHandlers = map[string]opHandler{
 	// 手直しの op（#80）
 	"get_fix_content": getFixContent,
 	"save_fix":        saveFix,
+	// スマホが自分を外す op（#261）
+	"unpair_self": unpairSelf,
 }
 
 // serveOp は、取り次ぎ役が渡したスマホの操作 raw に答え、同じ id の op_result を s で返す。読みを止めないよう、別の goroutine で呼ぶ
