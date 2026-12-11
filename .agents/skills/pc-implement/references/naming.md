@@ -106,6 +106,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 ### 1.5 知らせ
 
 - 中核から画面への知らせの名前は、設計書の6つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`・`device_paired`。6つ目は人が決めた（2026-12-09、PR #254 の質問で答えた））だけを使う。足すときは、先に設計書を直すかをユーザーに聞く
+- #261 で、7つ目の `device_unpaired`（スマホが自分を外し、PC の devices で外した）を設計書に足した（作業役の案（人の確認待ち、#261）。人の確認をこの PR の質問で待つ）
 - Go のメソッドの名前は、知らせの名前の PascalCase（`QueueChanged`）。定数は `event` + PascalCase（`eventQueueChanged`）
 - 中身（`data`）の項目の名前は、設計書どおり snake_case（`project_id`）
 
@@ -288,6 +289,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `notice` | `message` | なし（文を右の領域の上に出す。`notices.ts`） |
 | `device_paired`（PC の devices に行を新しく加えた。設計書の6つ目。人が決めた（2026-12-09、PR #254 の質問で答えた）） | `device_id`・`name` | なし（開いている「スマホをつなぐ」の窓を「<name>とつながりました」に変える。`paired-devices.ts`） |
 | `device_paired`（#76 から。人が決めた（2026-12-09、PR #258 の質問で答えた）） | `device_id`・`name` | `["device"]`（設定のつないだスマホの一覧。窓の切り替えは上の行のまま） |
+| `device_unpaired`（スマホが自分を外した。設計書の7つ目。作業役の案（人の確認待ち、#261）） | `device_id` | `["device"]`（設定のつないだスマホの一覧） |
 
 ### 2.6 エラーのコード
 
@@ -777,3 +779,14 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の `PCClient`（`GetFixContent`・`SaveFix`）・`GetFixContentParams`・`GetFixContentResult`・`FixScene`・`FixElement`・`SaveFixParams`・`FixEdit`・`SaveFixResult`・`VideoUsecase`（`ListFixContent`・`Update`）・`ListFixContentVideoInput`・`VideoFixContentOutput`・`UpdateVideoInput`・`UpdateVideoOutput`・`RejectedError.CurrentState`・`CreateRequestParams`（`VideoID`・`Instruction`） | mobile の usecase の、手直しの中身を読む・保存する・指示での手直しを頼む | mobile rules 3 の `<操作>Params`・`<操作>Result` の形。usecase の名前は pc の同じ操作と同じ |
 | mobile の adapter/relay の `createInstructFixPayload`、adapter/wails の `VideoService`（`ListFixContent`・`Update`）・`ListFixContentVideoRequest`・`VideoFixContentResponse`・`VideoFixSceneResponse`・`VideoFixElementResponse`・`UpdateVideoRequest`・`VideoEditRequest`・`UpdateVideoResponse`・`AppError.currentState` | mobile の、取り次ぎ役へ送る形と、画面から呼ぶ操作 | 4.2 の形。画面の型は pc の adapter/wails の同じ型と同じ名前 |
 | mobile の画面の `VideoFixScreen`・`VideoFixBody`・`VideoFixScenes`・`InstructFixSection`・`FixLink`・`useVideoFix`・`useVideoInstructFix`・`fixScenes`・`fixEdits`・`fixBanner`・`instructAnswered`・`saveAnswered`（人が決めた（2026-12-11、PR #278 の質問で答えた））・`FixAction`・`video-fix-draft.ts`（`useVideoFixDraft`・`updateVideoFixDraft`・`PendingInstruct`・`VideoFixDraft.edits`（人が決めた（2026-12-11、PR #278 の質問で答えた）））・`fieldValue`・`nextPending`・`otherWasCreated`・`errorCurrentState`・`videoKeys.fix`・`queries/video-fix.ts`（`videoFixContentQueryOptions`・`useUpdateVideoMutation`）・`requestKeys.create`、住所の `/projects/$projectId/videos/$videoId/fix` | mobile の手直しの画面と、動画の画面の「手直しする」 | `useVideoFix`・`useVideoInstructFix`・`fixBanner` は pc の画面と同じ名前。住所は 1.6 の形 |
+
+### 2.27 スマホから PC とのつなぎを外す
+
+この節の名前は、作業役の案（人の確認待ち、#261）。1.3 の「外す」（`Unpair`）と、設計書の op の名前 `unpair_self` から作った。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| pc の `DeviceUsecase.UnpairSelf`・`UnpairSelfDeviceInput`・`DeviceNotifier.DeviceUnpaired`・知らせ `device_unpaired`、adapter/relay の `selfUnpairer`・`unpairSelf`・`Ops.SelfUnpair` | pc の、スマホが自分を外す op の答えと、外したことを画面へ知らせる処理 | 1.7 では op の目的語から集約が決まらない（`unpair_self` は聞く）。外すスマホは `device` なので集約を `device` にし、PC からの `Unpair` と分けるため op の名前の `self` を付けた。知らせは `device_paired` と対にした |
+| relay の `revokeSelf` | 取り次ぎ役の、unpair_self に PC が success で答えたときに、そのスマホを外す処理 | PC から外す `revokeDevice` と対にした |
+| mobile の `DeviceUsecase.Unpair`・`UnpairDeviceOutput.PCUnpaired`・`PCClient.UnpairSelf`、adapter/wails の `DeviceService.Unpair`・`UnpairDeviceResponse`（`pcUnpaired`） | mobile の、このスマホを外して端末の鍵を消す処理と、画面から呼ぶ操作 | usecase とサービスは 1.3 の動詞。port のメソッドは op の名前 |
+| mobile の画面の `useDeviceUnpair`・`device-unpair-parts.tsx`（`DeviceUnpairDialog`・`DeviceUnpairBanner`）・`UnpairBanner`・`useUnpairDeviceMutation`・「このスマホを外す」・「このスマホを外しますか」・「このスマホを外しました」・「PCの一覧からも外してください。」 | mobile の設定の「PC」の区画の外すボタンと確かめの窓と帯 | ボタン・窓・知らせの文はデザインの PhoneRequest2.dc.html のまま。帯の題は設計書「スマホとPCをつなぐ・外す」の4の文。`useUnpairDeviceMutation` は pc の画面と同じ名前 |
