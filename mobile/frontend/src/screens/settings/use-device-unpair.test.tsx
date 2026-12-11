@@ -30,9 +30,17 @@ async function confirmUnpair(result: { current: ReturnType<typeof useDeviceUnpai
 }
 
 describe("useDeviceUnpair", () => {
-  it("PC でも外せたら、窓を閉じて「このスマホを外しました」を出し、帯は出さない", async () => {
+  it("PC でも外せたら、窓を閉じて「このスマホを外しました」を出し、帯は出さず、区画の題へフォーカスを移す", async () => {
     const { result } = renderUnpair();
+    const heading = document.createElement("h2");
+    heading.tabIndex = -1;
+    document.body.append(heading);
+    act(() => {
+      result.current.headingRef(heading);
+    });
     await confirmUnpair(result);
+    expect(document.activeElement).toBe(heading);
+    heading.remove();
     expect(unpairCalls.count).toBe(1);
     expect(result.current.confirming).toBe(false);
     expect(shownToasts).toEqual(["このスマホを外しました"]);
