@@ -15,6 +15,7 @@ import {
   pairedDeviceId,
   pairInTransaction,
   revokeDevice,
+  revokeSelf,
 } from "./store/pairing";
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
@@ -220,13 +221,16 @@ export class PcRelay extends DurableObject<Env> {
   }
 
   // スマホの操作を PC へ op で渡し、同じ id の op_result を待つ（設計書「スマホの操作がPCへ届き答えが返る順序」）。
-  // PC がつながっていなければ PC_OFFLINE、15秒までに答えが無いか、待つ間に接続が切れたら RESULT_UNKNOWN を返す
-  sendOp(input: OpInput): Promise<HubResult<OpAnswer>> {
+  // PC がつながっていなければ PC_OFFLINE、15秒までに答えが無いか、待つ間に接続が切れたら RESULT_UNKNOWN を返す。
+  // unpair_self に PC が success で答えたら、取り次ぎ役でもそのスマホを外す（store/pairing.ts の revokeSelf）
+  async sendOp(input: OpInput): Promise<HubResult<OpAnswer>> {
     const ws = this.helloedSocket();
     if (ws === undefined) {
-      return Promise.resolve({ ok: false, code: "PC_OFFLINE" });
+      return { ok: false, code: "PC_OFFLINE" };
     }
-    return this.opWaits.send(ws, input);
+    const result = await this.opWaits.send(ws, input);
+    revokeSelf(this.ctx.storage.sql, this.env.PC_ID, input, result);
+    return result;
   }
 
   // hello を受けた接続（新しい接続の hello が通ると前の接続を閉じるので、多くて1つ）

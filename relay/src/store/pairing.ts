@@ -1,4 +1,6 @@
 import type { HubResult } from "../hub";
+import { logEvent } from "../log";
+import type { OpAnswer, OpInput } from "../op-waits";
 import type { RevokeDevice } from "../schemas/pc";
 import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
 import {
@@ -42,6 +44,16 @@ export function pairedDeviceId(sql: SqlStorage, pcId: string, tokenHash: string)
 export function revokeDevice(sql: SqlStorage, pcId: string, message: RevokeDevice): string {
   updateDevice(sql, pcId, message.device_id);
   return JSON.stringify({ type: "device_revoked", id: message.id, device_id: message.device_id });
+}
+
+// スマホが自分を外す op（unpair_self）に PC が success で答えたら、取り次ぎ役でもそのスマホを外す（設計書「スマホとPCをつなぐ・外す」の4。
+// PC へは何も送らない）。行は残して届け先を消し、外した後はそのスマホの鍵を断る。PC が断ったとき・答えなかったときは外さない
+// （PC の記録と食い違わないようにする。作業役の案（人の確認待ち、#261））
+export function revokeSelf(sql: SqlStorage, pcId: string, input: OpInput, result: HubResult<OpAnswer>): void {
+  if (input.op === "unpair_self" && result.ok && result.value.outcome === "success") {
+    updateDevice(sql, pcId, input.deviceId);
+    logEvent({ type: "device_unpaired_self" });
+  }
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す
