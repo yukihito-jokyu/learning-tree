@@ -58,8 +58,9 @@ func TestQueueWorker_Cancel(t *testing.T) {
 		return run.requests.get(waiting[1].request.ID()).State() == request.StateRunning
 	})
 
-	// 知らせ・動画・フォルダの fake は守りが無いので、処理役が書き終えてから読む。取り消し済みの保存の後にも知らせとフォルダの削除が続き、
-	// 次の依頼を取り出すときにも書く。次の依頼の指示文を送った後は、作成の AI の返事を待って止まり、どれにも書かない
+	// 動画とフォルダの fake は守りが無く、知らせの fake の calls もロックの外で読むので、処理役が書き終えてから読む。
+	// 取り消し済みの保存の後にも知らせとフォルダの削除が続き、次の依頼を取り出すときにも書く。次の依頼の指示文を送った後は、
+	// 作成の AI の返事を待って止まり、どれにも書かない（updates と onPrompt を設定していないので）
 	waitFor(t, "次の依頼の指示文を送る", func() bool {
 		return len(run.agents.promptsSent()) == 2
 	})
