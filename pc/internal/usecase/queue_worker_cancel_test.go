@@ -49,24 +49,31 @@ func TestQueueWorker_Cancel(t *testing.T) {
 		t.Errorf("作成の AI の ctx を止めた理由 = %v, want ErrRequestCanceled", causes)
 	}
 
-	folder := run.project.FolderPath() + "/" + waiting[0].video.FolderName()
-	if !slices.Contains(run.videos.deleted, waiting[0].video.ID()) || !slices.Contains(run.folders.removedAll, folder) {
-		t.Errorf("消した動画 = %v・フォルダ = %v, want %s と %s", run.videos.deleted, run.folders.removedAll,
-			waiting[0].video.ID(), folder)
-	}
-
 	if logs := run.logs.of(first); !slices.Contains(logs, "info 取り消した") {
 		t.Errorf("ログ = %v, want 「取り消した」を含む", logs)
-	}
-
-	if !slices.Contains(run.notifier.calls, "map_changed:"+run.project.ID().String()) {
-		t.Errorf("知らせ = %v, want マップが変わったことを含む", run.notifier.calls)
 	}
 
 	// 止めた後は実行枠が空き、次の待ちの依頼を取り出す
 	waitFor(t, "次の依頼が作成中になる", func() bool {
 		return run.requests.get(waiting[1].request.ID()).State() == request.StateRunning
 	})
+
+	// 動画とフォルダの fake は守りが無く、知らせの fake の calls もロックの外で読むので、処理役が書き終えてから読む。
+	// 取り消し済みの保存の後にも知らせとフォルダの削除が続き、次の依頼を取り出すときにも書く。次の依頼の指示文を送った後は、
+	// 作成の AI の返事を待って止まり、どれにも書かない（updates と onPrompt を設定していないので）
+	waitFor(t, "次の依頼の指示文を送る", func() bool {
+		return len(run.agents.promptsSent()) == 2
+	})
+
+	folder := run.project.FolderPath() + "/" + waiting[0].video.FolderName()
+	if !slices.Contains(run.videos.deleted, waiting[0].video.ID()) || !slices.Contains(run.folders.removedAll, folder) {
+		t.Errorf("消した動画 = %v・フォルダ = %v, want %s と %s", run.videos.deleted, run.folders.removedAll,
+			waiting[0].video.ID(), folder)
+	}
+
+	if !slices.Contains(run.notifier.calls, "map_changed:"+run.project.ID().String()) {
+		t.Errorf("知らせ = %v, want マップが変わったことを含む", run.notifier.calls)
+	}
 
 	run.agents.mu.Lock()
 	shutdown := run.agents.prompts[0].Shutdown
