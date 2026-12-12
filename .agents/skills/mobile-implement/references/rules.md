@@ -229,7 +229,7 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 
 - `MainActivity.onCreate` が `PushSetup.start(this, bridge)` を呼び、`PushSetup` が `WailsBridge` を持つ。`onDestroy` で `PushSetup.stop` を呼んで離す。`PushService`（`FirebaseMessagingService`）の `onNewToken` は `PushSetup.deliverToken` で渡し、アプリが開いていなければ捨てる（次の起動の `getToken` で渡る）。`MainActivity` は Wails が作るファイルなので、Wails を上げたら、この2行が残っているかを確かめる
 - Firebase の部品は firebase-bom 35.2.0（firebase-messaging 26.0.2）と google-services のプラグイン 4.6.0（どちらも 2026-11-11 の公開。Firebase Android のリリースノートと Google Maven の POM の Last-Modified）。上げるときも、公開から7日以上たった版を根拠を示して選ぶ
-- `google-services.json` の置き場所は `build/android/app/`。リポジトリに入れるかは人に聞いている（#82）
+- `google-services.json` は `build/android/app/` に手元だけに置き、リポジトリに入れない（`mobile/.gitignore`）。無ければ `task build:android` が作り方（`firebase apps:sdkconfig`）を示して止まる。人が決めた（2026-12-12、#82 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/82#issuecomment-7648354998 ）
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 
