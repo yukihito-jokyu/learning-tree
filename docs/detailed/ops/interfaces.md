@@ -47,7 +47,7 @@
 | 担当する責務 | [学習者のPC](common.md#M001) — PCアプリ（中核、作成のAIとのつなぎ、local-ttsとmotion-deck）、アプリの記録、OSの資格情報の保管（取り次ぎ役の住所・pc_id・PCの鍵）、配備の命令とwrangler、Androidの開発の道具（SDK・NDK・adb）を持つ。取り次ぎ役へは外向きにだけつなぐ。<br>[Cloudflare](common.md#M002) — 学習者のアカウントの無料の枠で、ゾーン（DNS）、1つのWorker（learning-tree-relay）、その静的ファイル（公開ページ）、Durable Object（PcRelay、SQLite）、秘密の値を持つ。公開の住所をWorkerのcustom domainにする。 |
 | 要求の項目 | 項目パス: public_host<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 小文字の住所。Cloudflareのアカウントのゾーンの中で、DNSの記録が無いもの。<br>項目パス: rekey<br>型: boolean<br>必須: false<br>NULL可否: false<br>制約: 既定はfalse。<br>項目パス: dry_run<br>型: boolean<br>必須: false<br>NULL可否: false<br>制約: 既定はfalse。trueなら上げず、資格情報の保管にも書かない。 |
 | 要求の欠落と未知項目 | 知らない引数は使い方を示して終了値1で終わる。 |
-| 応答の種類と項目 | 名前: deployed<br>意味と条件: 配備した。<br>項目: 項目パス: version_id<br>型: string<br>必須: true<br>NULL可否: false<br>制約: Cloudflareの版のID。<br>項目パス: secrets<br>型: array<br>必須: true<br>NULL可否: false<br>制約: 入れた秘密の値の名前。2回目からは空。<br>名前: failed<br>意味と条件: 止まった。理由と終了値を表示する。<br>項目: 項目パス: exit_code<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 1〜5。 |
+| 応答の種類と項目 | 名前: deployed<br>意味と条件: 配備した。<br>項目: 項目パス: version_id<br>型: string<br>必須: true<br>NULL可否: false<br>制約: Cloudflareの版のID。<br>項目パス: secrets<br>型: array<br>必須: true<br>NULL可否: false<br>制約: 入れた秘密の値の名前。2回目からは空。ただし、WorkerにFCM_SERVICE_ACCOUNTが無いときは、空の文字列を入れたFCM_SERVICE_ACCOUNTを含む（#83）。<br>名前: failed<br>意味と条件: 止まった。理由と終了値を表示する。<br>項目: 項目パス: exit_code<br>型: integer<br>必須: true<br>NULL可否: false<br>制約: 1〜5。 |
 | 応答と状態の対応 | なし |
 | 許可状態と権利と副作用 | 資格情報の保管の状態は本体の設計（relayとrelay_next）が扱い、本書の命令の境界は新しい状態を持たない。 |
 

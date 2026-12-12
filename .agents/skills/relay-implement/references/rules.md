@@ -447,12 +447,12 @@ export function logEvent(entry: LogEntry): void {
 ## 10 設定（`wrangler.jsonc`）と秘密の値
 
 - 秘密の値は `env` から読み、コードと `wrangler.jsonc` の `vars` に書かない
-- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `"secrets": { "required": [...] }` に、Worker が使う名前を入れる。今は `PC_ID` と `PC_KEY_SHA256` の2つ（#73）。直したら `pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
-- `required` にある値は、初めての配備で `--secrets-file` に無いと wrangler が配備を止める（2回目からは Worker にあるものを引き継ぐ）。配備の命令（pc の `relaycredential.Credential.Secrets()`）は `PC_ID` と `PC_KEY_SHA256` だけを送るので、`FCM_SERVICE_ACCOUNT` は `required` に入れない（人が決めた（2026-12-09、PR #244 の質問で答えた））
-- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。知らせを送る issue で、先に配備の命令が空の文字列を送るようにしてから `required` に足す。コードは空の文字列を「無い」として扱う（人が決めた（2026-12-09、PR #244 の質問で答えた））
-  - #83 の取り次ぎ役の作業では `required` に足していない（配備の命令を直してから足す）。生成した `Env` の型に無いので、`fcm.ts` は `env` を `unknown` として zod で `FCM_SERVICE_ACCOUNT?: string` を読む。無い・空の文字列・形の違う値は「鍵が無い」として status 0 の failed にする。テストは bindings に足さず、`test/notify-fixture.ts` の `useServiceAccount` で Durable Object の `env` を差し替える
-  - 空の文字列を送るのは、Worker に `FCM_SERVICE_ACCOUNT` が無いときだけにする。Worker にあるときは送らず、Worker にあるものを引き継ぐ。どの配備でも送ると、`--rekey` を含むすべての配備が Worker にある FCM の鍵を空の文字列で上書きする（PR #256 の見直しの指摘で分かり、#81 で直した。設計書の表 `relay_wrangler_config` の `secrets`）。今の配備の命令は送らない（pc の `TestRelayCredentialUsecase_Deploy_KeepsFCMSecret`）
-  - 配備の命令には、秘密の値を送らない回（`--secrets-file` を付けない回）がある。relay と同じ住所で relay_next が無く、`--rekey` でないときである（pc の `relaycredential.Plan`）。Worker に値が無ければ、その回でも `FCM_SERVICE_ACCOUNT` を送るようにしてから `required` に足す。そうしないと、もうある Worker には値が無いので、wrangler が `inherit` で引き継ごうとして配備が止まる（PR #244 の2回目の見直しの指摘で直した）
+- 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `"secrets": { "required": [...] }` に、Worker が使う名前を入れる。今は3つとも入れてある（`FCM_SERVICE_ACCOUNT` は #83 で足した）。直したら `pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
+- `required` にある値は、初めての配備で `--secrets-file` に無いと wrangler が配備を止める（2回目からは Worker にあるものを引き継ぐ）。`PC_ID` と `PC_KEY_SHA256` は配備の命令（pc の `relaycredential.Credential.Secrets()`）が初めての配備と `--rekey` で送る
+- `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。配備の命令が、Worker に無いときだけ空の文字列を送るようにしてから `required` に足した（#83）。コードは空の文字列を「無い」として扱う（人が決めた（2026-12-09、PR #244 の質問で答えた））
+  - `fcm.ts` は `env` を `unknown` として zod で `FCM_SERVICE_ACCOUNT` を読む。空の文字列・形の違う値は「鍵が無い」として status 0 の failed にする。テストの bindings は空の文字列にし、鍵のあるテストは `test/notify-fixture.ts` の `useServiceAccount` で Durable Object の `env` を差し替える
+  - 空の文字列を送るのは、Worker に `FCM_SERVICE_ACCOUNT` が無いときだけにする。Worker にあるときは送らず、Worker にあるものを引き継ぐ。どの配備でも送ると、`--rekey` を含むすべての配備が Worker にある FCM の鍵を空の文字列で上書きする（PR #256 の見直しの指摘で分かり、#81 で直した。設計書の表 `relay_wrangler_config` の `secrets`）。Worker にあるかは、配備の命令が `wrangler secret list` の名前だけで確かめる（pc の `Client.HasSecret`、`TestRelayCredentialUsecase_Deploy_KeepsFCMSecret`・`TestRelayCredentialUsecase_Deploy_FCMSecretMissing`）
+  - 配備の命令には、秘密の値を送らない回（`--secrets-file` を付けない回）がある。relay と同じ住所で relay_next が無く、`--rekey` でないときである（pc の `relaycredential.Plan`）。Worker に値が無ければ、その回でも `FCM_SERVICE_ACCOUNT` を送る。そうしないと、もうある Worker には値が無いので、wrangler が `inherit` で引き継ごうとして配備が止まる（PR #244 の2回目の見直しの指摘で直した）
 - `required` を変えたら、pc の `adapter/wrangler` の `config()` の `secrets` も合わせる（`TestConfig_MatchesRelay` が突き合わせる）
 - 手元で動かすときの秘密の値は `relay/.dev.vars` に置く。初めて作るときに `.gitignore` に `.dev.vars` を足す
 - 住所（`routes`）は `wrangler.jsonc` に書かない。配備のときに入れる（`relay/AGENTS.md`）
@@ -521,7 +521,7 @@ describe("POST /api/pair", () => {
    });
    ```
 
-   `bindings` には、10 章の `required` にある秘密の値を入れる。`FCM_SERVICE_ACCOUNT` は `required` に足すときに `FCM_SERVICE_ACCOUNT: ""` を足す
+   `bindings` には、10 章の `required` にある秘密の値を入れる。`FCM_SERVICE_ACCOUNT` は空の文字列（`FCM_SERVICE_ACCOUNT: ""`）にする
 
 4. `relay/test/tsconfig.json` を作る
 
