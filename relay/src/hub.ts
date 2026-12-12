@@ -8,8 +8,14 @@ import { OpWaits } from "./op-waits";
 import type { IssueCode, PcMessage } from "./schemas/pc";
 import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PutMapRequest } from "./schemas/pc-publish";
-import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
-import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
+import {
+  deviceSummaries,
+  hasDeviceRoom,
+  issueCodeInTransaction,
+  pairedDeviceId,
+  pairInTransaction,
+  revokeDevice,
+} from "./store/pairing";
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
   deleteMapInTransaction,
@@ -38,15 +44,8 @@ const closeMessageTooBig = 1009;
 const pingText = '{"type":"ping"}';
 const pongText = '{"type":"pong"}';
 
-// つなぎ込みのコードの期限（作った時刻 + 10分）と、期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
+// つなぎ込みのコードの期限（作った時刻 + 10分）（設計書の表 relay_pairing_codes）
 const pairingCodeLifetimeMs = 600_000;
-const pairingCodeRetentionMs = 86_400_000;
-// コードは 000000〜999999 の6けた
-const pairingCodeSpace = 1_000_000;
-const pairingCodeDigits = 6;
-// 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
-const uint32Range = 0x1_00_00_00_00;
-const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
 
 // つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
 export type PairInput = { code: string; name: string; tokenHash: string };
@@ -80,17 +79,6 @@ function messageText(message: string | ArrayBuffer): string | undefined {
     return undefined;
   }
   return typeof message === "string" ? message : new TextDecoder().decode(message);
-}
-
-function randomPairingCode(): string {
-  const buffer = new Uint32Array(1);
-  for (;;) {
-    crypto.getRandomValues(buffer);
-    const [value] = buffer;
-    if (value !== undefined && value < pairingCodeAcceptBelow) {
-      return String(value % pairingCodeSpace).padStart(pairingCodeDigits, "0");
-    }
-  }
 }
 
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
@@ -339,23 +327,7 @@ export class PcRelay extends DurableObject<Env> {
       return;
     }
     const expiresAt = now + pairingCodeLifetimeMs;
-    const code = this.ctx.storage.transactionSync(() => {
-      deletePairingCode(sql, now - pairingCodeRetentionMs);
-      updatePairingCode(sql, pcId);
-      // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
-      let candidate = randomPairingCode();
-      while (findPairingCode(sql, candidate, pcId) !== undefined) {
-        candidate = randomPairingCode();
-      }
-      insertPairingCode(sql, {
-        code: candidate,
-        pc_id: pcId,
-        state: "active",
-        expires_at: expiresAt,
-        failed_attempts: 0,
-      });
-      return candidate;
-    });
+    const code = this.ctx.storage.transactionSync(() => issueCodeInTransaction(sql, pcId, expiresAt, now));
     ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
     logEvent({ type: "issue_code_result", id: message.id });
   }

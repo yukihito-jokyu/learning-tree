@@ -1,11 +1,26 @@
 import type { HubResult } from "../hub";
 import type { RevokeDevice } from "../schemas/pc";
 import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
-import { findPairingCode, updatePairingCodeFailedAttempts, updatePairingCodeState } from "./pairing-codes";
+import {
+  deletePairingCode,
+  findPairingCode,
+  insertPairingCode,
+  updatePairingCode,
+  updatePairingCodeFailedAttempts,
+  updatePairingCodeState,
+} from "./pairing-codes";
 
 // paired のスマホは5台まで、コードは5回間違えると無効にする（設計書「スマホとPCをつなぐ・外す」）
 const maxPairedDevices = 5;
 const maxFailedAttempts = 5;
+// つなぎ込みのコードの期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
+const pairingCodeRetentionMs = 86_400_000;
+// コードは 000000〜999999 の6けた
+const pairingCodeSpace = 1_000_000;
+const pairingCodeDigits = 6;
+// 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
+const uint32Range = 0x1_00_00_00_00;
+const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
 
 export type DeviceInput = { code: string; pcId: string; deviceId: string; tokenHash: string; name: string };
 
@@ -67,4 +82,29 @@ export function pairInTransaction(sql: SqlStorage, device: DeviceInput, now: num
     paired_at: now,
   });
   return { ok: true, value: null };
+}
+
+function randomPairingCode(): string {
+  const buffer = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(buffer);
+    const [value] = buffer;
+    if (value !== undefined && value < pairingCodeAcceptBelow) {
+      return String(value % pairingCodeSpace).padStart(pairingCodeDigits, "0");
+    }
+  }
+}
+
+// 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを active で作る。トランザクションの中で呼ぶ。
+// hub.ts を oxlint の max-lines に収めるために #67 で hub.ts から移した
+export function issueCodeInTransaction(sql: SqlStorage, pcId: string, expiresAt: number, now: number): string {
+  deletePairingCode(sql, now - pairingCodeRetentionMs);
+  updatePairingCode(sql, pcId);
+  // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
+  let candidate = randomPairingCode();
+  while (findPairingCode(sql, candidate, pcId) !== undefined) {
+    candidate = randomPairingCode();
+  }
+  insertPairingCode(sql, { code: candidate, pc_id: pcId, state: "active", expires_at: expiresAt, failed_attempts: 0 });
+  return candidate;
 }
