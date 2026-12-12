@@ -30,8 +30,9 @@ import java.util.regex.Pattern;
  *
  * A notification ("完了と失敗をスマホに知らせる") carries data.kind and data.request_id (ops interfaces.md IF004). Tapping it
  * opens the queue with that request (app interfaces.md IF032 request_id): MainActivity reads request_id from the intent
- * extras (openedRequestId) and loads the queue's address (queueFragment: the request's sheet for a failure, the queue for done). The extras come from
- * Android itself when the app was in the background or closed, and from PushService when it was open.
+ * extras and loads the queue's address (openedFragment: the request's sheet for a failure, the queue for done). PushService
+ * shows every notification, also while the app is in the background or closed, and bundles them in GROUP_CREATION; tapping
+ * the bundle opens the queue's list.
  */
 public final class PushSetup {
     private static final String TAG = "PushSetup";
@@ -57,6 +58,15 @@ public final class PushSetup {
     static final String EXTRA_TITLE = "title";
     /** The kind of a notification for a request that was completed (ops interfaces.md IF004 data.kind). */
     static final String KIND_DONE = "done";
+    /**
+     * The group the notifications are bundled in (#317). Android bundles 2 or more notifications of an app without a group
+     * itself, and tapping that bundle starts the app without saying where to go. The app's own bundle has a summary
+     * whose intent carries ACTION_OPEN_QUEUE.
+     */
+    static final String GROUP_CREATION = "creation";
+    /** Action of the intent the bundle's summary opens MainActivity with: the queue's list opens. */
+    static final String ACTION_OPEN_QUEUE = "tokyo.yukihi.learningtree.OPEN_QUEUE";
+    private static final String FRAGMENT_QUEUE = "#/queue";
     // MainActivity is exported, so any app can start it with extras. Only a UUID goes into the screen's address.
     private static final Pattern UUID = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -81,6 +91,11 @@ public final class PushSetup {
         bridge = activityBridge;
         createChannel(activity);
         requestPermission(activity);
+        // From Android 10 the SDK lets Google Play services show notifications on the app's behalf unless the app turns
+        // it off (ProxyNotificationInitializer: on when the manifest says nothing). Those would skip
+        // PushService.handleIntent and be bundled by Android again (#317). The setting is kept by the device, so it is
+        // set on every launch, which also covers devices that had it on.
+        FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false);
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (!task.isSuccessful()) {
                 Log.w(TAG, "fetching the FCM token failed", task.getException());
@@ -174,31 +189,30 @@ public final class PushSetup {
     }
 
     /**
-     * Returns the request to open when the intent comes from tapping a notification, or null. The extras are taken once:
-     * they are removed, and an activity recreated from saved state or opened again from the recent apps does not jump to
-     * the queue again.
+     * Returns the screen's address (hash history, mobile/frontend/src/main.tsx) to open when the intent comes from tapping
+     * a notification or the bundle of them, or null. The intent is read once: the request id and the bundle's action are
+     * removed, and an activity recreated from saved state or opened again from the recent apps does not jump to the queue
+     * again.
      */
-    static String openedRequestId(Intent intent, Bundle savedInstanceState) {
+    static String openedFragment(Intent intent, Bundle savedInstanceState) {
         if (intent == null || savedInstanceState != null
                 || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
             return null;
+        }
+        // The bundle may hold done and failed requests, so it opens the queue's list (#317)
+        if (ACTION_OPEN_QUEUE.equals(intent.getAction())) {
+            intent.setAction(null);
+            return FRAGMENT_QUEUE;
         }
         String requestId = intent.getStringExtra(EXTRA_REQUEST_ID);
         intent.removeExtra(EXTRA_REQUEST_ID);
         if (requestId == null || !UUID.matcher(requestId).matches()) {
             return null;
         }
-        return requestId;
-    }
-
-    /**
-     * The screen's address (hash history, mobile/frontend/src/main.tsx) to open for a tapped notification. A failed request
-     * stays in the queue, so its sheet opens. A done request is not in the queue, so only the queue opens (人が決めた
-     * (2026-12-12, https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369)).
-     */
-    static String queueFragment(String requestId, String kind) {
-        if (KIND_DONE.equals(kind)) return "#/queue";
-        return "#/queue?requestId=" + requestId;
+        // A failed request stays in the queue, so its sheet opens. A done request is not in the queue, so only the queue
+        // opens (人が決めた (2026-12-12, https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369)).
+        if (KIND_DONE.equals(intent.getStringExtra(EXTRA_KIND))) return FRAGMENT_QUEUE;
+        return FRAGMENT_QUEUE + "?requestId=" + requestId;
     }
 
     /**
