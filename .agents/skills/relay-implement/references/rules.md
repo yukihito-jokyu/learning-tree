@@ -27,7 +27,7 @@ relay/
     op-waits.ts                op を PC へ送って op_result を待つ処理（OpWaits）。hub.ts から使う
     notify.ts                  notify を受けて FCM で送り notify_result を返す処理（Notifier）。hub.ts から使う
     fcm.ts                     FCM の HTTP v1 で1通送る（サービスアカウントの JWT・アクセストークンの使い回し・送信）。notify.ts から使う
-    store/<表>.ts               表ごとの読み書きの関数（4.2）。呼ぶのは hub.ts だけ
+    store/<表>.ts               表ごとの読み書きの関数（4.2）。呼ぶのは hub.ts と、表をまたぐ store/ のファイルだけ
     store/pairing.ts・publish.ts   表をまたぐ処理（つなぐ・公開の情報を置く）。呼ぶのは hub.ts だけ
     store/notify.ts            表をまたぐ処理（知らせを送るか決める・送った記録）。呼ぶのは notify.ts だけ
     migrations.ts              表を作る SQL の並びと、それを順に流す migrate
@@ -49,7 +49,7 @@ relay/
 
 - `index.ts` → `route.ts`・`http.ts`・`api.ts`・`pc.ts`・`pub.ts`、`api.ts`・`pc.ts`・`pub.ts` → `hub.ts`・`http.ts`・`auth.ts`・`log.ts`・`schemas/` の一方向。逆向きの import をしない
 - `route.ts` は何も import しない（Workers に依らない純粋な関数にし、Workers の外でもテストできるようにする）
-- `hub.ts` は `store/`・`migrations.ts`・`op-waits.ts`・`schemas/`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
+- `hub.ts` は `store/`・`migrations.ts`・`op-waits.ts`・`notify.ts`・`schemas/`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
 - `op-waits.ts` は `log.ts` と、`hub.ts`・`schemas/` の型だけを import する
 - `notify.ts` は `fcm.ts`・`log.ts`・`store/notify.ts` と `schemas/` の型だけを、`fcm.ts` は zod だけを import する。`notify.ts` は保管（`ctx.storage`）を触らず、`hub.ts` が渡す `transact`（`ctx.storage.transactionSync` で `sql` を渡す関数）で `store/notify.ts` を呼ぶ。hub.ts を oxlint の max-lines に収めるため、#83 で op-waits.ts と同じく外に置いた（作業役の案、#83）
 - `store/<表>.ts` は何も import しない（`SqlStorage` は Workers の型）。表をまたぐ `store/pairing.ts`・`store/publish.ts`・`store/notify.ts` は、ほかの `store/` と、`hub.ts`・`schemas/` の型だけを import する（`store/notify.ts` は届け先の JSON を読むために zod も使う）
@@ -175,7 +175,7 @@ export function handleApi(request: Request, env: Env): Response | Promise<Respon
 
 - 表を読み書きする関数は、表ごとに `src/store/<表の名前から relay_ を除いて kebab-case にしたもの>.ts` に置く（`relay_pairing_codes` → `store/pairing-codes.ts`）。`hub.ts` が大きくなって 300 行を超えないようにするため
 - `store/` の関数は、第1引数に `sql: SqlStorage` を受け、`sql.exec<行の型>(q, ...値)` で読み書きする。KV の保管（`storage.get`・`put`）は使わない
-- `store/` の関数を呼ぶのは `hub.ts` だけ。`hub.ts` は `this.ctx.storage.sql` を渡す
+- `store/` の関数を呼ぶのは `hub.ts` だけ。`hub.ts` は `this.ctx.storage.sql` を渡す。例外は `notify.ts` で、`hub.ts` が渡す `transact` の中で `store/notify.ts` を呼ぶ（1.2）
 - 関数の名前は `<動詞><表の単数形の PascalCase>`。動詞は `find`（1行を取る）・`list`（何行か取る）・`insert`・`update`・`delete` から選ぶ（`findPairingCode`）
 - 行の型は `export type <表の単数形の PascalCase>Row = { 列: string | number | null }` の形で、同じ `store/` のファイルに書く。列の名前は表と同じ snake_case
 - SQL は関数の中に `const q = ...` で書く。キーワードは大文字、値は `?` で渡す。テンプレートリテラルで SQL を組み立てない

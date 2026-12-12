@@ -1,4 +1,4 @@
-// 表 relay_devices（つないだスマホ）の読み書き。呼ぶのは hub.ts だけ
+// 表 relay_devices（つないだスマホ）の読み書き。呼ぶのは表をまたぐ store/pairing.ts と store/notify.ts だけ
 export type DeviceRow = {
   device_id: string;
   pc_id: string;
