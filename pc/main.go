@@ -627,6 +627,8 @@ func prepare(
 			Requests:  requests,
 			Queue:     requests,
 			Fixes:     videos,
+			// スマホが自分を外す（#261）
+			SelfUnpair: devices,
 		},
 	)
 	deviceRelay.client.Store(relayClient)

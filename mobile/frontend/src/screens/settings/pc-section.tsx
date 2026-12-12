@@ -6,13 +6,17 @@ import { errorMessage } from "../../error-messages";
 import { deviceQueryOptions } from "../../queries/device";
 import { DevicePairForm } from "./device-pair-form";
 import { DevicePairedNote } from "./device-paired-note";
+import { DeviceUnpairBanner, DeviceUnpairDialog } from "./device-unpair-parts";
+import { useDeviceUnpair } from "./use-device-unpair";
 
 const headingId = "settings-pc";
 
 // 設定の「PC」の区画（デザインの PhoneRequest2.dc.html の設定）。つないでいなければコードを入れる欄と「つなぐ」、
-// つないであればそのことを示す
+// つないであればそのことと「このスマホを外す」を示す。外した結果の帯は、つなぐフォームに替わった後も区画の上に残す
 export function PcSection() {
   const device = useQuery(deviceQueryOptions());
+  const paired = device.data?.paired === true;
+  const { confirming, openConfirm, cancel, unpair, pending, banner, headingRef } = useDeviceUnpair(paired);
 
   const body = () => {
     if (device.isPending) {
@@ -29,15 +33,24 @@ export function PcSection() {
         />
       );
     }
-    return device.data?.paired === true ? <DevicePairedNote /> : <DevicePairForm />;
+    return paired ? <DevicePairedNote onUnpair={openConfirm} /> : <DevicePairForm />;
   };
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-      <h2 id={headingId} className="text-subheading">
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-subheading outline-none">
         PC
       </h2>
+      <DeviceUnpairBanner banner={banner} />
       {body()}
+      <DeviceUnpairDialog
+        open={confirming}
+        pending={pending}
+        onConfirm={() => {
+          void unpair();
+        }}
+        onCancel={cancel}
+      />
     </section>
   );
 }

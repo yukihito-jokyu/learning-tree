@@ -167,11 +167,13 @@ func (c *fakeDeviceRelay) RevokeDevice(_ context.Context, deviceID string) error
 	return c.err
 }
 
-// fakeDeviceNotifier は、スマホをつないだ知らせを「<device_id> <name>」、文の知らせを文のまま、受けた順に残す。
+// fakeDeviceNotifier は、スマホをつないだ知らせを「<device_id> <name>」、外した知らせを device_id、文の知らせを文のまま、
+// 受けた順に残す。
 type fakeDeviceNotifier struct {
-	mu      sync.Mutex
-	paired  []string
-	notices []string
+	mu       sync.Mutex
+	paired   []string
+	unpaired []string
+	notices  []string
 }
 
 func (n *fakeDeviceNotifier) DevicePaired(_ context.Context, deviceID, name string) {
@@ -179,6 +181,13 @@ func (n *fakeDeviceNotifier) DevicePaired(_ context.Context, deviceID, name stri
 	defer n.mu.Unlock()
 
 	n.paired = append(n.paired, deviceID+" "+name)
+}
+
+func (n *fakeDeviceNotifier) DeviceUnpaired(_ context.Context, deviceID string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.unpaired = append(n.unpaired, deviceID)
 }
 
 func (n *fakeDeviceNotifier) Notice(_ context.Context, message string, _ error) {

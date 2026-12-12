@@ -42,11 +42,12 @@ func main() {
 
 	relayClient := relay.New(&http.Client{Timeout: relayTimeout}, relayBase)
 	deviceStore := keystore.New(application.Mobile)
-	deviceService := wails.NewDeviceService(usecase.NewDeviceUsecase(deviceStore, relayClient, deviceName))
+	// PC への操作（このスマホを外す unpair_self を含む）は、取り次ぎ役が PC の答えを待つ長さより長く待つので、つなぐときとは
+	// 別の http.Client で送る
+	pcClient := relay.New(&http.Client{Timeout: opTimeout}, relayBase)
+	deviceService := wails.NewDeviceService(usecase.NewDeviceUsecase(deviceStore, relayClient, pcClient, deviceName))
 	app.RegisterService(application.NewService(deviceService))
 
-	// PC への操作は、取り次ぎ役が PC の答えを待つ長さより長く待つので、つなぐときとは別の http.Client で送る
-	pcClient := relay.New(&http.Client{Timeout: opTimeout}, relayBase)
 	app.RegisterService(
 		application.NewService(wails.NewProjectService(usecase.NewProjectUsecase(deviceStore, pcClient))),
 	)

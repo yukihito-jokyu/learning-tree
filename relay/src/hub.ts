@@ -10,11 +10,11 @@ import { attachmentSchema, helloSchema, issueCodeIdSchema, pcMessageSchema, type
 import type { PutMapRequest } from "./schemas/pc-publish";
 import {
   deviceSummaries,
-  hasDeviceRoom,
   issueCodeInTransaction,
   pairedDeviceId,
   pairInTransaction,
   revokeDevice,
+  revokeSelf,
 } from "./store/pairing";
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
@@ -56,9 +56,6 @@ export const verifiedKeyHashHeader = "X-Relay-Verified-Key-Hash";
 // ping は Durable Object を起こさずに答える。文字列がぴったり同じときだけ答えるので、PC は空白なしで送る
 const pingText = '{"type":"ping"}';
 const pongText = '{"type":"pong"}';
-
-// つなぎ込みのコードの期限（作った時刻 + 10分）（設計書の表 relay_pairing_codes）
-const pairingCodeLifetimeMs = 600_000;
 
 // つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
 export type PairInput = { code: string; name: string; tokenHash: string };
@@ -220,13 +217,16 @@ export class PcRelay extends DurableObject<Env> {
   }
 
   // スマホの操作を PC へ op で渡し、同じ id の op_result を待つ（設計書「スマホの操作がPCへ届き答えが返る順序」）。
-  // PC がつながっていなければ PC_OFFLINE、15秒までに答えが無いか、待つ間に接続が切れたら RESULT_UNKNOWN を返す
-  sendOp(input: OpInput): Promise<HubResult<OpAnswer>> {
+  // PC がつながっていなければ PC_OFFLINE、15秒までに答えが無いか、待つ間に接続が切れたら RESULT_UNKNOWN を返す。
+  // unpair_self に PC が success で答えたら、取り次ぎ役でもそのスマホを外す（store/pairing.ts の revokeSelf）
+  async sendOp(input: OpInput): Promise<HubResult<OpAnswer>> {
     const ws = this.helloedSocket();
     if (ws === undefined) {
-      return Promise.resolve({ ok: false, code: "PC_OFFLINE" });
+      return { ok: false, code: "PC_OFFLINE" };
     }
-    return this.opWaits.send(ws, input);
+    const result = await this.opWaits.send(ws, input);
+    revokeSelf(this.ctx.storage.sql, this.env.PC_ID, input, result);
+    return result;
   }
 
   // hello を受けた接続（新しい接続の hello が通ると前の接続を閉じるので、多くて1つ）
@@ -377,14 +377,13 @@ export class PcRelay extends DurableObject<Env> {
   // 何も書かずに DEVICE_LIMIT を返す。期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを作る
   private issueCode(ws: WebSocket, message: IssueCode, now: number): void {
     const { sql } = this.ctx.storage;
-    const pcId = this.env.PC_ID;
-    if (!hasDeviceRoom(sql, pcId)) {
+    const issued = this.ctx.storage.transactionSync(() => issueCodeInTransaction(sql, this.env.PC_ID, now));
+    if (issued === undefined) {
       ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" }));
       logEvent({ type: "issue_code_result", id: message.id, code: "DEVICE_LIMIT" });
       return;
     }
-    const expiresAt = now + pairingCodeLifetimeMs;
-    const code = this.ctx.storage.transactionSync(() => issueCodeInTransaction(sql, pcId, expiresAt, now));
+    const { code, expiresAt } = issued;
     ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
     logEvent({ type: "issue_code_result", id: message.id });
   }

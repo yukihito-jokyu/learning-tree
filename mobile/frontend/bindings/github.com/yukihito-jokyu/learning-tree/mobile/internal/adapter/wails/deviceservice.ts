@@ -28,3 +28,11 @@ export function Get(): $CancellablePromise<$models.DeviceResponse | null> {
 export function Pair(req: $models.PairDeviceRequest): $CancellablePromise<$models.DeviceResponse | null> {
     return $Call.ByID(2271750822, req);
 }
+
+/**
+ * Unpair は、このスマホを外す（設計書「スマホとPCをつなぐ・外す」の4）。PC で外せなくても端末の鍵は消し、pcUnpaired を false で返す。
+ * つないでいなければ DEVICE_NOT_PAIRED、鍵を消せなければ INTERNAL を返す。
+ */
+export function Unpair(): $CancellablePromise<$models.UnpairDeviceResponse | null> {
+    return $Call.ByID(3050996145);
+}

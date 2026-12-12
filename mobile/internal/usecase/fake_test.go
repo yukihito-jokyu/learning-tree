@@ -13,6 +13,8 @@ type fakeDeviceStore struct {
 	err     error          // 設定すると全メソッドがこのエラーを返す
 	saved   []*device.Device
 	deleted int // Delete を呼んだ回数
+	// deleteErr を設定すると、Delete だけがこのエラーを返す
+	deleteErr error
 }
 
 func (s *fakeDeviceStore) Load(_ context.Context) (*device.Device, error) {
@@ -56,6 +58,10 @@ func (c *fakeRelayClient) Pair(_ context.Context, code device.Code, deviceName s
 func (s *fakeDeviceStore) Delete(_ context.Context) error {
 	if s.err != nil {
 		return s.err
+	}
+
+	if s.deleteErr != nil {
+		return s.deleteErr
 	}
 
 	s.device = nil
@@ -219,4 +225,12 @@ func (c *fakePCClient) SaveFix(_ context.Context, d *device.Device, p SaveFixPar
 	}
 
 	return c.saved, nil
+}
+
+// UnpairSelf は、送った外す操作を「unpair_self」で残す。
+func (c *fakePCClient) UnpairSelf(_ context.Context, d *device.Device) error {
+	c.tokens = append(c.tokens, d.Token())
+	c.sent = append(c.sent, "unpair_self")
+
+	return c.err
 }

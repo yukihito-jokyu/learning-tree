@@ -156,6 +156,14 @@ export interface TemplateResponse {
 }
 
 /**
+ * UnpairDeviceResponse は、このスマホを外した結果。端末の鍵は消してある。pcUnpaired は PC の記録でも外したかで、false なら
+ * 画面は「PCの一覧からも外してください」と示す。
+ */
+export interface UnpairDeviceResponse {
+    "pcUnpaired": boolean;
+}
+
+/**
  * UpdateVideoRequest は、手直しの画面から送る保存。clientRequestId は画面が作った UUID で、答えが分からなかった送り直しでは
  * 同じ値を送る。expectedContentRevision は読んだときの内容の版。
  */

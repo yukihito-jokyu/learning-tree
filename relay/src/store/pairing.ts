@@ -1,5 +1,5 @@
 import type { HubResult } from "../hub";
-import type { RevokeDevice } from "../schemas/pc";
+import type { OpResult, RevokeDevice } from "../schemas/pc";
 import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
 import {
   deletePairingCode,
@@ -13,6 +13,8 @@ import {
 // paired のスマホは5台まで、コードは5回間違えると無効にする（設計書「スマホとPCをつなぐ・外す」）
 const maxPairedDevices = 5;
 const maxFailedAttempts = 5;
+// つなぎ込みのコードの期限（作った時刻 + 10分）（設計書の表 relay_pairing_codes）
+const pairingCodeLifetimeMs = 600_000;
 // つなぎ込みのコードの期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
 const pairingCodeRetentionMs = 86_400_000;
 // コードは 000000〜999999 の6けた
@@ -42,6 +44,20 @@ export function pairedDeviceId(sql: SqlStorage, pcId: string, tokenHash: string)
 export function revokeDevice(sql: SqlStorage, pcId: string, message: RevokeDevice): string {
   updateDevice(sql, pcId, message.device_id);
   return JSON.stringify({ type: "device_revoked", id: message.id, device_id: message.device_id });
+}
+
+// スマホが自分を外す op（unpair_self）に PC が success で答えたら、取り次ぎ役でもそのスマホを外す（設計書「スマホとPCをつなぐ・外す」の4。
+// PC へは何も送らない）。行は残して届け先を消し、外した後はそのスマホの鍵を断る。PC が断ったとき・答えなかったときは外さない
+// （PC の記録と食い違わないようにする。作業役の案（人の確認待ち、#261））
+export function revokeSelf(
+  sql: SqlStorage,
+  pcId: string,
+  input: { op: string; deviceId: string },
+  result: HubResult<OpResult>,
+): void {
+  if (input.op === "unpair_self" && result.ok && result.value.outcome === "success") {
+    updateDevice(sql, pcId, input.deviceId);
+  }
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す
@@ -95,9 +111,18 @@ function randomPairingCode(): string {
   }
 }
 
-// 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを active で作る。トランザクションの中で呼ぶ。
-// hub.ts を oxlint の max-lines に収めるために #67 で hub.ts から移した
-export function issueCodeInTransaction(sql: SqlStorage, pcId: string, expiresAt: number, now: number): string {
+// 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを active で作り、コードと期限を返す。
+// paired のスマホが5台なら何も書かずに undefined を返す（DEVICE_LIMIT）。トランザクションの中で呼ぶ。
+// hub.ts を oxlint の max-lines に収めるために #67 で hub.ts から移し、#261 で台数の検査と期限も移した
+export function issueCodeInTransaction(
+  sql: SqlStorage,
+  pcId: string,
+  now: number,
+): { code: string; expiresAt: number } | undefined {
+  if (!hasDeviceRoom(sql, pcId)) {
+    return undefined;
+  }
+  const expiresAt = now + pairingCodeLifetimeMs;
   deletePairingCode(sql, now - pairingCodeRetentionMs);
   updatePairingCode(sql, pcId);
   // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
@@ -106,5 +131,5 @@ export function issueCodeInTransaction(sql: SqlStorage, pcId: string, expiresAt:
     candidate = randomPairingCode();
   }
   insertPairingCode(sql, { code: candidate, pc_id: pcId, state: "active", expires_at: expiresAt, failed_attempts: 0 });
-  return candidate;
+  return { code: candidate, expiresAt };
 }

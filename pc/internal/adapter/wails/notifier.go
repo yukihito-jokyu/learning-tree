@@ -17,6 +17,9 @@ const (
 	// eventDevicePaired は、PC の記録に新しくスマホを加えたこと。ほかの5つの知らせは showModal の窓の覆いの下になり、
 	// 「スマホをつなぐ」の窓を変えられないので足した（人が決めた（2026-12-09、PR #254 の質問で答えた））
 	eventDevicePaired = "device_paired"
+	// eventDeviceUnpaired は、スマホが自分を外し、PC の記録でも外したこと。画面は設定のつないだスマホの一覧を取り直す
+	// （人が決めた（2026-12-12、#261 の質問で答えた））
+	eventDeviceUnpaired = "device_unpaired"
 )
 
 // emitter は Wails のイベントを送る部分。main.go から app.Event を渡す。
@@ -30,7 +33,7 @@ type emitter interface {
 //   - AgentConnectionUsecase のつながりの変化で ConnectionChanged（#27）
 //   - RelayConnectionUsecase のつながりの変化で RelayConnectionChanged（#73）
 //   - QueueWorker の取り出し・終わり・進み具合で QueueChanged と MapChanged、足りない道具で Notice（#31）
-//   - DeviceUsecase のスマホの記録で DevicePaired、記録できなかったときに Notice（#75）
+//   - DeviceUsecase のスマホの記録で DevicePaired、記録できなかったときに Notice（#75）、スマホが自分を外したときに DeviceUnpaired（#261）
 type Notifier struct {
 	events emitter
 }
@@ -82,6 +85,11 @@ func (n *Notifier) PublicationChanged(_ context.Context, projectID string) {
 // 「<名前>とつながりました」に変える。
 func (n *Notifier) DevicePaired(_ context.Context, deviceID, name string) {
 	n.events.Emit(eventDevicePaired, map[string]string{"device_id": deviceID, "name": name})
+}
+
+// DeviceUnpaired は、スマホが自分を外し、PC の記録でも外したことを知らせる。
+func (n *Notifier) DeviceUnpaired(_ context.Context, deviceID string) {
+	n.events.Emit(eventDeviceUnpaired, map[string]string{"device_id": deviceID})
 }
 
 // Notice は学習者に伝える1文を知らせる。中身は ID ではなく文で、画面はそのまま示す（設計書の data の message）。

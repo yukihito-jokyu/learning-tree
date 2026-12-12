@@ -269,3 +269,59 @@ describe("POST /api/op で PC に届かないとき", () => {
     opTimeoutMs + 10_000,
   );
 });
+
+// この PC のスマホの行の状態と知らせの届け先
+function deviceRow(): Promise<{ state: string; push_subscription_json: string | null }> {
+  return runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) =>
+    state.storage.sql
+      .exec<{ state: string; push_subscription_json: string | null }>(
+        "SELECT state, push_subscription_json FROM relay_devices WHERE device_id = ?",
+        deviceId,
+      )
+      .one(),
+  );
+}
+
+// スマホが自分を外す（設計書「スマホとPCをつなぐ・外す」の4）。取り次ぎ役は PC の答えを見て、自分でもそのスマホを外す
+describe("POST /api/op の unpair_self", () => {
+  it("PC が success で答えたら、そのスマホを revoked にして届け先を消し、200 で返す。次の操作は 401", async () => {
+    await runInDurableObject(env.RELAY.getByName(env.PC_ID), (_instance, state) => {
+      state.storage.sql.exec("UPDATE relay_devices SET push_subscription_json = ?", '{"fcm_token":"t"}');
+    });
+    const pc = await connectPc();
+    const { response, op } = await roundTrip(pc, { op: "unpair_self", payload: {} }, () => ({
+      outcome: "success",
+      result: {},
+    }));
+    expect(op).toMatchObject({ device_id: deviceId, op: "unpair_self", payload: {} });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({ result: {} });
+    expect(await deviceRow()).toStrictEqual({ state: "revoked", push_subscription_json: null });
+    const next = await postOp({ op: "list_projects", payload: {} });
+    expect(next.status).toBe(401);
+    expect(await next.json()).toStrictEqual({ code: "UNAUTHORIZED" });
+    pc.ws.close(1000, "done");
+  });
+
+  it.each([
+    {
+      name: "PC が断ったら",
+      answer: { outcome: "rejected", code: "INTERNAL", detail: null },
+      wantStatus: 409,
+    },
+    { name: "PC がスマホの鍵を断ったら", answer: { outcome: "unauthorized" }, wantStatus: 401 },
+  ])("$name、取り次ぎ役では外さない", async ({ answer, wantStatus }) => {
+    const pc = await connectPc();
+    const { response } = await roundTrip(pc, { op: "unpair_self", payload: {} }, () => answer);
+    expect(response.status).toBe(wantStatus);
+    expect((await deviceRow()).state).toBe("paired");
+    pc.ws.close(1000, "done");
+  });
+
+  it("ほかの op の success では外さない", async () => {
+    const pc = await connectPc();
+    await roundTrip(pc, { op: "list_projects", payload: {} }, () => ({ outcome: "success", result: {} }));
+    expect((await deviceRow()).state).toBe("paired");
+    pc.ws.close(1000, "done");
+  });
+});
