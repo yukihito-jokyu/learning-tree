@@ -39,6 +39,11 @@ const opTimeoutMs = 15_000;
 const closeReplaced = 1012;
 const closePolicyViolation = 1008;
 const closeMessageTooBig = 1009;
+// 受けた時の鍵が今の鍵と違う接続を閉じる番号。鍵が通らなくなった接続なので、方針に反するときの 1008（policy violation）にする。
+// PC は 1012 だけを replaced として60秒待つので、それ以外の番号で閉じれば1秒からつなぎ直し、古い鍵の 401 を受けて relay_next に移る
+const closeKeyChanged = 1008;
+// 古い鍵の接続を見直す間隔（30秒）。配備では休止した WebSocket が切れず、ping も Durable Object を起こさないので、alarm で見直す（#67）
+const keyCheckIntervalMs = 30_000;
 
 // ping は Durable Object を起こさずに答える。文字列がぴったり同じときだけ答えるので、PC は空白なしで送る
 const pingText = '{"type":"ping"}';
@@ -57,12 +62,17 @@ export type { PublicMapSummaryRow, ViewerMap };
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
 export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
-// 接続ごとの値。休止で消えないように serializeAttachment に置く
-type Attachment = { hello: boolean };
+// 接続ごとの値。休止で消えないように serializeAttachment に置く。
+// keyHash は受けた時の PC_KEY_SHA256。#67 の直しの前に受けた接続には無い
+type Attachment = { hello: boolean; keyHash?: string };
 
 function attachmentOf(ws: WebSocket): Attachment {
   const value: unknown = ws.deserializeAttachment();
-  return { hello: typeof value === "object" && value !== null && "hello" in value && value.hello === true };
+  if (typeof value !== "object" || value === null) {
+    return { hello: false };
+  }
+  const hello = "hello" in value && value.hello === true;
+  return "keyHash" in value && typeof value.keyHash === "string" ? { hello, keyHash: value.keyHash } : { hello };
 }
 
 function parseJson(text: string): unknown {
@@ -96,12 +106,39 @@ export class PcRelay extends DurableObject<Env> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(pingText, pongText));
   }
 
-  // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない
-  override fetch(): Response {
+  // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない。
+  // 受けた時の鍵のハッシュを残し、alarm が無ければ30秒後に置く（鍵が変わったら alarm で閉じるため）
+  override async fetch(): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ hello: false } satisfies Attachment);
+    server.serializeAttachment({ hello: false, keyHash: this.env.PC_KEY_SHA256 } satisfies Attachment);
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
+    }
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // 受けた時の鍵が今の鍵と違う接続と、鍵を残していない接続（#67 の直しの前に受けたもの）を閉じる。
+  // --rekey の配備の後も古い鍵の接続が切れなかったため（本物の Cloudflare で確かめた。#67）。
+  // 残った接続があれば、30秒後にもう一度見直す
+  override async alarm(): Promise<void> {
+    let kept = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (attachmentOf(ws).keyHash === this.env.PC_KEY_SHA256) {
+        kept += 1;
+        continue;
+      }
+      this.opWaits.endSocket(ws);
+      try {
+        ws.close(closeKeyChanged, "key changed");
+      } catch {
+        // もう閉じている
+      }
+      logEvent({ type: "key_changed", code: String(closeKeyChanged) });
+    }
+    if (kept > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
+    }
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
@@ -301,7 +338,7 @@ export class PcRelay extends DurableObject<Env> {
       this.reject(ws, "VERSION_MISMATCH");
       return;
     }
-    ws.serializeAttachment({ hello: true } satisfies Attachment);
+    ws.serializeAttachment({ ...attachmentOf(ws), hello: true } satisfies Attachment);
     // 新しい接続の hello が通ったら、前の接続を 1012（replaced）で閉じる
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws) {
