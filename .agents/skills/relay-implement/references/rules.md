@@ -279,7 +279,7 @@ export class PcRelay extends DurableObject<Env> {
 ### 5.1 受け渡し
 
 - `pc.ts` の `GET /pc/connect` が、**WebSocket にする前に** PC の鍵を確かめる（`authorizePc`。7 章）。合わなければ 401 と `UNAUTHORIZED`
-- 鍵が合ったら `env.RELAY.getByName(env.PC_ID).fetch(request)` で Durable Object に渡す
+- 鍵が合ったら、確かめた鍵のハッシュ（`env.PC_KEY_SHA256`）を内部の見出し `verifiedKeyHashHeader`（`X-Relay-Verified-Key-Hash`）に `set` で上書きした要求を作り、`env.RELAY.getByName(env.PC_ID).fetch(new Request(request, { headers }))` で Durable Object に渡す。Durable Object はこの値を添え書きに残し、鍵を作り直した後に alarm で古い鍵の接続を閉じる。見出しが落ちると、正しい鍵の接続も鍵の無い接続として閉じられる
 - Durable Object の `fetch` は `new WebSocketPair()` を作り、`this.ctx.acceptWebSocket(server)`（休止できる受け方）で受け、`new Response(null, { status: 101, webSocket: client })` を返す。`server.accept()` は使わない
 
 ### 5.2 1通
