@@ -29,6 +29,7 @@
 #### 画面の画像と動画
 
 - 開発サーバーを headless の Chrome で開き（bindings は差し替え）、指摘や直しの場面を作って撮る。明と暗のどちらかで違いが出るなら両方撮る
+- PC アプリは、server モードで起動して headless の Chrome から操作して撮ってもよい（pc-implement の [server-mode.md](../../pc-implement/references/server-mode.md)）。画面だけの見た目と振る舞いを確かめるときや、空・誤り・長い一覧のような作りにくい状態を作るときは、bindings の差し替えを使う。画面から本物の中核・記録・取り次ぎ役まで通した動きを確かめるときは、server モードを使う。server モードは学習者の本物の記録を読み書きするので、変えた値は撮った後に元へ戻す
 - 赤枠と連番は、撮る前にページへ要素を足して描く。見せたい要素の `getBoundingClientRect()` の位置に、`position: fixed`・`border: 3px solid red`・`pointer-events: none` の枠を置き、枠の左上に白抜きの赤い丸の番号（①②…）を置く。画像を後から加工する道具は入れない
 - 枠・番号・札は、どれも `popover="manual"` の要素にし、ページに足したら `showPopover()` を呼んで最上層に出す。`position: fixed` だけでは、`showModal()` で開いたモーダルと覆いの下に入り、暗くなるか写らない。popover の既定の見た目は `inset: auto`・`margin: 0`・`overflow: visible` で打ち消し、`border`・`padding`・`background` は自分で書く。足した後にモーダルを開いたら、足したもの全部に `hidePopover()` と `showPopover()` を呼び直して、モーダルより上に戻す
 - 画像と動画には、どの時点のものかを示すラベルを付ける。指摘に付けるものは「修正前」、直しの返信に付けるものは「修正後」、PR の説明文に置くもの（今の作りの姿）は「現在」にする
