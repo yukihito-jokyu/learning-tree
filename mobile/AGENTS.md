@@ -23,6 +23,7 @@
 
 - `build/android/app/src/main/res/mipmap-*/` の `ic_launcher.png` と `ic_launcher_round.png` は、`web/ui/src/icons/app-icon.svg` から書き出す（48・72・96・144・192px）
 - 丸いアイコンは、同じ絵で地だけを丸（半径 508）にしたものから書き出す
+- 知らせの小さなアイコンは `res/drawable/ic_notification.xml`（ベクター）。Android は知らせのアイコンの透明度だけを使うので、`app-icon.svg` の芽と顔を白一色にし、目・口・再生の印を抜いた形にする。アプリのアイコンの形を変えたら、これも合わせて直す
 - 書き出しには Nix の librsvg を使う：`nix shell --inputs-from .. nixpkgs#librsvg -c rsvg-convert -w <大きさ> -h <大きさ> <SVG> -o <PNG>`
 
 ## コマンド
