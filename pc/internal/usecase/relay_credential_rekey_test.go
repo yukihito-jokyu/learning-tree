@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/relaycredential"
@@ -100,6 +102,87 @@ func TestRelayCredentialUsecase_Deploy_RekeyRetry(t *testing.T) {
 
 	if out.PCID != "id-current" || !store.next.Equal(rekeyed) || store.relay != current {
 		t.Errorf("pc_id = %q, relay_next = %+v, relay = %+v", out.PCID, store.next, store.relay)
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_KeepsFCMSecret は、配備の命令が --secrets-file で送る名前に FCM_SERVICE_ACCOUNT を
+// 入れないことを確かめる。送らなければ、Worker にある FCM の鍵は --rekey の後も残る（本体の表 relay_secrets の
+// 「入れない値は変わらない」、運用の設計書の「秘密の値を作り直す」の1と2）。
+func TestRelayCredentialUsecase_Deploy_KeepsFCMSecret(t *testing.T) {
+	t.Parallel()
+
+	const fcm = "FCM_SERVICE_ACCOUNT"
+
+	same := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	sameNext := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-next")
+	other := relaycredential.Reconstruct("https://old.yukihi.tokyo", "id-other", "key-other")
+	pcSecrets := []string{relaycredential.NamePCID, relaycredential.NamePCKeySHA256}
+
+	tests := []struct {
+		name  string
+		relay *relaycredential.Credential
+		next  *relaycredential.Credential
+		input DeployRelayCredentialInput
+		want  []string // --secrets-file で送る名前。空なら --secrets-file を付けない
+	}{
+		{
+			name:  "初めての配備は PC の2つだけを送る",
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  pcSecrets,
+		},
+		{
+			name:  "別の住所への初めての配備も PC の2つだけを送る",
+			relay: other,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  pcSecrets,
+		},
+		{
+			name:  "rekey は PC の2つだけを送る",
+			relay: same,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true},
+			want:  pcSecrets,
+		},
+		{
+			name:  "rekey の dry-run も PC の2つだけを送る",
+			relay: same,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true, DryRun: true},
+			want:  pcSecrets,
+		},
+		{
+			name:  "rekey の失敗の後に relay_next を送り直す回も PC の2つだけを送る",
+			relay: same,
+			next:  sameNext,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  pcSecrets,
+		},
+		{name: "2回目からの配備は何も送らない", relay: same, input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			calls := []string{}
+			store := &fakeRelayCredentialStore{calls: &calls, relay: tt.relay, next: tt.next}
+			wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1"}
+			uc := NewRelayCredentialUsecase(store, wrangler)
+
+			if _, err := uc.Deploy(t.Context(), tt.input); err != nil {
+				t.Fatal(err)
+			}
+
+			sent := wrangler.deployed[0].Secrets
+			if _, ok := sent[fcm]; ok {
+				t.Errorf(
+					"secrets = %v, want no %s (it would overwrite the key in the Worker)",
+					slices.Sorted(maps.Keys(sent)),
+					fcm,
+				)
+			}
+
+			if got := slices.Sorted(maps.Keys(sent)); !slices.Equal(got, tt.want) {
+				t.Errorf("secrets = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
