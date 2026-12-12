@@ -15,10 +15,8 @@ const headingId = "settings-pc";
 // つないであればそのことと「このスマホを外す」を示す。外した結果の帯は、つなぐフォームに替わった後も区画の上に残す
 export function PcSection() {
   const device = useQuery(deviceQueryOptions());
-  const { confirming, openConfirm, cancel, unpair, pending, banner, headingRef } = useDeviceUnpair();
   const paired = device.data?.paired === true;
-  // 「PCの一覧からも外してください」は、つなぎ直したら消す
-  const shownBanner = banner?.kind === "warning" && paired ? undefined : banner;
+  const { confirming, openConfirm, cancel, unpair, pending, banner, headingRef } = useDeviceUnpair(paired);
 
   const body = () => {
     if (device.isPending) {
@@ -43,7 +41,7 @@ export function PcSection() {
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-subheading outline-none">
         PC
       </h2>
-      <DeviceUnpairBanner banner={shownBanner} />
+      <DeviceUnpairBanner banner={banner} />
       {body()}
       <DeviceUnpairDialog
         open={confirming}

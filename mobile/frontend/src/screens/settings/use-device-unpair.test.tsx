@@ -21,7 +21,10 @@ afterEach(cleanup);
 
 function renderUnpair() {
   const { wrapper, queryClient } = queryWrapper();
-  return { ...renderHook(() => useDeviceUnpair(), { wrapper }), queryClient };
+  return {
+    ...renderHook(({ paired }) => useDeviceUnpair(paired), { wrapper, initialProps: { paired: false } }),
+    queryClient,
+  };
 }
 
 // 確かめの窓を開いて「外す」を押す
@@ -105,6 +108,18 @@ describe("useDeviceUnpair", () => {
     expect(drafts.result.current.request.pending).toBeNull();
     expect(drafts.result.current.request.values.title).toBe("前の依頼");
     expect(drafts.result.current.fix).toMatchObject({ saving: null, requesting: null, instruction: "直す" });
+  });
+
+  it.each([
+    { name: "PC の一覧からも外すよう示す帯は、つなぎ直したら返さない", answer: { pcUnpaired: false }, shown: false },
+    { name: "外せなかった誤りの帯は、つないであっても返す", answer: appError("INTERNAL"), shown: true },
+  ])("$name", async ({ answer, shown }) => {
+    answerUnpair(answer);
+    const { result, rerender } = renderUnpair();
+    await confirmUnpair(result);
+    expect(result.current.banner).toBeDefined();
+    rerender({ paired: true });
+    expect(result.current.banner !== undefined).toBe(shown);
   });
 
   it("やめると送らない", () => {

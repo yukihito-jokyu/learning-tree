@@ -19,7 +19,8 @@ const pcNotUnpaired: UnpairBanner = {
 // 設定の「PC」の区画の「このスマホを外す」の判断（ui.md の「スマホアプリ キューと設定」）。確かめの窓の後に外し、
 // 外せたら Toast（デザインの「このスマホを外しました」）を出す。PC で外せなかったときと、外せなかったときは区画の帯で示す。
 // 外せたら、頼む画面と手直しの画面の送りかけも消す。外すと「外す」のボタンは無くなるので、窓を閉じたら区画の題へフォーカスを移す（作業役の案（人の確認待ち、#261））
-export function useDeviceUnpair() {
+// paired は、このスマホが今つないであるか。「PCの一覧からも外してください」の帯は、つなぎ直したら返さない
+export function useDeviceUnpair(paired: boolean) {
   const [confirming, setConfirming] = useState(false);
   const [banner, setBanner] = useState<UnpairBanner>();
   const mutation = useUnpairDeviceMutation();
@@ -54,7 +55,7 @@ export function useDeviceUnpair() {
     },
     unpair,
     pending: mutation.isPending,
-    banner,
+    banner: banner?.kind === "warning" && paired ? undefined : banner,
     headingRef: (element: HTMLHeadingElement | null) => {
       heading.current = element;
     },
