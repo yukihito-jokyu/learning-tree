@@ -1,11 +1,19 @@
 import { deviceKeyHash, newDeviceToken } from "./auth";
 import { errorResponse, fieldOf, jsonResponse, readJson, rejectedResponse } from "./http";
-import { opRequestSchema, pairRequestSchema, pairingCodePattern } from "./schemas/api";
+import {
+  fcmTokenPattern,
+  opRequestSchema,
+  pairRequestSchema,
+  pairingCodePattern,
+  pushRequestSchema,
+} from "./schemas/api";
 
 // 本文は1KiB以下（設計書「コードでスマホをつなぐ」の最大サイズ）
 const maxPairBytes = 1024;
 // 1通は1MiB以下（設計書「スマホの操作を取り次ぐ」の最大サイズ）
 const maxOpBytes = 1_048_576;
+// 本文は4KiB以下（設計書「知らせの受け取りを登録する」の最大サイズ）
+const maxPushBytes = 4096;
 // スマホアプリの取り決めの版（設計書「スマホの操作を取り次ぐ」の要求の欠落と未知項目。今は1）。PC の hello の版（hub.ts）とは
 // 上げる時が違う（PC は同じ版だけ、スマホは1つ前まで受ける）ので分ける（人が決めた（2026-12-10、PR #266 の質問で答えた））
 const phoneProtocolVersion = 1;
@@ -86,14 +94,28 @@ async function handleOp(request: Request, env: Env): Promise<Response> {
   return errorResponse("UNAUTHORIZED");
 }
 
-// PUT /api/push。検査順の1つ目のスマホの鍵だけを確かめ、鍵が無いか、この PC の paired のスマホの鍵でなければ 401 の
-// UNAUTHORIZED を返す。知らせの登録（#82）はまだ無いので、鍵が合えば無い窓口として NOT_FOUND を返す
-// （人が決めた（2026-12-09、PR #254 の質問で答えた））
+// PUT /api/push（設計書「知らせの受け取りを登録する」）。見出し LT-Protocol の版は handleApi が先に見たので、検査順の残りの
+// 鍵、JSON の形（4KiB 以下・未知のキーは拒否）、トークンの形の順に見る。鍵が無いか、この PC の paired のスマホの鍵でなければ
+// 401 の UNAUTHORIZED。トークンが null なら届け先を消す。保存できたら saved（200。項目なし）を返す
 async function handlePush(request: Request, env: Env): Promise<Response> {
-  if ((await pairedDeviceId(request, env)) === null) {
+  const deviceId = await pairedDeviceId(request, env);
+  if (deviceId === null) {
     return errorResponse("UNAUTHORIZED");
   }
-  return errorResponse("NOT_FOUND");
+  // 上限を超えた本文は、形の誤り（INVALID_INPUT）として断る
+  const read = await readJson(request, maxPushBytes);
+  const parsed = pushRequestSchema.safeParse(read.tooLarge ? undefined : read.value);
+  if (!parsed.success) {
+    return errorResponse("INVALID_INPUT", { field: fieldOf(parsed.error) });
+  }
+  if (parsed.data.fcm_token !== null && !fcmTokenPattern.test(parsed.data.fcm_token)) {
+    return errorResponse("INVALID_INPUT", { field: "fcm_token" });
+  }
+  const result = await env.RELAY.getByName(env.PC_ID).registerPush(deviceId, parsed.data);
+  if (!result.ok) {
+    return errorResponse(result.code);
+  }
+  return jsonResponse(result.value);
 }
 
 // 版は、スマホの窓口の全てで鍵や本文より先に見る（人が決めた（2026-12-10、PR #266 の質問で答えた））

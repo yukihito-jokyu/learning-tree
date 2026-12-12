@@ -2,7 +2,8 @@ import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
-// スマホの鍵の確かめ（確認方法 C052「鍵の無い /api/op は 401 の UNAUTHORIZED」）。api.test.ts は行の上限に近いので分けた
+// スマホの鍵の確かめ（確認方法 C052「鍵の無い /api/op は 401 の UNAUTHORIZED」）。api.test.ts は行の上限に近いので分けた。
+// つないだ鍵の /api/push の保存は api-push.test.ts で確かめる
 const pairedKey = "paired-device-key";
 const revokedKey = "revoked-device-key";
 
@@ -37,18 +38,13 @@ describe("スマホの鍵の確かめ（/api/op・/api/push）", () => {
       key: pairedKey,
       wantStatus: 503,
     },
-    {
-      name: "つないだ鍵の /api/push（登録はまだ無い）",
-      method: "PUT",
-      path: "/api/push",
-      key: pairedKey,
-      wantStatus: 404,
-    },
+    { name: "違う鍵の /api/push", method: "PUT", path: "/api/push", key: "other", wantStatus: 401 },
+    { name: "外した鍵の /api/push", method: "PUT", path: "/api/push", key: revokedKey, wantStatus: 401 },
   ])("$name は $wantStatus", async ({ method, path, key, wantStatus }) => {
     const headers: Record<string, string> = key === undefined ? {} : { Authorization: `Bearer ${key}` };
     const response = await exports.default.fetch(`https://relay.test${path}`, { method, headers, body: "{}" });
     expect(response.status).toBe(wantStatus);
-    const wantCode = { 401: "UNAUTHORIZED", 404: "NOT_FOUND", 503: "PC_OFFLINE" }[wantStatus];
+    const wantCode = { 401: "UNAUTHORIZED", 503: "PC_OFFLINE" }[wantStatus];
     expect(await response.json()).toStrictEqual({ code: wantCode });
   });
 });
