@@ -38,11 +38,13 @@ type DeviceUsecase struct {
 	pc         PCClient
 	deviceName string
 
-	// pushMu は pushToken を守る。pushToken は、このアプリの起動のあいだに FCM から受けた最新のトークン（無ければ空）。
+	// pushMu は pushToken と pushState を守る。pushToken は、このアプリの起動のあいだに FCM から受けた最新のトークン（無ければ空）。
 	// つないでいないときに受けたトークンを、つないだときに送るために持つ。端末には置かない（保管の push_token は、
 	// 取り次ぎ役に置けたトークンだけを持つため。設計書の phone_storage）
 	pushMu    sync.Mutex
 	pushToken string
+	// pushState は、最後に Java から受けた、この端末で知らせを受けられるか（ReportPushState）。pushMu で守る
+	pushState DevicePushStateOutput
 
 	// storeMu は、つなぎ込みを読んでから書くまでの間（Pair・Unpair・RegisterPush）を1つずつにする。登録を送っている間に
 	// 外すと、外した後に登録の結果で鍵を書き戻してしまうため

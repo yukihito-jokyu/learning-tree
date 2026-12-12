@@ -101,6 +101,16 @@ export interface ProjectResponse {
 }
 
 /**
+ * PushStateResponse は、画面に返す、この端末で知らせを受けられるか。reported が false なら Java からまだ受けていない。
+ * permitted は Android の知らせの許可があってチャンネル creation が切られていないか、tokenFailed は FCM のトークンを取れなかったか。
+ */
+export interface PushStateResponse {
+    "reported": boolean;
+    "permitted": boolean;
+    "tokenFailed": boolean;
+}
+
+/**
  * RequestListResponse は、キューの画面に返す PC の作成キューの依頼の一覧（PC の待ちの並びの順。取り消し済みは含まない）。
  */
 export interface RequestListResponse {

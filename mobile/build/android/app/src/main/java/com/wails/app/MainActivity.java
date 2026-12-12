@@ -1003,6 +1003,8 @@ public class MainActivity extends AppCompatActivity {
         if (bridge != null) {
             bridge.onResume();
         }
+        // The notification permission may have changed (the permission dialog, Android's settings): hand it to Go (PushSetup)
+        PushSetup.deliverState(this);
     }
 
     @Override

@@ -803,6 +803,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の `device.ParsePushToken`・`Device.RegisterPush`・`ErrInvalidPushToken`、`DeviceUsecase.RegisterPush`・`RegisterPushDeviceInput`、`RelayClient.RegisterPush`・`RegisterPushParams` | mobile の、FCM のトークンを覚えて取り次ぎ役に置く処理 | 1.3 の動詞。トークンは集約 `device` の `push_token`（設計書の phone_storage）なので、`device` の usecase に置いた |
 | mobile の adapter/wails の `PushTokenListener`・`NewPushTokenListener`・`Handle`・`EventPushToken`（`push_token`） | mobile の、Java から受けたトークンを中核に渡す処理 | 知らせの名前は mobile rules 7.2 のまま。画面から呼ぶものではないのでサービスにせず、`Listener` とした |
 | Android の `PushSetup`（`start`・`stop`・`deliverToken`・`EVENT_PUSH_TOKEN`・`CHANNEL_CREATION`）・`PushService`・文字列 `push_channel_creation`（「作成の知らせ」） | Android の、知らせのチャンネルと許可とトークンの受け渡し | チャンネルの ID `creation` は設計書のまま。チャンネルの名前の文は設計書に無いので作業役が決めた |
+| Android の `PushSetup` の `deliverState`・`notificationsPermitted`・`EVENT_PUSH_STATE`（`push_state`。中身 `{"permitted", "token_failed"}`）、mobile の `DeviceUsecase.ReportPushState`・`GetPushState`・`ReportPushStateDeviceInput`・`DevicePushStateOutput`、adapter/wails の `PushStateListener`・`EventPushState`・`DeviceService.GetPushState`・`PushStateResponse` | この端末で知らせを受けられるか（知らせの許可とチャンネル creation、FCM のトークンを取れたか）を Java から Go と画面へ渡す処理（#293 の設定の「お知らせ」の区画が使う） | 作業役の案（人の確認待ち、#293）。「伝える」は Java が知ったことを中核に渡すので `Report`、取り出しは 1.3 の「取る」（`Get`）。中身のキーは `push_token` にならって snake_case |
 
 ### 2.29 スマホで作成の結果の知らせを受ける
 

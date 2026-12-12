@@ -11,6 +11,7 @@ type deviceUsecase interface {
 	Get(ctx context.Context) (*usecase.DeviceOutput, error)
 	Pair(ctx context.Context, in usecase.PairDeviceInput) (*usecase.DeviceOutput, error)
 	Unpair(ctx context.Context) (*usecase.UnpairDeviceOutput, error)
+	GetPushState(ctx context.Context) *usecase.DevicePushStateOutput
 }
 
 // DeviceService は、画面から呼ぶこのスマホのつなぎ込みの操作（設定の「PC」の区画）。
@@ -57,4 +58,12 @@ func (s *DeviceService) Unpair(ctx context.Context) (*UnpairDeviceResponse, erro
 	}
 
 	return &UnpairDeviceResponse{PCUnpaired: out.PCUnpaired}, nil
+}
+
+// GetPushState は、この端末で知らせを受けられるか（Android の知らせの許可と、FCM のトークンを取れたか）を返す。
+// 設定の「お知らせ」の区画（#293）が、状態と理由を示すのに使う。
+func (s *DeviceService) GetPushState(ctx context.Context) *PushStateResponse {
+	out := s.uc.GetPushState(ctx)
+
+	return &PushStateResponse{Reported: out.Reported, Permitted: out.Permitted, TokenFailed: out.TokenFailed}
 }

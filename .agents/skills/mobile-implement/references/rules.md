@@ -241,7 +241,13 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 - 押した後の行き先：失敗の知らせはキューでその依頼の枠を開き、完了の知らせはキューの画面を開く（完了した依頼はキューに出さないので、枠は開かない）。人が決めた（2026-12-12、#83 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369 ）
 - 押したことを画面へ渡す名前は足していない。住所で渡すので、画面の受け手が出来る前の知らせが失われない
 - 冷えた起動で依頼の枠から始まったときは、画面が起動の1回だけ、枠の下にキューの一覧（`/queue`）を積む（`screens/queue/queue-history.ts`）。Android の戻るで枠が閉じて一覧に戻り、もう1回でアプリが閉じる。WebView は、ページが人の操作なしに積んだ項目を `canGoBack` で数えないので、`onBackPressed` は `canGoBack` が偽でも前の項目があれば `history.back()` を画面で動かす（#298。作業役の案（人の確認待ち、#298））
-- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…), kind)`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onBackPressed` の `history.back()` の枝、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
+- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…), kind)`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onBackPressed` の `history.back()` の枝、`onResume` の `PushSetup.deliverState`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
+
+#293 で作ったこと（作業役の案（人の確認待ち、#293））：
+
+- `PushSetup.deliverState` が `push_state`（`{"permitted": 真偽値, "token_failed": 真偽値}`）を渡す。`permitted` は `NotificationManagerCompat.areNotificationsEnabled`（Android 13 以上の実行時の許可と、アプリの知らせを全部切ったときの両方）が真で、チャンネル `creation` の重要度が `IMPORTANCE_NONE` でないこと。`token_failed` は、この起動で `getToken` が失敗したか（Google Play の開発者サービスが無いなど）
+- 渡すのは `MainActivity.onResume`（許可の問いを閉じたときも、Android の設定から戻ったときも通る）と、`getToken` が終わったとき。Go は adapter/wails の `PushStateListener` で受け、`DeviceUsecase.ReportPushState` がメモリに最後の値を持つ（端末には置かない）。画面は `DeviceService.GetPushState`（`reported`・`permitted`・`tokenFailed`。`reported` が false なら Java からまだ受けていない）で読む
+- `push_state` は Java の `emitEvent` なので画面にも届くが、画面の受け手はまだ作っていない（区画は人の答えの後に作る）
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 

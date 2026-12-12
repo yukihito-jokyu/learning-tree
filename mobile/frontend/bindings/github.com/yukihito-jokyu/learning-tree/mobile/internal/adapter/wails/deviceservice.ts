@@ -22,6 +22,14 @@ export function Get(): $CancellablePromise<$models.DeviceResponse | null> {
 }
 
 /**
+ * GetPushState は、この端末で知らせを受けられるか（Android の知らせの許可と、FCM のトークンを取れたか）を返す。
+ * 設定の「お知らせ」の区画（#293）が、状態と理由を示すのに使う。
+ */
+export function GetPushState(): $CancellablePromise<$models.PushStateResponse | null> {
+    return $Call.ByID(1690963623);
+}
+
+/**
  * Pair は、PC に出たコードで取り次ぎ役につなぐ（設計書の「コードでスマホをつなぐ」）。
  * つなげなければ DEVICE_INVALID_CODE・CODE_INVALID・DEVICE_LIMIT・INVALID_INPUT・RELAY_UNAVAILABLE を返す。
  */

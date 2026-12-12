@@ -16,6 +16,14 @@ func newDeviceResponse(out *usecase.DeviceOutput) DeviceResponse {
 	return DeviceResponse{Paired: out.Paired}
 }
 
+// PushStateResponse は、画面に返す、この端末で知らせを受けられるか。reported が false なら Java からまだ受けていない。
+// permitted は Android の知らせの許可があってチャンネル creation が切られていないか、tokenFailed は FCM のトークンを取れなかったか。
+type PushStateResponse struct {
+	Reported    bool `json:"reported"`
+	Permitted   bool `json:"permitted"`
+	TokenFailed bool `json:"tokenFailed"`
+}
+
 // UnpairDeviceResponse は、このスマホを外した結果。端末の鍵は消してある。pcUnpaired は PC の記録でも外したかで、false なら
 // 画面は「PCの一覧からも外してください」と示す。
 type UnpairDeviceResponse struct {
