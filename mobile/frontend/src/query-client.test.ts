@@ -78,4 +78,16 @@ describe("createQueryClient", () => {
     expect(queryClient.getQueryData(deviceKeys.detail())).toEqual({ paired: false });
     expect(result.current).toBe(false);
   });
+
+  it("起動のときに読んだ「つないである」が保管から消えた後に「つないでいない」と読んでも、断られたことを覚える", async () => {
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useDeviceRejected());
+    const getDevice = vi.fn().mockResolvedValueOnce({ paired: true }).mockResolvedValueOnce({ paired: false });
+    await queryClient.query({ queryKey: deviceKeys.detail(), queryFn: getDevice });
+    queryClient.removeQueries({ queryKey: deviceKeys.detail() });
+    await queryClient.query({ queryKey: deviceKeys.detail(), queryFn: getDevice });
+    await vi.waitFor(() => {
+      expect(result.current).toBe(true);
+    });
+  });
 });

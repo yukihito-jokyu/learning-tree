@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorMessage } from "../../error-messages";
 import { useUnpairDeviceMutation } from "../../queries/device";
+import { clearDeviceRejected } from "../../device-rejected";
 import { clearRequestPending } from "../request/request-draft";
 import { clearVideoFixPending } from "../video/video-fix-draft";
 
@@ -30,6 +31,8 @@ export function useDeviceUnpair(paired: boolean) {
     let next: UnpairBanner | undefined;
     try {
       const result = await mutation.mutateAsync();
+      // 自分で外したので、断られた理由の帯は出さない（外している間に読み直して印が付いても消す。#318）
+      clearDeviceRejected();
       clearRequestPending();
       clearVideoFixPending();
       showToast({ message: "このスマホを外しました" });

@@ -1,20 +1,27 @@
 import { MutationCache, QueryCache, QueryClient, hashKey } from "@tanstack/react-query";
 import { markDeviceRejected } from "./device-rejected";
 import { errorCode } from "./error-messages";
-import { deviceKeys } from "./queries/device";
+import { deviceKeys, deviceQueryOptions } from "./queries/device";
 
 // 中核が鍵を消した（取り次ぎ役が鍵を断った UNAUTHORIZED）か、鍵がもう無い（DEVICE_NOT_PAIRED）ことを示すコード
 const unpairedCodes: ReadonlySet<string> = new Set(["UNAUTHORIZED", "DEVICE_NOT_PAIRED"]);
 
 // つないでいるか（deviceKeys.detail）が、つないである から つないでいない に替わったら、鍵を断られたことを覚える。
 // 中核が鍵を消すのは、断られたときと、このスマホを外したときだけ。スイッチの切り替えと起動のときの知らせの登録では、
-// 断られても中核は誤りを返さないので、読み直した値の替わり目で見る（#318）。このスマホを外したときは、画面が問い合わせを
-// 全て空にしてから読み直す（useUnpairDeviceMutation の resetQueries）ので、替わり目にならない
+// 断られても中核は誤りを返さないので、読み直した値の替わり目で見る（#318）。起動のときの値は main.tsx が先に読んでおく。
+// このスマホを外したときは、画面が問い合わせを全て空にしてから読み直し（useUnpairDeviceMutation の resetQueries）、
+// 外せたら印も消す（use-device-unpair.ts）ので、帯は出ない
 function watchPairedDrop(queryClient: QueryClient): void {
   const detailHash = hashKey(deviceKeys.detail());
   let lastPaired: boolean | undefined;
   queryClient.getQueryCache().subscribe((event) => {
-    if (event.query.queryHash !== detailHash || event.type !== "updated") {
+    // 読み終えたとき（success）と、問い合わせを空にしたとき（setState）だけを見る。読み込み中と、保管から消えた後は
+    // 前の値を残す（起動のときに読んだ「つないである」を、後で設定を開いて読み直すまで覚えておくため）
+    if (
+      event.query.queryHash !== detailHash ||
+      event.type !== "updated" ||
+      (event.action.type !== "success" && event.action.type !== "setState")
+    ) {
       return;
     }
     const data: unknown = event.query.state.data;
@@ -49,4 +56,13 @@ export function createQueryClient(): QueryClient {
   });
   watchPairedDrop(client.current);
   return client.current;
+}
+
+// 起動のときに、つないでいるかを読んで保管に置く（watchPairedDrop の替わり目の前の値）。読めなくても起動は続ける
+export async function readDeviceOnStart(queryClient: QueryClient): Promise<void> {
+  try {
+    await queryClient.query(deviceQueryOptions());
+  } catch {
+    // 読めないときは、設定を開いたときにもう一度読む
+  }
 }
