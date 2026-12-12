@@ -64,11 +64,11 @@ func (c *Client) ListProjects(ctx context.Context, d *device.Device, _ usecase.L
 
 ## 4 知らせ（FCM）を初めて受ける
 
-rules 7.2 の「まだ確かめていないこと」を、書く前に全部ユーザーに示して承認を得る。承認の後に次の順で行う。
+1〜3 は #82 で作った（rules 7.2）。届いた知らせを扱うときは 4・5 を行う。
 
 1. Gradle に Firebase の部品とプラグインを足す（承認を得た版で）
-2. `build/android/app/src/main/java/` に、トークンと知らせを `WailsBridge.emitEvent` で送る Java を書く
-3. Go の `main.go` で `push_token` を受け、`PushUsecase.Register` を呼ぶ
+2. `build/android/app/src/main/java/` に、トークンと知らせを `WailsBridge.emitEvent` で送る Java を書く（トークンは `PushSetup`・`PushService`）
+3. Go の `main.go` で `push_token` を受け、`DeviceUsecase.RegisterPush` を呼ぶ
 4. 画面の `__root.tsx` で `push_received` を受け、対応するキーを `invalidateQueries` する
 5. `wails3 task android:run` で、エミュレーターに知らせが届き、画面が取り直すことを確かめる（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた））
 
