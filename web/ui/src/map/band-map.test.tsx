@@ -42,6 +42,7 @@ const root = lane({
       label: "「EOF」0:30 から再生する",
       fold: null,
       image: { src: null, text: "EOF" },
+      selected: false,
     },
   ],
 });
@@ -133,6 +134,40 @@ function menu(id: string, onSelect: () => void = vi.fn<() => void>()) {
     </Menu>
   );
 }
+
+describe("BandMap の選んでいる切り出し点", () => {
+  it.each([
+    {
+      name: "選んでいる切り出し点は、輪の縁を濃い青・地をブランドの青にし、用語の印をリンクの青で出す",
+      selected: true,
+      wantRing: ["border-brand-edge", "bg-primary"],
+      wantTerm: "text-link",
+      wantCurrent: "true",
+    },
+    {
+      name: "選んでいない切り出し点は、輪の縁をブランドの青・地をカードの色にし、用語の印は文字の色のまま",
+      selected: false,
+      wantRing: ["border-primary", "bg-card"],
+      wantTerm: "text-foreground",
+      wantCurrent: null,
+    },
+  ])("$name", ({ selected, wantRing, wantTerm, wantCurrent }) => {
+    const cuts = root.cuts.map((cut) => ({ ...cut, selected }));
+    const { container } = render(
+      <BandMap lanes={[{ ...root, cuts }, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+    );
+    const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
+    const ring = button.querySelector("span");
+    expect([...(ring?.classList ?? [])]).toEqual(expect.arrayContaining(wantRing));
+    // 選んでいる切り出し点と用語の印に黒（foreground）を使わない
+    expect(selected && ring?.className.includes("foreground")).toBe(false);
+    expect(button.getAttribute("aria-current")).toBe(wantCurrent);
+    const term = [...container.querySelectorAll('[data-slot="band-map-image"] p')].find(
+      (item) => item.textContent === "EOF",
+    );
+    expect(term?.classList).toContain(wantTerm);
+  });
+});
 
 describe("BandMap の操作", () => {
   it("Tab で帯と切り出し点を上から順に移れ、Enter で再生を頼む。作成中の帯は押せない", async () => {

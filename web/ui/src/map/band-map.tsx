@@ -16,7 +16,7 @@ import { cutImageSize, cutsBottom, imageTop, startImageSize } from "@learning-tr
 export type BandMapSpan = { startMs: number; endMs: number };
 
 // 帯の上の切り出し点。atMs はその帯の動画の中の時刻、time は時刻の文（リンクの青で出す）、label は読み上げる名前。
-// fold は枝の開き閉じで、出さなければ null
+// fold は枝の開き閉じで、出さなければ null。selected は選んでいる切り出し点（何を選んでいるとするかは使う側が決める）
 export type { BandMapFold, BandMapImage };
 
 // image は切り出し点に重ねる、切り出し点の画面の画像（無ければ用語を文字で出す）
@@ -28,6 +28,7 @@ export type BandMapCut = {
   label: string;
   fold: BandMapFold | null;
   image: BandMapImage;
+  selected: boolean;
 };
 
 // 帯のマップの1段（1本の動画）。上から並べる順に渡す。offsetMs はマップの左端から帯の始まりまで、lengthMs は帯の長さ。
@@ -255,7 +256,7 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
         top={laneTop(index)}
         bandX={box.x}
         mid={box.mid}
-        cuts={lane.cuts.map((cut) => ({ id: cut.id, x: box.x + px(cut.atMs), image: cut.image }))}
+        cuts={lane.cuts.map((cut) => ({ ...cut, x: box.x + px(cut.atMs) }))}
         onPlayStart={
           lane.playLabel === null
             ? null
@@ -300,7 +301,7 @@ function Lane({ lane, index, clipId, mapWidth, folds, branchX, onPlay }: LanePro
 // 帯のマップ（ui.md の「ツリー（帯のマップと再生の枠）」）。1本の動画を始まりから終わりまでの帯で表し、切り出し点から派生の帯へ枝を出す。
 // 位置はミリ秒を px にした SVG の座標で描き、style を書かない。押せるもの（帯と切り出し点と「…」）は foreignObject の中のボタンにし、
 // Tab で上の段から順に（段の中は帯・切り出し点とその枝の開き閉じ・「…」の順に）移れて Enter で再生でき、Shift+F10 で動画のメニューを開ける。色は役割で塗る：まだ再生していない帯は tint、再生した部分と再生中の帯の枠は brand、
-// 再生位置の印は brand-edge、切り出し点の時刻は link、作成中の帯は muted の点線
+// 再生位置の印と選んでいる切り出し点の縁は brand-edge、切り出し点の時刻と選んでいる用語の印は link、作成中の帯は muted の点線
 export function BandMap({ lanes, onPlay, className }: BandMapProps) {
   const uid = useId();
   const rowOf = new Map(lanes.map((lane, index) => [lane.id, { lane, index }]));

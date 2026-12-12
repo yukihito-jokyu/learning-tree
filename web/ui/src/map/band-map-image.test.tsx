@@ -52,6 +52,7 @@ const cut = (fields: { atMs: number; src: string | null }) => ({
   label: "「EOF」0:30 から再生する",
   fold: null,
   image: { src: fields.src, text: "EOF" },
+  selected: false,
 });
 
 describe("BandMap の画面の画像", () => {
@@ -67,6 +68,7 @@ describe("BandMap の画面の画像", () => {
           label: "「EOF」0:30 から再生する",
           fold: null,
           image: { src: jpeg, text: "EOF" },
+          selected: false,
         },
       ],
     });
@@ -90,6 +92,7 @@ describe("BandMap の画面の画像", () => {
           label: "「EOF」0:30 から再生する",
           fold: null,
           image: { src: null, text: "EOF" },
+          selected: false,
         },
       ],
     });
@@ -184,6 +187,7 @@ describe("BandMap の画面の画像", () => {
           label: "「EOF」0:30 から再生する",
           fold: null,
           image: { src: null, text: "EOF" },
+          selected: false,
         },
       ],
     });
