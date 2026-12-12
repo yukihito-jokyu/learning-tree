@@ -60,18 +60,19 @@ const ignoreDeleted = () => {
   ignored.push("deleted");
 };
 
+// 完了の動画で、動画か派生に待ち・作成中・取り消し中の依頼があって断られたときの文
 const blockedText = {
-  title: "作成中か、待ち・作成中の依頼がある動画は削除できません。",
+  title: "この動画か派生に、待ち・作成中・取り消し中の依頼があるため削除できません。",
   description: "先に依頼を取り消してください。",
 };
 
-async function renderDelete() {
+async function renderDelete(target: VideoResponse = video) {
   const deleted: string[] = [];
   const { wrapper } = queryWrapper();
   const view = renderHook(
     () =>
       useVideoDelete(
-        video,
+        target,
         () => {
           deleted.push("deleted");
         },
@@ -102,23 +103,45 @@ describe("useVideoDelete の本数", () => {
 
   it.each([
     {
-      name: "依頼があって断られたら、先に取り消すよう示して押せなくする",
-      code: "STATE_CONFLICT",
+      name: "完了の動画か派生に依頼があって断られたら、その理由と、先に取り消すことを示して押せなくする",
+      target: video,
+      error: appError("STATE_CONFLICT", "ready"),
       blocked: true,
       want: blockedText,
     },
     {
+      name: "作成に失敗した動画なら、作成キューで依頼を取り消すと消えることを示して押せなくする",
+      target: { ...video, state: "making", failed: true },
+      error: appError("STATE_CONFLICT", "making"),
+      blocked: true,
+      want: {
+        title: "作成に失敗した動画は削除できません。",
+        description: "作成キューでこの動画の依頼を取り消すと、動画も消えます。",
+      },
+    },
+    {
+      name: "作成中の動画なら、作成キューで依頼を取り消すと消えることを示して押せなくする",
+      target: { ...video, state: "making", failed: false },
+      error: appError("STATE_CONFLICT", "making"),
+      blocked: true,
+      want: {
+        title: "作成中の動画は削除できません。",
+        description: "作成キューでこの動画の依頼を取り消すと、動画も消えます。",
+      },
+    },
+    {
       name: "動画がもう無ければ、その誤りを示して押せなくする",
-      code: "VIDEO_NOT_FOUND",
+      target: video,
+      error: appError("VIDEO_NOT_FOUND"),
       blocked: false,
       want: {
         title: "動画が見つかりませんでした。",
         description: "削除されたかもしれません。閉じて、マップを確かめてください。",
       },
     },
-  ])("$name", async ({ code, blocked, want }) => {
-    answerPreviewDelete(appError(code));
-    const { result } = await renderDelete();
+  ])("$name", async ({ target, error, blocked, want }) => {
+    answerPreviewDelete(error);
+    const { result } = await renderDelete(target);
 
     expect(result.current.descendantCount).toBeUndefined();
     expect(result.current.bannerText).toEqual(want);
@@ -139,7 +162,7 @@ describe("useVideoDelete の削除", () => {
     },
     {
       name: "数えた後に依頼ができて断られたら、先に取り消すよう示して押せなくする",
-      answer: appError("STATE_CONFLICT"),
+      answer: appError("STATE_CONFLICT", "ready"),
       wantDeleted: [],
       wantToasts: [],
       wantBlocked: true,

@@ -258,9 +258,9 @@ export function resetFakes() {
   branchPending = false;
 }
 
-// 中核が返す AppError の形（error.cause.code）
-export function appError(code: string): Error {
-  return new Error(code, { cause: { code } });
+// 中核が返す AppError の形（error.cause.code・currentState）
+export function appError(code: string, currentState?: string): Error {
+  return new Error(code, { cause: { code, currentState } });
 }
 
 export function project(fields: Partial<ProjectResponse> = {}): ProjectResponse {
