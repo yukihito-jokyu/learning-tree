@@ -17,11 +17,19 @@ import java.util.Map;
 
 /**
  * Receives FCM events. A notification message (the relay sends one, features.md "完了と失敗をスマホに知らせる") is shown by
- * Android itself while the app is in the background or closed, on the channel "creation" (the manifest's
+ * Android itself while the app is in the background or closed, on the channel "creation_high" (the manifest's
  * default_notification_channel_id). While the app is open, Android calls onMessageReceived instead, and this service
  * shows the same notification and hands it to Go and the screen as push_received.
  */
 public class PushService extends FirebaseMessagingService {
+    // Android shows a background notification from inside this service. Creating the channel here puts the first
+    // notification after an update on "creation_high" even when the app has not been opened since (PushSetup.createChannel).
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        PushSetup.createChannel(this);
+    }
+
     @Override
     public void onNewToken(@NonNull String token) {
         PushSetup.deliverToken(token);
@@ -48,7 +56,6 @@ public class PushService extends FirebaseMessagingService {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return;
         }
-        PushSetup.createChannel(this);
         Intent intent = new Intent(this, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(PushSetup.EXTRA_KIND, kind)
@@ -64,6 +71,10 @@ public class PushService extends FirebaseMessagingService {
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
+            // Android 7.x has no channels: a high priority with sound or vibration makes the notification pop up on top
+            // of the screen. From Android 8.0 the channel's importance decides it and these are ignored.
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(open);
         NotificationManagerCompat.from(this).notify(id, builder.build());
     }

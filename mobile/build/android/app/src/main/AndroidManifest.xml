@@ -62,11 +62,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Android shows the relay's notifications on the channel "creation" while the app is in the background or
+        <!-- Android shows the relay's notifications on the channel "creation_high" while the app is in the background or
              closed (features.md "完了と失敗をスマホに知らせる" step 2. The relay sends no channel_id, ops interfaces.md IF004) -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="creation" />
+            android:value="creation_high" />
         <!-- The small icon of those notifications. Without it Android uses the app icon, which shows as a white square
              because a notification's small icon draws only its alpha (res/drawable/ic_notification.xml, #296) -->
         <meta-data

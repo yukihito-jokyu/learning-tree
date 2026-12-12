@@ -21,7 +21,7 @@ const (
 	NotifyReasonNone NotifyReason = ""
 	// NotifyReasonDisabled は、スイッチがオフ。
 	NotifyReasonDisabled NotifyReason = "disabled"
-	// NotifyReasonNotPermitted は、Android の知らせの許可が無いか、チャンネル creation を切った。
+	// NotifyReasonNotPermitted は、Android の知らせの許可が無いか、チャンネル creation_high を切った。
 	NotifyReasonNotPermitted NotifyReason = "not_permitted"
 	// NotifyReasonNoDestination は、FCM のトークン（宛先）を取れない（Google Play の開発者サービスが無いなど）。
 	NotifyReasonNoDestination NotifyReason = "no_destination"
@@ -39,7 +39,7 @@ type NotifyFacts struct {
 	Enabled bool
 	// PermissionKnown は、Android の Java から許可の有無を受けたか。受けていなければ許可とトークンの失敗では止めない。
 	PermissionKnown bool
-	// Permitted は、Android の知らせの許可があり、チャンネル creation を切っていないか。
+	// Permitted は、Android の知らせの許可があり、チャンネル creation_high を切っていないか。
 	Permitted bool
 	// TokenFailed は、この起動で FCM のトークンを取れなかったか。
 	TokenFailed bool

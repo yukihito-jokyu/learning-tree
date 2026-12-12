@@ -9,7 +9,7 @@ import (
 )
 
 // UpdatePushStateDeviceInput は、Android の Java が渡す、この端末で知らせを受けられるか（push_state の中身）。
-// Permitted は、Android の知らせの許可があり、チャンネル creation が切られていないか。TokenFailed は、FCM のトークンを
+// Permitted は、Android の知らせの許可があり、チャンネル creation_high が切られていないか。TokenFailed は、FCM のトークンを
 // 取れなかったか（Google Play の開発者サービスが無いなど。設計書 features.md「スマホアプリを作って入れ、公開ページを配る」の異常）。
 type UpdatePushStateDeviceInput struct {
 	Permitted   bool
