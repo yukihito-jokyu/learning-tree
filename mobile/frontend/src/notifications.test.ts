@@ -34,9 +34,10 @@ describe("subscribeNotifications", () => {
   it.each<{ name: string; event: string; want: QueryKey[] }>([
     { name: "作成の結果の知らせが届いたら、作成キューを取り直す", event: "push_received", want: [["request"]] },
     {
-      name: "知らせの許可と宛先を中核が受け終えたら、お知らせの区画を取り直す",
+      // 宛先を置くときに鍵を断られると、中核は鍵を消すので、つないでいるかも取り直す（#318）
+      name: "知らせの許可と宛先を中核が受け終えたら、お知らせの区画とつないでいるかを取り直す",
       event: "notify_changed",
-      want: [["device", "notify"]],
+      want: [["device"]],
     },
     { name: "知らない知らせでは何も取り直さない", event: "unknown_event", want: [] },
   ])("$name", ({ event, want }) => {
