@@ -54,7 +54,7 @@ type PermissionRequest struct {
 	ToolName string
 	// Command は、要求の rawInput にある命令の文。無ければ空。
 	Command string
-	// Paths は、対象のパス（locations）。
+	// Paths は、対象のパス（locations）。命令の実行では、EditTargets が返した書き換える先も含める。
 	Paths []string
 	// Folder は、出力先のフォルダ（作成では videos/<動画のID>、手直しでは直す動画のフォルダ）。
 	Folder string
@@ -67,16 +67,22 @@ type PermissionResponse struct {
 }
 
 // RespondPermission は、許可の要求に許すか断るかを決める（設計書の判断「作成のAIの許可の要求には、出力先のフォルダの中の読み取り・検索…」）。
-// 出力先のフォルダの中の読み取り・検索・書き込みと、アプリの道具の呼出しだけを許し、命令の実行を含むほかは断る。
+// 出力先のフォルダの中の読み取り・検索・書き込みと、アプリの道具の呼出しと、出力先のフォルダの中だけを書き換える
+// 決まった形の命令（sed -i ”。EditTargets）だけを許し、ほかの命令の実行を含むほかは断る。
 // 判定に要る情報が無いときは断る。同じ要求には同じ答えを返す。
 func RespondPermission(req PermissionRequest) PermissionResponse {
 	if !knownKinds[req.Kind] {
 		return rejected(reasonUnknownKind)
 	}
 
-	// 命令の題がアプリの道具の名前に見えても、命令の文があれば命令の実行として断る
+	// 命令の題がアプリの道具の名前に見えても、命令の文があれば命令の実行として判定する。
+	// 許すのは、出力先のフォルダの中だけを書き換える決まった形の命令（EditTargets）だけ
 	if req.Kind == ToolKindExecute && req.Command != "" {
-		return rejected(reasonCommand)
+		if _, ok := EditTargets(req.Command); !ok {
+			return rejected(reasonCommand)
+		}
+
+		return inFolderPaths(req)
 	}
 
 	if appToolName.MatchString(req.ToolName) {
@@ -87,6 +93,11 @@ func RespondPermission(req PermissionRequest) PermissionResponse {
 		return rejected(reasonKindNotAllowed)
 	}
 
+	return inFolderPaths(req)
+}
+
+// inFolderPaths は、対象のパスが1つ以上あり、全て出力先のフォルダの中なら許す。
+func inFolderPaths(req PermissionRequest) PermissionResponse {
 	if len(req.Paths) == 0 {
 		return rejected(reasonNoLocations)
 	}
