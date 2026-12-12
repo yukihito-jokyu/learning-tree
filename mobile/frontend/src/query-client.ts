@@ -1,4 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { markDeviceRejected } from "./device-rejected";
 import { errorCode } from "./error-messages";
 import { deviceKeys } from "./queries/device";
 
@@ -13,6 +14,10 @@ export function createQueryClient(): QueryClient {
   const client: { current?: QueryClient } = {};
   const onError = (error: unknown) => {
     const code = errorCode(error);
+    // 鍵を断られたことは、設定の「PC」の区画の帯のために覚える（人が決めた（2026-12-12、#318 の質問で答えた））
+    if (code === "UNAUTHORIZED") {
+      markDeviceRejected();
+    }
     if (code !== undefined && unpairedCodes.has(code)) {
       void client.current?.invalidateQueries({ queryKey: deviceKeys.all });
     }

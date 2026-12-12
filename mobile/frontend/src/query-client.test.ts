@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearDeviceRejected, useDeviceRejected } from "./device-rejected";
 import { createQueryClient } from "./query-client";
 import { deviceKeys } from "./queries/device";
 
@@ -6,6 +8,8 @@ import { deviceKeys } from "./queries/device";
 function androidError(code: string): Error {
   return new Error(`Binding call failed: Bound method returned an error: {"code":"${code}"}`);
 }
+
+beforeEach(clearDeviceRejected);
 
 describe("createQueryClient", () => {
   it.each([
@@ -36,6 +40,20 @@ describe("createQueryClient", () => {
       .catch(() => null);
     await vi.waitFor(() => {
       expect(queryClient.getQueryState(deviceKeys.detail())?.isInvalidated).toBe(true);
+    });
+  });
+
+  it.each([
+    { name: "鍵を断られたら、設定の帯のために覚える", code: "UNAUTHORIZED", want: true },
+    { name: "鍵が無いだけ（断られていない）なら、覚えない", code: "DEVICE_NOT_PAIRED", want: false },
+  ])("$name", async ({ code, want }) => {
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useDeviceRejected());
+    await queryClient
+      .query({ queryKey: ["project", "list"], queryFn: () => Promise.reject(androidError(code)) })
+      .catch(() => null);
+    await vi.waitFor(() => {
+      expect(result.current).toBe(want);
     });
   });
 });
