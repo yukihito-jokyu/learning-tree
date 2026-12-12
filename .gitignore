@@ -16,3 +16,5 @@ dist/
 *.jks
 *.keystore
 *.p12
+# issue-flow が完了条件の説明を書く md（手元で読むだけ。記録は issue に残す）
+/.issue-flow/
