@@ -236,10 +236,10 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 - 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、アプリが裏・閉じているときは Android が出す。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation` にして、取り次ぎ役が `channel_id` を送らなくてもチャンネル `creation` に出す
 - 開いている間は `PushService.onMessageReceived` が呼ばれる。同じ題・本文の知らせをチャンネル `creation` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
 - 知らせを押すと、`data` のキー（`request_id`・`kind`）が `MainActivity` の intent の extras で来る。`PushSetup.openedRequestId` が UUID の形だけを受け（`MainActivity` は exported なので、ほかのアプリも extras を付けて開ける）、1回読んだら消す。保存した状態からの作り直しと、最近のアプリからの起動では読まない
-- 開くのは画面の住所 `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（裏のときに Android が出した知らせは `onMessageReceived` を通らないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
+- 開くのは画面の住所で、`PushSetup.queueFragment` が `kind` で決める。失敗は `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）、完了は `/queue`。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（裏のときに Android が出した知らせは `onMessageReceived` を通らないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
 - 押した後の行き先：失敗の知らせはキューでその依頼の枠を開き、完了の知らせはキューの画面を開く（完了した依頼はキューに出さないので、枠は開かない）。人が決めた（2026-12-12、#83 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369 ）
 - 押したことを画面へ渡す名前は足していない。住所で渡すので、画面の受け手が出来る前の知らせが失われない
-- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…))`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
+- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…), kind)`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 

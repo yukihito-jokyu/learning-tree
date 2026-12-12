@@ -810,7 +810,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 
 | 名前 | 何か | 根拠 |
 |---|---|---|
-| Android の `PushService.onMessageReceived`・`show`、`PushSetup` の `deliverReceived`・`openedRequestId`・`queueFragment`・`EVENT_PUSH_RECEIVED`（`push_received`）・`EXTRA_KIND`（`kind`）・`EXTRA_REQUEST_ID`（`request_id`）・`EXTRA_TITLE`（`title`）、`MainActivity` の `onNewIntent`・`pageLoaded` | Android の、開いている間に届いた知らせを出して渡す処理と、押した知らせからキューのその依頼を開く処理 | `onMessageReceived`・`onNewIntent` は Android の名前。extras のキーは IF004 の data のキーのまま。`title` は設計書の「知らせを送る」の項目の名前（依頼の題） |
+| Android の `PushService.onMessageReceived`・`show`、`PushSetup` の `deliverReceived`・`openedRequestId`・`queueFragment`・`KIND_DONE`・`EVENT_PUSH_RECEIVED`（`push_received`）・`EXTRA_KIND`（`kind`）・`EXTRA_REQUEST_ID`（`request_id`）・`EXTRA_TITLE`（`title`）、`MainActivity` の `onNewIntent`・`pageLoaded` | Android の、開いている間に届いた知らせを出して渡す処理と、押した知らせからキューのその依頼を開く処理 | `onMessageReceived`・`onNewIntent` は Android の名前。extras のキーは IF004 の data のキーのまま。`title` は設計書の「知らせを送る」の項目の名前（依頼の題） |
 | mobile の画面の `notifications.ts`（`subscribeNotifications`） | mobile の、`push_received` を受けて作成キューを取り直す処理 | pc の画面の `subscribeNotifications` と同じ名前 |
 
 ### 2.30 完了と失敗をスマホに知らせる（pc）

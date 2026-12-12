@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  *
  * A notification ("完了と失敗をスマホに知らせる") carries data.kind and data.request_id (ops interfaces.md IF004). Tapping it
  * opens the queue with that request (app interfaces.md IF032 request_id): MainActivity reads request_id from the intent
- * extras (openedRequestId) and loads the screen's address /queue?requestId=… (queueFragment). The extras come from
+ * extras (openedRequestId) and loads the queue's address (queueFragment: the request's sheet for a failure, the queue for done). The extras come from
  * Android itself when the app was in the background or closed, and from PushService when it was open.
  */
 public final class PushSetup {
@@ -44,6 +44,8 @@ public final class PushSetup {
     static final String EXTRA_REQUEST_ID = "request_id";
     /** Extra PushService adds: the request's title (the notification body). Android's own notifications do not carry it. */
     static final String EXTRA_TITLE = "title";
+    /** The kind of a notification for a request that was completed (ops interfaces.md IF004 data.kind). */
+    static final String KIND_DONE = "done";
     // MainActivity is exported, so any app can start it with extras. Only a UUID goes into the screen's address.
     private static final Pattern UUID = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -126,8 +128,13 @@ public final class PushSetup {
         return requestId;
     }
 
-    /** The screen's address (hash history, mobile/frontend/src/main.tsx) of the queue with the request's sheet open. */
-    static String queueFragment(String requestId) {
+    /**
+     * The screen's address (hash history, mobile/frontend/src/main.tsx) to open for a tapped notification. A failed request
+     * stays in the queue, so its sheet opens. A done request is not in the queue, so only the queue opens (人が決めた
+     * (2026-12-12, https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369)).
+     */
+    static String queueFragment(String requestId, String kind) {
+        if (KIND_DONE.equals(kind)) return "#/queue";
         return "#/queue?requestId=" + requestId;
     }
 

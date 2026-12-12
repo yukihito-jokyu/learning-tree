@@ -130,8 +130,9 @@ public class MainActivity extends AppCompatActivity {
         // Set up WebView
         setupWebView();
 
-        // Load the application. A tap on a notification opens the queue with that request (PushSetup)
-        loadApplication(PushSetup.openedRequestId(getIntent(), savedInstanceState));
+        // Load the application. A tap on a notification opens the queue (PushSetup.queueFragment)
+        loadApplication(PushSetup.openedRequestId(getIntent(), savedInstanceState),
+                getIntent().getStringExtra(PushSetup.EXTRA_KIND));
 
         // Receive notifications through FCM and hand the token to Go (PushSetup)
         PushSetup.start(this, bridge);
@@ -146,14 +147,14 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         String requestId = PushSetup.openedRequestId(intent, null);
         if (requestId == null || webView == null) return;
+        String kind = intent.getStringExtra(PushSetup.EXTRA_KIND);
         Log.i(TAG, "opening the queue from a notification (page loaded: " + pageLoaded + ")");
         if (!pageLoaded) {
-            loadApplication(requestId);
+            loadApplication(requestId, kind);
             return;
         }
-        PushSetup.deliverReceived(intent.getStringExtra(PushSetup.EXTRA_KIND),
-                intent.getStringExtra(PushSetup.EXTRA_TITLE), requestId);
-        webView.evaluateJavascript("location.hash = '" + PushSetup.queueFragment(requestId) + "';", null);
+        PushSetup.deliverReceived(kind, intent.getStringExtra(PushSetup.EXTRA_TITLE), requestId);
+        webView.evaluateJavascript("location.hash = '" + PushSetup.queueFragment(requestId, kind) + "';", null);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -380,9 +381,9 @@ public class MainActivity extends AppCompatActivity {
                 .show(WindowInsetsCompat.Type.systemBars());
     }
 
-    private void loadApplication(String openRequestId) {
+    private void loadApplication(String openRequestId, String kind) {
         String url = devServer != null ? devServer.toString() + "/" : WAILS_SCHEME + "://" + WAILS_HOST + "/";
-        if (openRequestId != null) url += PushSetup.queueFragment(openRequestId);
+        if (openRequestId != null) url += PushSetup.queueFragment(openRequestId, kind);
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
     }
