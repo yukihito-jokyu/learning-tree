@@ -1,7 +1,7 @@
 import type { AppSettingResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { AutoAdvanceQueueField } from "./auto-advance-queue-field";
 import { DefaultAgentField } from "./default-agent-field";
 import { ProjectsRootField } from "./projects-root-field";
+import { SettingSwitchField } from "./setting-switch-field";
 
 type AgentSettingFieldsProps = {
   settings: readonly AppSettingResponse[];
@@ -15,7 +15,14 @@ export function AgentSettingFields({ settings, projectsRoot }: AgentSettingField
     <>
       <DefaultAgentField settings={settings} />
       <ProjectsRootField projectsRoot={projectsRoot} />
-      <AutoAdvanceQueueField settings={settings} />
+      <SettingSwitchField
+        settings={settings}
+        settingKey="auto_advance_queue"
+        label="キューを自動で進める"
+        description="1本できたら、次の依頼をすぐに始めます。"
+        onText="キューを自動で進めるようにしました"
+        offText="キューを自動で進めないようにしました"
+      />
     </>
   );
 }

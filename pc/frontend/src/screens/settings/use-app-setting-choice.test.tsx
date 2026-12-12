@@ -55,6 +55,16 @@ describe("useAppSettingChoice", () => {
       wantBanner: false,
     },
     {
+      name: "「どこから来たか」の場面を切ったら、0 で保存する",
+      settingKey: "add_origin_scene",
+      saved: "1",
+      value: "0",
+      update: null,
+      wantToasts: ["保存した 0"],
+      wantSelected: "1",
+      wantBanner: false,
+    },
+    {
       name: "保存が失敗したら知らせず、記録の値に戻して Banner に出す",
       settingKey: "default_agent",
       saved: "claude_code",
