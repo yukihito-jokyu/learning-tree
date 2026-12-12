@@ -1,6 +1,7 @@
 import type {
   AgentConnectionResponse,
   AgentModelResponse,
+  RequestResponse,
 } from "../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
 // 作成の AI の名前（app_settings の default_agent と同じ値）から、画面に出す名前
@@ -87,4 +88,22 @@ export function modelLabel(
     return agentDefaultModelLabel;
   }
   return agentModels(connections, agent).find((m) => m.value === model)?.name ?? model;
+}
+
+// agent で待っている依頼の本数。状態が待ちで、その AI を選んだ依頼を数える（利用の上限で待っている依頼も入る。
+// 書き出しなど AI の無い依頼は入らない）。ui.md の「PCアプリの全体の枠と左のメニュー」と基本設計の 3.3
+export function waitingCount(requests: readonly RequestResponse[], agent: string): number {
+  return requests.filter((r) => r.state === "waiting" && r.agent === agent).length;
+}
+
+// 左のメニューの接続の表示に足す本数の文。つながっていない（disconnected）ときだけ出し、つないでいる途中とつながっているときは出さない
+// （ui.md の「つながっていないときは待っている本数も出す」）。依頼の一覧を読めていないときも出さない
+export function waitingLabel(
+  connection: AgentConnectionResponse,
+  requests: readonly RequestResponse[] | undefined,
+): string | undefined {
+  if (requests === undefined || toConnectionState(connection.state) !== "disconnected") {
+    return undefined;
+  }
+  return `待っている依頼 ${String(waitingCount(requests, connection.agent))}本`;
 }
