@@ -550,7 +550,7 @@ func (uc *VideoUsecase) reflectTargets(
 		return nil, fmt.Errorf("find publication: %w", err)
 	}
 
-	if pub.State() != publication.StatePublished && pub.State() != publication.StateUpdating {
+	if !pub.HasPublicMap() {
 		return targets, nil
 	}
 
@@ -570,7 +570,7 @@ const (
 
 // reflectReason は、次の反映で載る動画 v の理由を、上げた今の行 u（無ければ nil）から決める。
 func reflectReason(u *youtubeupload.YouTubeUpload, v *video.Video) string {
-	if u != nil && u.ContentRevision() < v.ContentRevision() {
+	if u != nil && u.Behind(v) {
 		return ReflectFixed
 	}
 

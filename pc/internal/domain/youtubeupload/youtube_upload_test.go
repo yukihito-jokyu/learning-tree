@@ -187,6 +187,42 @@ func TestYouTubeUpload_Embeddable(t *testing.T) {
 	}
 }
 
+func TestYouTubeUpload_Behind(t *testing.T) {
+	t.Parallel()
+
+	v := video.Reconstruct(video.Record{ID: video.NewID(), State: video.StateReady, ContentRevision: 2})
+	other := video.Reconstruct(video.Record{ID: video.NewID(), State: video.StateReady, ContentRevision: 3})
+
+	tests := []struct {
+		name     string
+		revision int64
+		v        *video.Video
+		want     bool
+	}{
+		{name: "上げた後に中身を直した（版が古い）なら true", revision: 1, v: v, want: true},
+		{name: "版が等しいなら false", revision: 2, v: v},
+		{name: "別の動画の行なら false", revision: 1, v: other},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := youtubeupload.Reconstruct(youtubeupload.Record{
+				ID:              "dQw4w9WgXcQ",
+				VideoID:         v.ID(),
+				ContentRevision: tt.revision,
+				Privacy:         youtubeupload.PrivacyUnlisted,
+				Current:         true,
+			})
+
+			if got := u.Behind(tt.v); got != tt.want {
+				t.Fatalf("Behind() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestYouTubeUpload_ChangePrivacy(t *testing.T) {
 	t.Parallel()
 
