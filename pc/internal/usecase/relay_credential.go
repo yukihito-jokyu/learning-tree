@@ -75,6 +75,12 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, ErrDomainNotFound
 	}
 
+	// 資格情報の保管に書く前に、Worker に FCM の鍵があるかを確かめる（確かめられなければ何も変えずに止める）
+	hasFCM, err := uc.wrangler.HasSecret(ctx, relaycredential.NameFCMServiceAccount)
+	if err != nil {
+		return nil, fmt.Errorf("find worker secret: %w", err)
+	}
+
 	current, next, err := uc.findCredentials(ctx)
 	if err != nil {
 		return nil, err
@@ -94,10 +100,7 @@ func (uc *RelayCredentialUsecase) Deploy(
 		return nil, err
 	}
 
-	var secrets map[string]string
-	if sendSecrets {
-		secrets = cred.Secrets()
-	}
+	secrets := secretsToSend(cred, sendSecrets, hasFCM)
 
 	versionID, err := uc.wrangler.Deploy(ctx, WranglerDeployment{Host: host, Secrets: secrets, DryRun: in.DryRun})
 	if err != nil {
@@ -209,6 +212,26 @@ func (uc *RelayCredentialUsecase) markUnpair(
 	}
 
 	return mark == cred.PCID(), nil
+}
+
+// secretsToSend は、今回 Worker に入れる秘密の値を返す。入れるものが無ければ nil。PC の2つは sendSecrets のときだけ入れる。
+// FCM_SERVICE_ACCOUNT は、Worker に無いときだけ空の文字列を入れ（required にあるので、無いままでは引き継げずに配備が止まる）、
+// あるときは入れずに引き継ぐ（入れると Worker にある FCM の鍵を上書きする）。表 relay_wrangler_config の secrets。
+func secretsToSend(cred *relaycredential.Credential, sendSecrets, hasFCM bool) map[string]string {
+	secrets := map[string]string{}
+	if sendSecrets {
+		maps.Copy(secrets, cred.Secrets())
+	}
+
+	if !hasFCM {
+		secrets[relaycredential.NameFCMServiceAccount] = ""
+	}
+
+	if len(secrets) == 0 {
+		return nil
+	}
+
+	return secrets
 }
 
 // sameID は、保管にあった資格情報 have が cred と同じ pc_id かを返す。have が無ければ false。

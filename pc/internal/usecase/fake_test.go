@@ -3190,10 +3190,13 @@ func (s *fakeRelayCredentialStore) find(cred *relaycredential.Credential) (*rela
 
 // fakeWranglerClient は wrangler。呼んだ順を calls に残し、配備に渡した中身を deployed に残す。
 type fakeWranglerClient struct {
-	calls     *[]string
-	loginErr  error
-	noZone    bool
-	zoneErr   error
+	calls    *[]string
+	loginErr error
+	noZone   bool
+	zoneErr  error
+	// noFCM は、Worker に FCM_SERVICE_ACCOUNT が無いこと（既定はある）。secretErr があれば確かめるときに返す。
+	noFCM     bool
+	secretErr error
 	versionID string
 	deployErr error
 	deployed  []WranglerDeployment
@@ -3212,6 +3215,15 @@ func (c *fakeWranglerClient) HasZone(_ context.Context, _ relaycredential.Host) 
 	}
 
 	return !c.noZone, nil
+}
+
+func (c *fakeWranglerClient) HasSecret(_ context.Context, name string) (bool, error) {
+	*c.calls = append(*c.calls, "has_secret")
+	if c.secretErr != nil {
+		return false, c.secretErr
+	}
+
+	return name != relaycredential.NameFCMServiceAccount || !c.noFCM, nil
 }
 
 func (c *fakeWranglerClient) Deploy(_ context.Context, d WranglerDeployment) (string, error) {

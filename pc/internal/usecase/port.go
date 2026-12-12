@@ -1120,6 +1120,9 @@ type WranglerClient interface {
 	CheckLogin(ctx context.Context) error
 	// HasZone は、公開の住所を含むゾーンが、ログインしたアカウントにあるかを返す。
 	HasZone(ctx context.Context, host relaycredential.Host) (bool, error)
+	// HasSecret は、取り次ぎ役の Worker に name の秘密の値があるかを、値を読まずに名前だけで返す。Worker がまだ無ければ false。
+	// ほかの理由で確かめられなければ誤りを返す。
+	HasSecret(ctx context.Context, name string) (bool, error)
 	// Deploy は、取り次ぎ役のまとめた中身と公開ページを、host を custom domain にして1つの版として配備し、版の ID を返す。
 	// Secrets が空でなければ、同じ版に秘密の値として入れる。DryRun なら上げずに確かめ、版の ID は空を返す。
 	// wrangler の配備が失敗したら *DeployError を返す。

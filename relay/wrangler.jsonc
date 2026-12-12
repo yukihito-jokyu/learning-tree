@@ -20,7 +20,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PcRelay"] }],
   // 秘密の値（設計書の表 relay_secrets）。配備の命令が --secrets-file で入れる。
-  // FCM_SERVICE_ACCOUNT は知らせ（#83）で使い、無い・空の文字列なら送らずに failed（status 0）を返す。
-  // ここに足すのは、配備の命令が Worker に無いときだけ空の文字列を送るようにした後（必須にすると、入れていない配備が止まるため）
-  "secrets": { "required": ["PC_ID", "PC_KEY_SHA256"] },
+  // FCM_SERVICE_ACCOUNT は知らせ（#83）で使い、空の文字列なら送らずに failed（status 0）を返す。
+  // 配備の命令は、Worker に無いときだけ空の文字列を送る（あれば引き継ぐ）ので、必須にしても配備は止まらない
+  "secrets": { "required": ["PC_ID", "PC_KEY_SHA256", "FCM_SERVICE_ACCOUNT"] },
 }
