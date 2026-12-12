@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small icon of the app's notifications (PushService, and the FCM notifications Android shows through the
+     manifest's default_notification_icon). Android draws only its alpha, so it is the app icon's mark
+     (web/ui/src/icons/app-icon.svg: the sprout and the face) in white, with the eyes, the mouth and the play mark cut
+     out. The paths use the SVG's coordinates; the group moves the mark into the middle of the 24dp square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="688"
+    android:viewportHeight="688">
+    <group
+        android:translateX="-168"
+        android:translateY="-207">
+        <path
+            android:pathData="M512,400 L512,318"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M512,320 C440,214 326,218 292,274 C352,352 450,364 512,320 Z M512,320 C584,214 698,218 732,274 C672,352 574,364 512,320 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M276,630 A236,236 0 1,0 748,630 A236,236 0 1,0 276,630 Z M410,560 A30,30 0 1,0 470,560 A30,30 0 1,0 410,560 Z M554,560 A30,30 0 1,0 614,560 A30,30 0 1,0 554,560 Z M468.9,613.4 Q512,648.6 555.1,613.4 A11,11 0 0,1 568.9,630.6 Q512,675.4 455.1,630.6 A11,11 0 0,1 468.9,613.4 Z M488.5,687.2 L574.5,737.2 A9,9 0 0,1 574.5,752.8 L488.5,802.8 A9,9 0 0,1 475,795 L475,695 A9,9 0 0,1 488.5,687.2 Z" />
+    </group>
+</vector>

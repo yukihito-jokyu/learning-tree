@@ -60,7 +60,7 @@ public class PushService extends FirebaseMessagingService {
         PendingIntent open = PendingIntent.getActivity(
             this, id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, PushSetup.CHANNEL_CREATION)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
