@@ -90,7 +90,9 @@ type VideoOutput struct {
 	ContentRevision int64
 	// YouTubeVideoID は、今の内容の版が YouTube に限定公開で上がっている完了の動画の YouTube の動画の ID で、無ければ空。
 	// 一覧（op=map）でだけ入れ、画面はあれば YouTube の埋め込みで再生する（設計書の「動画を再生し再生した範囲を記録する」の1）。
-	YouTubeVideoID string
+	// YouTubeOutdated は、前の内容の版だけが限定公開で上がっている完了の動画か（公開中に手直しして、次の反映を待つ）。一覧でだけ入れる。
+	YouTubeVideoID  string
+	YouTubeOutdated bool
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -479,7 +481,7 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		return nil, fmt.Errorf("list collapsed branches: %w", err)
 	}
 
-	embeds, err := uc.embeddable(ctx, projectID, videos)
+	youTube, err := uc.youTubeStates(ctx, projectID, videos)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +508,8 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		item.Watched = watched[v.ID()]
 		item.Failed = v.State() == video.StateMaking && failed[v.ID()]
 		item.Collapsed = collapsed[v.ID()]
-		item.YouTubeVideoID = embeds[v.ID()]
+		item.YouTubeVideoID = youTube[v.ID()].videoID
+		item.YouTubeOutdated = youTube[v.ID()].outdated
 		out.Items = append(out.Items, item)
 	}
 
@@ -515,11 +518,18 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 	return out, nil
 }
 
-// embeddable は、videos のうち YouTube の埋め込みで再生する完了の動画ごとの YouTube の動画の ID を返す。今の行が限定公開で、
-// 上げた内容の版が動画の今の内容の版と等しいものだけを入れる（設計書の「動画を再生し再生した範囲を記録する」の1）。
-func (uc *VideoUsecase) embeddable(
+// youTubeState は、完了の動画1本の YouTube での状態。videoID は今の内容の版を埋め込める YouTube の動画の ID で、無ければ空。
+// outdated は前の内容の版だけが限定公開で上がっているか（公開中に手直しして、次の反映を待つ）。
+type youTubeState struct {
+	videoID  string
+	outdated bool
+}
+
+// youTubeStates は、videos のうち YouTube に上げた今の行がある完了の動画ごとの、YouTube での状態を返す。埋め込むのは今の行が
+// 限定公開で、上げた内容の版が動画の今の内容の版と等しいものだけ（設計書の「動画を再生し再生した範囲を記録する」の1）。
+func (uc *VideoUsecase) youTubeStates(
 	ctx context.Context, projectID project.ID, videos []*video.Video,
-) (map[video.ID]string, error) {
+) (map[video.ID]youTubeState, error) {
 	uploads, err := uc.uploads.ListCurrentByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list youtube uploads: %w", err)
@@ -530,13 +540,21 @@ func (uc *VideoUsecase) embeddable(
 		current[u.VideoID()] = u
 	}
 
-	out := make(map[video.ID]string, len(uploads))
+	out := make(map[video.ID]youTubeState, len(uploads))
 
 	for _, v := range videos {
 		u, ok := current[v.ID()]
-		if ok && v.State() == video.StateReady && u.Embeddable(v) {
-			out[v.ID()] = u.ID().String()
+		if !ok || v.State() != video.StateReady {
+			continue
 		}
+
+		var st youTubeState
+		if u.Embeddable(v) {
+			st.videoID = u.ID().String()
+		}
+
+		st.outdated = u.Outdated(v)
+		out[v.ID()] = st
 	}
 
 	return out, nil

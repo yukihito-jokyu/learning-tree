@@ -346,17 +346,19 @@ func newProjectItem(ctx context.Context, ops Ops, p usecase.ProjectOutput) (proj
 
 // videoItem は、list_videos の1件（設計書の「記録を読み取る」の op=map の項目のうち、スマホの動画の一覧と動画の画面に要るもの。
 // youtube_video_id は、今の内容の版が YouTube に限定公開で上がっていれば、その動画の ID。人が決めた（2026-12-09、PR #260 の質問で答えた））。
+// youtube_outdated は、前の内容の版だけが限定公開で上がっているか（公開中に手直しして、次の反映を待つ。作業役の案（人の確認待ち、#306））。
 type videoItem struct {
-	ID             string  `json:"id"`
-	Title          string  `json:"title"`
-	State          string  `json:"state"`
-	ParentVideoID  *string `json:"parent_video_id"`
-	CutTimeMs      *int64  `json:"cut_time_ms"`
-	Term           *string `json:"term"`
-	DurationMs     int64   `json:"duration_ms"`
-	Depth          int     `json:"depth"`
-	Failed         bool    `json:"failed"`
-	YouTubeVideoID *string `json:"youtube_video_id"`
+	ID              string  `json:"id"`
+	Title           string  `json:"title"`
+	State           string  `json:"state"`
+	ParentVideoID   *string `json:"parent_video_id"`
+	CutTimeMs       *int64  `json:"cut_time_ms"`
+	Term            *string `json:"term"`
+	DurationMs      int64   `json:"duration_ms"`
+	Depth           int     `json:"depth"`
+	Failed          bool    `json:"failed"`
+	YouTubeVideoID  *string `json:"youtube_video_id"`
+	YouTubeOutdated bool    `json:"youtube_outdated"`
 }
 
 // listVideos は、プロジェクトの削除していない動画を、親の下に派生が続く順（深さ優先、兄弟は作った順）で返す
@@ -432,6 +434,8 @@ func newVideoItem(v usecase.VideoOutput, depth int) videoItem {
 		DurationMs: v.DurationMs,
 		Depth:      depth,
 		Failed:     v.Failed,
+
+		YouTubeOutdated: v.YouTubeOutdated,
 	}
 
 	if v.ParentVideoID != "" {

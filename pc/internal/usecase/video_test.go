@@ -156,42 +156,48 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 	making := videoFixture(p.ID(), "第2回", video.StateMaking, 0)
 
 	tests := []struct {
-		name    string
-		uploads []*youtubeupload.YouTubeUpload
-		wantID  map[string]string
+		name         string
+		uploads      []*youtubeupload.YouTubeUpload
+		wantID       map[string]string
+		wantOutdated map[string]bool
 	}{
 		{
 			name: "今の内容の版が限定公開で上がっていれば YouTube の動画の ID を入れる",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "yt-1", making.ID().String(): ""},
+			wantID:       map[string]string{ready.ID().String(): "yt-1", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 		{
-			name: "上げた版が今の内容の版より古ければ入れない（HTML で再生する）",
+			name: "上げた版が今の内容の版より古ければ ID を入れず（HTML で再生する）、前の版だけが上がっている印を付ける",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): true, making.ID().String(): false},
 		},
 		{
 			name: "非公開にした動画は入れない",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyPrivate),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 		{
 			name: "作成中の動画は、前に上げた行があっても入れない",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-2", making, 0, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 		{
-			name:    "上げていなければ入れない",
-			uploads: nil,
-			wantID:  map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			name:         "上げていなければ入れない",
+			uploads:      nil,
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 	}
 
@@ -211,12 +217,19 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 			}
 
 			gotID := map[string]string{}
+			gotOutdated := map[string]bool{}
+
 			for _, item := range got.Items {
 				gotID[item.ID] = item.YouTubeVideoID
+				gotOutdated[item.ID] = item.YouTubeOutdated
 			}
 
 			if !reflect.DeepEqual(gotID, tt.wantID) {
 				t.Errorf("List() YouTubeVideoID = %v, want %v", gotID, tt.wantID)
+			}
+
+			if !reflect.DeepEqual(gotOutdated, tt.wantOutdated) {
+				t.Errorf("List() YouTubeOutdated = %v, want %v", gotOutdated, tt.wantOutdated)
 			}
 		})
 	}
