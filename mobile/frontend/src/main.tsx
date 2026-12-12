@@ -4,10 +4,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { watchSystemTheme } from "@learning-tree/ui/lib/system-theme";
 import "./index.css";
+import { subscribeNotifications } from "./notifications";
 import { routeTree } from "./routeTree.gen";
 
 // 中核は同じ端末の中なので、取得の失敗は繰り返さない
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+subscribeNotifications(queryClient);
 const router = createRouter({ routeTree, history: createHashHistory() });
 
 declare module "@tanstack/react-router" {
