@@ -50,6 +50,26 @@ export function findDevice(sql: SqlStorage, tokenHash: string): DeviceRow | unde
   return sql.exec<DeviceRow>(q, tokenHash).toArray()[0];
 }
 
+// この PC のスマホを device_id で取る（知らせを送るときの検査。ほかの PC のスマホは取らない）
+export function findDeviceOfPc(sql: SqlStorage, pcId: string, deviceId: string): DeviceRow | undefined {
+  const q = `
+    SELECT
+      device_id,
+      pc_id,
+      token_hash,
+      name,
+      state,
+      push_subscription_json,
+      notify_done,
+      notify_failed,
+      paired_at
+    FROM relay_devices
+    WHERE device_id = ?
+      AND pc_id = ?
+  `;
+  return sql.exec<DeviceRow>(q, deviceId, pcId).toArray()[0];
+}
+
 export function insertDevice(sql: SqlStorage, row: DeviceRow): void {
   const q = `
     INSERT INTO relay_devices (
@@ -115,4 +135,23 @@ export function updateDevicePush(
   `;
   const rows = sql.exec(q, push.pushSubscriptionJson, push.notifyDone, push.notifyFailed, deviceId, pcId).toArray();
   return rows.length > 0;
+}
+
+// FCM がトークンを無効と答えたので、知らせの届け先を消す（設計書「知らせを送る（PCから取り次ぎ役へ）」）。
+// 送った時の届け先のままの行だけを消す。送っている間にスマホが新しいトークンを登録していたら、それは残す
+export function updateDevicePushSubscription(
+  sql: SqlStorage,
+  pcId: string,
+  deviceId: string,
+  sentPushSubscriptionJson: string,
+): void {
+  const q = `
+    UPDATE relay_devices
+    SET
+      push_subscription_json = NULL
+    WHERE device_id = ?
+      AND pc_id = ?
+      AND push_subscription_json = ?
+  `;
+  sql.exec(q, deviceId, pcId, sentPushSubscriptionJson);
 }

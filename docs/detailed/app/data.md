@@ -1061,7 +1061,7 @@ erDiagram
 | 索引の採用理由 | 主キーで引くだけのため、索引を足さない。 |
 | 更新の単位 | sentかskippedを返すときに1行を加える。 |
 | 削除の単位と順序 | 加えるたびに、7日より古い行を消す。 |
-| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4にした。版5に何を入れるかは決まっていないので、この表を足すissueで、そのときの並びの次の番号に直す（#74・#75 の引き継ぎ）。 |
+| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4に、公開ページの合言葉の間違いの記録（publish/data.mdのrelay_passphrase_attempts）を版5にしたので、#83 でこの表を版6で作った。 |
 
 #### 物理列
 

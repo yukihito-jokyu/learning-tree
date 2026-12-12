@@ -74,6 +74,18 @@ export function fieldOf(error: z.ZodError): string {
 
 // JSON の文字列を読む。JSON でなければ undefined を返す（hub.ts が PC の1通を読むのに使う。hub.ts を oxlint の max-lines に
 // 収めるために #82 で hub.ts から移した）
+// PC との接続の1通の上限（設計書「取り次ぎ役との常時の接続（PC）」の最大サイズ。1MiB）
+const maxMessageBytes = 1_048_576;
+
+// WebSocket の1通を文字列にする。1MiB を超えれば undefined を返す（hub.ts を max-lines に収めるため #83 で移した）
+export function messageText(message: string | ArrayBuffer): string | undefined {
+  const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
+  if (bytes > maxMessageBytes) {
+    return undefined;
+  }
+  return typeof message === "string" ? message : new TextDecoder().decode(message);
+}
+
 export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);

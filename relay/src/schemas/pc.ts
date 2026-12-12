@@ -28,6 +28,24 @@ export const revokeDeviceSchema = z.strictObject({
 
 export type RevokeDevice = z.infer<typeof revokeDeviceSchema>;
 
+// 知らせの題の上限（設計書「知らせを送る（PCから取り次ぎ役へ）」の最大サイズ。100文字）。PC も切って送るが、取り次ぎ役でも
+// コードポイントで数えて切る（FCM へ送る題を、PC の版によらず上限に収めるため）
+const maxNotifyTitleLength = 100;
+
+// 知らせを送る（設計書「知らせを送る（PCから取り次ぎ役へ）」の要求の項目）。id は知らせの UUID で、答えの notify_result も
+// 同じ id にする。未知のキーは拒否する（設計書の要求の欠落と未知項目）。形が違えば revoke_device と同じく記録して無視し、
+// 答えない（PC は答えを待ちきれずに pending_notifications の行を残し、送り直す）
+export const notifySchema = z.strictObject({
+  type: z.literal("notify"),
+  id: z.uuid(),
+  device_id: z.uuid(),
+  kind: z.enum(["done", "failed"]),
+  title: z.string().overwrite((value) => Array.from(value).slice(0, maxNotifyTitleLength).join("")),
+  request_id: z.uuid(),
+});
+
+export type Notify = z.infer<typeof notifySchema>;
+
 // スマホの操作への PC の答え（設計書「取り次ぎ役との常時の接続（PC）」の op_result。id・outcome・result・code・detail）。
 // outcome は「スマホの操作を取り次ぐ」の応答の名前のうち PC が決める success・rejected・unauthorized にする
 // （人が決めた（2026-12-09、PR #260 の質問で答えた））。code は PC のコード（大文字のスネークケース）
@@ -45,13 +63,14 @@ export const opResultSchema = z.discriminatedUnion("outcome", [
 
 export type OpResult = z.infer<typeof opResultSchema>;
 
-// hello の後に受ける1通。ping・issue_code・revoke_device・op_result。
+// hello の後に受ける1通。ping・issue_code・revoke_device・op_result・notify。
 // 自動の応答（hub.ts）がぴったり同じ文字列の ping に答えるので、ここに来る ping は空白などで文字列が違うものだけ
 export const pcMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
   issueCodeSchema,
   revokeDeviceSchema,
   opResultSchema,
+  notifySchema,
 ]);
 
 export type PcMessage = z.infer<typeof pcMessageSchema>;

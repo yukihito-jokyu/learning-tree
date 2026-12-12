@@ -1,9 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { ErrorCode } from "./http";
-import { parseJson } from "./http";
+import { messageText, parseJson } from "./http";
 import { logEvent } from "./log";
 import { migrate } from "./migrations";
+import { Notifier } from "./notify";
 import type { OpAnswer, OpInput } from "./op-waits";
 import { OpWaits } from "./op-waits";
 import type { Attachment, IssueCode, PcMessage } from "./schemas/pc";
@@ -33,8 +34,6 @@ import {
 
 // 取り決めの版（設計書の hello の protocol_version。1固定）
 const protocolVersion = 1;
-// この設計では1通を1MiB以下にする（設計書の最大サイズ）
-const maxMessageBytes = 1_048_576;
 // スマホの操作を PC へ渡してから op_result を待つ上限（設計書「スマホの操作を取り次ぐ」の切断後の扱い。15秒）
 const opTimeoutMs = 15_000;
 
@@ -83,19 +82,13 @@ function helloExpired(attachment: Attachment, now: number): boolean {
   return !attachment.hello && now - (attachment.acceptedAt ?? 0) >= helloTimeoutMs;
 }
 
-function messageText(message: string | ArrayBuffer): string | undefined {
-  const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
-  if (bytes > maxMessageBytes) {
-    return undefined;
-  }
-  return typeof message === "string" ? message : new TextDecoder().decode(message);
-}
-
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
 // （設計書「取り次ぎ役との常時の接続（PC）」）
 export class PcRelay extends DurableObject<Env> {
   // 答えを待っているスマホの操作（relay の rules 4.1 でフィールドに置いてよいもの）
   private readonly opWaits = new OpWaits(opTimeoutMs);
+  // 知らせ（notify.ts）。FCM のアクセストークンと、FCM の答えを待っている知らせの id を持つ
+  private readonly notifier = new Notifier((fn) => this.ctx.storage.transactionSync(() => fn(this.ctx.storage.sql)));
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -153,17 +146,18 @@ export class PcRelay extends DurableObject<Env> {
     logEvent({ type, code: String(code) });
   }
 
-  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+  // notify は FCM の答えを待つので Promise を返す（待つ間に来たほかの1通も受ける）
+  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> | undefined {
     const text = messageText(message);
     if (text === undefined) {
       logEvent({ type: "message_too_big" });
       ws.close(closeMessageTooBig, "message too big");
-      return;
+      return undefined;
     }
     const value = parseJson(text);
     if (!attachmentOf(ws).hello) {
       this.receiveHello(ws, value);
-      return;
+      return undefined;
     }
     const parsed = pcMessageSchema.safeParse(value);
     if (!parsed.success) {
@@ -171,34 +165,39 @@ export class PcRelay extends DurableObject<Env> {
       const typed = typedMessageSchema.safeParse(value);
       if (typed.success && typed.data.type === "issue_code") {
         this.rejectIssueCode(ws, value);
-        return;
+        return undefined;
       }
       logEvent({ type: typed.success ? typed.data.type : "unknown" });
-      return;
+      return undefined;
     }
-    this.receive(ws, parsed.data);
+    return this.receive(ws, parsed.data);
   }
 
   // hello の後に受けた形の合う1通を、type ごとに処理する（webSocketMessage を oxlint の complexity 10 に収めるため分けた）
-  private receive(ws: WebSocket, message: PcMessage): void {
+  private receive(ws: WebSocket, message: PcMessage): Promise<void> | undefined {
     switch (message.type) {
       case "ping": {
         ws.send(pongText);
-        return;
+        break;
       }
       case "issue_code": {
         this.issueCode(ws, message, Date.now());
-        return;
+        break;
       }
       case "revoke_device": {
         ws.send(revokeDevice(this.ctx.storage.sql, this.env.PC_ID, message));
         logEvent({ type: "device_revoked", id: message.id });
-        return;
+        break;
       }
       case "op_result": {
         this.opWaits.answer(message);
+        break;
+      }
+      case "notify": {
+        return this.notifier.notify(ws, message, this.env);
       }
     }
+    return undefined;
   }
 
   // スマホの鍵のハッシュが、この PC の paired のスマホのものなら、そのスマホの ID を返す（外した revoked の鍵は使えない）
