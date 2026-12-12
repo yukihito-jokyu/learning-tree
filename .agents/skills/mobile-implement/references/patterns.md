@@ -64,13 +64,13 @@ func (c *Client) ListProjects(ctx context.Context, d *device.Device, _ usecase.L
 
 ## 4 知らせ（FCM）を初めて受ける
 
-1〜3 は #82 で作った（rules 7.2）。届いた知らせを扱うときは 4・5 を行う。
+1〜3 は #82、4・5 は #83 で作った（rules 7.2）。知らせの中身や押したときの行き先を変えるときは、4・5 を直して確かめる。
 
 1. Gradle に Firebase の部品とプラグインを足す（承認を得た版で）
 2. `build/android/app/src/main/java/` に、トークンと知らせを `WailsBridge.emitEvent` で送る Java を書く（トークンは `PushSetup`・`PushService`）
 3. Go の `main.go` で `push_token` を受け、`DeviceUsecase.RegisterPush` を呼ぶ
-4. 画面の `__root.tsx` で `push_received` を受け、対応するキーを `invalidateQueries` する
-5. `wails3 task android:run` で、エミュレーターに知らせが届き、画面が取り直すことを確かめる（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた））
+4. 画面の `notifications.ts`（`main.tsx` で1回呼ぶ）で `push_received` を受け、対応するキーを `invalidateQueries` する。押したときの行き先は `MainActivity` が画面の住所（`#/queue?requestId=…`）で渡す
+5. エミュレーターで、知らせが届き、画面が取り直し、押すとその依頼が開くことを確かめる。google_apis のイメージなら、`adb root` の後に `adb shell am broadcast -a com.google.android.c2dm.intent.RECEIVE -n tokyo.yukihi.learningtree/com.google.firebase.iid.FirebaseInstanceIdReceiver --es gcm.n.e 1 --es gcm.notification.title <題> --es gcm.notification.body <本文> --es kind done --es request_id <UUID> --es google.message_id <毎回違う値>` で、FCM を通さずに知らせを起こせる（#83 で確かめた）（エミュレーターでは消してから入れるので、エミュレーターの鍵は消える。Nix の環境にはエミュレーターが入っていない（flake.nix の includeEmulator = false）。人が決めた（2026-12-09、PR #239 の質問で答えた））
 
 ---
 

@@ -227,9 +227,18 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 
 #82 で作ったこと（作業役の案（人の確認待ち、#82）。部品を足すことだけは人が決めた（2026-12-12、#82 の質問で答えた））：
 
-- `MainActivity.onCreate` が `PushSetup.start(this, bridge)` を呼び、`PushSetup` が `WailsBridge` を持つ。`onDestroy` で `PushSetup.stop` を呼んで離す。`PushService`（`FirebaseMessagingService`）の `onNewToken` は `PushSetup.deliverToken` で渡し、アプリが開いていなければ捨てる（次の起動の `getToken` で渡る）。`MainActivity` は Wails が作るファイルなので、Wails を上げたら、この2行が残っているかを確かめる
+- `MainActivity.onCreate` が `PushSetup.start(this, bridge)` を呼び、`PushSetup` が `WailsBridge` を持つ。`onDestroy` で `PushSetup.stop` を呼んで離す。`PushService`（`FirebaseMessagingService`）の `onNewToken` は `PushSetup.deliverToken` で渡し、アプリが開いていなければ捨てる（次の起動の `getToken` で渡る）。Wails を上げたときに確かめる行は、下の #83 の最後の箇条
 - Firebase の部品は firebase-bom 35.2.0（firebase-messaging 26.0.2）と google-services のプラグイン 4.6.0（どちらも 2026-11-11 の公開。Firebase Android のリリースノートと Google Maven の POM の Last-Modified）。上げるときも、公開から7日以上たった版を根拠を示して選ぶ
 - `google-services.json` は `build/android/app/` に手元だけに置き、リポジトリに入れない（`mobile/.gitignore`）。無ければ `task build:android` が作り方（`firebase apps:sdkconfig`）を示して止まる。人が決めた（2026-12-12、#82 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/82#issuecomment-7648354998 ）
+
+#83 で作ったこと（作業役の案（人の確認待ち、#83））：
+
+- 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、アプリが裏・閉じているときは Android が出す。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation` にして、取り次ぎ役が `channel_id` を送らなくてもチャンネル `creation` に出す
+- 開いている間は `PushService.onMessageReceived` が呼ばれる。同じ題・本文の知らせをチャンネル `creation` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
+- 知らせを押すと、`data` のキー（`request_id`・`kind`）が `MainActivity` の intent の extras で来る。`PushSetup.openedRequestId` が UUID の形だけを受け（`MainActivity` は exported なので、ほかのアプリも extras を付けて開ける）、1回読んだら消す。保存した状態からの作り直しと、最近のアプリからの起動では読まない
+- 開くのは画面の住所 `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（裏のときに Android が出した知らせは `onMessageReceived` を通らないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
+- 押したことを画面へ渡す名前は足していない。住所で渡すので、画面の受け手が出来る前の知らせが失われない
+- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…))`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 
@@ -241,7 +250,7 @@ pc rules 10 と同じ。違うところは次のとおり。
 
 - 部品はスマホのものを使う：画面の切り替えは TabBar（3〜5個）、下の階層の上部は Header、操作の一覧は BottomSheet。NavItem・Menu・Tooltip・Table は使わない
 - 押せるものは高さと幅を 44px 以上にする（晴天の touch-min。部品が満たすので、画面では部品をそのまま使う）
-- 中核の知らせ（`push_received`）は `routes/__root.tsx` で受け、対応するキーを `invalidateQueries` する（pc rules 10.3 と同じ）
+- 中核の知らせ（`push_received`）は `notifications.ts` の `subscribeNotifications` で受け、作成キューのキー（`requestKeys.all`）を `invalidateQueries` する。`main.tsx` で `queryClient` を作った直後に1回だけ呼び、`useEffect` を使わない（pc rules 10.3 と同じ。#83 で `routes/__root.tsx` から改めた。作業役の案（人の確認待ち、#83））
 - 明暗は端末の設定（`prefers-color-scheme`）だけに従い、設定の項目も保存も持たない（人が決めた（2026-12-07、PR #209））。`main.tsx` で `@learning-tree/ui/lib/system-theme` の `watchSystemTheme()` を1回呼び、開いている間に端末の明暗が変わっても追う。最初の描画の前は、`index.html` の `<head>` の script で同じ値を当てる（Wails のスマホの画面には CSP が無いので、インラインでよい）
 - 初めて使うときの用意は pc rules 10.6 と同じ（`pc/frontend` を `mobile/frontend` に読み替える。部品の版も同じ）
 

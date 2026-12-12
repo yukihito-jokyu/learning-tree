@@ -801,3 +801,12 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | mobile の `device.ParsePushToken`・`Device.RegisterPush`・`ErrInvalidPushToken`、`DeviceUsecase.RegisterPush`・`RegisterPushDeviceInput`、`RelayClient.RegisterPush`・`RegisterPushParams` | mobile の、FCM のトークンを覚えて取り次ぎ役に置く処理 | 1.3 の動詞。トークンは集約 `device` の `push_token`（設計書の phone_storage）なので、`device` の usecase に置いた |
 | mobile の adapter/wails の `PushTokenListener`・`NewPushTokenListener`・`Handle`・`EventPushToken`（`push_token`） | mobile の、Java から受けたトークンを中核に渡す処理 | 知らせの名前は mobile rules 7.2 のまま。画面から呼ぶものではないのでサービスにせず、`Listener` とした |
 | Android の `PushSetup`（`start`・`stop`・`deliverToken`・`EVENT_PUSH_TOKEN`・`CHANNEL_CREATION`）・`PushService`・文字列 `push_channel_creation`（「作成の知らせ」） | Android の、知らせのチャンネルと許可とトークンの受け渡し | チャンネルの ID `creation` は設計書のまま。チャンネルの名前の文は設計書に無いので作業役が決めた |
+
+### 2.29 スマホで作成の結果の知らせを受ける
+
+この節の名前は、作業役の案（人の確認待ち、#83）。mobile rules 7.2 の知らせの名前 `push_received` と、設計書 ops の IF004 の data のキーから作った。押したことを画面へ渡す名前は足していない（画面の住所で渡す）。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| Android の `PushService.onMessageReceived`・`show`、`PushSetup` の `deliverReceived`・`openedRequestId`・`queueFragment`・`EVENT_PUSH_RECEIVED`（`push_received`）・`EXTRA_KIND`（`kind`）・`EXTRA_REQUEST_ID`（`request_id`）・`EXTRA_TITLE`（`title`）、`MainActivity` の `onNewIntent`・`pageLoaded` | Android の、開いている間に届いた知らせを出して渡す処理と、押した知らせからキューのその依頼を開く処理 | `onMessageReceived`・`onNewIntent` は Android の名前。extras のキーは IF004 の data のキーのまま。`title` は設計書の「知らせを送る」の項目の名前（依頼の題） |
+| mobile の画面の `notifications.ts`（`subscribeNotifications`） | mobile の、`push_received` を受けて作成キューを取り直す処理 | pc の画面の `subscribeNotifications` と同じ名前 |
