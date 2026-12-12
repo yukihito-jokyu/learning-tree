@@ -62,7 +62,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Receives FCM token changes (PushService, PushSetup) -->
+        <!-- Android shows the relay's notifications on the channel "creation" while the app is in the background or
+             closed (features.md "完了と失敗をスマホに知らせる" step 2. The relay sends no channel_id, ops interfaces.md IF004) -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="creation" />
+
+        <!-- Receives FCM token changes and, while the app is open, notifications (PushService, PushSetup) -->
         <service
             android:name=".PushService"
             android:exported="false">
