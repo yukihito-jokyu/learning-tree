@@ -52,7 +52,7 @@ const (
 	summaryCanceled         = "取り消したため止めた"
 	// summaryTTSNotReady は、声の道具が local-tts を使えないと答え、声を作れないまま作成の AI が終えたときの失敗の要約
 	// （人が決めた（2026-12-12、#311）。文は作業役の案）
-	summaryTTSNotReady = "声の仕組み（local-tts）を使えず、声を作れなかった。設定の「声」の画面で理由を確かめてから、もう一度試す"
+	summaryTTSNotReady = "声の仕組み（local-tts）を使えず、声を作れなかった。ログで理由を確かめ、直してからもう一度試す"
 	noticeMissingTools = "作成に要る道具が足りないため、作成を止めています。"
 	noticeToolCheck    = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
 	noticeWorkerFailed = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
@@ -142,7 +142,7 @@ type runProgress struct {
 	folder  string
 	// work は、このセッションでアプリの道具が中核で続けている作業。実行の終わりに締め切って、止まりきるまで待つ。
 	work *AppToolWork
-	// voice は、このセッションで声の道具が最後に TTS_NOT_READY を返したか。作り終えたときに立っていれば失敗にする。
+	// voice は、このセッションで声を作れないまま（TTS_NOT_READY のまま）か。作り終えたときに立っていれば失敗にする。
 	voice *AppToolVoice
 }
 
@@ -794,7 +794,7 @@ func (w *QueueWorker) promptAgent(
 	return outcome{kind: outcomeDone}
 }
 
-// voiceUnready は、依頼 id の実行中のセッションで、声の道具が最後に TTS_NOT_READY を返したかを返す。
+// voiceUnready は、依頼 id の実行中のセッションで、声を作れないまま（TTS_NOT_READY のまま）かを返す。
 func (w *QueueWorker) voiceUnready(id request.ID) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()

@@ -8,7 +8,7 @@ import (
 )
 
 // TestAppToolUsecase_Call_voiceUnready は、声の道具が TTS_NOT_READY を返すとセッションに残り、その後に deck_voice で
-// 声を作れると下りることを確かめる（作成の処理役は、作り終えたときに残っていれば依頼を失敗にする。#311）。
+// 声を作れると下り、作れた後はほかの声の道具の TTS_NOT_READY では残らないことを確かめる（作成の処理役は、作り終えたときに残っていれば依頼を失敗にする。#311）。
 func TestAppToolUsecase_Call_voiceUnready(t *testing.T) {
 	t.Parallel()
 
@@ -50,8 +50,20 @@ func TestAppToolUsecase_Call_voiceUnready(t *testing.T) {
 			wantUnready: false,
 		},
 		{
-			name:        "deck_voice で声を作った後に voice_speak が TTS_NOT_READY を返したら残る",
+			name:        "deck_voice で声を作った後に voice_speak が TTS_NOT_READY を返しても、声はあるので残らない",
 			calls:       []voiceCall{{tool: "deck_voice"}, {tool: "voice_speak", speakErr: notReady}},
+			wantUnready: false,
+		},
+		{
+			name: "deck_voice で声を作った後に voice_list が TTS_NOT_READY を返しても残らない",
+			calls: []voiceCall{
+				{tool: "deck_voice"}, {tool: "voice_list", statusErr: errors.New("local-tts doctor: exit status 2")},
+			},
+			wantUnready: false,
+		},
+		{
+			name:        "deck_voice で声を作った後に、deck_voice が TTS_NOT_READY を返したら残る",
+			calls:       []voiceCall{{tool: "deck_voice"}, {tool: "deck_voice", speakErr: notReady}},
 			wantUnready: true,
 		},
 		{
@@ -102,7 +114,7 @@ func TestAppToolUsecase_Call_voiceUnready(t *testing.T) {
 }
 
 // TestAppToolUsecase_Call_deckVoiceUnreadyLater は、deck_voice が「作成中」を返した後に中核の作業が終わったときも、作成の AI が
-// 呼び直さないまま、作業の終わりで声の結果がセッションに残ることを確かめる。
+// 呼び直さないまま、作業の終わりで声の結果がセッションに残ることを確かめる（作成の AI が作り終える前に終わった場合）。
 func TestAppToolUsecase_Call_deckVoiceUnreadyLater(t *testing.T) {
 	t.Parallel()
 
