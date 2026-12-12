@@ -21,7 +21,7 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
 
 ## 手順
 
-1. **着手する。** 引数に issue 番号が無ければ、issue を作らずに止まって番号を聞く。`gh issue view <番号> --comments` で issue を読み、lt-mode（`.agents/skills/lt-mode/SKILL.md`）を Read して「必ずすること」「任せる範囲」「作業役」に従う。最初の返答で、issue のゴールと、それを満たすいちばん小さい変更を言い直す。枝 `feature/<番号>` か、`gh pr list --head feature/<番号> --state open` で見つかる開いた PR がもうあれば、新しく切らずにその続きから入る。無ければ枝 `feature/<番号>` を develop から切る。
+1. **着手する。** 引数に issue 番号が無ければ、issue を作らずに止まって番号を聞く。`gh issue view <番号> --comments` で issue を読み、lt-mode（`.agents/skills/lt-mode/SKILL.md`）を Read して「必ずすること」「任せる範囲」「作業役」に従う。最初の返答で、issue のゴールと、それを満たすいちばん小さい変更を言い直す。作業はリポジトリの直下の `.claude/worktrees/<番号>` の worktree で行い、以後のコマンドと `task check` はすべてその中で回す。元のフォルダで回すと、ほかの作業の worktree まで検査にかかるからである。枝 `feature/<番号>` か、`gh pr list --head feature/<番号> --state open` で見つかる開いた PR がもうあれば、新しく切らずにその続きから入る。先に `git fetch origin feature/<番号>` を回し、worktree が無ければ `git worktree add .claude/worktrees/<番号> feature/<番号>` で作る。手元の枝がリモートより古ければ、worktree の中で `git pull --ff-only` を回す。無ければ `git fetch origin develop` の後、`git worktree add -b feature/<番号> .claude/worktrees/<番号> origin/develop` で枝と worktree を作る。
 2. **完了条件を置く。** 本文に `## 完了条件` が無ければ、「やりたいこと」「範囲の外」と、「元の設計書」が指す確かめ方から書き起こし、本文の末尾に足す（`gh issue edit <番号> --body-file <file>`）。箇条は、確かめられる文のチェックボックスにする。その下に `### 変えた記録` を置く。最初の書き起こしは承認を待たずに進める。
 3. **実装する。** lt-mode の表で手順書（feature・bug-fix・refactoring）を選び、その手順に従う。ただし次の3つの決まりは、このフローの決まりに置き換える。
    - 手順書の「issue が無ければ作る」（feature・bug-fix・refactoring の1、prototype の2）、「別の issue に分ける」（refactoring の前書き、prototype の7、autonomous-run の6）、「作業ごとの issue → 枝」（autonomous-run の3）は使わない。段階はこの PR の中のコミットで分ける。試作はこの issue の枝の上で行って捨て、わかったことはこの issue のコメントに残す。
@@ -48,7 +48,7 @@ base プラグインのルートは、`~/.claude/plugins/cache/*/base/*/skills/b
    - develop との衝突は、babysit の3の `git merge origin/develop` ではなく、rebase して `git push --force-with-lease` で解く。PR の枝にだけ行い、共有の枝への force-push は止まって聞く
    - merge の前に、issue 本文の完了条件のチェックボックスを埋める
 
-   merge したら止まる。review.md の10（次の issue に移る）は行わない。
+   merge したら、元のフォルダから `git worktree remove .claude/worktrees/<番号>` と `git branch -d feature/<番号>` で worktree と手元の枝を消し、止まる。review.md の10（次の issue に移る）は行わない。
 
 ## このプロジェクトでは
 
