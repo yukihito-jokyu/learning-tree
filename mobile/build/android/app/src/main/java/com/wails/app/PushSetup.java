@@ -5,14 +5,18 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.regex.Pattern;
 
 /**
  * Sets up receiving notifications through FCM (docs/detailed/app/features.md, "スマホアプリを作って入れ、公開ページを配る" step 4):
@@ -21,6 +25,11 @@ import org.json.JSONObject;
  *
  * The token is fetched on every launch, so a token that Go could not send (no network, relay not answering) is sent
  * again on the next launch. PushService.onNewToken hands a changed token to Go while the app is open.
+ *
+ * A notification ("完了と失敗をスマホに知らせる") carries data.kind and data.request_id (ops interfaces.md IF004). Tapping it
+ * opens the queue with that request (app interfaces.md IF032 request_id): MainActivity reads request_id from the intent
+ * extras (openedRequestId) and loads the screen's address /queue?requestId=… (queueFragment). The extras come from
+ * Android itself when the app was in the background or closed, and from PushService when it was open.
  */
 public final class PushSetup {
     private static final String TAG = "PushSetup";
@@ -28,6 +37,16 @@ public final class PushSetup {
     static final String EVENT_PUSH_TOKEN = "push_token";
     /** Channel the relay sends to (features.md "完了と失敗をスマホに知らせる" step 2). */
     static final String CHANNEL_CREATION = "creation";
+    /** Event name for a notification that arrived or was tapped ({"kind", "title", "request_id"}). The screen refetches the queue. */
+    static final String EVENT_PUSH_RECEIVED = "push_received";
+    /** Keys of the notification's data (ops interfaces.md IF004), also used as the intent extras when it is tapped. */
+    static final String EXTRA_KIND = "kind";
+    static final String EXTRA_REQUEST_ID = "request_id";
+    /** Extra PushService adds: the request's title (the notification body). Android's own notifications do not carry it. */
+    static final String EXTRA_TITLE = "title";
+    // MainActivity is exported, so any app can start it with extras. Only a UUID goes into the screen's address.
+    private static final Pattern UUID = Pattern.compile(
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final int NOTIFICATION_PERMISSION_REQUEST = 7020;
 
     // The bridge of the open activity, or null when the app has no activity (PushService may run without one).
@@ -70,7 +89,49 @@ public final class PushSetup {
         }
     }
 
-    private static void createChannel(Context context) {
+    /**
+     * Hands a notification to Go and the screen as push_received. Without an open activity it is dropped: the screen
+     * reads the queue again when it opens.
+     */
+    static synchronized void deliverReceived(String kind, String title, String requestId) {
+        if (bridge == null) {
+            return;
+        }
+        try {
+            JSONObject o = new JSONObject()
+                .put(EXTRA_KIND, kind == null ? "" : kind)
+                .put(EXTRA_TITLE, title == null ? "" : title)
+                .put(EXTRA_REQUEST_ID, requestId == null ? "" : requestId);
+            bridge.emitEvent(EVENT_PUSH_RECEIVED, o.toString());
+        } catch (JSONException e) {
+            Log.w(TAG, "encoding the notification failed", e);
+        }
+    }
+
+    /**
+     * Returns the request to open when the intent comes from tapping a notification, or null. The extras are taken once:
+     * they are removed, and an activity recreated from saved state or opened again from the recent apps does not jump to
+     * the queue again.
+     */
+    static String openedRequestId(Intent intent, Bundle savedInstanceState) {
+        if (intent == null || savedInstanceState != null
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return null;
+        }
+        String requestId = intent.getStringExtra(EXTRA_REQUEST_ID);
+        intent.removeExtra(EXTRA_REQUEST_ID);
+        if (requestId == null || !UUID.matcher(requestId).matches()) {
+            return null;
+        }
+        return requestId;
+    }
+
+    /** The screen's address (hash history, mobile/frontend/src/main.tsx) of the queue with the request's sheet open. */
+    static String queueFragment(String requestId) {
+        return "#/queue?requestId=" + requestId;
+    }
+
+    static void createChannel(Context context) {
         // Channels exist from Android 8.0 (API 26). minSdk is 24, where notifications need no channel.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
