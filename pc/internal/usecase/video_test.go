@@ -9,6 +9,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -158,6 +159,7 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 	tests := []struct {
 		name         string
 		uploads      []*youtubeupload.YouTubeUpload
+		published    publication.State // 空ならプロジェクトに公開の記録が無い
 		wantID       map[string]string
 		wantOutdated map[string]bool
 	}{
@@ -170,12 +172,39 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 		{
-			name: "上げた版が今の内容の版より古ければ ID を入れず（HTML で再生する）、前の版だけが上がっている印を付ける",
+			name: "公開中で、上げた版が今の内容の版より古ければ ID を入れず（HTML で再生する）、前の版だけが上がっている印を付ける",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			published:    publication.StatePublished,
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): true, making.ID().String(): false},
+		},
+		{
+			name: "反映中でも、前の版だけが上がっている印を付ける",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			published:    publication.StateUpdating,
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): true, making.ID().String(): false},
+		},
+		{
+			name: "公開をやめている間は、非公開にする依頼が済む前で限定公開の行が残っていても印を付けない",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			published:    publication.StateStopping,
+			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
+		},
+		{
+			name: "公開の記録が無ければ、限定公開の行が残っていても印を付けない",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
 			},
 			wantID:       map[string]string{ready.ID().String(): "", making.ID().String(): ""},
-			wantOutdated: map[string]bool{ready.ID().String(): true, making.ID().String(): false},
+			wantOutdated: map[string]bool{ready.ID().String(): false, making.ID().String(): false},
 		},
 		{
 			name: "非公開にした動画は入れない",
@@ -209,6 +238,7 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 				Videos:         &fakeVideoRepository{videos: []*video.Video{ready, making}},
 				Projects:       &fakeProjectRepository{projects: []*project.Project{p}},
 				YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tt.uploads},
+				Publications:   publicationsIn(p.ID(), tt.published),
 			})
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: p.ID().String()})
@@ -449,6 +479,10 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 		records.YouTubeUploads = &fakeYouTubeUploadRepository{}
 	}
 
+	if records.Publications == nil {
+		records.Publications = &fakePublicationRepository{}
+	}
+
 	return NewVideoUsecase(
 		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{
 			Folders:    &fakeFolderClient{},
@@ -457,6 +491,17 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 			ImageWaker: &fakeImageWaker{},
 		},
 	)
+}
+
+// publicationsIn は、プロジェクトの公開の記録を state で1つ持つ fake を返す。state が空なら記録を持たない。
+func publicationsIn(projectID project.ID, state publication.State) *fakePublicationRepository {
+	if state == "" {
+		return &fakePublicationRepository{}
+	}
+
+	return &fakePublicationRepository{pubs: []*publication.Publication{
+		publication.Reconstruct(publication.Record{ProjectID: projectID, State: state}),
+	}}
 }
 
 // videoFixture は、動画の usecase のテストで使うプロジェクトと動画を作る。

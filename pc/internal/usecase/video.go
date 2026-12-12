@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -173,6 +175,8 @@ type VideoRecords struct {
 	Settings AppSettingRepository
 
 	YouTubeUploads YouTubeUploadRepository
+	// Publications は、一覧で前の版だけが上がっている印を、公開中か反映中のプロジェクトにだけ付けるのに使う（#306）。
+	Publications PublicationRepository
 }
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
@@ -214,6 +218,8 @@ type VideoUsecase struct {
 	now        func() time.Time
 	// fixing は、手直しの保存を1本ずつにする（ファイルを読んで書き戻す間に、別の保存が同じファイルを書かないように）。
 	fixing sync.Mutex
+	// publications は、一覧で前の版だけが上がっている印を付けるかを、プロジェクトの公開の状態で決めるのに使う。
+	publications PublicationRepository
 }
 
 // NewVideoUsecase は VideoUsecase を作る。
@@ -239,6 +245,8 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		files:      clients.Files,
 		agents:     clients.Agents,
 		now:        time.Now,
+
+		publications: records.Publications,
 	}
 }
 
@@ -519,10 +527,25 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 }
 
 // youTubeState は、完了の動画1本の YouTube での状態。videoID は今の内容の版を埋め込める YouTube の動画の ID で、無ければ空。
-// outdated は前の内容の版だけが限定公開で上がっているか（公開中に手直しして、次の反映を待つ）。
+// outdated は、公開中か反映中のプロジェクトで、前の内容の版だけが限定公開で上がっているか（手直しして、次の反映を待つ）。
 type youTubeState struct {
 	videoID  string
 	outdated bool
+}
+
+// reflectable は、プロジェクトが公開中か反映中で、手直しを「反映する」で YouTube に上げられるかを返す。公開をやめている間と
+// やめた後は、非公開にする依頼が済むまで限定公開の行が残るが、反映では見られないので false にする（#306 の見直しの指摘）。
+func (uc *VideoUsecase) reflectable(ctx context.Context, projectID project.ID) (bool, error) {
+	pub, err := uc.publications.FindByProject(ctx, projectID)
+	if errors.Is(err, publication.ErrNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("find publication: %w", err)
+	}
+
+	return pub.State() == publication.StatePublished || pub.State() == publication.StateUpdating, nil
 }
 
 // youTubeStates は、videos のうち YouTube に上げた今の行がある完了の動画ごとの、YouTube での状態を返す。埋め込むのは今の行が
@@ -540,6 +563,11 @@ func (uc *VideoUsecase) youTubeStates(
 		current[u.VideoID()] = u
 	}
 
+	reflectable, err := uc.reflectable(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make(map[video.ID]youTubeState, len(uploads))
 
 	for _, v := range videos {
@@ -553,7 +581,7 @@ func (uc *VideoUsecase) youTubeStates(
 			st.videoID = u.ID().String()
 		}
 
-		st.outdated = u.Outdated(v)
+		st.outdated = reflectable && u.Outdated(v)
 		out[v.ID()] = st
 	}
 

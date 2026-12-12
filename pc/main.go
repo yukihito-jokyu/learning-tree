@@ -607,6 +607,8 @@ func prepare(
 			Settings: settingRepo,
 
 			YouTubeUploads: youtubeUploadRepo,
+			// 一覧で、公開中か反映中のプロジェクトにだけ前の版だけが上がっている印を付ける
+			Publications: publicationRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
