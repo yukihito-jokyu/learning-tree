@@ -8,3 +8,5 @@ build/android/app/build
 build/android/app/src/main/jniLibs
 build/android/gen
 build/android/overlay.json
+# Firebase の設定は手元だけに置く。無ければ task build:android が作り方を示して止まる。人が決めた（2026-12-12、#82 の質問で答えた）
+build/android/app/google-services.json

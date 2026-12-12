@@ -201,6 +201,13 @@ tasks:
           case "$h" in *[!a-z0-9.-]*) exit 1 ;; esac
           printf '%s' "$h" | grep -Eq '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
         msg: 取り次ぎ役の公開の住所を PUBLIC_HOST で渡す（配備の命令の --public-host と同じ値。例 task build:android PUBLIC_HOST=study.example.com。小文字の英数字・ハイフン・ドットだけで、https:// とポートは付けない）
+      # FCM の設定は手元だけに置き、リポジトリに入れない（mobile/.gitignore）。無ければ作り方を示して止まる。人が決めた（2026-12-12、#82 の質問で答えた）
+      - sh: test -f build/android/app/google-services.json
+        msg: >-
+          Firebase の設定 mobile/build/android/app/google-services.json が無い。
+          アプリの ID を firebase apps:list ANDROID --project <プロジェクトのID> で調べ（パッケージ名 tokyo.yukihi.learningtree の行）、
+          直下で firebase apps:sdkconfig ANDROID <アプリのID> --project <プロジェクトのID> -o mobile/build/android/app/google-services.json で作る
+          （docs/detailed/ops/features.md「Firebaseを用意してFCMの鍵を入れる」）
       - sh: case {{shellQuote .ANDROID_KEYSTORE}} in /*) exit 0 ;; *) exit 1 ;; esac
         msg: ANDROID_KEYSTORE_FILE は / で始まるパスで渡す
       - sh: 'k="${ANDROID_KEYCHAIN:-}"; [ -z "$k" ] && exit 0; case "$k" in /*) ;; *) exit 1 ;; esac; case "$k" in *[!A-Za-z0-9._/-]*) exit 1 ;; esac; test -f "$k"'
