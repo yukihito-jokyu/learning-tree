@@ -2,6 +2,8 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { verifiedKeyHashHeader } from "../src/hub";
+
 // 鍵を作り直した後に、古い鍵でつながったままの接続を取り次ぎ役が alarm で閉じる（設計書「取り次ぎ役との常時の接続（PC）」の
 // エラーと終了値。#67）。pc.test.ts は行の上限に近いので分けた
 
@@ -20,11 +22,9 @@ function relay(): DurableObjectStub {
   return env.RELAY.getByName(env.PC_ID);
 }
 
-// PC の接続を開く。hello を送るかは呼ぶ側が決める
-async function connect(): Promise<Connection> {
-  const response = await exports.default.fetch("https://relay.test/pc/connect", {
-    headers: { Authorization: `Bearer ${pcKey}`, Upgrade: "websocket" },
-  });
+// 開いた WebSocket の1通を順に受け、閉じた番号を待てるようにする
+async function listen(fetched: Promise<Response>): Promise<Connection> {
+  const response = await fetched;
   expect(response.status).toBe(101);
   const ws = response.webSocket;
   if (ws === null) {
@@ -59,8 +59,22 @@ async function connect(): Promise<Connection> {
   return { ws, next, closed };
 }
 
-async function helloed(): Promise<Connection> {
-  const opened = await connect();
+// PC の接続を Worker から開く。hello を送るかは呼ぶ側が決める
+function connect(headers: Record<string, string> = {}): Promise<Connection> {
+  return listen(
+    exports.default.fetch("https://relay.test/pc/connect", {
+      headers: { ...headers, Authorization: `Bearer ${pcKey}`, Upgrade: "websocket" },
+    }),
+  );
+}
+
+// Worker を通さずに Durable Object へ直に渡す。Worker が別の版で、違う鍵のハッシュや見出しの無い要求を渡した場合の代わり
+function connectToRelay(headers: Record<string, string>): Promise<Connection> {
+  return listen(relay().fetch("https://relay.test/pc/connect", { headers: { ...headers, Upgrade: "websocket" } }));
+}
+
+async function helloed(connection: Promise<Connection> = connect()): Promise<Connection> {
+  const opened = await connection;
   opened.ws.send(JSON.stringify({ type: "hello", pc_id: env.PC_ID, protocol_version: 1 }));
   expect(JSON.parse(await opened.next())).toMatchObject({ type: "hello_ok" });
   return opened;
@@ -133,5 +147,25 @@ describe("鍵が変わった接続を alarm で閉じる", () => {
     fresh.ws.send(JSON.stringify({ type: "hello", pc_id: env.PC_ID, protocol_version: 1 }));
     expect(JSON.parse(await fresh.next())).toMatchObject({ type: "hello_ok" });
     fresh.ws.close(1000, "done");
+  });
+
+  it.each<{ name: string; headers: Record<string, string> }>([
+    {
+      name: "Durable Object の env と違う鍵のハッシュで通った（Worker が古い版だった）",
+      headers: { [verifiedKeyHashHeader]: oldKeyHash },
+    },
+    { name: "確かめた鍵のハッシュの見出しが無い", headers: {} },
+  ])("$name 接続は、alarm で閉じる", async ({ headers }) => {
+    const opened = await helloed(connectToRelay(headers));
+    expect(await runDurableObjectAlarm(relay())).toBe(true);
+    expect(await opened.closed).toBe(closeKeyChanged);
+    expect(await alarmAt()).toBeNull();
+  });
+
+  it("PC が確かめた鍵のハッシュの見出しを送ってきても、Worker が上書きするので alarm で閉じない", async () => {
+    const opened = await helloed(connect({ [verifiedKeyHashHeader]: oldKeyHash }));
+    expect(await runDurableObjectAlarm(relay())).toBe(true);
+    await expectOpen(opened);
+    opened.ws.close(1000, "done");
   });
 });

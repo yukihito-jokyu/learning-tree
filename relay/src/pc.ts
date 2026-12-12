@@ -1,5 +1,6 @@
 import { authorizePc } from "./auth";
 import type { HubResult } from "./hub";
+import { verifiedKeyHashHeader } from "./hub";
 import { errorResponse, fieldOf, jsonResponse, readJson } from "./http";
 import {
   imageHashSchema,
@@ -34,7 +35,8 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(hexRadix).padStart(hexDigitsPerByte, "0")).join("");
 }
 
-// GET /pc/connect は、WebSocket にする前に PC の鍵を確かめ、合えば Durable Object に渡す（設計書の検査順）
+// GET /pc/connect は、WebSocket にする前に PC の鍵を確かめ、合えば Durable Object に渡す（設計書の検査順）。
+// 確かめた鍵のハッシュは見出しに載せて渡す。PC が同じ名前の見出しを送ってきても、ここで上書きする
 async function handleConnect(request: Request, env: Env): Promise<Response> {
   if (!(await authorizePc(request, env))) {
     return errorResponse("UNAUTHORIZED");
@@ -42,7 +44,9 @@ async function handleConnect(request: Request, env: Env): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return errorResponse("INVALID_INPUT", { field: "upgrade" });
   }
-  return env.RELAY.getByName(env.PC_ID).fetch(request);
+  const headers = new Headers(request.headers);
+  headers.set(verifiedKeyHashHeader, env.PC_KEY_SHA256);
+  return env.RELAY.getByName(env.PC_ID).fetch(new Request(request, { headers }));
 }
 
 // PUT /pc/maps/{slug}。検査順は設計書のとおり、PC の鍵、slug の形、revision の大小、項目の順にする

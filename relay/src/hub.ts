@@ -45,6 +45,11 @@ const closeKeyChanged = 1008;
 // 古い鍵の接続を見直す間隔（30秒）。配備では休止した WebSocket が切れず、ping も Durable Object を起こさないので、alarm で見直す（#67）
 const keyCheckIntervalMs = 30_000;
 
+// pc.ts が確かめた PC の鍵のハッシュを Durable Object へ渡す内部の見出し。pc.ts が必ず上書きするので、PC が同じ名前で
+// 送ってきても信じてよい。Durable Object の env ではなく、これを添え書きに残すのは、配備の直後に Worker と Durable Object が
+// 違う版で動いても、古い鍵で通った接続を alarm で閉じるため（PR #286 の見直し）
+export const verifiedKeyHashHeader = "X-Relay-Verified-Key-Hash";
+
 // ping は Durable Object を起こさずに答える。文字列がぴったり同じときだけ答えるので、PC は空白なしで送る
 const pingText = '{"type":"ping"}';
 const pongText = '{"type":"pong"}';
@@ -63,7 +68,7 @@ export type { PublicMapSummaryRow, ViewerMap };
 export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
 // 接続ごとの値。休止で消えないように serializeAttachment に置く。
-// keyHash は受けた時の PC_KEY_SHA256。#67 の直しの前に受けた接続には無い
+// keyHash は pc.ts が受けた時に確かめた PC_KEY_SHA256。#67 の直しの前に受けた接続と、見出しの無い要求で受けた接続には無い
 type Attachment = { hello: boolean; keyHash?: string };
 
 function attachmentOf(ws: WebSocket): Attachment {
@@ -107,11 +112,13 @@ export class PcRelay extends DurableObject<Env> {
   }
 
   // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない。
-  // 受けた時の鍵のハッシュを残し、alarm が無ければ30秒後に置く（鍵が変わったら alarm で閉じるため）
-  override async fetch(): Promise<Response> {
+  // pc.ts が確かめた鍵のハッシュを残し、alarm が無ければ30秒後に置く（鍵が変わったら alarm で閉じるため）
+  override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ hello: false, keyHash: this.env.PC_KEY_SHA256 } satisfies Attachment);
+    const keyHash = request.headers.get(verifiedKeyHashHeader);
+    // 見出しが無ければ、どの鍵で通ったか分からないので、鍵の無い接続として alarm で閉じる側に倒す
+    server.serializeAttachment((keyHash === null ? { hello: false } : { hello: false, keyHash }) satisfies Attachment);
     if ((await this.ctx.storage.getAlarm()) === null) {
       await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
     }
