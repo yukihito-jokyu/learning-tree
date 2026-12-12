@@ -7,22 +7,11 @@ import { YouTubePlayer } from "@learning-tree/ui/player/youtube-player";
 import { videoListQueryOptions } from "../../queries/video";
 import { LoadError } from "../app-shell/load-error";
 import { DeriveLink, FixLink } from "./derive-link";
-import type { VideoBadge } from "../project/video-text";
-import { videoBadge, videoMeta } from "../project/video-text";
-
-// YouTube で見られないときの帯の文。失敗の文は人が決めた（2026-12-09、PR #260 の質問で答えた）
-const unavailableTexts = {
-  failed: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
-  making: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },
-  none: { title: "PCで公開すると見られます", description: "PCでこのプロジェクトを公開すると、ここで再生できます。" },
-} as const;
-
-function unavailableText(badge: VideoBadge) {
-  return unavailableTexts[badge ?? "none"];
-}
+import { unavailableText, videoMeta } from "../project/video-text";
 
 // スマホアプリの動画の画面（ui.md の「スマホアプリ プロジェクトと動画」の動画の画面の再生の枠）。プロジェクトの動画の一覧から読む。
-// YouTube に上がっていない動画は「PCで公開すると見られます」と示す（同じ節の表示状態）。
+// YouTube に上がっていない動画は「PCで公開すると見られます」と、公開中に手直しして前の版だけが上がっている動画は
+// 「PCで反映すると見られます」と示す（同じ節の表示状態。反映の文は作業役の案（人の確認待ち、#306））。
 // 切り出せる（完了の）動画には「派生を頼む」を置き、頼む画面の派生へ移る（ui.md の同じ節の操作と可否）。完了の動画には「手直しする」も
 // 置き、手直しの画面へ移る（#80 で足す入口は人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function VideoScreen() {
@@ -49,7 +38,7 @@ export function VideoScreen() {
     return (
       <>
         {video.youTubeVideoId === null ? (
-          <Banner kind="warning" {...unavailableText(videoBadge(video))} />
+          <Banner kind="warning" {...unavailableText(video)} />
         ) : (
           <YouTubePlayer videoId={video.youTubeVideoId} title={video.title} />
         )}

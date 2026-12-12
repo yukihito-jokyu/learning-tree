@@ -79,18 +79,20 @@ type ListVideoRequest struct {
 }
 
 // VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
-// YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
+// YouTube に上がっていなければ youtubeVideoId が null。youTubeOutdated は前の内容の版だけが YouTube に上がっている動画
+// （公開中に手直しして、次の反映を待つ）。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
 type VideoResponse struct {
-	ID             string  `json:"id"`
-	Title          string  `json:"title"`
-	State          string  `json:"state"`
-	ParentVideoID  *string `json:"parentVideoId"`
-	CutTimeMs      *int64  `json:"cutTimeMs"`
-	Term           *string `json:"term"`
-	DurationMs     int64   `json:"durationMs"`
-	Depth          int64   `json:"depth"`
-	YouTubeVideoID *string `json:"youTubeVideoId"`
-	Failed         bool    `json:"failed"`
+	ID              string  `json:"id"`
+	Title           string  `json:"title"`
+	State           string  `json:"state"`
+	ParentVideoID   *string `json:"parentVideoId"`
+	CutTimeMs       *int64  `json:"cutTimeMs"`
+	Term            *string `json:"term"`
+	DurationMs      int64   `json:"durationMs"`
+	Depth           int64   `json:"depth"`
+	YouTubeVideoID  *string `json:"youTubeVideoId"`
+	YouTubeOutdated bool    `json:"youTubeOutdated"`
+	Failed          bool    `json:"failed"`
 }
 
 // VideoListResponse は、画面に返す動画の一覧（親の下に派生が続く順）。
@@ -108,6 +110,8 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 			DurationMs: v.DurationMs,
 			Depth:      v.Depth,
 			Failed:     v.Failed,
+
+			YouTubeOutdated: v.YouTubeOutdated,
 		}
 
 		if v.ParentVideoID != "" {

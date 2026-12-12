@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectMeta, videoBadge, videoMeta } from "./video-text";
+import { projectMeta, unavailableText, videoBadge, videoMeta } from "./video-text";
 
 describe("videoMeta（動画の一覧の行の補足）", () => {
   const cases: Array<{
@@ -68,4 +68,37 @@ describe("projectMeta（プロジェクトの行の補足）", () => {
       expect(projectMeta({ videoCount: tt.videoCount })).toBe(tt.want);
     });
   }
+});
+
+describe("unavailableText（YouTube で見られない動画の帯の文）", () => {
+  const cases: Array<{
+    name: string;
+    video: { state: string; failed: boolean; youTubeOutdated: boolean };
+    want: string;
+  }> = [
+    {
+      name: "公開中に手直しして前の版だけが上がっている動画は、反映すると見られると示す",
+      video: { state: "ready", failed: false, youTubeOutdated: true },
+      want: "PCで反映すると見られます",
+    },
+    {
+      name: "YouTube に上がっていない完了の動画は、公開すると見られると示す",
+      video: { state: "ready", failed: false, youTubeOutdated: false },
+      want: "PCで公開すると見られます",
+    },
+    {
+      name: "作成中の動画は作成中と示す",
+      video: { state: "making", failed: false, youTubeOutdated: false },
+      want: "作成中です",
+    },
+    {
+      name: "作成に失敗した動画は作成できなかったと示す",
+      video: { state: "making", failed: true, youTubeOutdated: false },
+      want: "作成できませんでした",
+    },
+  ];
+
+  it.each(cases)("$name", ({ video, want }) => {
+    expect(unavailableText(video).title).toBe(want);
+  });
 });

@@ -16,6 +16,29 @@ export function videoBadge(video: { state: string; failed: boolean }): VideoBadg
   return video.failed ? "failed" : "making";
 }
 
+type Unavailable = { title: string; description: string };
+
+// YouTube で見られないときの帯の文。失敗の文は人が決めた（2026-12-09、PR #260 の質問で答えた）。
+// 公開中に手直しして前の版だけが YouTube に上がっている動画（outdated）の文は作業役の案（人の確認待ち、#306）
+const unavailableTexts = {
+  failed: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
+  making: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },
+  outdated: {
+    title: "PCで反映すると見られます",
+    description: "手直しした内容は、PCでこのプロジェクトを反映すると、ここで再生できます。",
+  },
+  none: { title: "PCで公開すると見られます", description: "PCでこのプロジェクトを公開すると、ここで再生できます。" },
+} as const satisfies Record<string, Unavailable>;
+
+// 埋め込めない動画（youTubeVideoId が null）の帯の文を選ぶ（ui.md の「スマホアプリ プロジェクトと動画」の表示状態）
+export function unavailableText(video: { state: string; failed: boolean; youTubeOutdated: boolean }): Unavailable {
+  const badge = videoBadge(video);
+  if (badge !== null) {
+    return unavailableTexts[badge];
+  }
+  return video.youTubeOutdated ? unavailableTexts.outdated : unavailableTexts.none;
+}
+
 // プロジェクトの行の補足（デザインの「動画 N本」。人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function projectMeta(project: { videoCount: number }): string {
   return `動画 ${project.videoCount}本`;

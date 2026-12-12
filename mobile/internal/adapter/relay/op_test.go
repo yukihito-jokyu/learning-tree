@@ -159,7 +159,10 @@ func TestClient_ListVideos(t *testing.T) {
 		`"duration_ms":420000,"depth":0,"failed":false,"youtube_video_id":"dQw4w9WgXcQ"},`+
 		`{"id":"c1","title":"io.Readerとは","state":"making","parent_video_id":"r1","cut_time_ms":134000,`+
 		`"term":"io.Reader",`+
-		`"duration_ms":0,"depth":1,"failed":true,"youtube_video_id":null}],"next_cursor":null}}`)
+		`"duration_ms":0,"depth":1,"failed":true,"youtube_video_id":null},`+
+		`{"id":"r2","title":"第2回","state":"ready","parent_video_id":null,"cut_time_ms":null,"term":null,`+
+		`"duration_ms":300000,"depth":0,"failed":false,"youtube_video_id":null,"youtube_outdated":true}],`+
+		`"next_cursor":null}}`)
 
 	got, err := New(server.Client(), server.URL).
 		ListVideos(t.Context(), testDevice(), usecase.ListVideosParams{ProjectID: "p1"})
@@ -181,6 +184,8 @@ func TestClient_ListVideos(t *testing.T) {
 			Depth:         1,
 			Failed:        true,
 		},
+		// 公開中に手直しして、前の内容の版だけが YouTube に上がっている。r1 と c1 のように項目が無ければ false
+		{ID: "r2", Title: "第2回", State: "ready", DurationMs: 300000, YouTubeOutdated: true},
 	}
 	if !slices.Equal(got.Items, want) || got.NextCursor != "" {
 		t.Errorf("result = %+v, want %+v", got, want)
