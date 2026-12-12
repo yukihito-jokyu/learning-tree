@@ -18,6 +18,8 @@ type BandMapImageBoxProps = {
   size: { width: number; height: number };
   // 画像の縁の形。帯の役割と同じ色にする：ふつうは hairline、再生中は brand、作成中は muted の点線、切り出し点は link
   edge: "plain" | "playing" | "making" | "cut";
+  // 選んでいる切り出し点の画像か。画像が無いときに出す用語の文（用語の印）を、黒ではなくリンクの青にする（基本設計 4.3）
+  selected: boolean;
   // 押したときの手当て。null なら押せない絵にする
   onPress: (() => void) | null;
 };
@@ -35,14 +37,18 @@ const edgeClass = {
 // （mousedown の既定を止める。読み上げない要素にフォーカスを残さない。Windows の WebView2 は押したボタンにフォーカスを移す）。
 // onPress が無ければ押しても何も起きない絵にし、押下を下（始まりの画像など）へ通さない。帯の高さの所は帯のボタンが、切り出し点の輪は
 // 切り出し点のボタンが、画像より後に描いてあるので受ける。画像が無ければ、同じ場所に text を出す（F011 の「画像がまだ無い帯は、画像の場所に動画の題を文字で出す」）
-function BandMapImageBox({ image, x, y, size, edge, onPress }: BandMapImageBoxProps) {
+function BandMapImageBox({ image, x, y, size, edge, selected, onPress }: BandMapImageBoxProps) {
   const className = cn(
     "flex size-full items-start overflow-hidden rounded-sm bg-card p-0 text-left shadow-card",
     edgeClass[edge],
   );
   const content =
     image.src === null ? (
-      <p className="line-clamp-3 p-2 text-caption font-bold break-all text-foreground">{image.text}</p>
+      <p
+        className={cn("line-clamp-3 p-2 text-caption font-bold break-all", selected ? "text-link" : "text-foreground")}
+      >
+        {image.text}
+      </p>
     ) : (
       <img src={image.src} alt="" draggable={false} className="block size-full object-cover" />
     );
@@ -80,7 +86,7 @@ type BandMapLaneImagesProps = {
   top: number;
   bandX: number;
   mid: number;
-  cuts: Array<{ id: string; x: number; image: BandMapImage }>;
+  cuts: Array<{ id: string; x: number; image: BandMapImage; selected: boolean }>;
   // 始まりの画像を押したときの手当て（始まりから再生する）。作成中など再生できない帯は null
   onPlayStart: (() => void) | null;
 };
@@ -111,6 +117,7 @@ export function BandMapLaneImages({
         y={top + imageTop}
         size={startImageSize}
         edge={edge}
+        selected={false}
         onPress={onPlayStart}
       />
       {cuts.map((cut) => {
@@ -123,6 +130,7 @@ export function BandMapLaneImages({
             y={at.y}
             size={cutImageSize}
             edge="cut"
+            selected={cut.selected}
             onPress={null}
           />
         );

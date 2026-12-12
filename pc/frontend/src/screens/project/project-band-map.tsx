@@ -112,6 +112,8 @@ export function ProjectBandMap({
           },
           // 切り出し点の画面の画像は派生が持つ。まだ無ければ用語を出す
           image: { src: imageOf(child.id, "cut"), text: child.term ?? "" },
+          // 再生の枠で開いている派生の切り出し元を、選んでいる切り出し点にする（作業役の案（人の確認待ち）、issue #307）
+          selected: child.id === playingId,
         };
       }),
       header: <LaneHeader row={row} playing={playing} watched={watched} />,

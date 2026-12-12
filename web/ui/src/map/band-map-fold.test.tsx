@@ -57,6 +57,7 @@ function foldedRoot(collapsed: boolean, onToggle: () => void = vi.fn<() => void>
         label: "「EOF」0:30 から再生する",
         fold: { collapsed, hiddenCount: 3, label, onToggle },
         image: { src: null, text: "EOF" },
+        selected: false,
       },
     ],
     menu: menu("root"),
@@ -81,6 +82,7 @@ function closedCut(term: string, atMs: number, time: string): BandMapLane["cuts"
       onToggle: vi.fn<() => void>(),
     },
     image: { src: null, text: term },
+    selected: false,
   };
 }
 
