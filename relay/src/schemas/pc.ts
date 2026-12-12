@@ -63,3 +63,14 @@ export const issueCodeIdSchema = z.object({ type: z.literal("issue_code"), id: z
 
 // 未知の type を記録するために、type だけを読む
 export const typedMessageSchema = z.object({ type: z.string() });
+
+// hub.ts が接続ごとに serializeAttachment に置く値（添え書き）の形。PC からの1通ではないが、読み戻すときに確かめる。
+// keyHash は pc.ts が受けた時に確かめた PC_KEY_SHA256。#67 の直しの前に受けた接続と、見出しの無い要求で受けた接続には無い。
+// acceptedAt は接続を受けた時刻（ミリ秒）。hello を待つ上限の直しの前に受けた接続には無い
+export const attachmentSchema = z.object({
+  hello: z.boolean(),
+  keyHash: z.string().optional(),
+  acceptedAt: z.number().optional(),
+});
+
+export type Attachment = z.infer<typeof attachmentSchema>;

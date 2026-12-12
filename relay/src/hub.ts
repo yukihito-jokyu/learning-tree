@@ -5,11 +5,17 @@ import { logEvent } from "./log";
 import { migrate } from "./migrations";
 import type { OpAnswer, OpInput } from "./op-waits";
 import { OpWaits } from "./op-waits";
-import type { IssueCode, PcMessage } from "./schemas/pc";
-import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import type { Attachment, IssueCode, PcMessage } from "./schemas/pc";
+import { attachmentSchema, helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PutMapRequest } from "./schemas/pc-publish";
-import { deviceSummaries, hasDeviceRoom, pairedDeviceId, pairInTransaction, revokeDevice } from "./store/pairing";
-import { deletePairingCode, findPairingCode, insertPairingCode, updatePairingCode } from "./store/pairing-codes";
+import {
+  deviceSummaries,
+  hasDeviceRoom,
+  issueCodeInTransaction,
+  pairedDeviceId,
+  pairInTransaction,
+  revokeDevice,
+} from "./store/pairing";
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
   deleteMapInTransaction,
@@ -33,20 +39,26 @@ const opTimeoutMs = 15_000;
 const closeReplaced = 1012;
 const closePolicyViolation = 1008;
 const closeMessageTooBig = 1009;
+// 受けた時の鍵が今の鍵と違う接続を閉じる番号。鍵が通らなくなった接続なので、方針に反するときの 1008（policy violation）にする。
+// PC は 1012 だけを replaced として60秒待つので、それ以外の番号で閉じれば1秒からつなぎ直し、古い鍵の 401 を受けて relay_next に移る
+const closeKeyChanged = 1008;
+// 古い鍵の接続を見直す間隔（30秒）。配備では休止した WebSocket が切れず、ping も Durable Object を起こさないので、alarm で見直す（#67）
+const keyCheckIntervalMs = 30_000;
+// 接続を受けてから hello を待つ上限（30秒）。hello を送らない接続が残ると alarm が鳴り続けるので、これを過ぎたら alarm で
+// 1008 で閉じる（PR #286 の見直し、#67）。PC の handshakeTimeout（10秒）より長くし、hello を送る PC は閉じない
+const helloTimeoutMs = 30_000;
+
+// pc.ts が確かめた PC の鍵のハッシュを Durable Object へ渡す内部の見出し。pc.ts が必ず上書きするので、PC が同じ名前で
+// 送ってきても信じてよい。Durable Object の env ではなく、これを添え書きに残すのは、配備の直後に Worker と Durable Object が
+// 違う版で動いても、古い鍵で通った接続を alarm で閉じるため（PR #286 の見直し）
+export const verifiedKeyHashHeader = "X-Relay-Verified-Key-Hash";
 
 // ping は Durable Object を起こさずに答える。文字列がぴったり同じときだけ答えるので、PC は空白なしで送る
 const pingText = '{"type":"ping"}';
 const pongText = '{"type":"pong"}';
 
-// つなぎ込みのコードの期限（作った時刻 + 10分）と、期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
+// つなぎ込みのコードの期限（作った時刻 + 10分）（設計書の表 relay_pairing_codes）
 const pairingCodeLifetimeMs = 600_000;
-const pairingCodeRetentionMs = 86_400_000;
-// コードは 000000〜999999 の6けた
-const pairingCodeSpace = 1_000_000;
-const pairingCodeDigits = 6;
-// 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
-const uint32Range = 0x1_00_00_00_00;
-const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
 
 // つなぐ要求（窓口が形を確かめ、スマホの鍵のハッシュを作ったもの）
 export type PairInput = { code: string; name: string; tokenHash: string };
@@ -58,12 +70,17 @@ export type { PublicMapSummaryRow, ViewerMap };
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
 export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
-// 接続ごとの値。休止で消えないように serializeAttachment に置く
-type Attachment = { hello: boolean };
-
+// 接続ごとの値（schemas/pc.ts の attachmentSchema）。休止で消えないように serializeAttachment に置く。
+// 形の合わない値は、hello も鍵も無い接続として扱う
 function attachmentOf(ws: WebSocket): Attachment {
-  const value: unknown = ws.deserializeAttachment();
-  return { hello: typeof value === "object" && value !== null && "hello" in value && value.hello === true };
+  const parsed = attachmentSchema.safeParse(ws.deserializeAttachment());
+  return parsed.success ? parsed.data : { hello: false };
+}
+
+// hello を受けず、受けてから hello を待つ上限を過ぎた接続か。
+// 受けた時刻の無い接続（直しの前に受けたもの）は、いつ受けたか分からず、残すと alarm が鳴り続けるので、過ぎたものとして扱う
+function helloExpired(attachment: Attachment, now: number): boolean {
+  return !attachment.hello && now - (attachment.acceptedAt ?? 0) >= helloTimeoutMs;
 }
 
 function parseJson(text: string): unknown {
@@ -82,17 +99,6 @@ function messageText(message: string | ArrayBuffer): string | undefined {
   return typeof message === "string" ? message : new TextDecoder().decode(message);
 }
 
-function randomPairingCode(): string {
-  const buffer = new Uint32Array(1);
-  for (;;) {
-    crypto.getRandomValues(buffer);
-    const [value] = buffer;
-    if (value !== undefined && value < pairingCodeAcceptBelow) {
-      return String(value % pairingCodeSpace).padStart(pairingCodeDigits, "0");
-    }
-  }
-}
-
 // PC の Durable Object（pc_id ごとに1つ）。PC との常時の接続を、休止できる WebSocket で保つ
 // （設計書「取り次ぎ役との常時の接続（PC）」）
 export class PcRelay extends DurableObject<Env> {
@@ -108,12 +114,51 @@ export class PcRelay extends DurableObject<Env> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(pingText, pongText));
   }
 
-  // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない
-  override fetch(): Response {
+  // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない。
+  // pc.ts が確かめた鍵のハッシュと受けた時刻を残し、alarm が無ければ30秒後に置く（鍵が変わった接続と、hello の無いまま
+  // 上限を過ぎた接続を alarm で閉じるため）
+  override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ hello: false } satisfies Attachment);
+    // 見出しが無ければ、どの鍵で通ったか分からないので、鍵の無い接続として alarm で閉じる側に倒す
+    const keyHash = request.headers.get(verifiedKeyHashHeader) ?? undefined;
+    server.serializeAttachment({ hello: false, keyHash, acceptedAt: Date.now() } satisfies Attachment);
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
+    }
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // 受けた時の鍵が今の鍵と違う接続と、鍵を残していない接続（#67 の直しの前に受けたもの）を閉じる。
+  // --rekey の配備の後も古い鍵の接続が切れなかったため（本物の Cloudflare で確かめた。#67）。
+  // hello の無いまま受けてから30秒を過ぎた接続も閉じる（hello を送らない接続が残ると alarm が鳴り続けるため）。
+  // 残った接続があれば、30秒後にもう一度見直す
+  override async alarm(): Promise<void> {
+    let kept = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = attachmentOf(ws);
+      if (attachment.keyHash !== this.env.PC_KEY_SHA256) {
+        this.closeByAlarm(ws, closeKeyChanged, "key changed", "key_changed");
+      } else if (helloExpired(attachment, Date.now())) {
+        this.closeByAlarm(ws, closePolicyViolation, "hello timeout", "hello_timeout");
+      } else {
+        kept += 1;
+      }
+    }
+    if (kept > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
+    }
+  }
+
+  // alarm で閉じる接続を閉じ、ログの type で理由（鍵が変わった・hello の無いまま上限を過ぎた）を分ける
+  private closeByAlarm(ws: WebSocket, code: number, reason: string, type: string): void {
+    this.opWaits.endSocket(ws);
+    try {
+      ws.close(code, reason);
+    } catch {
+      // もう閉じている
+    }
+    logEvent({ type, code: String(code) });
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
@@ -313,7 +358,7 @@ export class PcRelay extends DurableObject<Env> {
       this.reject(ws, "VERSION_MISMATCH");
       return;
     }
-    ws.serializeAttachment({ hello: true } satisfies Attachment);
+    ws.serializeAttachment({ ...attachmentOf(ws), hello: true } satisfies Attachment);
     // 新しい接続の hello が通ったら、前の接続を 1012（replaced）で閉じる
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws) {
@@ -339,23 +384,7 @@ export class PcRelay extends DurableObject<Env> {
       return;
     }
     const expiresAt = now + pairingCodeLifetimeMs;
-    const code = this.ctx.storage.transactionSync(() => {
-      deletePairingCode(sql, now - pairingCodeRetentionMs);
-      updatePairingCode(sql, pcId);
-      // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
-      let candidate = randomPairingCode();
-      while (findPairingCode(sql, candidate, pcId) !== undefined) {
-        candidate = randomPairingCode();
-      }
-      insertPairingCode(sql, {
-        code: candidate,
-        pc_id: pcId,
-        state: "active",
-        expires_at: expiresAt,
-        failed_attempts: 0,
-      });
-      return candidate;
-    });
+    const code = this.ctx.storage.transactionSync(() => issueCodeInTransaction(sql, pcId, expiresAt, now));
     ws.send(JSON.stringify({ type: "issue_code_result", id: message.id, code, expires_at: expiresAt }));
     logEvent({ type: "issue_code_result", id: message.id });
   }
