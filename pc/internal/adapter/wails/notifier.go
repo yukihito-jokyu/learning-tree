@@ -34,6 +34,7 @@ type emitter interface {
 //   - RelayConnectionUsecase のつながりの変化で RelayConnectionChanged（#73）
 //   - QueueWorker の取り出し・終わり・進み具合で QueueChanged と MapChanged、足りない道具で Notice（#31）
 //   - DeviceUsecase のスマホの記録で DevicePaired、記録できなかったときに Notice（#75）、スマホが自分を外したときに DeviceUnpaired（#261）
+//   - NotificationWorker の、24時間たって消した知らせと、記録を読み書きできなかったこと（画面へは送らずログにだけ残す。#83）
 type Notifier struct {
 	events emitter
 }
@@ -42,6 +43,7 @@ var (
 	_ usecase.Notifier                = (*Notifier)(nil)
 	_ usecase.RelayConnectionNotifier = (*Notifier)(nil)
 	_ usecase.DeviceNotifier          = (*Notifier)(nil)
+	_ usecase.NotificationNotifier    = (*Notifier)(nil)
 )
 
 // NewNotifier は Notifier を作る。
@@ -100,4 +102,15 @@ func (n *Notifier) Notice(ctx context.Context, message string, cause error) {
 	}
 
 	n.events.Emit(eventNotice, map[string]string{"message": message})
+}
+
+// NotificationExpired は、24時間たっても取り次ぎ役へ送れなかったスマホへの知らせを消したことを、ログにだけ残す（設計書の
+// 「完了と失敗をスマホに知らせる」の3。学習者には見せない）。
+func (*Notifier) NotificationExpired(ctx context.Context, id, requestID string) {
+	slog.WarnContext(ctx, "pending notification expired", "notification_id", id, "request_id", requestID)
+}
+
+// NotificationFailed は、スマホへの知らせの記録を読み書きできずに送るのをやめたことを、ログにだけ残す。次に送るときにまた試す。
+func (*Notifier) NotificationFailed(ctx context.Context, err error) {
+	slog.WarnContext(ctx, "send pending notifications failed", "error", err)
 }
