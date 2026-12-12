@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
+import { clearDeviceRejected } from "../../device-rejected";
 import { errorCode, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { usePairDeviceMutation } from "../../queries/device";
@@ -69,6 +70,8 @@ export function useDevicePairing() {
     }
     setCode("");
     setTried(false);
+    // つなげたら、断られた理由の帯を消す（人が決めた（2026-12-12、#318 の質問で答えた））
+    clearDeviceRejected();
     showToast({ message: "PCとつながりました" });
   };
 

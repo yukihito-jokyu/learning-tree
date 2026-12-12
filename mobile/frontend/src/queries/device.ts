@@ -5,7 +5,6 @@ import type {
   UpdateNotifyRequest,
 } from "../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 import { DeviceService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
-import { clearDeviceRejected } from "../device-rejected";
 
 export const deviceKeys = {
   all: ["device"] as const,
@@ -17,13 +16,11 @@ export function deviceQueryOptions() {
   return queryOptions({ queryKey: deviceKeys.detail(), queryFn: () => DeviceService.Get() });
 }
 
-// つなげたら、断られた理由の帯を消す（#318）
 export function usePairDeviceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: PairDeviceRequest) => DeviceService.Pair(request),
     onSuccess: async () => {
-      clearDeviceRejected();
       await queryClient.invalidateQueries({ queryKey: deviceKeys.all });
     },
   });

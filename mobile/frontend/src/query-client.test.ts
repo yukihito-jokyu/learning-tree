@@ -56,4 +56,26 @@ describe("createQueryClient", () => {
       expect(result.current).toBe(want);
     });
   });
+
+  it("つないである から つないでいない に読み直したら、断られたことを覚える（スイッチや起動のときの登録で断られた）", async () => {
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useDeviceRejected());
+    const getDevice = vi.fn().mockResolvedValueOnce({ paired: true }).mockResolvedValueOnce({ paired: false });
+    await queryClient.query({ queryKey: deviceKeys.detail(), queryFn: getDevice });
+    await queryClient.refetchQueries({ queryKey: deviceKeys.detail() });
+    await vi.waitFor(() => {
+      expect(result.current).toBe(true);
+    });
+  });
+
+  it("このスマホを外して問い合わせを空にした後は、つないでいないと読んでも覚えない", async () => {
+    const queryClient = createQueryClient();
+    const { result } = renderHook(() => useDeviceRejected());
+    const getDevice = vi.fn().mockResolvedValueOnce({ paired: true }).mockResolvedValueOnce({ paired: false });
+    await queryClient.query({ queryKey: deviceKeys.detail(), queryFn: getDevice });
+    await queryClient.resetQueries();
+    await queryClient.query({ queryKey: deviceKeys.detail(), queryFn: getDevice });
+    expect(queryClient.getQueryData(deviceKeys.detail())).toEqual({ paired: false });
+    expect(result.current).toBe(false);
+  });
 });
