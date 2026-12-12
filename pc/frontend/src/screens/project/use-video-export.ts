@@ -1,9 +1,12 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
+import { defaultExportFormats, defaultExportKey, toDefaultExport } from "../../default-export";
 import { errorCode, errorMessage } from "../../error-messages";
+import { appSettingListQueryOptions } from "../../queries/app-setting";
 import { useExportVideoMutation } from "../../queries/video";
 
 // 書き出す形式の選択肢（設計書の「書き出しを頼む」の formats）。並びと説明の文はデザインの BandMapD.dc.html の書き出すに合わせる
@@ -11,10 +14,6 @@ export const exportFormats = [
   { value: "mp4", label: "MP4", description: "声付きの動画" },
   { value: "pptx", label: "PowerPoint", description: "アニメーション付きのスライド" },
 ] as const;
-
-// 開いたときに選んでおく形式。設定の既定の書き出し（ui.md の「MP4だけ・MP4とPowerPoint」）はまだ無いので、
-// デザインの書き出すと同じく MP4 だけにする
-const initialFormats: readonly string[] = ["mp4"];
 
 const formatsCode = "REQUEST_INVALID_FORMATS";
 // 形式を1つも選んでいないときに、形式の下に出す文（デザインの BandMapD.dc.html の書き出す）
@@ -33,7 +32,13 @@ export type VideoExportOptions = {
 export function useVideoExport({ video, onClose }: VideoExportOptions) {
   const mutation = useExportVideoMutation();
   const navigate = useNavigate();
-  const [formats, setFormats] = useState<readonly string[]>(initialFormats);
+  const settings = useQuery(appSettingListQueryOptions());
+  // 選び直すまでは null にし、設定の既定の書き出し（ui.md の動画のメニュー）を選んでおく。
+  // 設定を読み込む前に開いても、読み込んだ後の既定になるよう、開いたときの値を state に写さない
+  const [picked, setPicked] = useState<readonly string[] | null>(null);
+  const formats =
+    picked ??
+    defaultExportFormats(toDefaultExport(settings.data?.find((setting) => setting.key === defaultExportKey)?.value));
   const [error, setError] = useState<unknown>(null);
   const firstFormat = useRef<HTMLInputElement | null>(null);
 
@@ -45,10 +50,10 @@ export function useVideoExport({ video, onClose }: VideoExportOptions) {
 
   const toggle = (format: string) => {
     setError(null);
-    setFormats((current) =>
-      current.includes(format)
-        ? current.filter((value) => value !== format)
-        : exportFormats.map((f) => f.value).filter((value) => value === format || current.includes(value)),
+    setPicked(
+      formats.includes(format)
+        ? formats.filter((value) => value !== format)
+        : exportFormats.map((f) => f.value).filter((value) => value === format || formats.includes(value)),
     );
   };
 

@@ -7,7 +7,7 @@ import type {
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
 // プロジェクトの画面（動画を作るモーダル・再生した範囲・題を変えるモーダル・削除の確かめ・元に戻す・書き出すモーダル・手直し・枝の開き閉じ）のフックのテストで使う、手書きの差し替え。
-// bindings の RequestService・VideoService・WatchedRangeService・CollapsedBranchService・showToast・
+// bindings の RequestService・VideoService・WatchedRangeService・CollapsedBranchService・AppSettingService・showToast・
 // useNavigate の代わりに置き、呼ばれた順と出した知らせと移った先を残す。テストのファイルが vi.mock でこれを読み込む
 
 // 中核へ送った依頼（一覧の読み直しは残さない）
@@ -203,7 +203,35 @@ export function holdBranch(): () => void {
   };
 }
 
+// 設定の一覧の答え（AppSettingService.List）。holdSettings で止めると、返した関数を呼ぶまで答えない
+let settingsItems: Array<{ key: string; value: string }> = [];
+let settingsGate: Promise<void> = Promise.resolve();
+let settingsRelease: (() => void) | null = null;
+
+export const fakeAppSettingService = {
+  List: async () => {
+    await settingsGate;
+    return { items: settingsItems };
+  },
+};
+
+export function answerSettings(items: Array<{ key: string; value: string }>) {
+  settingsItems = items;
+}
+
+export function holdSettings(): () => void {
+  settingsGate = new Promise<void>((resolve) => {
+    settingsRelease = resolve;
+  });
+  return () => {
+    settingsRelease?.();
+  };
+}
+
 export function resetFakes() {
+  settingsItems = [];
+  settingsGate = Promise.resolve();
+  settingsRelease = null;
   createdRequests.length = 0;
   shownToasts.length = 0;
   toastActions.length = 0;

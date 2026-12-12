@@ -1,11 +1,13 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { formatsRuleText, useVideoExport } from "./use-video-export";
 import {
   answerExport,
+  answerSettings,
   appError,
   exportedVideos,
+  holdSettings,
   navigations,
   queryWrapper,
   resetFakes,
@@ -15,6 +17,7 @@ import {
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails", async () => ({
   VideoService: (await import("./video-fakes")).fakeVideoService,
+  AppSettingService: (await import("./video-fakes")).fakeAppSettingService,
 }));
 vi.mock("@learning-tree/ui/components/toast", async () => ({
   showToast: (await import("./video-fakes")).fakeShowToast,
@@ -200,5 +203,62 @@ describe("useVideoExport", () => {
     expect(focusedLabel() ?? document.activeElement?.textContent).toBe(wantFocus);
     expect(shownToasts).toEqual([]);
     expect(closed).toEqual([]);
+  });
+});
+
+describe("useVideoExport の初めの形式", () => {
+  const defaults: Array<{ name: string; settings: Array<{ key: string; value: string }>; want: string[] }> = [
+    { name: "既定の書き出しを保存していなければ MP4 だけを選んでおく", settings: [], want: ["mp4"] },
+    {
+      name: "既定の書き出しが MP4 だけなら MP4 だけを選んでおく",
+      settings: [{ key: "default_export", value: "mp4" }],
+      want: ["mp4"],
+    },
+    {
+      name: "既定の書き出しが MP4 と PowerPoint なら両方を選んでおく",
+      settings: [{ key: "default_export", value: "mp4,pptx" }],
+      want: ["mp4", "pptx"],
+    },
+  ];
+
+  for (const tt of defaults) {
+    it(tt.name, async () => {
+      answerSettings(tt.settings);
+      const { get } = renderExport();
+      await waitFor(() => {
+        expect(get().formats).toEqual(tt.want);
+      });
+    });
+  }
+
+  it("設定を読み込む前に開いても、読み込んだ後は既定の書き出しを選んでおく", async () => {
+    answerSettings([{ key: "default_export", value: "mp4,pptx" }]);
+    const release = holdSettings();
+    const { get } = renderExport();
+    expect(get().formats).toEqual(["mp4"]);
+
+    release();
+
+    await waitFor(() => {
+      expect(get().formats).toEqual(["mp4", "pptx"]);
+    });
+  });
+
+  it("選び直した後に設定を読み込んでも、選び直した形式のままにする", async () => {
+    answerSettings([{ key: "default_export", value: "mp4,pptx" }]);
+    const release = holdSettings();
+    const { get, toggle } = renderExport();
+    toggle("mp4");
+    expect(get().formats).toEqual([]);
+
+    // 設定の答えを返し、読み込みが済むまで待つ
+    await act(async () => {
+      release();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+
+    expect(get().formats).toEqual([]);
   });
 });
