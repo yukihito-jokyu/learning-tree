@@ -121,7 +121,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 ### 1.7 スマホの操作の振り分け
 
 - `op` の名前（1.1）から、目的語の単数形を集約名にし、その集約の usecase とサービスに入れる（`list_projects` → `project`、`create_request` → `request`）
-- 目的語から集約が決まらない `op`（`ping`・`unpair_self` など）は、聞く
+- 目的語から集約が決まらない `op`（`unpair_self` など）は、聞く
 
 ---
 

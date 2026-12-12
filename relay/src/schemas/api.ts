@@ -38,7 +38,6 @@ export const opNames = [
   "get_image",
   "save_fix",
   "unpair_self",
-  "ping",
 ] as const;
 
 // client_request_id が要る作成の op（同じ節の client_request_id の制約）
