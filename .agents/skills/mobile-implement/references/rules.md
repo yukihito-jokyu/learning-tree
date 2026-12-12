@@ -234,14 +234,14 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 
 #83 で作ったこと（作業役の案（人の確認待ち、#83））：
 
-- 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、アプリが裏・閉じているときは Android が出す。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation_high`（#297 で `creation` から替えた）にして、取り次ぎ役が `channel_id` を送らなくてもチャンネル `creation_high` に出す
-- 開いている間は `PushService.onMessageReceived` が呼ばれる。同じ題・本文の知らせをチャンネル `creation_high` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
-- 知らせを押すと、`data` のキー（`request_id`・`kind`）が `MainActivity` の intent の extras で来る。`PushSetup.openedRequestId` が UUID の形だけを受け（`MainActivity` は exported なので、ほかのアプリも extras を付けて開ける）、1回読んだら消す。保存した状態からの作り直しと、最近のアプリからの起動では読まない
-- 開くのは画面の住所で、`PushSetup.queueFragment` が `kind` で決める。失敗は `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）、完了は `/queue`。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（裏のときに Android が出した知らせは `onMessageReceived` を通らないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
+- 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、#317 からはアプリが裏・閉じているときもアプリが出す（下の #317）。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation_high`（#297 で `creation` から替えた）にして、取り次ぎ役が `channel_id` を送らなくても、FCM の部品が出す知らせ（#317 の前の版）をチャンネル `creation_high` に出す
+- `PushService.onMessageReceived` が呼ばれる（#317 からは裏・閉じているときも）。同じ題・本文の知らせをチャンネル `creation_high` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
+- 知らせを押すと、`data` のキー（`request_id`・`kind`）が `MainActivity` の intent の extras で来る。`PushSetup.openedFragment` が UUID の形だけを受け（`MainActivity` は exported なので、ほかのアプリも extras を付けて開ける）、1回読んだら消す。保存した状態からの作り直しと、最近のアプリからの起動では読まない
+- 開くのは画面の住所で、`PushSetup.openedFragment` が `kind` で決める。失敗は `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）、完了は `/queue`。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（画面が無い間に届いた知らせは画面に渡っていないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
 - 押した後の行き先：失敗の知らせはキューでその依頼の枠を開き、完了の知らせはキューの画面を開く（完了した依頼はキューに出さないので、枠は開かない）。人が決めた（2026-12-12、#83 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369 ）
 - 押したことを画面へ渡す名前は足していない。住所で渡すので、画面の受け手が出来る前の知らせが失われない
 - 冷えた起動で依頼の枠から始まったときは、画面が起動の1回だけ、枠の下にキューの一覧（`/queue`）を積む（`screens/queue/queue-history.ts`）。Android の戻るで枠が閉じて一覧に戻り、もう1回でアプリが閉じる。WebView は、ページが人の操作なしに積んだ項目を `canGoBack` で数えないので、`onBackPressed` は `canGoBack` が偽でも前の項目があれば `history.back()` を画面で動かす（#298。作業役の案（人の確認待ち、#298））
-- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedRequestId(…), kind)`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onBackPressed` の `history.back()` の枝、`onResume` の `PushSetup.deliverState`、`addJavascriptInterface` の `PushSettingsBridge`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
+- `MainActivity` は Wails が作るファイルなので、Wails を上げたら、`onCreate` の `loadApplication(PushSetup.openedFragment(…))`・`PushSetup.start`、`onPageFinished` の `pageLoaded = true`、`onNewIntent`、`onBackPressed` の `history.back()` の枝、`onResume` の `PushSetup.deliverState`、`addJavascriptInterface` の `PushSettingsBridge`、`onDestroy` の `PushSetup.stop` が残っているかを確かめる
 
 #293 で作ったこと（スイッチの値の置き場所・オフの送り方・状態の決め方・設定を開くボタンは人が決めた（2026-12-12、#293 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/293#issuecomment-7649841986 ）。ほかは作業役の案（人の確認待ち、#293））：
 
@@ -257,7 +257,15 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 - 知らせのチャンネルは `creation_high`（`IMPORTANCE_HIGH`。画面の上に出る）。Android はアプリからチャンネルの重要度を上げさせず、消した ID を作り直すと前の設定のまま戻るので、前の `creation`（`IMPORTANCE_DEFAULT`）は ID を替えて消した。チャンネルの重要度を変えるときも、同じように新しい ID にする
 - `PushSetup.createChannel` は、`creation` があれば消し、`creation_high` を `IMPORTANCE_HIGH` で作る。`creation` を切っていたら、続けて同じ ID を `IMPORTANCE_NONE` で作って下げる。初めから `IMPORTANCE_NONE` で作ると、Android はそれを元の重要度として覚え、設定で入れ直したときに `IMPORTANCE_LOW` になる
 - `PushService.onCreate` でもチャンネルを作る。上書きで入れた後、アプリを開く前に届いた知らせも `creation_high` に出る（無いと Android の「その他」のチャンネルに出る）
-- Android 7.x（チャンネルが無い）向けに、`PushService.show` は `setPriority(PRIORITY_HIGH)` と `setDefaults(DEFAULT_ALL)` を付ける。裏・止めている間の知らせは Android が出すので、7.x では画面の上に出ない
+- Android 7.x（チャンネルが無い）向けに、`PushService.show` は `setPriority(PRIORITY_HIGH)` と `setDefaults(DEFAULT_ALL)` を付ける。裏・止めている間の知らせは Android が出すので、7.x では画面の上に出ない（#317 からはアプリが出すので、7.x でも出る見込み。7.x の端末では確かめていない）
+
+
+#317 で作ったこと（束を押したらキューの一覧を開くことは issue のやりたいこと。ほかは作業役の案（人の確認待ち、#317））：
+
+- 知らせが2件以上たまると、Android はグループの無い知らせを自分で束（`ranker_group`）にまとめ、その束を押すとアプリを行き先なしで起動する（extras の無い `MAIN`・`LAUNCHER`）。アプリが出す知らせはすべて `PushSetup.GROUP_CREATION`（`creation`）のグループに入れ、`PushService.summary` の要約（タグ `creation_summary`、ID 0）を一緒に出し直す。Android は、グループが1件のときは要約を見せず、最後の1件が消えると要約も消す
+- FCM の部品は、アプリが裏・閉じているときの知らせ（notification message）を自分で出し、グループを付けられない（FCM の `AndroidNotification` にもグループの項目は無い）。`PushService.handleIntent` が、知らせの印（`gcm.n.e`。古い版は `gcm.notification.e`）を外して data の1通として `onMessageReceived` に渡し、アプリが出す。題と本文は data のキー `notification_title`・`notification_body` に移す（`gcm.` で始まるキーは `RemoteMessage.getData` に入らない）。重なりの検査と Google Play 開発者サービスへの受け取りの返事は部品の `handleIntent` が行う。印のキーは firebase-messaging 26.0.2 の `NotificationParams.isNotification` で確かめたもので、公開の API ではない。Firebase を上げたら、裏・止めている間に2件ためて束を押し、キューが開くことを確かめる
+- 要約の intent は action `PushSetup.ACTION_OPEN_QUEUE`（`tokyo.yukihi.learningtree.OPEN_QUEUE`）を持ち、`openedFragment` は `#/queue` を返す（完了と失敗が混ざっていても一覧）。PendingIntent は extras で区別されないので、action で1件ごとの intent と分ける。1件ごとと同じく、1回読んだら消し、保存した状態からの作り直しと最近のアプリからの起動では読まない。開いている間に押したときも `push_received` を渡す
+- 要約は `setAutoCancel(true)` で、押すと束の知らせは全部消える。`setGroupAlertBehavior(GROUP_ALERT_CHILDREN)` で、要約を出し直しても音と画面の上の表示は新しい1件だけが出す。要約の題は `push_summary_title`（「作成の結果」）
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 
