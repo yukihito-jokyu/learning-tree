@@ -22,6 +22,7 @@ type VideoOutput struct {
 	DurationMs     int64
 	Depth          int64
 	YouTubeVideoID string
+	Reflect        string
 	Failed         bool
 }
 

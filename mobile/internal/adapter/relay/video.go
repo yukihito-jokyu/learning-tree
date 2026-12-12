@@ -15,6 +15,8 @@ type listVideosRequest struct {
 
 // listVideosResponse は list_videos の result（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 // 元の動画では parent_video_id・cut_time_ms・term が null、YouTube に上がっていなければ youtube_video_id が null。
+// reflect は次の反映で載る動画の理由（fixed か new。ほかは null。この2つに反映の文を出すことは人が決めた（2026-12-12、
+// #306 の質問で答えた）。名前は作業役の案（人の確認待ち、#306））。項目の無い前の版の PC からは空で読む。
 type listVideosResponse struct {
 	Items      []videoItem `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
@@ -31,6 +33,7 @@ type videoItem struct {
 	DurationMs     int64   `json:"duration_ms"`
 	Depth          int64   `json:"depth"`
 	YouTubeVideoID *string `json:"youtube_video_id"`
+	Reflect        *string `json:"reflect"`
 	Failed         bool    `json:"failed"`
 }
 
@@ -62,6 +65,7 @@ func (c *Client) ListVideos(
 			DurationMs:     item.DurationMs,
 			Depth:          item.Depth,
 			YouTubeVideoID: stringOf(item.YouTubeVideoID),
+			Reflect:        stringOf(item.Reflect),
 			Failed:         item.Failed,
 		})
 	}

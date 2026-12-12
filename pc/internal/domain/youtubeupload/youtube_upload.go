@@ -192,6 +192,12 @@ func (u *YouTubeUpload) Embeddable(v *video.Video) bool {
 		u.contentRevision == v.ContentRevision()
 }
 
+// Behind は、この行が動画 v の行で、上げた内容の版が動画の今の内容の版より古い（上げた後に手直しした）かを返す（#306）。
+// 公開中のプロジェクトで次の反映で載る動画を、手直しした動画と、まだ上げていない動画に分けるのに使う。
+func (u *YouTubeUpload) Behind(v *video.Video) bool {
+	return u.videoID == v.ID() && u.contentRevision < v.ContentRevision()
+}
+
 func (id ID) String() string { return string(id) }
 
 func isIDChar(c rune) bool {

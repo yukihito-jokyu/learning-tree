@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -90,7 +92,10 @@ type VideoOutput struct {
 	ContentRevision int64
 	// YouTubeVideoID は、今の内容の版が YouTube に限定公開で上がっている完了の動画の YouTube の動画の ID で、無ければ空。
 	// 一覧（op=map）でだけ入れ、画面はあれば YouTube の埋め込みで再生する（設計書の「動画を再生し再生した範囲を記録する」の1）。
+	// Reflect は、公開中か反映中のプロジェクトで、今の内容の版を埋め込めず次の反映で載る完了の動画の理由（ReflectFixed か
+	// ReflectNew）で、それ以外は空。一覧でだけ入れる。
 	YouTubeVideoID string
+	Reflect        string
 }
 
 // VideoListOutput は、プロジェクトの動画の一覧。
@@ -171,6 +176,8 @@ type VideoRecords struct {
 	Settings AppSettingRepository
 
 	YouTubeUploads YouTubeUploadRepository
+	// Publications は、一覧で次の反映で載る動画に印を付けるのに、公開の状態と範囲を読む（#306）。
+	Publications PublicationRepository
 }
 
 // VideoClients は、VideoUsecase が呼ぶ外とのつなぎ。Folders は削除で取り消した作成の依頼の作りかけのフォルダを消すのに、
@@ -212,6 +219,8 @@ type VideoUsecase struct {
 	now        func() time.Time
 	// fixing は、手直しの保存を1本ずつにする（ファイルを読んで書き戻す間に、別の保存が同じファイルを書かないように）。
 	fixing sync.Mutex
+	// publications は、一覧で次の反映で載る動画に印を付けるのに、公開の状態と範囲を読む。
+	publications PublicationRepository
 }
 
 // NewVideoUsecase は VideoUsecase を作る。
@@ -237,6 +246,8 @@ func NewVideoUsecase(records VideoRecords, tx TxManager, notifier Notifier, clie
 		files:      clients.Files,
 		agents:     clients.Agents,
 		now:        time.Now,
+
+		publications: records.Publications,
 	}
 }
 
@@ -479,7 +490,7 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		return nil, fmt.Errorf("list collapsed branches: %w", err)
 	}
 
-	embeds, err := uc.embeddable(ctx, projectID, videos)
+	youTube, err := uc.youTubeStates(ctx, projectID, videos)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +517,8 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 		item.Watched = watched[v.ID()]
 		item.Failed = v.State() == video.StateMaking && failed[v.ID()]
 		item.Collapsed = collapsed[v.ID()]
-		item.YouTubeVideoID = embeds[v.ID()]
+		item.YouTubeVideoID = youTube[v.ID()].videoID
+		item.Reflect = youTube[v.ID()].reflect
 		out.Items = append(out.Items, item)
 	}
 
@@ -515,11 +527,62 @@ func (uc *VideoUsecase) List(ctx context.Context, in ListVideoInput) (*VideoList
 	return out, nil
 }
 
-// embeddable は、videos のうち YouTube の埋め込みで再生する完了の動画ごとの YouTube の動画の ID を返す。今の行が限定公開で、
-// 上げた内容の版が動画の今の内容の版と等しいものだけを入れる（設計書の「動画を再生し再生した範囲を記録する」の1）。
-func (uc *VideoUsecase) embeddable(
+// youTubeState は、完了の動画1本の YouTube での状態。videoID は今の内容の版を埋め込める YouTube の動画の ID で、無ければ空。
+// reflect は、公開中か反映中のプロジェクトで、今の内容の版を埋め込めず次の反映で載る動画の理由で、それ以外は空。
+type youTubeState struct {
+	videoID string
+	reflect string
+}
+
+// reflectTargets は、プロジェクトが公開中か反映中なら、次の「反映する」で載せる動画（範囲に入る完了の動画）の集まりを返す。
+// 公開していない・公開をやめている間とやめた後は空にする（非公開にする依頼が済むまで限定公開の行が残っても、反映では見られない）。
+func (uc *VideoUsecase) reflectTargets(
 	ctx context.Context, projectID project.ID, videos []*video.Video,
-) (map[video.ID]string, error) {
+) (map[video.ID]bool, error) {
+	targets := map[video.ID]bool{}
+
+	pub, err := uc.publications.FindByProject(ctx, projectID)
+	if errors.Is(err, publication.ErrNotFound) {
+		return targets, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("find publication: %w", err)
+	}
+
+	if !pub.HasPublicMap() {
+		return targets, nil
+	}
+
+	for _, v := range pub.Targets(videos) {
+		targets[v.ID()] = true
+	}
+
+	return targets, nil
+}
+
+// 次の反映で載る動画の理由（VideoOutput.Reflect）。ReflectFixed は前の内容の版を上げた後に手直しした動画、ReflectNew はまだ
+// 上げていない動画（最後の反映の後にできた動画）。
+const (
+	ReflectFixed = "fixed"
+	ReflectNew   = "new"
+)
+
+// reflectReason は、次の反映で載る動画 v の理由を、上げた今の行 u（無ければ nil）から決める。
+func reflectReason(u *youtubeupload.YouTubeUpload, v *video.Video) string {
+	if u != nil && u.Behind(v) {
+		return ReflectFixed
+	}
+
+	return ReflectNew
+}
+
+// youTubeStates は、videos のうち完了の動画ごとの、YouTube での状態を返す。埋め込むのは今の行が限定公開で、上げた内容の版が
+// 動画の今の内容の版と等しいものだけ（設計書の「動画を再生し再生した範囲を記録する」の1）。埋め込めずに次の反映で載る動画
+// （公開中に手直しした動画と、最後の反映の後にできた動画）に理由を付ける（人が決めた（2026-12-12、#306 の質問で答えた））。
+func (uc *VideoUsecase) youTubeStates(
+	ctx context.Context, projectID project.ID, videos []*video.Video,
+) (map[video.ID]youTubeState, error) {
 	uploads, err := uc.uploads.ListCurrentByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list youtube uploads: %w", err)
@@ -530,13 +593,28 @@ func (uc *VideoUsecase) embeddable(
 		current[u.VideoID()] = u
 	}
 
-	out := make(map[video.ID]string, len(uploads))
+	targets, err := uc.reflectTargets(ctx, projectID, videos)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[video.ID]youTubeState, len(videos))
 
 	for _, v := range videos {
-		u, ok := current[v.ID()]
-		if ok && v.State() == video.StateReady && u.Embeddable(v) {
-			out[v.ID()] = u.ID().String()
+		if v.State() != video.StateReady {
+			continue
 		}
+
+		var st youTubeState
+		if u, ok := current[v.ID()]; ok && u.Embeddable(v) {
+			st.videoID = u.ID().String()
+		}
+
+		if st.videoID == "" && targets[v.ID()] {
+			st.reflect = reflectReason(current[v.ID()], v)
+		}
+
+		out[v.ID()] = st
 	}
 
 	return out, nil

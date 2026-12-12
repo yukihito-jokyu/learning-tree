@@ -79,7 +79,8 @@ type ListVideoRequest struct {
 }
 
 // VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
-// YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
+// YouTube に上がっていなければ youtubeVideoId が null。reflect は次の反映で載る動画の理由（fixed か new）で、ほかは null。
+// depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
 type VideoResponse struct {
 	ID             string  `json:"id"`
 	Title          string  `json:"title"`
@@ -90,6 +91,7 @@ type VideoResponse struct {
 	DurationMs     int64   `json:"durationMs"`
 	Depth          int64   `json:"depth"`
 	YouTubeVideoID *string `json:"youTubeVideoId"`
+	Reflect        *string `json:"reflect"`
 	Failed         bool    `json:"failed"`
 }
 
@@ -118,6 +120,10 @@ func newVideoListResponse(out *usecase.VideoListOutput) VideoListResponse {
 
 		if v.YouTubeVideoID != "" {
 			item.YouTubeVideoID = &v.YouTubeVideoID
+		}
+
+		if v.Reflect != "" {
+			item.Reflect = &v.Reflect
 		}
 
 		res.Items = append(res.Items, item)

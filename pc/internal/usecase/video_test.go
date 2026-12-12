@@ -9,6 +9,7 @@ import (
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/collapsedbranch"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/video"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/watchedrange"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/youtubeupload"
@@ -156,42 +157,90 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 	making := videoFixture(p.ID(), "第2回", video.StateMaking, 0)
 
 	tests := []struct {
-		name    string
-		uploads []*youtubeupload.YouTubeUpload
-		wantID  map[string]string
+		name        string
+		uploads     []*youtubeupload.YouTubeUpload
+		published   publication.State // 空ならプロジェクトに公開の記録が無い
+		roots       []video.ID        // 空なら範囲は全ての動画
+		wantID      map[string]string
+		wantReflect map[string]string
 	}{
 		{
 			name: "今の内容の版が限定公開で上がっていれば YouTube の動画の ID を入れる",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "yt-1", making.ID().String(): ""},
+			wantID:      map[string]string{ready.ID().String(): "yt-1", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
 		},
 		{
-			name: "上げた版が今の内容の版より古ければ入れない（HTML で再生する）",
+			name: "公開中で、上げた版が今の内容の版より古ければ ID を入れず（HTML で再生する）、反映で載る印を付ける",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			published:   publication.StatePublished,
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): ReflectFixed, making.ID().String(): ""},
+		},
+		{
+			name: "反映中でも、反映で載る印を付ける",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			published:   publication.StateUpdating,
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): ReflectFixed, making.ID().String(): ""},
+		},
+		{
+			name:        "公開中で、範囲に入る完了の動画をまだ上げていなければ（最後の反映の後にできた）new を付ける",
+			published:   publication.StatePublished,
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): ReflectNew, making.ID().String(): ""},
+		},
+		{
+			name:        "公開中でも、範囲の外の動画には付けない",
+			published:   publication.StatePublished,
+			roots:       []video.ID{making.ID()},
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+		{
+			name: "公開をやめている間は、非公開にする依頼が済む前で限定公開の行が残っていても印を付けない",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			published:   publication.StateStopping,
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+		},
+		{
+			name: "公開の記録が無ければ、限定公開の行が残っていても印を付けない",
+			uploads: []*youtubeupload.YouTubeUpload{
+				youtubeUploadFixture("yt-1", ready, 1, youtubeupload.PrivacyUnlisted),
+			},
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
 		},
 		{
 			name: "非公開にした動画は入れない",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-1", ready, 2, youtubeupload.PrivacyPrivate),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
 		},
 		{
 			name: "作成中の動画は、前に上げた行があっても入れない",
 			uploads: []*youtubeupload.YouTubeUpload{
 				youtubeUploadFixture("yt-2", making, 0, youtubeupload.PrivacyUnlisted),
 			},
-			wantID: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
 		},
 		{
-			name:    "上げていなければ入れない",
-			uploads: nil,
-			wantID:  map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			name:        "上げていなければ入れない",
+			uploads:     nil,
+			wantID:      map[string]string{ready.ID().String(): "", making.ID().String(): ""},
+			wantReflect: map[string]string{ready.ID().String(): "", making.ID().String(): ""},
 		},
 	}
 
@@ -203,6 +252,7 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 				Videos:         &fakeVideoRepository{videos: []*video.Video{ready, making}},
 				Projects:       &fakeProjectRepository{projects: []*project.Project{p}},
 				YouTubeUploads: &fakeYouTubeUploadRepository{uploads: tt.uploads},
+				Publications:   publicationsIn(p.ID(), tt.published, tt.roots...),
 			})
 
 			got, err := uc.List(t.Context(), ListVideoInput{ProjectID: p.ID().String()})
@@ -211,12 +261,19 @@ func TestVideoUsecase_List_youTube(t *testing.T) {
 			}
 
 			gotID := map[string]string{}
+			gotReflect := map[string]string{}
+
 			for _, item := range got.Items {
 				gotID[item.ID] = item.YouTubeVideoID
+				gotReflect[item.ID] = item.Reflect
 			}
 
 			if !reflect.DeepEqual(gotID, tt.wantID) {
 				t.Errorf("List() YouTubeVideoID = %v, want %v", gotID, tt.wantID)
+			}
+
+			if !reflect.DeepEqual(gotReflect, tt.wantReflect) {
+				t.Errorf("List() Reflect = %v, want %v", gotReflect, tt.wantReflect)
 			}
 		})
 	}
@@ -436,6 +493,10 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 		records.YouTubeUploads = &fakeYouTubeUploadRepository{}
 	}
 
+	if records.Publications == nil {
+		records.Publications = &fakePublicationRepository{}
+	}
+
 	return NewVideoUsecase(
 		records, fakeTxManager{}, &fakeNotifier{}, VideoClients{
 			Folders:    &fakeFolderClient{},
@@ -444,6 +505,23 @@ func newVideoUsecaseFixture(records VideoRecords) *VideoUsecase {
 			ImageWaker: &fakeImageWaker{},
 		},
 	)
+}
+
+// publicationsIn は、プロジェクトの公開の記録を state で1つ持つ fake を返す。state が空なら記録を持たない。
+// roots が空なら範囲は全ての動画、あれば選んだ元の動画 roots とその子孫にする。
+func publicationsIn(projectID project.ID, state publication.State, roots ...video.ID) *fakePublicationRepository {
+	if state == "" {
+		return &fakePublicationRepository{}
+	}
+
+	scope := publication.ScopeAll
+	if len(roots) > 0 {
+		scope = publication.ScopeSelected
+	}
+
+	return &fakePublicationRepository{pubs: []*publication.Publication{
+		publication.Reconstruct(publication.Record{ProjectID: projectID, State: state, Scope: scope, Roots: roots}),
+	}}
 }
 
 // videoFixture は、動画の usecase のテストで使うプロジェクトと動画を作る。

@@ -244,7 +244,8 @@ export interface VideoListResponse {
 
 /**
  * VideoResponse は、画面に返す動画の一覧の1件。元の動画では parentVideoId・cutTimeMs・term が null、
- * YouTube に上がっていなければ youtubeVideoId が null。depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
+ * YouTube に上がっていなければ youtubeVideoId が null。reflect は次の反映で載る動画の理由（fixed か new）で、ほかは null。
+ * depth は元の動画を0とした深さ。failed は作成の依頼が失敗した作成中の動画。
  */
 export interface VideoResponse {
     "id": string;
@@ -256,5 +257,6 @@ export interface VideoResponse {
     "durationMs": number;
     "depth": number;
     "youTubeVideoId": string | null;
+    "reflect": string | null;
     "failed": boolean;
 }

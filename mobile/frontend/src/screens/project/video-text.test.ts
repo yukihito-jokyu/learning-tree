@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectMeta, videoBadge, videoMeta } from "./video-text";
+import { projectMeta, unavailableText, videoBadge, videoMeta } from "./video-text";
 
 describe("videoMeta（動画の一覧の行の補足）", () => {
   const cases: Array<{
@@ -68,4 +68,59 @@ describe("projectMeta（プロジェクトの行の補足）", () => {
       expect(projectMeta({ videoCount: tt.videoCount })).toBe(tt.want);
     });
   }
+});
+
+describe("unavailableText（YouTube で見られない動画の帯の文）", () => {
+  const cases: Array<{
+    name: string;
+    video: { state: string; failed: boolean; reflect: string | null };
+    want: { title: string; description: string };
+  }> = [
+    {
+      name: "公開中に手直しした動画は、手直しした内容は反映すると見られると示す",
+      video: { state: "ready", failed: false, reflect: "fixed" },
+      want: {
+        title: "PCで反映すると見られます",
+        description: "手直しした内容は、PCでこのプロジェクトを反映すると、ここで再生できます。",
+      },
+    },
+    {
+      name: "公開中で最後の反映の後にできた動画は、反映すると見られると示す",
+      video: { state: "ready", failed: false, reflect: "new" },
+      want: {
+        title: "PCで反映すると見られます",
+        description: "PCでこのプロジェクトを反映すると、ここで再生できます。",
+      },
+    },
+    {
+      name: "YouTube に上がっていない完了の動画は、公開すると見られると示す",
+      video: { state: "ready", failed: false, reflect: null },
+      want: {
+        title: "PCで公開すると見られます",
+        description: "PCでこのプロジェクトを公開すると、ここで再生できます。",
+      },
+    },
+    {
+      name: "知らない理由は、公開すると見られると示す",
+      video: { state: "ready", failed: false, reflect: "later" },
+      want: {
+        title: "PCで公開すると見られます",
+        description: "PCでこのプロジェクトを公開すると、ここで再生できます。",
+      },
+    },
+    {
+      name: "作成中の動画は作成中と示す",
+      video: { state: "making", failed: false, reflect: null },
+      want: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },
+    },
+    {
+      name: "作成に失敗した動画は作成できなかったと示す",
+      video: { state: "making", failed: true, reflect: null },
+      want: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
+    },
+  ];
+
+  it.each(cases)("$name", ({ video, want }) => {
+    expect(unavailableText(video)).toEqual(want);
+  });
 });

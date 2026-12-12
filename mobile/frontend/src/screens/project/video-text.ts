@@ -16,6 +16,35 @@ export function videoBadge(video: { state: string; failed: boolean }): VideoBadg
   return video.failed ? "failed" : "making";
 }
 
+type Unavailable = { title: string; description: string };
+
+// YouTube で見られないときの帯の文。失敗の文は人が決めた（2026-12-09、PR #260 の質問で答えた）。
+// 次の反映で載る動画（reflect が fixed か new）の題と、手直しした動画（fixed）の説明は人が決めた（2026-12-12、#306 の質問で答えた）。
+// 最後の反映の後にできた動画（new）の説明は作業役の案（人の確認待ち、#306）
+const unavailableTexts = {
+  failed: { title: "作成できませんでした", description: "PCの作成キューで、もう一度試すか取り消してください。" },
+  making: { title: "作成中です", description: "できあがってPCで公開すると、ここで見られます。" },
+  fixed: {
+    title: "PCで反映すると見られます",
+    description: "手直しした内容は、PCでこのプロジェクトを反映すると、ここで再生できます。",
+  },
+  new: { title: "PCで反映すると見られます", description: "PCでこのプロジェクトを反映すると、ここで再生できます。" },
+  none: { title: "PCで公開すると見られます", description: "PCでこのプロジェクトを公開すると、ここで再生できます。" },
+} as const satisfies Record<string, Unavailable>;
+
+// 埋め込めない動画（youTubeVideoId が null）の帯の文を選ぶ（ui.md の「スマホアプリ プロジェクトと動画」の表示状態）。
+// reflect は PC が送る次の反映で載る理由で、知らない値は null と同じに扱う
+export function unavailableText(video: { state: string; failed: boolean; reflect: string | null }): Unavailable {
+  const badge = videoBadge(video);
+  if (badge !== null) {
+    return unavailableTexts[badge];
+  }
+  if (video.reflect === "fixed" || video.reflect === "new") {
+    return unavailableTexts[video.reflect];
+  }
+  return unavailableTexts.none;
+}
+
 // プロジェクトの行の補足（デザインの「動画 N本」。人が決めた（2026-12-09、PR #260 の質問で答えた））
 export function projectMeta(project: { videoCount: number }): string {
   return `動画 ${project.videoCount}本`;

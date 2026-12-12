@@ -97,7 +97,8 @@ type ListVideosResult struct {
 }
 
 // VideoSummary は動画の一覧の1件。元の動画では ParentVideoID・Term が空で CutTimeMs が0、YouTube に上がっていなければ
-// YouTubeVideoID が空。Depth は元の動画を0とした深さ。
+// YouTubeVideoID が空。Reflect は次の反映で載る動画の理由（fixed は公開中に手直しした、new は最後の反映の後にできた）で、ほかは空。
+// Depth は元の動画を0とした深さ。
 type VideoSummary struct {
 	ID             string
 	Title          string
@@ -108,6 +109,7 @@ type VideoSummary struct {
 	DurationMs     int64
 	Depth          int64
 	YouTubeVideoID string
+	Reflect        string
 	Failed         bool
 }
 

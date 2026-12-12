@@ -607,6 +607,8 @@ func prepare(
 			Settings: settingRepo,
 
 			YouTubeUploads: youtubeUploadRepo,
+			// 一覧で、公開中か反映中のプロジェクトの、次の反映で載る動画に印を付ける
+			Publications: publicationRepo,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
