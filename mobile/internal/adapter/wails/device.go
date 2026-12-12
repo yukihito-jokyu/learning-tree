@@ -11,6 +11,8 @@ type deviceUsecase interface {
 	Get(ctx context.Context) (*usecase.DeviceOutput, error)
 	Pair(ctx context.Context, in usecase.PairDeviceInput) (*usecase.DeviceOutput, error)
 	Unpair(ctx context.Context) (*usecase.UnpairDeviceOutput, error)
+	GetNotify(ctx context.Context) (*usecase.DeviceNotifyOutput, error)
+	UpdateNotify(ctx context.Context, in usecase.UpdateNotifyDeviceInput) (*usecase.DeviceNotifyOutput, error)
 }
 
 // DeviceService は、画面から呼ぶこのスマホのつなぎ込みの操作（設定の「PC」の区画）。
@@ -57,4 +59,30 @@ func (s *DeviceService) Unpair(ctx context.Context) (*UnpairDeviceResponse, erro
 	}
 
 	return &UnpairDeviceResponse{PCUnpaired: out.PCUnpaired}, nil
+}
+
+// GetNotify は、設定の「お知らせ」の区画のスイッチの値と知らせの状態を返す（ui.md の「スマホアプリ キューと設定」）。
+// 保管を読めなければ INTERNAL を返す。
+func (s *DeviceService) GetNotify(ctx context.Context) (*NotifyResponse, error) {
+	out, err := s.uc.GetNotify(ctx)
+	if err != nil {
+		return nil, toAppError(ctx, err)
+	}
+
+	res := newNotifyResponse(out)
+
+	return &res, nil
+}
+
+// UpdateNotify は、スイッチ「できたら知らせる」を切り替え、つないであれば取り次ぎ役に送る（設計書「知らせの受け取りを登録する」）。
+// 送れなかったときは誤りにせず、状態を準備中で返す。保管を読み書きできなければ INTERNAL を返す。
+func (s *DeviceService) UpdateNotify(ctx context.Context, req UpdateNotifyRequest) (*NotifyResponse, error) {
+	out, err := s.uc.UpdateNotify(ctx, usecase.UpdateNotifyDeviceInput{Enabled: req.Enabled})
+	if err != nil {
+		return nil, toAppError(ctx, err)
+	}
+
+	res := newNotifyResponse(out)
+
+	return &res, nil
 }

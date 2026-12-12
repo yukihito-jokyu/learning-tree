@@ -16,6 +16,11 @@ export const unpairCalls = { count: 0 };
 let pairAnswer: unknown = { paired: true };
 // Unpair の答え。Error なら失敗として返す
 let unpairAnswer: unknown = { pcUnpaired: true };
+// 中核の UpdateNotify へ送った中身の順
+export const notifyRequests: unknown[] = [];
+// GetNotify と UpdateNotify の答え。Error なら失敗として返す
+let notifyAnswer: unknown = { enabled: true, state: "on", reason: "" };
+let updateNotifyAnswer: unknown = { enabled: false, state: "off", reason: "disabled" };
 
 function settle(value: unknown): Promise<unknown> {
   return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
@@ -29,6 +34,11 @@ export const fakeDeviceService = {
   Unpair: () => {
     unpairCalls.count += 1;
     return settle(unpairAnswer);
+  },
+  GetNotify: () => settle(notifyAnswer),
+  UpdateNotify: (request: unknown) => {
+    notifyRequests.push(request);
+    return settle(updateNotifyAnswer);
   },
 };
 
@@ -44,7 +54,18 @@ export function answerUnpair(value: unknown) {
   unpairAnswer = value;
 }
 
+export function answerNotify(value: unknown) {
+  notifyAnswer = value;
+}
+
+export function answerUpdateNotify(value: unknown) {
+  updateNotifyAnswer = value;
+}
+
 export function resetFakes() {
+  notifyRequests.length = 0;
+  notifyAnswer = { enabled: true, state: "on", reason: "" };
+  updateNotifyAnswer = { enabled: false, state: "off", reason: "disabled" };
   pairRequests.length = 0;
   shownToasts.length = 0;
   unpairCalls.count = 0;

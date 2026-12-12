@@ -73,6 +73,16 @@ export interface ListVideoRequest {
 }
 
 /**
+ * NotifyResponse は、設定の「お知らせ」の区画に示すもの。state は on（受け取る）・preparing（準備中）・off（受けない）、
+ * reason は受けない・準備中の理由（disabled・not_permitted・no_destination・not_paired・waiting_destination・not_sent。受け取るときは空）。
+ */
+export interface NotifyResponse {
+    "enabled": boolean;
+    "state": string;
+    "reason": string;
+}
+
+/**
  * PairDeviceRequest は、コードでスマホをつなぐときの入力。
  */
 export interface PairDeviceRequest {
@@ -161,6 +171,13 @@ export interface TemplateResponse {
  */
 export interface UnpairDeviceResponse {
     "pcUnpaired": boolean;
+}
+
+/**
+ * UpdateNotifyRequest は、設定の「お知らせ」の区画のスイッチ「できたら知らせる」の、切り替えた後の値。
+ */
+export interface UpdateNotifyRequest {
+    "enabled": boolean;
 }
 
 /**

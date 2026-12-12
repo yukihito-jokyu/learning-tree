@@ -33,6 +33,11 @@ afterEach(() => {
 describe("subscribeNotifications", () => {
   it.each<{ name: string; event: string; want: QueryKey[] }>([
     { name: "作成の結果の知らせが届いたら、作成キューを取り直す", event: "push_received", want: [["request"]] },
+    {
+      name: "知らせの許可と宛先を中核が受け終えたら、お知らせの区画を取り直す",
+      event: "notify_changed",
+      want: [["device", "notify"]],
+    },
     { name: "知らない知らせでは何も取り直さない", event: "unknown_event", want: [] },
   ])("$name", ({ event, want }) => {
     const queryClient = new QueryClient();
@@ -50,6 +55,7 @@ describe("subscribeNotifications", () => {
     subscribeNotifications(queryClient)();
 
     emit("push_received");
+    emit("notify_changed");
 
     expect(invalidate).not.toHaveBeenCalled();
   });

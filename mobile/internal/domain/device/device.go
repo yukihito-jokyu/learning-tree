@@ -97,5 +97,11 @@ func (d *Device) RegisterPush(pushToken string) error {
 	return nil
 }
 
+// UnregisterPush は、取り次ぎ役に置いた知らせの届け先を忘れる。スイッチを切り替えた後、今の値で置き直すまで、
+// 置けていない（準備中）として扱うために使う（#293）。
+func (d *Device) UnregisterPush() {
+	d.pushToken = ""
+}
+
 // String は Code を文字列にする。
 func (c Code) String() string { return string(c) }

@@ -280,6 +280,8 @@ public class MainActivity extends AppCompatActivity {
 
         // Add JavaScript interface for Go communication
         webView.addJavascriptInterface(new WailsJSBridge(bridge, webView), "wails");
+        // Lets the settings' notification section open Android's notification settings (PushSettingsBridge, #293)
+        webView.addJavascriptInterface(new PushSettingsBridge(this), PushSettingsBridge.NAME);
 
         // A WebChromeClient is required for HTML <input type="file"> elements to
         // work; without onShowFileChooser the WebView silently ignores clicks on
@@ -1003,6 +1005,8 @@ public class MainActivity extends AppCompatActivity {
         if (bridge != null) {
             bridge.onResume();
         }
+        // The notification permission may have changed (the permission dialog, Android's settings): hand it to Go (PushSetup)
+        PushSetup.deliverState(this);
     }
 
     @Override

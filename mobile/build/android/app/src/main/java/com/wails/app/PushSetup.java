@@ -11,6 +11,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
+import androidx.core.app.NotificationManagerCompat;
+
 import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONException;
@@ -50,6 +52,15 @@ public final class PushSetup {
     private static final Pattern UUID = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final int NOTIFICATION_PERMISSION_REQUEST = 7020;
+    /**
+     * Event name for whether this device can receive notifications ({"permitted", "token_failed"}). Go keeps the latest
+     * value for the settings' notification section (#293). Sent on every resume (the permission dialog and Android's
+     * settings both return through onResume) and when fetching the FCM token finished.
+     */
+    static final String EVENT_PUSH_STATE = "push_state";
+
+    // Whether fetching the FCM token failed on this launch (no Google Play services, for example). False until it fails.
+    private static boolean tokenFailed;
 
     // The bridge of the open activity, or null when the app has no activity (PushService may run without one).
     private static WailsBridge bridge;
@@ -64,8 +75,10 @@ public final class PushSetup {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (!task.isSuccessful()) {
                 Log.w(TAG, "fetching the FCM token failed", task.getException());
+                setTokenFailed(activity, true);
                 return;
             }
+            setTokenFailed(activity, false);
             deliverToken(task.getResult());
         });
     }
@@ -75,6 +88,47 @@ public final class PushSetup {
         if (bridge == activityBridge) {
             bridge = null;
         }
+    }
+
+    private static synchronized void setTokenFailed(Context context, boolean failed) {
+        tokenFailed = failed;
+        deliverState(context);
+    }
+
+    /**
+     * Hands Go (and the screen) whether this device can receive notifications: the notification permission is granted
+     * and the channel "creation" is not turned off, and whether fetching the FCM token failed. Called from
+     * MainActivity.onResume and when fetching the token finished. Without an open activity nothing is sent.
+     */
+    static synchronized void deliverState(Context context) {
+        if (bridge == null) {
+            return;
+        }
+        boolean permitted = notificationsPermitted(context);
+        try {
+            bridge.emitEvent(EVENT_PUSH_STATE,
+                new JSONObject().put("permitted", permitted).put("token_failed", tokenFailed).toString());
+            Log.i(TAG, "push state: permitted=" + permitted + " token_failed=" + tokenFailed);
+        } catch (JSONException e) {
+            Log.w(TAG, "encoding the push state failed", e);
+        }
+    }
+
+    /**
+     * Whether a notification on the channel "creation" would be shown. areNotificationsEnabled covers the runtime
+     * permission (Android 13+) and turning off all notifications of the app in Android's settings (all versions).
+     */
+    static boolean notificationsPermitted(Context context) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return false;
+        }
+        // Channels exist from Android 8.0 (API 26). The user can turn off the channel alone in Android's settings.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return true;
+        }
+        NotificationChannel channel =
+            context.getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL_CREATION);
+        return channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
     /** Hands the token to Go. Without an open activity the token is dropped and sent on the next launch. */

@@ -16,6 +16,23 @@ func newDeviceResponse(out *usecase.DeviceOutput) DeviceResponse {
 	return DeviceResponse{Paired: out.Paired}
 }
 
+// UpdateNotifyRequest は、設定の「お知らせ」の区画のスイッチ「できたら知らせる」の、切り替えた後の値。
+type UpdateNotifyRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+// NotifyResponse は、設定の「お知らせ」の区画に示すもの。state は on（受け取る）・preparing（準備中）・off（受けない）、
+// reason は受けない・準備中の理由（disabled・not_permitted・no_destination・not_paired・waiting_destination・not_sent。受け取るときは空）。
+type NotifyResponse struct {
+	Enabled bool   `json:"enabled"`
+	State   string `json:"state"`
+	Reason  string `json:"reason"`
+}
+
+func newNotifyResponse(out *usecase.DeviceNotifyOutput) NotifyResponse {
+	return NotifyResponse{Enabled: out.Enabled, State: out.State, Reason: out.Reason}
+}
+
 // UnpairDeviceResponse は、このスマホを外した結果。端末の鍵は消してある。pcUnpaired は PC の記録でも外したかで、false なら
 // 画面は「PCの一覧からも外してください」と示す。
 type UnpairDeviceResponse struct {

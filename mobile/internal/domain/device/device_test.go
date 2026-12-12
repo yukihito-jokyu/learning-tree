@@ -155,3 +155,15 @@ func TestDevice_RegisterPush(t *testing.T) {
 		})
 	}
 }
+
+// 届け先を忘れると、置けていないものとして空にする。
+func TestDevice_UnregisterPush(t *testing.T) {
+	t.Parallel()
+
+	d := device.Reconstruct(validID, validToken, "fcm:abc_x-y.z0123456789")
+	d.UnregisterPush()
+
+	if d.PushToken() != "" {
+		t.Errorf("push token = %q, want empty", d.PushToken())
+	}
+}

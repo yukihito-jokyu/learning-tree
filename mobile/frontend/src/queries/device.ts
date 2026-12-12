@@ -1,10 +1,15 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { PairDeviceRequest } from "../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
+import type {
+  NotifyResponse,
+  PairDeviceRequest,
+  UpdateNotifyRequest,
+} from "../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 import { DeviceService } from "../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails";
 
 export const deviceKeys = {
   all: ["device"] as const,
   detail: () => [...deviceKeys.all, "detail"] as const,
+  notify: () => [...deviceKeys.all, "notify"] as const,
 };
 
 export function deviceQueryOptions() {
@@ -34,5 +39,23 @@ export function useUnpairDeviceMutation() {
     onError: async () => {
       await queryClient.invalidateQueries({ queryKey: deviceKeys.all });
     },
+  });
+}
+
+// 設定の「お知らせ」の区画のスイッチの値と知らせの状態（#293）。中核の知らせ notify_changed で読み直す（notifications.ts）
+export function notifyQueryOptions() {
+  return queryOptions({ queryKey: deviceKeys.notify(), queryFn: () => DeviceService.GetNotify() });
+}
+
+// スイッチ「できたら知らせる」を切り替える。中核は送れなくても誤りにせず、準備中の状態を返すので、答えをそのまま置く
+export function useUpdateNotifyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: UpdateNotifyRequest) => DeviceService.UpdateNotify(request),
+    onSuccess: (notify: NotifyResponse | null) => {
+      queryClient.setQueryData(deviceKeys.notify(), notify);
+    },
+    // 中核は値を置いた後に誤りを返すことがあるので、断られたら保管の値を読み直す
+    onError: () => queryClient.invalidateQueries({ queryKey: deviceKeys.notify() }),
   });
 }

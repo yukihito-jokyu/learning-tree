@@ -1016,7 +1016,7 @@ erDiagram
 | 索引 | なし |
 | 索引の採用理由 | 行を持たないため索引は要らない。 |
 | 更新の単位 | 1項目ずつ書き換える。 |
-| 削除の単位と順序 | 外したとき（「スマホの操作を取り次ぐ」のop=unpair_selfか、UNAUTHORIZEDを受けたとき）にdevice_idとdevice_tokenを消す。 |
+| 削除の単位と順序 | 外したとき（「スマホの操作を取り次ぐ」のop=unpair_selfか、UNAUTHORIZEDを受けたとき）にdevice_idとdevice_tokenを消す。notify_enabledは残す（人が決めた（2026-12-12、#293 の質問で答えた））。 |
 | 移行手順 | 非該当。 |
 
 #### 物理列
@@ -1025,7 +1025,8 @@ erDiagram
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | device_id | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたUUID。 | 参照先なし。 | 非該当 | — |
 | device_token | TEXT | true | NULL | 「コードでスマホをつなぐ」で受けたスマホの鍵。端末の暗号化した保管に置く。長く残るかは未決「Androidのアプリで、端末の暗号化した保管に置いたスマホの鍵…」で確かめる。 保管の暗号の鍵はAndroid Keystoreにあってバックアップに入らず、バックアップから別の端末に戻すと保管を開けず、つなぎ直せなくなるため、AndroidManifest.xmlのandroid:allowBackupをfalseにしてバックアップを止める（人が決めた（2026-12-09、PR #254 の質問で答えた））。 targetSdkが31以上（今は36）のアプリがAndroid 12以上で動くと、端末によってはallowBackupをfalseにしても端末から端末への移し替えは止まらない。そのため、dataExtractionRules（res/xml/data_extraction_rules.xml）で保管（sharedprefのwails_secure.xml）をcloud-backupとdevice-transferの両方から外す。Android 11以下ではallowBackupのfalseで両方が止まるので、fullBackupContentは置かない（人が決めた（2026-12-09、PR #254 の質問で答えた）。根拠はAndroidの資料「Back up user data with Auto Backup」）。 | 参照先なし。 | 非該当 | — |
-| push_token | TEXT | true | NULL | 「知らせの受け取りを登録する」で取り次ぎ役に置いたFCMのトークン。違うトークンが届いたら置き直す。 | 参照先なし。 | 非該当 | — |
+| push_token | TEXT | true | NULL | 「知らせの受け取りを登録する」で取り次ぎ役に置いたFCMのトークン。違うトークンが届いたら置き直す。 今のスイッチの値（notify_enabled）で置けたトークンだけを持ち、スイッチを切り替えたら空にして、置き直せたら書く（作業役の案（人の確認待ち、#293））。 | 参照先なし。 | 非該当 | — |
+| notify_enabled | BOOLEAN | true | NULL | 設定の「お知らせ」の区画のスイッチ「できたら知らせる」の値。NULLは既定のオン。つなぐ前から置け、外したとき（device_idとdevice_tokenを消すとき）も残す（人が決めた（2026-12-12、#293 の質問で答えた））。 | 参照先なし。 | 非該当 | — |
 
 #### phone_storage
 
@@ -1039,6 +1040,7 @@ erDiagram
     TEXT device_id "device_id: TEXT"
     TEXT device_token "device_token: TEXT"
     TEXT push_token "push_token: TEXT"
+    BOOLEAN notify_enabled "notify_enabled: BOOLEAN"
   }
 ```
 
