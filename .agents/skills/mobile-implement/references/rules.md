@@ -252,7 +252,7 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 - 中核は `push_state` と `push_token` を受け終えたら、画面へ `notify_changed`（中身なし）を送り、画面は `notifications.ts` で区画を取り直す。Java の `push_state` は画面にも届くが、中核が受け終える前に取り直すと古い値を読むので、画面は `push_state` を受けない
 - 画面から Android の知らせの設定を開くのは、`MainActivity` が page に置く `window.learningTreePush.openNotificationSettings()`（`PushSettingsBridge`）。Go から Java は呼べないので、画面から直に呼ぶ。Android の外では無いので、画面はボタンを出さない
 
-#297 で作ったこと（開いている間の知らせを画面の上に出すのは issue のやりたいこと。ほかは作業役の案（人の確認待ち、#297））：
+#297 で作ったこと（開いている間も止めている間も同じチャンネルで画面の上に出すこと、取り次ぎ役に `notification_priority` を足さないことは人が決めた（2026-12-12、https://github.com/yukihito-jokyu/learning-tree/issues/297#issuecomment-7651162054 ）。チャンネルの移し方は作業役の案（人の確認待ち、#297））：
 
 - 知らせのチャンネルは `creation_high`（`IMPORTANCE_HIGH`。画面の上に出る）。Android はアプリからチャンネルの重要度を上げさせず、消した ID を作り直すと前の設定のまま戻るので、前の `creation`（`IMPORTANCE_DEFAULT`）は ID を替えて消した。チャンネルの重要度を変えるときも、同じように新しい ID にする
 - `PushSetup.createChannel` は、`creation` があれば消し、`creation_high` を `IMPORTANCE_HIGH` で作る。`creation` を切っていたら、続けて同じ ID を `IMPORTANCE_NONE` で作って下げる。初めから `IMPORTANCE_NONE` で作ると、Android はそれを元の重要度として覚え、設定で入れ直したときに `IMPORTANCE_LOW` になる
