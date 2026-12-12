@@ -210,7 +210,8 @@ describe("鍵とアクセストークン", () => {
 
   it.each([
     { name: "期限まで1時間なら使い回す", expiresIn: 3600, oauthCalls: 1 },
-    { name: "期限まで5分を切ったら取り直す", expiresIn: 300, oauthCalls: 2 },
+    { name: "期限まで6分なら使い回す", expiresIn: 360, oauthCalls: 1 },
+    { name: "期限まで5分ちょうどなら取り直す", expiresIn: 300, oauthCalls: 2 },
   ])("$name", async ({ expiresIn, oauthCalls }) => {
     const calls = fakeGoogle({
       oauth: () => json({ access_token: "access-1", expires_in: expiresIn }),
