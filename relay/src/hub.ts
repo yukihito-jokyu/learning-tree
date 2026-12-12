@@ -5,8 +5,8 @@ import { logEvent } from "./log";
 import { migrate } from "./migrations";
 import type { OpAnswer, OpInput } from "./op-waits";
 import { OpWaits } from "./op-waits";
-import type { IssueCode, PcMessage } from "./schemas/pc";
-import { helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
+import type { Attachment, IssueCode, PcMessage } from "./schemas/pc";
+import { attachmentSchema, helloSchema, issueCodeIdSchema, pcMessageSchema, typedMessageSchema } from "./schemas/pc";
 import type { PutMapRequest } from "./schemas/pc-publish";
 import {
   deviceSummaries,
@@ -44,6 +44,9 @@ const closeMessageTooBig = 1009;
 const closeKeyChanged = 1008;
 // 古い鍵の接続を見直す間隔（30秒）。配備では休止した WebSocket が切れず、ping も Durable Object を起こさないので、alarm で見直す（#67）
 const keyCheckIntervalMs = 30_000;
+// 接続を受けてから hello を待つ上限（30秒）。hello を送らない接続が残ると alarm が鳴り続けるので、これを過ぎたら alarm で
+// 1008 で閉じる（PR #286 の見直し、#67）。PC の handshakeTimeout（10秒）より長くし、hello を送る PC は閉じない
+const helloTimeoutMs = 30_000;
 
 // pc.ts が確かめた PC の鍵のハッシュを Durable Object へ渡す内部の見出し。pc.ts が必ず上書きするので、PC が同じ名前で
 // 送ってきても信じてよい。Durable Object の env ではなく、これを添え書きに残すのは、配備の直後に Worker と Durable Object が
@@ -67,17 +70,17 @@ export type { PublicMapSummaryRow, ViewerMap };
 // STALE のときは、置いてある公開の情報の revision を revision に入れる（PC がその次の版で置き直すため）
 export type HubResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; field?: string; revision?: number };
 
-// 接続ごとの値。休止で消えないように serializeAttachment に置く。
-// keyHash は pc.ts が受けた時に確かめた PC_KEY_SHA256。#67 の直しの前に受けた接続と、見出しの無い要求で受けた接続には無い
-type Attachment = { hello: boolean; keyHash?: string };
-
+// 接続ごとの値（schemas/pc.ts の attachmentSchema）。休止で消えないように serializeAttachment に置く。
+// 形の合わない値は、hello も鍵も無い接続として扱う
 function attachmentOf(ws: WebSocket): Attachment {
-  const value: unknown = ws.deserializeAttachment();
-  if (typeof value !== "object" || value === null) {
-    return { hello: false };
-  }
-  const hello = "hello" in value && value.hello === true;
-  return "keyHash" in value && typeof value.keyHash === "string" ? { hello, keyHash: value.keyHash } : { hello };
+  const parsed = attachmentSchema.safeParse(ws.deserializeAttachment());
+  return parsed.success ? parsed.data : { hello: false };
+}
+
+// hello を受けず、受けてから hello を待つ上限を過ぎた接続か。
+// 受けた時刻の無い接続（直しの前に受けたもの）は、いつ受けたか分からず、残すと alarm が鳴り続けるので、過ぎたものとして扱う
+function helloExpired(attachment: Attachment, now: number): boolean {
+  return !attachment.hello && now - (attachment.acceptedAt ?? 0) >= helloTimeoutMs;
 }
 
 function parseJson(text: string): unknown {
@@ -112,13 +115,14 @@ export class PcRelay extends DurableObject<Env> {
   }
 
   // 鍵は pc.ts が確かめてから渡す。ここでは受けるだけで、hello はまだ受けていない。
-  // pc.ts が確かめた鍵のハッシュを残し、alarm が無ければ30秒後に置く（鍵が変わったら alarm で閉じるため）
+  // pc.ts が確かめた鍵のハッシュと受けた時刻を残し、alarm が無ければ30秒後に置く（鍵が変わった接続と、hello の無いまま
+  // 上限を過ぎた接続を alarm で閉じるため）
   override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    const keyHash = request.headers.get(verifiedKeyHashHeader);
     // 見出しが無ければ、どの鍵で通ったか分からないので、鍵の無い接続として alarm で閉じる側に倒す
-    server.serializeAttachment((keyHash === null ? { hello: false } : { hello: false, keyHash }) satisfies Attachment);
+    const keyHash = request.headers.get(verifiedKeyHashHeader) ?? undefined;
+    server.serializeAttachment({ hello: false, keyHash, acceptedAt: Date.now() } satisfies Attachment);
     if ((await this.ctx.storage.getAlarm()) === null) {
       await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
     }
@@ -127,25 +131,34 @@ export class PcRelay extends DurableObject<Env> {
 
   // 受けた時の鍵が今の鍵と違う接続と、鍵を残していない接続（#67 の直しの前に受けたもの）を閉じる。
   // --rekey の配備の後も古い鍵の接続が切れなかったため（本物の Cloudflare で確かめた。#67）。
+  // hello の無いまま受けてから30秒を過ぎた接続も閉じる（hello を送らない接続が残ると alarm が鳴り続けるため）。
   // 残った接続があれば、30秒後にもう一度見直す
   override async alarm(): Promise<void> {
     let kept = 0;
     for (const ws of this.ctx.getWebSockets()) {
-      if (attachmentOf(ws).keyHash === this.env.PC_KEY_SHA256) {
+      const attachment = attachmentOf(ws);
+      if (attachment.keyHash !== this.env.PC_KEY_SHA256) {
+        this.closeByAlarm(ws, closeKeyChanged, "key changed", "key_changed");
+      } else if (helloExpired(attachment, Date.now())) {
+        this.closeByAlarm(ws, closePolicyViolation, "hello timeout", "hello_timeout");
+      } else {
         kept += 1;
-        continue;
       }
-      this.opWaits.endSocket(ws);
-      try {
-        ws.close(closeKeyChanged, "key changed");
-      } catch {
-        // もう閉じている
-      }
-      logEvent({ type: "key_changed", code: String(closeKeyChanged) });
     }
     if (kept > 0) {
       await this.ctx.storage.setAlarm(Date.now() + keyCheckIntervalMs);
     }
+  }
+
+  // alarm で閉じる接続を閉じ、ログの type で理由（鍵が変わった・hello の無いまま上限を過ぎた）を分ける
+  private closeByAlarm(ws: WebSocket, code: number, reason: string, type: string): void {
+    this.opWaits.endSocket(ws);
+    try {
+      ws.close(code, reason);
+    } catch {
+      // もう閉じている
+    }
+    logEvent({ type, code: String(code) });
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {

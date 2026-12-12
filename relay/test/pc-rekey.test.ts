@@ -15,6 +15,9 @@ const oldKeyHash = "f".repeat(64);
 const keyCheckIntervalMs = 30_000;
 const closeReplaced = 1012;
 const closeKeyChanged = 1008;
+// hub.ts の hello を待つ上限（30秒）と、それを過ぎた接続を閉じる番号
+const helloTimeoutMs = 30_000;
+const closeHelloTimeout = 1008;
 
 type Connection = { ws: WebSocket; next: () => Promise<string>; closed: Promise<number> };
 
@@ -167,5 +170,50 @@ describe("鍵が変わった接続を alarm で閉じる", () => {
     expect(await runDurableObjectAlarm(relay())).toBe(true);
     await expectOpen(opened);
     opened.ws.close(1000, "done");
+  });
+});
+
+describe("hello の無い接続を alarm で閉じる", () => {
+  it.each([
+    {
+      name: "hello が無く30秒たった接続は閉じ、alarm を置かない",
+      hello: false,
+      elapsedMs: helloTimeoutMs,
+      closed: true,
+    },
+    {
+      name: "hello が無く30秒たっていない接続は閉じず、alarm を置き直す",
+      hello: false,
+      elapsedMs: helloTimeoutMs - 10_000,
+      closed: false,
+    },
+    { name: "hello のある接続は時間がたっても閉じない", hello: true, elapsedMs: helloTimeoutMs * 2, closed: false },
+  ])("$name", async ({ hello, elapsedMs, closed }) => {
+    const opened = hello ? await helloed() : await connect();
+    // 受けた時刻を elapsedMs 前にする（時間がたった接続の代わり）
+    await replaceAttachments({ hello, keyHash: env.PC_KEY_SHA256, acceptedAt: Date.now() - elapsedMs });
+    expect(await runDurableObjectAlarm(relay())).toBe(true);
+    if (closed) {
+      expect(await opened.closed).toBe(closeHelloTimeout);
+      expect(await alarmAt()).toBeNull();
+      return;
+    }
+    expect(await alarmAt()).not.toBeNull();
+    if (hello) {
+      await expectOpen(opened);
+    } else {
+      // 残った接続はまだ hello を送れる
+      opened.ws.send(JSON.stringify({ type: "hello", pc_id: env.PC_ID, protocol_version: 1 }));
+      expect(JSON.parse(await opened.next())).toMatchObject({ type: "hello_ok" });
+    }
+    opened.ws.close(1000, "done");
+  });
+
+  it("受けた時刻の無い（直しの前に受けた）hello の無い接続は、alarm で閉じる", async () => {
+    const opened = await connect();
+    await replaceAttachments({ hello: false, keyHash: env.PC_KEY_SHA256 });
+    expect(await runDurableObjectAlarm(relay())).toBe(true);
+    expect(await opened.closed).toBe(closeHelloTimeout);
+    expect(await alarmAt()).toBeNull();
   });
 });
