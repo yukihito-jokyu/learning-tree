@@ -32,8 +32,9 @@ var errorMappings = []struct {
 	{err: usecase.ErrAppUpdateRequired, code: "APP_UPDATE_REQUIRED"},
 }
 
-// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。currentState は、PC が STATE_CONFLICT で断ったときの
-// 今の状態で、無ければ出さない（手直しの画面が、前の声の作り直しの写しが残って断られたことを見分ける。PC の画面の AppError と同じ名前）。
+// AppError は画面に返すエラー。画面では error.cause.code（Android では error.message の末尾の JSON）で種類を見分ける。
+// currentState は、PC が STATE_CONFLICT で断ったときの今の状態で、無ければ出さない（手直しの画面が、前の声の作り直しの
+// 写しが残って断られたことを見分ける。PC の画面の AppError と同じ名前）。
 type AppError struct {
 	Code         string `json:"code"`
 	CurrentState string `json:"currentState,omitempty"`
