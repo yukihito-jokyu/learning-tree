@@ -550,7 +550,7 @@ sequenceDiagram
 ### 異常・競合・中断
 
 OAuthが失敗するか鍵が無いと、知らせは状態値0のfailedになり記録しない。PCは送れなかった知らせを残し、次につながったときに送り直す。
-[FCMの鍵を作り直す途中で止まった](recovery.md#RC003) — 試しの知らせで届くかを確かめ、届けば古い鍵を消す。届かなければ新しい鍵を秘密の値に入れ直す。 / 知らせが届く。
+[FCMの鍵を作り直す途中で止まった](recovery.md#RC003) — 「秘密の値を作り直す」の2の、keys createとwrangler secret putの命令を流し直してから、試しの知らせが届くことを確かめる。届いたら、keys listで作った時刻が一番新しい鍵だけを残し、ほかの利用者の鍵をすべて消す。届かなければ、命令からやり直す。 / 知らせが届く。
 [FCMの送り先のtokenが非推奨になり、FIDに移る途中である](evidence.md#U004) — 【技術調査】FCMの送り先のtokenが非推奨になり、FIDに移る途中である。いつFIDに移すか（Firebaseの部品を上げるとgetTokenが使えなくなるか）。 / FIDで送る形（スマホが送る値、取り次ぎ役のmessageの欄）と、移す時期が決まる。 / 検証: Firebaseの資料と部品の版の記録を、部品を上げるときに読む。FIDで受けて送る試作を作る。
 
 ### 確認方法
@@ -694,7 +694,7 @@ Google Play開発者サービスの無い端末ではFCMのトークンを取れ
 ### 処理の流れ
 
 1. PCの鍵：配備の命令を--rekeyで実行する。新しい鍵のSHA-256だけを秘密の値に入れ、古い鍵での接続を断る。mainが新しくなった後なら、先にPCアプリをmainの版に更新する（「CIで検査し、mainへのmergeで配備する」の6）。--public-hostには、前の配備と同じ住所（リポジトリの変数LT_PUBLIC_HOSTと同じ値）を渡す。住所が資格情報の保管の住所と違うと、--rekeyでも初めての配備として新しいpc_idを作り、つないだスマホは全て使えなくなる。そのため先に--rekey --dry-runで流し、出力のpc_idが前と同じで「（dry-run の仮の値。本番の配備では新しく作る）」が付いていないことを確かめてから、--dry-runを外して流す（人が決めた（2026-12-09、PR #256 の質問で答えた））。命令はpc_idをそのままにしてPCの鍵だけを作り直し、PC_IDとPC_KEY_SHA256だけを--secrets-fileで送る。送らない秘密の値（FCM_SERVICE_ACCOUNT）は、Workerにあるものが残る（本体の表relay_secrets）。配備の後、PCアプリは古い鍵でUNAUTHORIZEDを受け、relay_nextの新しい鍵でつなぎ直してrelayへ移す（本体の確認「取り次ぎ役を配備し、PCがつながっている」）。pc_idは変わらないので、スマホは外さない。スマホの鍵と知らせの届け先はそのまま使える。ただし、新しいpc_idの配備の後にスマホを外し終えていない印（資格情報の保管のrelay_unpair。#75で作った）が残っているときは、--rekeyの配備が成功した後に、そのpc_idのスマホを外す。外せたら印を消すので、外すのは1回だけである。命令が止まったら、止まった所で分けてやり直す。DEPLOY_FAILED（終了値4）で止まったか、配備の後に命令が止まったときは、--rekeyを付けずにもう一度実行する。relay_nextに残った新しい鍵を送り直して、作り直しを終えられる（本体の回復）。WRANGLER_LOGIN（2）・DOMAIN_NOT_FOUND（3）・KEYRING_FAILED（5）で止まったときは、relay_nextを書く前に止まっているので、原因を直してから--rekeyを付けて実行し直す（人が決めた（2026-12-09、PR #256 の質問で答えた））。流し直した出力のsecretsが空なら作り直しは済んでいないので、--rekeyを付けて実行し直す（人が決めた（2026-12-09、PR #256 の質問で答えた））。確かめるときは、命令の出力のpc_idが前と同じで、secretsが空でなくPC_IDとPC_KEY_SHA256があることと、PCアプリが最長60秒でつなぎ直すことを見る（人が決めた（2026-12-09、PR #256 の質問で答えた））。
-2. FCMの鍵：gcloudで新しい鍵を作ってwrangler secret putへ直接渡し、届くことを確かめてから、古い鍵をgcloud iam service-accounts keys deleteで消す。命令と手順は「Firebaseを用意してFCMの鍵を入れる」の issue（#81）で作る。
+2. FCMの鍵：gcloudで新しい鍵を作ってwrangler secret putへ直接渡し、届くことを確かめてから、古い鍵をgcloud iam service-accounts keys deleteで消す。gcloudの既定のプロジェクトが別のことがあるので、gcloudの命令にはすべて--project <プロジェクトのID>を付ける。サービスアカウントはfcm-sender@<プロジェクトのID>.iam.gserviceaccount.com（表firebase_and_mobile_buildのfcm_service_account）、Workerの名前はlearning-tree-relay（本体の表relay_wrangler_config）である。まず、gcloud iam service-accounts keys list --iam-account=<サービスアカウント> --managed-by=user --project <プロジェクトのID>で、今ある鍵のIDを控える。--managed-by=userを付けるのは、Googleが管理する鍵を数えず、利用者が作った鍵だけを出すためである。ここで鍵が1つだけあることを確かめる（確認「FCMの鍵が1つ入っている」の開始時の条件）。次に、gcloud iam service-accounts keys create - --iam-account=<サービスアカウント> --project <プロジェクトのID> | pnpm exec wrangler secret put FCM_SERVICE_ACCOUNT --name learning-tree-relayを、リポジトリのrelayフォルダの中で流し、新しい鍵をファイルに残さずにWorkerへ入れる。wranglerはNixの環境に無く、relay/node_modulesにだけ入っているので、relayの中でpnpm execを付けて呼ぶ。gcloudが失敗すると、wranglerが空の値を入れるおそれがある。そのときは試しの知らせが届かないので、この命令からやり直す。命令が成功したら、keys listで鍵が2つになったことを確かめる。次に、試しの知らせを送り、スマホに届くことを確かめる。試しの知らせを送るコードは「完了と失敗をスマホに知らせる」の issue（#83）で作るので、この段は#83の後に行う。届いたら、gcloud iam service-accounts keys delete <古い鍵のID> --iam-account=<サービスアカウント> --project <プロジェクトのID>で、控えた古い鍵を消す。最後にkeys listをもう一度流し、鍵が1つだけ残ったことを確かめる（確認「FCMの鍵が1つ入っている」）。途中で止まったときは、回復「FCMの鍵を作り直す途中で止まった」に従う。鍵をファイルに残さないので、作った鍵をあとからWorkerへ入れ直すことはできない。入れ直すときは、keys createとwrangler secret putの命令をもう一度流し、新しい鍵をもう1つ作る。古い鍵はまだ消していないので、Workerが古い鍵のままでも試しの知らせは届く。そのため、この命令が成功したか分からないまま止まったときは、命令を流し直してから試しの知らせを送る。古い鍵を消すときは、keys listで作った時刻が一番新しい鍵（最後にWorkerへ入れた鍵）だけを残し、ほかの利用者の鍵をすべて消す。
 3. CloudflareのAPIトークン：Cloudflareの画面で新しいトークンを作ってGitHubの秘密の値を差し替え、古いトークンを消す。新しいトークンの権限はWorkersの編集だけにし（表github_settings）、GitHubの画面でリポジトリの秘密の値CLOUDFLARE_API_TOKENを差し替える。確かめるときは、GitHubの画面からdeploy-productionをmainで手動の実行（workflow_dispatch）し、配備の仕事が通ることを見る。通ってから、Cloudflareの画面で古いトークンを消す。通らなければ、古いトークンを消さずにGitHubの秘密の値を古いトークンに戻し、Actionsの記録の誤りを見て、権限を足したトークンを作り直す（人が決めた（2026-12-09、PR #256 の質問で答えた））。権限の名前は、「ドメインと住所を用意して取り次ぎ役を配備する」の issue（#67）で本物の配備が通ったときに、Cloudflareの画面の言葉で書き足す。
 4. スマホの鍵：PCの一覧からそのスマホを外し、コードでつなぎ直す（本体の手順）。PCの一覧から外す操作は本体の「スマホを外す・名前を変える（PCから）」の issue（#76）で、コードでつなぎ直す操作は「スマホでコードを入れて PC とつなぐ」の issue（#75）で作る。
 5. YouTubeの許可：PCの設定でYouTubeのアカウントを外す（本体の保管の更新用の鍵を消し、Googleの取り消しの窓口に送る。公開とYouTubeの詳細設計）。OAuthクライアントの秘密の値が漏れたときは、Google Cloudの管理画面でクライアントの秘密の値を作り直し、PCの設定でクライアントのJSONを選び直してから許可し直す。
@@ -737,7 +737,7 @@ flowchart TD
 ### 異常・競合・中断
 
 新しい鍵を入れる前に古い鍵を消すと、その間は配備か知らせが止まる。順序は必ず「新しい鍵を入れる→確かめる→古い鍵を消す」とする。
-[FCMの鍵を作り直す途中で止まった](recovery.md#RC003) — 試しの知らせで届くかを確かめ、届けば古い鍵を消す。届かなければ新しい鍵を秘密の値に入れ直す。 / 知らせが届く。
+[FCMの鍵を作り直す途中で止まった](recovery.md#RC003) — 「秘密の値を作り直す」の2の、keys createとwrangler secret putの命令を流し直してから、試しの知らせが届くことを確かめる。届いたら、keys listで作った時刻が一番新しい鍵だけを残し、ほかの利用者の鍵をすべて消す。届かなければ、命令からやり直す。 / 知らせが届く。
 なし
 
 ### 確認方法

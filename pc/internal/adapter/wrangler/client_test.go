@@ -261,6 +261,15 @@ func TestClient_Deploy(t *testing.T) {
 			},
 		},
 		{
+			// FCM_SERVICE_ACCOUNT を足して送ると、Worker にある FCM の鍵を上書きする（本体の表 relay_secrets）
+			name: "秘密の値のファイルには渡された名前だけを書き、FCM_SERVICE_ACCOUNT を足さない",
+			input: usecase.WranglerDeployment{
+				Secrets: map[string]string{relaycredential.NamePCID: "id", relaycredential.NamePCKeySHA256: "hash"},
+			},
+			wantVersion: "v-123",
+			wantLog:     []string{`^secrets {"PC_ID":"id","PC_KEY_SHA256":"hash"} -rw-------$`},
+		},
+		{
 			name:        "秘密の値が無ければ --secrets-file を付けない",
 			input:       usecase.WranglerDeployment{},
 			wantVersion: "v-123",
