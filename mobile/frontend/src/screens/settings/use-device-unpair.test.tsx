@@ -73,6 +73,14 @@ describe("useDeviceUnpair", () => {
     });
   });
 
+  it("外せなかったら、つないでいるかを読み直させる（鍵がもう無いときに「つながっています」を残さない）", async () => {
+    answerUnpair(appError("DEVICE_NOT_PAIRED"));
+    const { result, queryClient } = renderUnpair();
+    queryClient.setQueryData(["device", "detail"], { paired: true });
+    await confirmUnpair(result);
+    expect(queryClient.getQueryState(["device", "detail"])?.isInvalidated).toBe(true);
+  });
+
   it("やめると送らない", () => {
     const { result } = renderUnpair();
     act(() => {
