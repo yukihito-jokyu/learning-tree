@@ -25,8 +25,11 @@ relay/
     pub.ts                     /pub/ の窓口（公開ページ）
     hub.ts                     PcRelay（Durable Object）。保管を渡すのはここだけ
     op-waits.ts                op を PC へ送って op_result を待つ処理（OpWaits）。hub.ts から使う
+    notify.ts                  notify を受けて FCM で送り notify_result を返す処理（Notifier）。hub.ts から使う
+    fcm.ts                     FCM の HTTP v1 で1通送る（サービスアカウントの JWT・アクセストークンの使い回し・送信）。notify.ts から使う
     store/<表>.ts               表ごとの読み書きの関数（4.2）。呼ぶのは hub.ts だけ
     store/pairing.ts・publish.ts   表をまたぐ処理（つなぐ・公開の情報を置く）。呼ぶのは hub.ts だけ
+    store/notify.ts            表をまたぐ処理（知らせを送るか決める・送った記録）。呼ぶのは notify.ts だけ
     migrations.ts              表を作る SQL の並びと、それを順に流す migrate
     http.ts                    JSON の答え・エラーの答え・本文の読み取り
     auth.ts                    鍵の確かめ
@@ -35,6 +38,7 @@ relay/
   test/
     tsconfig.json
     api.test.ts・pc.test.ts・pub.test.ts
+    notify-fixture.ts          知らせのテストの用意（Google の OAuth と FCM の fetch の差し替え、テストの中で作る鍵）
 ```
 
 - ファイルは、中身を入れるときに作る
@@ -47,7 +51,8 @@ relay/
 - `route.ts` は何も import しない（Workers に依らない純粋な関数にし、Workers の外でもテストできるようにする）
 - `hub.ts` は `store/`・`migrations.ts`・`op-waits.ts`・`schemas/`・`http.ts` の型・`log.ts` だけを import する。窓口のファイルを import しない
 - `op-waits.ts` は `log.ts` と、`hub.ts`・`schemas/` の型だけを import する
-- `store/<表>.ts` は何も import しない（`SqlStorage` は Workers の型）。表をまたぐ `store/pairing.ts`・`store/publish.ts` は、ほかの `store/` と、`hub.ts`・`schemas/` の型だけを import する
+- `notify.ts` は `fcm.ts`・`log.ts`・`store/notify.ts` と `schemas/` の型だけを、`fcm.ts` は zod だけを import する。`notify.ts` は保管（`ctx.storage`）を触らず、`hub.ts` が渡す `transact`（`ctx.storage.transactionSync` で `sql` を渡す関数）で `store/notify.ts` を呼ぶ。hub.ts を oxlint の max-lines に収めるため、#83 で op-waits.ts と同じく外に置いた（作業役の案、#83）
+- `store/<表>.ts` は何も import しない（`SqlStorage` は Workers の型）。表をまたぐ `store/pairing.ts`・`store/publish.ts`・`store/notify.ts` は、ほかの `store/` と、`hub.ts`・`schemas/` の型だけを import する（`store/notify.ts` は届け先の JSON を読むために zod も使う）
 - 1.1 の op-waits.ts・store/publish.ts・migrations.ts の migrate は、hub.ts を oxlint の max-lines と max-dependencies に収めるために #78 で外へ出した（人が決めた（2026-12-09、PR #260 の質問で答えた））
 - `ctx.storage` を触るのは `hub.ts` の中だけ。表の読み書きは `store/` の関数に `ctx.storage.sql` を渡して行う。窓口は Durable Object のメソッドを呼ぶ
 - import は循環させない（lint で止まる）
@@ -164,7 +169,7 @@ export function handleApi(request: Request, env: Env): Response | Promise<Respon
 - 窓口から呼ぶメソッドは公開にし、名前は設計書の窓口の英語の動詞にする（`pair`・`registerPush`・`sendOp`）。返す型は `Promise<HubResult<T>>`
 - 現在時刻は窓口で `Date.now()` を取り、メソッドの最後の引数 `now: number` で渡す。期限の判定は `now >= expiresAt` を期限切れとする（設計書の「等しいときは期限切れ」）
 - ID は `crypto.randomUUID()`、コードと鍵の乱数は `crypto.getRandomValues` で作る。`Math.random` を使わない
-- 接続ごとの値（hello を受けたかなど）は `ws.serializeAttachment` に置き、クラスのフィールドに置かない（休止で消えるため）。フィールドに置いてよいのは、答えを待っている操作（`pending`。patterns 3）だけ
+- 接続ごとの値（hello を受けたかなど）は `ws.serializeAttachment` に置き、クラスのフィールドに置かない（休止で消えるため）。フィールドに置いてよいのは、答えを待っている操作（`pending`。patterns 3）と、知らせの FCM のアクセストークンと FCM の答えを待っている知らせの id（`Notifier`。patterns 6）だけ。どちらも休止で消えてよい値である
 
 ### 4.2 保管（SQLite。`store/<表>.ts`）
 
@@ -445,6 +450,7 @@ export function logEvent(entry: LogEntry): void {
 - 秘密の値の名前は設計書の `relay_secrets` の3つ（`PC_ID`・`PC_KEY_SHA256`・`FCM_SERVICE_ACCOUNT`）。`wrangler.jsonc` の `"secrets": { "required": [...] }` に、Worker が使う名前を入れる。今は `PC_ID` と `PC_KEY_SHA256` の2つ（#73）。直したら `pnpm --filter @learning-tree/relay types` で `Env` の型を作り直す
 - `required` にある値は、初めての配備で `--secrets-file` に無いと wrangler が配備を止める（2回目からは Worker にあるものを引き継ぐ）。配備の命令（pc の `relaycredential.Credential.Secrets()`）は `PC_ID` と `PC_KEY_SHA256` だけを送るので、`FCM_SERVICE_ACCOUNT` は `required` に入れない（人が決めた（2026-12-09、PR #244 の質問で答えた））
 - `FCM_SERVICE_ACCOUNT` は「無いことがある」値（設計書）。知らせを送る issue で、先に配備の命令が空の文字列を送るようにしてから `required` に足す。コードは空の文字列を「無い」として扱う（人が決めた（2026-12-09、PR #244 の質問で答えた））
+  - #83 の取り次ぎ役の作業では `required` に足していない（配備の命令を直してから足す）。生成した `Env` の型に無いので、`fcm.ts` は `env` を `unknown` として zod で `FCM_SERVICE_ACCOUNT?: string` を読む。無い・空の文字列・形の違う値は「鍵が無い」として status 0 の failed にする。テストは bindings に足さず、`test/notify-fixture.ts` の `useServiceAccount` で Durable Object の `env` を差し替える
   - 空の文字列を送るのは、Worker に `FCM_SERVICE_ACCOUNT` が無いときだけにする。Worker にあるときは送らず、Worker にあるものを引き継ぐ。どの配備でも送ると、`--rekey` を含むすべての配備が Worker にある FCM の鍵を空の文字列で上書きする（PR #256 の見直しの指摘で分かり、#81 で直した。設計書の表 `relay_wrangler_config` の `secrets`）。今の配備の命令は送らない（pc の `TestRelayCredentialUsecase_Deploy_KeepsFCMSecret`）
   - 配備の命令には、秘密の値を送らない回（`--secrets-file` を付けない回）がある。relay と同じ住所で relay_next が無く、`--rekey` でないときである（pc の `relaycredential.Plan`）。Worker に値が無ければ、その回でも `FCM_SERVICE_ACCOUNT` を送るようにしてから `required` に足す。そうしないと、もうある Worker には値が無いので、wrangler が `inherit` で引き継ごうとして配備が止まる（PR #244 の2回目の見直しの指摘で直した）
 - `required` を変えたら、pc の `adapter/wrangler` の `config()` の `secrets` も合わせる（`TestConfig_MatchesRelay` が突き合わせる）
