@@ -72,6 +72,16 @@ export function fieldOf(error: z.ZodError): string {
   return error.issues[0]?.path.map(String).join(".") ?? "";
 }
 
+// JSON の文字列を読む。JSON でなければ undefined を返す（hub.ts が PC の1通を読むのに使う。hub.ts を oxlint の max-lines に
+// 収めるために #82 で hub.ts から移した）
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 // 本文を上限まで読む。上限を超えたときと JSON でないときは undefined を返す（その後の safeParse で不合格になる）
 export async function readJson(
   request: Request,

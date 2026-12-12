@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { ErrorCode } from "./http";
+import { parseJson } from "./http";
 import { logEvent } from "./log";
 import { migrate } from "./migrations";
 import type { OpAnswer, OpInput } from "./op-waits";
@@ -15,7 +16,9 @@ import {
   pairInTransaction,
   revokeDevice,
   revokeSelf,
+  savePush,
 } from "./store/pairing";
+import type { PushRequest } from "./store/pairing";
 import type { PassphraseAttemptInput, PublicMapSummaryRow, ViewerMap } from "./store/publish";
 import {
   deleteMapInTransaction,
@@ -78,14 +81,6 @@ function attachmentOf(ws: WebSocket): Attachment {
 // 受けた時刻の無い接続（直しの前に受けたもの）は、いつ受けたか分からず、残すと alarm が鳴り続けるので、過ぎたものとして扱う
 function helloExpired(attachment: Attachment, now: number): boolean {
   return !attachment.hello && now - (attachment.acceptedAt ?? 0) >= helloTimeoutMs;
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 function messageText(message: string | ArrayBuffer): string | undefined {
@@ -209,6 +204,13 @@ export class PcRelay extends DurableObject<Env> {
   // スマホの鍵のハッシュが、この PC の paired のスマホのものなら、そのスマホの ID を返す（外した revoked の鍵は使えない）
   pairedDeviceId(tokenHash: string): string | null {
     return pairedDeviceId(this.ctx.storage.sql, this.env.PC_ID, tokenHash);
+  }
+
+  // 知らせの受け取りを登録する（設計書「知らせの受け取りを登録する」）。形とトークンの形は窓口が確かめた。この PC の paired の
+  // スマホの行だけを書き換え、窓口が鍵を確かめた後に外されていて書き換える行が無ければ UNAUTHORIZED を返す。
+  // 同じ内容を2回送っても、行と答えは同じになる
+  registerPush(deviceId: string, input: PushRequest): HubResult<Record<string, never>> {
+    return savePush(this.ctx.storage.sql, this.env.PC_ID, deviceId, input);
   }
 
   // PC が hello を済ませてつながっているか（設計書「スマホの操作を取り次ぐ」の検査順の2つ目）

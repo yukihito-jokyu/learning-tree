@@ -1,6 +1,7 @@
 import type { HubResult } from "../hub";
+import type { PushRequest } from "../schemas/api";
 import type { OpResult, RevokeDevice } from "../schemas/pc";
-import { findDevice, insertDevice, listDevice, updateDevice } from "./devices";
+import { findDevice, insertDevice, listDevice, updateDevice, updateDevicePush } from "./devices";
 import {
   deletePairingCode,
   findPairingCode,
@@ -23,6 +24,8 @@ const pairingCodeDigits = 6;
 // 32ビットの乱数のうち、pairingCodeSpace の倍数に収まる範囲。超えた値を引き直して、数字ごとの偏りをなくす
 const uint32Range = 0x1_00_00_00_00;
 const pairingCodeAcceptBelow = Math.floor(uint32Range / pairingCodeSpace) * pairingCodeSpace;
+
+export type { PushRequest };
 
 export type DeviceInput = { code: string; pcId: string; deviceId: string; tokenHash: string; name: string };
 
@@ -58,6 +61,23 @@ export function revokeSelf(
   if (input.op === "unpair_self" && result.ok && result.value.outcome === "success") {
     updateDevice(sql, pcId, input.deviceId);
   }
+}
+
+// 知らせの受け取りを保存する（設計書「知らせの受け取りを登録する」）。この PC の paired のスマホの行だけを書き換え、届け先は
+// {"fcm_token": <トークン>} の JSON にし、トークンが null なら消す。窓口が鍵を確かめた後に外されていて書き換える行が無ければ
+// UNAUTHORIZED を返す。同じ内容を2回送っても、行と答えは同じになる
+export function savePush(
+  sql: SqlStorage,
+  pcId: string,
+  deviceId: string,
+  input: PushRequest,
+): HubResult<Record<string, never>> {
+  const saved = updateDevicePush(sql, pcId, deviceId, {
+    pushSubscriptionJson: input.fcm_token === null ? null : JSON.stringify({ fcm_token: input.fcm_token }),
+    notifyDone: input.notify_done ? 1 : 0,
+    notifyFailed: input.notify_failed ? 1 : 0,
+  });
+  return saved ? { ok: true, value: {} } : { ok: false, code: "UNAUTHORIZED" };
 }
 
 // hello_ok の devices。この PC の表 relay_devices の全ての行（paired と revoked）を、鍵のハッシュを除いて返す

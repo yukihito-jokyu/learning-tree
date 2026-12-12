@@ -130,6 +130,9 @@ public class MainActivity extends AppCompatActivity {
 
         // Load the application
         loadApplication();
+
+        // Receive notifications through FCM and hand the token to Go (PushSetup)
+        PushSetup.start(this, bridge);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1011,6 +1014,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         unregisterSystemEventReceivers();
         if (bridge != null) {
+            PushSetup.stop(bridge);
             bridge.shutdown();
         }
         if (webView != null) {

@@ -92,3 +92,27 @@ export function updateDevice(sql: SqlStorage, pcId: string, deviceId: string): v
   `;
   sql.exec(q, deviceId, pcId);
 }
+
+// この PC の paired のスマホの知らせの届け先と、知らせの有効・無効を書き換え、書き換えたかを返す（設計書「知らせの受け取りを登録する」）。
+// 届け先は {"fcm_token": <トークン>} の JSON で、トークンが null なら消す（data.md の relay_devices の push_subscription_json）。
+// revoked の行と、無い行（ほかの PC のスマホを含む）は変えずに false を返す
+export function updateDevicePush(
+  sql: SqlStorage,
+  pcId: string,
+  deviceId: string,
+  push: { pushSubscriptionJson: string | null; notifyDone: number; notifyFailed: number },
+): boolean {
+  const q = `
+    UPDATE relay_devices
+    SET
+      push_subscription_json = ?,
+      notify_done = ?,
+      notify_failed = ?
+    WHERE device_id = ?
+      AND pc_id = ?
+      AND state = 'paired'
+    RETURNING device_id
+  `;
+  const rows = sql.exec(q, push.pushSubscriptionJson, push.notifyDone, push.notifyFailed, deviceId, pcId).toArray();
+  return rows.length > 0;
+}

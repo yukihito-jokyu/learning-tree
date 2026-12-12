@@ -114,3 +114,44 @@ func TestReconstruct(t *testing.T) {
 		t.Errorf("device = (%q, %q, %q)", got.ID(), got.Token(), got.PushToken())
 	}
 }
+
+func TestDevice_RegisterPush(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		wantErr error
+	}{
+		{name: "FCM のトークンの形（英数字と :・.・-・_）", input: "fcm:abc_x-y.z0123456789"},
+		{name: "20文字は受ける", input: strings.Repeat("a", 20)},
+		{name: "4096文字は受ける", input: strings.Repeat("a", 4096)},
+		{name: "19文字は断る", input: strings.Repeat("a", 19), wantErr: device.ErrInvalidPushToken},
+		{name: "4097文字は断る", input: strings.Repeat("a", 4097), wantErr: device.ErrInvalidPushToken},
+		{name: "空白を含むと断る", input: strings.Repeat("a", 20) + " b", wantErr: device.ErrInvalidPushToken},
+		{name: "/ を含むと断る", input: strings.Repeat("a", 20) + "/", wantErr: device.ErrInvalidPushToken},
+		{name: "空は断る", input: "", wantErr: device.ErrInvalidPushToken},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := device.Reconstruct(validID, validToken, "")
+
+			err := d.RegisterPush(tt.input)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+
+			want := tt.input
+			if tt.wantErr != nil {
+				want = ""
+			}
+
+			if d.PushToken() != want {
+				t.Errorf("push token = %q, want %q", d.PushToken(), want)
+			}
+		})
+	}
+}

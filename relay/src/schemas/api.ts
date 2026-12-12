@@ -59,3 +59,17 @@ export const opRequestSchema = z
   });
 
 export type OpRequest = z.infer<typeof opRequestSchema>;
+
+// FCM の登録トークンは英数字と :・.・-・_ の20〜4096文字（設計書「知らせの受け取りを登録する」の要求の項目 fcm_token）。
+// 設計書の検査順は「JSON の形」→「トークンの形」なので、形ではトークンを文字列か null とだけ確かめ、この形は api.ts で見る
+export const fcmTokenPattern = /^[0-9A-Za-z:._-]{20,4096}$/u;
+
+// PUT /api/push の本文。fcm_token は必須で null 可（null なら届け先を消す）、notify_done・notify_failed は必須の boolean。
+// 未知のキーは拒否する（同じ節の要求の欠落と未知項目）ので strictObject にする
+export const pushRequestSchema = z.strictObject({
+  fcm_token: z.string().nullable(),
+  notify_done: z.boolean(),
+  notify_failed: z.boolean(),
+});
+
+export type PushRequest = z.infer<typeof pushRequestSchema>;

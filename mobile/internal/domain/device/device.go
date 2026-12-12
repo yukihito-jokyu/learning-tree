@@ -13,6 +13,14 @@ var (
 	deviceIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 	// deviceTokenPattern は、スマホの鍵（32バイトの乱数の base64url、詰め物なしの43文字）の形。
 	deviceTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	// pushTokenPattern は、FCM の登録トークン（設計書の「知らせの受け取りを登録する」の fcm_token）に使える文字（英数字と
+	// :・.・-・_）。Go の正規表現は繰り返しを1000までしか書けないので、長さは pushTokenMinLen・pushTokenMaxLen で見る。
+	pushTokenPattern = regexp.MustCompile(`^[A-Za-z0-9:._-]+$`)
+)
+
+const (
+	pushTokenMinLen = 20
+	pushTokenMaxLen = 4096
 )
 
 // Code は、PC に出た6けたのつなぎ込みのコード。
@@ -67,6 +75,27 @@ func (d *Device) Token() string { return d.token }
 
 // PushToken は、取り次ぎ役に置いた知らせの届け先（FCM のトークン）を返す。まだ置いていなければ空。
 func (d *Device) PushToken() string { return d.pushToken }
+
+// ParsePushToken は、FCM から受けたトークンの形を確かめる。形が違えば ErrInvalidPushToken を返す。
+func ParsePushToken(token string) (string, error) {
+	if len(token) < pushTokenMinLen || len(token) > pushTokenMaxLen || !pushTokenPattern.MatchString(token) {
+		return "", ErrInvalidPushToken
+	}
+
+	return token, nil
+}
+
+// RegisterPush は、取り次ぎ役に置いた知らせの届け先（FCM のトークン）を覚える。形が違えば ErrInvalidPushToken を返す。
+func (d *Device) RegisterPush(pushToken string) error {
+	token, err := ParsePushToken(pushToken)
+	if err != nil {
+		return err
+	}
+
+	d.pushToken = token
+
+	return nil
+}
 
 // String は Code を文字列にする。
 func (c Code) String() string { return string(c) }

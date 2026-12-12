@@ -44,6 +44,27 @@ type fakeRelayClient struct {
 	device *device.Device // Pair が返すつなぎ込み
 	err    error          // 設定すると全メソッドがこのエラーを返す
 	sent   []string       // 取り次ぎ役へ送ったコードとスマホの名前を「<コード> <名前>」で順に残す
+	// pushErr を設定すると、RegisterPush だけがこのエラーを返す。pushed は RegisterPush で送ったものを順に残す
+	pushErr error
+	pushed  []RegisterPushParams
+	// pushStarted と pushRelease を設定すると、RegisterPush は送り始めたことを pushStarted で知らせ、pushRelease が閉じるまで待つ
+	pushStarted chan<- struct{}
+	pushRelease <-chan struct{}
+}
+
+func (c *fakeRelayClient) RegisterPush(_ context.Context, _ *device.Device, p RegisterPushParams) error {
+	if c.pushStarted != nil {
+		c.pushStarted <- struct{}{}
+
+		<-c.pushRelease
+	}
+
+	c.pushed = append(c.pushed, p)
+	if c.err != nil {
+		return c.err
+	}
+
+	return c.pushErr
 }
 
 func (c *fakeRelayClient) Pair(_ context.Context, code device.Code, deviceName string) (*device.Device, error) {

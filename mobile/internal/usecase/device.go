@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
 )
@@ -25,12 +26,27 @@ type UnpairDeviceOutput struct {
 	PCUnpaired bool
 }
 
+// RegisterPushDeviceInput は、Android の FCM から受けたトークン（起動のたびと、トークンが変わったとき）。
+type RegisterPushDeviceInput struct {
+	PushToken string
+}
+
 // DeviceUsecase は、このスマホのつなぎ込みの操作。
 type DeviceUsecase struct {
 	store      DeviceStore
 	relay      RelayClient
 	pc         PCClient
 	deviceName string
+
+	// pushMu は pushToken を守る。pushToken は、このアプリの起動のあいだに FCM から受けた最新のトークン（無ければ空）。
+	// つないでいないときに受けたトークンを、つないだときに送るために持つ。端末には置かない（保管の push_token は、
+	// 取り次ぎ役に置けたトークンだけを持つため。設計書の phone_storage）
+	pushMu    sync.Mutex
+	pushToken string
+
+	// storeMu は、つなぎ込みを読んでから書くまでの間（Pair・Unpair・RegisterPush）を1つずつにする。登録を送っている間に
+	// 外すと、外した後に登録の結果で鍵を書き戻してしまうため
+	storeMu sync.Mutex
 }
 
 // NewDeviceUsecase は DeviceUsecase を作る。pc は、このスマホを外すときに PC へ unpair_self を送る。
@@ -55,6 +71,9 @@ func (uc *DeviceUsecase) Get(ctx context.Context) (*DeviceOutput, error) {
 // Pair は、PC に出たコードで取り次ぎ役につなぎ、受けたスマホの鍵を保管に置く。
 // コードが6けたの数字でなければ、取り次ぎ役へ送らない（設計書の C026）。
 func (uc *DeviceUsecase) Pair(ctx context.Context, in PairDeviceInput) (*DeviceOutput, error) {
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
 	code, err := device.ParseCode(in.Code)
 	if err != nil {
 		return nil, err
@@ -69,7 +88,41 @@ func (uc *DeviceUsecase) Pair(ctx context.Context, in PairDeviceInput) (*DeviceO
 		return nil, fmt.Errorf("save device: %w", err)
 	}
 
+	// つないだときに、受けていたトークンを送る（設計書「知らせの受け取りを登録する」の入力と制約）。送れなくてもつなぎ込みは
+	// 残し、次の起動かトークンの変化のときに送り直す（同じ節の切断後の扱い）。鍵を断られたときだけ、鍵を消して誤りを返す
+	if err := uc.sendPushToken(ctx, d, uc.latestPushToken()); errors.Is(err, device.ErrUnauthorized) {
+		return nil, err
+	}
+
 	return &DeviceOutput{Paired: true}, nil
+}
+
+// RegisterPush は、FCM から受けたトークンを覚え、つないであれば取り次ぎ役に置く（設計書「知らせの受け取りを登録する」）。
+// 保管の push_token と同じトークンなら送らない。つないでいなければ送らずに、つないだときに送る。
+// トークンの形が違えば device.ErrInvalidPushToken を返し、覚えない。
+func (uc *DeviceUsecase) RegisterPush(ctx context.Context, in RegisterPushDeviceInput) error {
+	token, err := device.ParsePushToken(in.PushToken)
+	if err != nil {
+		return err
+	}
+
+	uc.pushMu.Lock()
+	uc.pushToken = token
+	uc.pushMu.Unlock()
+
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
+	d, err := uc.store.Load(ctx)
+	if errors.Is(err, device.ErrNotPaired) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("load device: %w", err)
+	}
+
+	return uc.sendPushToken(ctx, d, token)
 }
 
 // Unpair は、PC へ unpair_self を送ってこのスマホを外し、端末の鍵を消す（設計書「スマホとPCをつなぐ・外す」の4）。
@@ -77,6 +130,9 @@ func (uc *DeviceUsecase) Pair(ctx context.Context, in PairDeviceInput) (*DeviceO
 // 鍵を断られた（UNAUTHORIZED）ときは、PC で既に外してあるので true にする（作業役の案（人の確認待ち、#261））。
 // つないでいなければ device.ErrNotPaired を返し、送らない。鍵を消せなければ誤りを返す。
 func (uc *DeviceUsecase) Unpair(ctx context.Context) (*UnpairDeviceOutput, error) {
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
 	d, err := uc.store.Load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load device: %w", err)
@@ -89,4 +145,41 @@ func (uc *DeviceUsecase) Unpair(ctx context.Context) (*UnpairDeviceOutput, error
 	}
 
 	return &UnpairDeviceOutput{PCUnpaired: sendErr == nil || errors.Is(sendErr, device.ErrUnauthorized)}, nil
+}
+
+func (uc *DeviceUsecase) latestPushToken() string {
+	uc.pushMu.Lock()
+	defer uc.pushMu.Unlock()
+
+	return uc.pushToken
+}
+
+// sendPushToken は、トークンが空でなく、保管の push_token と違えば取り次ぎ役に置き、置けたら保管の push_token を置き直す。
+// 知らせる種類は、作成が終わったときと失敗したときの両方にする（設計書の relay_devices の notify_done・notify_failed の既定と同じ）。
+// 鍵を断られたら（UNAUTHORIZED）端末の鍵を消す（phone_storage の削除の単位）。
+func (uc *DeviceUsecase) sendPushToken(ctx context.Context, d *device.Device, token string) error {
+	if token == "" || d.PushToken() == token {
+		return nil
+	}
+
+	p := RegisterPushParams{PushToken: token, NotifyDone: true, NotifyFailed: true}
+	if err := uc.relay.RegisterPush(ctx, d, p); err != nil {
+		if errors.Is(err, device.ErrUnauthorized) {
+			if delErr := uc.store.Delete(ctx); delErr != nil {
+				return fmt.Errorf("register push: %w: delete device: %w", err, delErr)
+			}
+		}
+
+		return fmt.Errorf("register push: %w", err)
+	}
+
+	if err := d.RegisterPush(token); err != nil {
+		return fmt.Errorf("register push: %w", err)
+	}
+
+	if err := uc.store.Save(ctx, d); err != nil {
+		return fmt.Errorf("save device: %w", err)
+	}
+
+	return nil
 }

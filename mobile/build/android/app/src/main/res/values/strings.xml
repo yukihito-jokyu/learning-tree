@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wails App</string>
+    <!-- The notification channel for "作成が終わりました" and "作成に失敗しました" (PushSetup). Shown in the app's notification settings -->
+    <string name="push_channel_creation">作成の知らせ</string>
 </resources>
