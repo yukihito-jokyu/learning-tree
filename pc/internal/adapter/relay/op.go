@@ -82,7 +82,7 @@ func (e *fieldError) Error() string { return "relay: invalid op field " + e.fiel
 type opHandler func(ctx context.Context, ops Ops, m opMessage) (any, error)
 
 // opHandlers は、op ごとの答え方（設計書の「スマホの操作を取り次ぐ」の op。名前は naming.md 1.7）。
-// 表に無い op（設計書にあってまだ作っていないものを含む）は INVALID_INPUT（field=op）で断る（人が決めた（2026-12-09、PR #260 の質問で答えた））。
+// 表に無い op は INVALID_INPUT（field=op）で断る（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 var opHandlers = map[string]opHandler{
 	"list_projects":  listProjects,
 	"list_videos":    listVideos,

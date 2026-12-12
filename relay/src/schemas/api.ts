@@ -35,10 +35,8 @@ export const opNames = [
   "cancel_request",
   "retry_request",
   "get_fix_content",
-  "get_image",
   "save_fix",
   "unpair_self",
-  "ping",
 ] as const;
 
 // client_request_id が要る作成の op（同じ節の client_request_id の制約）
