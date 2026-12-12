@@ -31,12 +31,16 @@ cd pc && task common:build:server DEV=true
 
 ## 3. 起動する
 
-一時のフォルダ（以下 `$W`。作業役ごとの scratchpad の中）にログを書き、`/health` が `{"status":"ok"}` を返すまで待つ。
+一時のフォルダ（以下 `$W`。作業役ごとの scratchpad の中）にログを書き、`/health` が `{"status":"ok"}` を返すまで待つ。待つのは60秒までで、server が先に終わったらログの末尾を出して止める。`{"status":"ok"}` が出ないまま抜けたら、先へ進まずにログを読む。
 
 ```sh
 WAILS_SERVER_PORT=8765 ./bin/learning-tree-server > "$W/server.log" 2>&1 &
 echo $! > "$W/server.pid"
-until curl -fsS http://localhost:8765/health; do sleep 1; done
+for i in $(seq 1 60); do
+  curl -fsS http://localhost:8765/health && break
+  kill -0 "$(cat "$W/server.pid")" || { tail "$W/server.log"; break; }
+  sleep 1
+done
 ```
 
 `WAILS_SERVER_PORT` が受け口の番号を決める。`/` が画面、`POST /wails/runtime` が bindings の呼び出し、WebSocket の `/wails/events` が中核からの知らせ。
@@ -49,7 +53,10 @@ until curl -fsS http://localhost:8765/health; do sleep 1; done
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
   --remote-debugging-port=9333 --user-data-dir="$W/chrome-prof" --no-first-run about:blank > "$W/chrome.log" 2>&1 &
 echo $! > "$W/chrome.pid"
-until curl -fsS http://127.0.0.1:9333/json/version > /dev/null; do sleep 0.5; done
+for i in $(seq 1 20); do
+  curl -fsS http://127.0.0.1:9333/json/version > /dev/null && break
+  sleep 0.5
+done
 ```
 
 ## 5. 操作して撮る
