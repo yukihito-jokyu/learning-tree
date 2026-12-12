@@ -39,3 +39,45 @@ func (w *AppToolWork) Close() {
 
 	w.wg.Wait()
 }
+
+// AppToolVoice は、1つの依頼のセッションで、声の道具が最後に local-tts を使えなかった（TTS_NOT_READY）かを持つ。
+// アプリの道具が TTS_NOT_READY を返すと立ち、deck_voice で声を作れると下りる。作成の処理役は、作成の AI が作り終えた
+// ときに立っていれば、声の無い動画を完了にせず、依頼を失敗にする（人が決めた（2026-12-12、#311））。nil なら何もしない。
+type AppToolVoice struct {
+	mu      sync.Mutex
+	unready bool
+}
+
+// Unready は、最後の声の結果が TTS_NOT_READY だったかを返す。
+func (v *AppToolVoice) Unready() bool {
+	if v == nil {
+		return false
+	}
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.unready
+}
+
+// markUnready は、声の道具が TTS_NOT_READY を返したことを残す。
+func (v *AppToolVoice) markUnready() {
+	if v == nil {
+		return
+	}
+
+	v.mu.Lock()
+	v.unready = true
+	v.mu.Unlock()
+}
+
+// markVoiced は、deck_voice で声を作れたことを残す。
+func (v *AppToolVoice) markVoiced() {
+	if v == nil {
+		return
+	}
+
+	v.mu.Lock()
+	v.unready = false
+	v.mu.Unlock()
+}

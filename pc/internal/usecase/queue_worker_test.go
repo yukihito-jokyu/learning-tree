@@ -232,6 +232,17 @@ func TestQueueWorker_drain(t *testing.T) {
 			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
 		},
 		{
+			name:   "声の道具が TTS_NOT_READY を返し、声を作れないまま作り終えたら、動画を完了にせず失敗にする",
+			agents: []request.Agent{request.AgentClaudeCode},
+			prepare: func(run *workerRun) {
+				run.agents.onPrompt = func() { run.w.AppToolSession().Voice.markUnready() }
+			},
+			wantStates:  []request.State{request.StateFailed},
+			wantSummary: summaryTTSNotReady,
+			wantPrompts: 1,
+			wantSlot:    queuecontrol.Record{RunState: queuecontrol.RunStateActive, UpdatedAt: workerNow},
+		},
+		{
 			name:   "end_turn 以外で終わると失敗にする",
 			agents: []request.Agent{request.AgentClaudeCode},
 			prepare: func(run *workerRun) {
@@ -338,11 +349,7 @@ func TestQueueWorker_drain_done(t *testing.T) {
 	done := during.Done
 	during.Done = nil
 
-	if during.Work == nil {
-		t.Error("作成中の道具のセッションに、続けている作業を数える Work が無い")
-	}
-
-	during.Work = nil
+	checkSessionShared(t, &during)
 
 	if want := (AppToolSession{RequestID: r.ID(), Key: "key-1", Folder: folder}); during != want {
 		t.Errorf("作成中の道具のセッション = %+v, want %+v", during, want)
@@ -809,4 +816,19 @@ func checkRecovered(t *testing.T, run *workerRun, id request.ID, wasRunning bool
 	if slices.Contains(run.notifier.calls, mapChanged) != wasRunning {
 		t.Errorf("知らせ = %v, map_changed を出すか want %v", run.notifier.calls, wasRunning)
 	}
+}
+
+// checkSessionShared は、作成中の道具のセッションに、処理役と道具が分け持つ Work と Voice があることを確かめ、比べやすいように外す。
+func checkSessionShared(t *testing.T, sess *AppToolSession) {
+	t.Helper()
+
+	if sess.Work == nil {
+		t.Error("作成中の道具のセッションに、続けている作業を数える Work が無い")
+	}
+
+	if sess.Voice == nil {
+		t.Error("作成中の道具のセッションに、声の結果を持つ Voice が無い")
+	}
+
+	sess.Work, sess.Voice = nil, nil
 }
