@@ -105,7 +105,9 @@ func (r *Request) Prompt(folder, voice string) string {
 	text += "出力先のフォルダ: " + folder + "\n" +
 		"使う声: " + voice + "\n" +
 		"作り方は、アプリの道具（learning-tree）の guide で workflow・style・authoring・narration の節を読んでから始めてください。\n" +
-		"雛形・検査・静止画・声はアプリの道具で行い、命令は実行しないでください。\n"
+		"雛形・検査・静止画・声はアプリの道具で行ってください。ファイルの書き換えは、編集の道具で行ってください。\n" +
+		"命令で書き換えるときは、出力先のフォルダの中のファイルを絶対パスで指した sed -i '' だけを使えます。" +
+		"ほかの命令（python3 など）を求めると、作成はそこで止まります。\n"
 
 	if r.kind == KindDeriveCreate {
 		text += deriveTitlePrompt

@@ -44,7 +44,8 @@ func respondPermission(s *activeSession, req sdk.RequestPermissionRequest) sdk.R
 }
 
 // permissionRequest は、許可の要求を判定に使う形にする。道具の名前が要求に無ければ、同じ toolCallId の直前の
-// tool_call の知らせの名前を使う（Codex の道具の呼出しの要求には名前が入らない）。パスはシンボリックリンクを解く。
+// tool_call の知らせの名前を使う（Codex の道具の呼出しの要求には名前が入らない）。命令の実行では、命令の文から読んだ
+// 書き換える先（cd の先を含む）もパスに足す。パスはシンボリックリンクを解く。
 func (s *activeSession) permissionRequest(tc sdk.ToolCallUpdate) agentconnection.PermissionRequest {
 	kind, _ := tc.Kind.Value()
 
@@ -61,11 +62,21 @@ func (s *activeSession) permissionRequest(tc sdk.ToolCallUpdate) agentconnection
 	}
 
 	raw, _ := tc.RawInput.Value()
+	command := commandOf(raw)
+
+	// 書き換えの命令は、命令の文から読んだ書き換える先も、locations と同じくリンクを解いて比べる
+	if agentconnection.ToolKind(kind) == agentconnection.ToolKindExecute {
+		if targets, ok := agentconnection.EditTargets(command); ok {
+			for _, t := range targets {
+				paths = append(paths, resolvePath(t))
+			}
+		}
+	}
 
 	return agentconnection.PermissionRequest{
 		Kind:     agentconnection.ToolKind(kind),
 		ToolName: name,
-		Command:  commandOf(raw),
+		Command:  command,
 		Paths:    paths,
 		Folder:   resolvePath(s.folder),
 	}
