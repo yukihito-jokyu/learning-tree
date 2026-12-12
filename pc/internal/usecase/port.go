@@ -11,6 +11,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/folderdeletion"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pairingcode"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pendingnotification"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
@@ -1062,6 +1063,55 @@ type DeviceNotifier interface {
 	DeviceUnpaired(ctx context.Context, deviceID string)
 	// Notice は、学習者に伝える1文を知らせる。cause は知らせのもとになった誤りで、ログにだけ残す。
 	Notice(ctx context.Context, message string, cause error)
+}
+
+// RequestNotificationRepository は、作成の処理役が、スマホから頼んだ依頼が終わったときに、取り次ぎ役へ送る知らせを置く記録
+// （表 requests と pending_notifications。設計書の「完了と失敗をスマホに知らせる」）。依頼の状態を変えるのと同じトランザクションで呼ぶ。
+type RequestNotificationRepository interface {
+	// FindNotificationTarget は、依頼 id を頼んだスマホの ID と依頼の題（動画の題。キューの一覧と同じ）を返す。PC から頼んだ依頼なら
+	// スマホの ID は空、動画が無ければ題は空にする。依頼が無ければ request.ErrNotFound を返す。
+	FindNotificationTarget(ctx context.Context, id request.ID) (NotificationTarget, error)
+	// Add は知らせの1行を加える。
+	Add(ctx context.Context, n *pendingnotification.PendingNotification) error
+}
+
+// NotificationTarget は、知らせを送る相手のスマホと、知らせに入れる依頼の題。DeviceID が空なら PC から頼んだ依頼。
+type NotificationTarget struct {
+	DeviceID device.ID
+	Title    string
+}
+
+// PendingNotificationRepository は、取り次ぎ役へまだ送れていない知らせの記録（表 pending_notifications）。
+type PendingNotificationRepository interface {
+	// List は、全ての行を古い順（置いた時刻の順、同じなら id の順）に返す。
+	List(ctx context.Context) ([]*pendingnotification.PendingNotification, error)
+	// Delete は id の行を消す。行が無ければ pendingnotification.ErrNotFound を返す。
+	Delete(ctx context.Context, id pendingnotification.ID) error
+}
+
+// NotificationRelayClient は、取り次ぎ役に知らせを送らせる（常時の接続の notify と notify_result。設計書の
+// 「知らせを送る（PCから取り次ぎ役へ）」）。
+type NotificationRelayClient interface {
+	// Notify は、今の接続で n の id の notify を送り、同じ id の notify_result を待って、その答えを返す。つながっていなければ
+	// ErrRelayOffline、待つ上限までに答えが来ないか（notify を知らない前の版の取り次ぎ役を含む）、待つ間に接続が切れたら
+	// ErrRelayNoAnswer を返す。
+	Notify(ctx context.Context, n *pendingnotification.PendingNotification) (pendingnotification.Outcome, error)
+}
+
+// NotificationWaker は、知らせを送る処理役に、残っている知らせを送るよう頼む（知らせを置いたときと、取り次ぎ役につながったとき）。
+// 処理役を直接持たずにこれで呼ぶ。
+type NotificationWaker interface {
+	// SendPending は、残っている知らせを後で送るよう頼んで、すぐ戻る。
+	SendPending()
+}
+
+// NotificationNotifier は、知らせを送る処理役が、学習者に見せずにログにだけ残すことを渡す（adapter/wails の Notifier が
+// ログに出す。設計書の「24時間たっても送れない行は消してログに残す」）。
+type NotificationNotifier interface {
+	// NotificationExpired は、24時間たっても送れなかった知らせ id（依頼 requestID のもの）を消したこと。
+	NotificationExpired(ctx context.Context, id, requestID string)
+	// NotificationFailed は、記録を読み書きできずに送るのをやめたこと。次に起こされたときに、また古い順に送る。
+	NotificationFailed(ctx context.Context, err error)
 }
 
 // WranglerClient は、学習者の Cloudflare のアカウントに取り次ぎ役と公開ページを配備する wrangler とのつなぎ。
