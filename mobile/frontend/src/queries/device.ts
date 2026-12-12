@@ -55,5 +55,7 @@ export function useUpdateNotifyMutation() {
     onSuccess: (notify: NotifyResponse | null) => {
       queryClient.setQueryData(deviceKeys.notify(), notify);
     },
+    // 中核は値を置いた後に誤りを返すことがあるので、断られたら保管の値を読み直す
+    onError: () => queryClient.invalidateQueries({ queryKey: deviceKeys.notify() }),
   });
 }
