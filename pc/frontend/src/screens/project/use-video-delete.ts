@@ -1,17 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
 import { showToast } from "@learning-tree/ui/components/toast";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
-import { errorCode, errorMessage } from "../../error-messages";
+import { errorCode, errorCurrentState, errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { useDeleteVideoMutation, videoDeletePreviewQueryOptions } from "../../queries/video";
 import type { RestoreTarget } from "./use-video-restore";
 
-// 動画か子孫に待ち・作成中・取り消し中の依頼があって断られたとき（STATE_CONFLICT）の文（ui.md の「動画のメニュー」の
-// 「STATE_CONFLICTの削除は「先に依頼を取り消してください」と示す」）。作成中の動画を消そうとしたときも同じ
-export const activeRequestMessage: ErrorText = {
-  title: "作成中か、待ち・作成中の依頼がある動画は削除できません。",
-  description: "先に依頼を取り消してください。",
-};
+// 削除を断られたとき（STATE_CONFLICT）の文（ui.md の「動画のメニュー」の保存結果）。中核は完了（ready）の動画だけを消し、
+// 作成中（making。作成の依頼が失敗したものを含む）の動画は依頼の取り消しで消す（interfaces.md の「動画を削除する」）。
+// そのため、断られた理由を、中核が返す今の状態と、作成に失敗したかで3つに分ける。文は作業役の案（人の確認待ち、#312）
+const blockedMessages = {
+  // 作成に失敗した動画。作成キューで失敗した依頼を取り消すと、動画の行とフォルダも消える（遷移「failed → canceled」）
+  failed: {
+    title: "作成に失敗した動画は削除できません。",
+    description: "作成キューでこの動画の依頼を取り消すと、動画も消えます。",
+  },
+  // 作成の依頼が待ちか作成中の動画
+  making: {
+    title: "作成中の動画は削除できません。",
+    description: "作成キューでこの動画の依頼を取り消すと、動画も消えます。",
+  },
+  // 完了の動画で、動画か派生に待ち・作成中・取り消し中の依頼がある
+  activeRequest: {
+    title: "この動画か派生に、待ち・作成中・取り消し中の依頼があるため削除できません。",
+    description: "先に依頼を取り消してください。",
+  },
+} satisfies Record<string, ErrorText>;
+
+// blockedMessage は、断られたときの文を、中核が返す今の状態（無ければ帯の状態）と、帯の「失敗」から選ぶ
+function blockedMessage(failure: unknown, video: VideoResponse): ErrorText {
+  if ((errorCurrentState(failure) ?? video.state) !== "making") {
+    return blockedMessages.activeRequest;
+  }
+  return video.failed ? blockedMessages.failed : blockedMessages.making;
+}
 
 // 削除の確かめの文（ui.md の「削除の確認は「派生n本も一緒に消えます。30日の間は元に戻せます。」とする」）。派生が無ければ本数の文を出さない
 export function deleteText(descendantCount: number): string {
@@ -77,7 +99,7 @@ export function useVideoDelete(
     if (failure === null) {
       return null;
     }
-    return blocked ? activeRequestMessage : errorMessage(failure);
+    return blocked ? blockedMessage(failure, video) : errorMessage(failure);
   };
 
   return {
