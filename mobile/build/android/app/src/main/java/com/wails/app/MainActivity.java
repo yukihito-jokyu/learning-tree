@@ -1056,6 +1056,12 @@ public class MainActivity extends AppCompatActivity {
         }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
+        } else if (webView != null && webView.copyBackForwardList().getCurrentIndex() > 0) {
+            // WebView skips entries the page pushed without a user gesture (canGoBack is false although the list has
+            // them). The page's own history.back() still reaches them: after a cold start from a notification, the
+            // screen pushes the request's sheet over the queue (mobile/frontend/src/screens/queue/queue-history.ts,
+            // #298), and back closes the sheet instead of closing the app.
+            webView.evaluateJavascript("history.back();", null);
         } else {
             super.onBackPressed();
         }
