@@ -1,15 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { watchSystemTheme } from "@learning-tree/ui/lib/system-theme";
 import "./index.css";
 import { subscribeNotifications } from "./notifications";
+import { createQueryClient } from "./query-client";
 import { routeTree } from "./routeTree.gen";
 import { stackQueueBelowSheet } from "./screens/queue/queue-history";
 
-// 中核は同じ端末の中なので、取得の失敗は繰り返さない
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const queryClient = createQueryClient();
 subscribeNotifications(queryClient);
 // 履歴の状態が無いのは、文書を読み込んだ直後の最初の項目。createHashHistory がすぐ状態を置くので、その前に読む
 const firstEntry = globalThis.history.state === null;
