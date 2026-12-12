@@ -45,7 +45,7 @@ export function ViewerBandMap({ slug, items, playingId, onPlay }: ViewerBandMapP
           fold: null,
           // 切り出し点の画面の画像は派生が持つ。無ければ用語を出す
           image: { src: imageSrc(slug, child.cut_image_hash), text: child.term ?? "" },
-          // 再生の枠で開いている派生の切り出し元を、選んでいる切り出し点にする（作業役の案（人の確認待ち）、issue #307）
+          // 再生の枠で開いている派生の切り出し元を、選んでいる切り出し点にする（人が決めた（2026-12-12、issue #307 の質問で答えた））
           selected: child.id === playingId,
         };
       }),
