@@ -161,6 +161,7 @@ describe("POST /api/op の取り次ぎ", () => {
   it.each([
     { name: "未知の op", body: { op: "drop_all", payload: {} }, wantField: "op" },
     { name: "設計書から外した ping", body: { op: "ping", payload: {} }, wantField: "op" },
+    { name: "設計書から外した get_image", body: { op: "get_image", payload: {} }, wantField: "op" },
     { name: "op が無い", body: { payload: {} }, wantField: "op" },
     { name: "payload が無い", body: { op: "list_projects" }, wantField: "payload" },
     { name: "payload がオブジェクトでない", body: { op: "list_projects", payload: [] }, wantField: "payload" },

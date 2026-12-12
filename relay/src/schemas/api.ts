@@ -35,7 +35,6 @@ export const opNames = [
   "cancel_request",
   "retry_request",
   "get_fix_content",
-  "get_image",
   "save_fix",
   "unpair_self",
 ] as const;

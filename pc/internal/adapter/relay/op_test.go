@@ -201,8 +201,8 @@ func TestClient_Op(t *testing.T) {
 			want:    rejected("STATE_CONFLICT", `{"current_state":"running"}`),
 		},
 		{
-			name:    "まだ作っていない op は INVALID_INPUT（field=op）",
-			op:      "get_image",
+			name:    "表に無い op は INVALID_INPUT（field=op）",
+			op:      "drop_all",
 			payload: `{}`,
 			want:    rejected("INVALID_INPUT", `{"field":"op"}`),
 		},
