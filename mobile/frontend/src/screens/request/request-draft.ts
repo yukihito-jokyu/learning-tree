@@ -69,6 +69,14 @@ export function closeRequestSent() {
   });
 }
 
+// このスマホを外したら、送りかけと送った後の表示を消す。どちらも前のつなぎの依頼（client_request_id と PC が返した依頼の ID）を
+// 指していて、つなぎ直すと取り次ぎ役が新しい device_id を作るので、PC は前の依頼とまとめない。送った後の表示は closeRequestSent と
+// 同じに閉じ、入れた値は残す（作業役の案（人の確認待ち、#261））
+export function clearRequestPending() {
+  closeRequestSent();
+  updateRequestDraft((current) => (current.pending === null ? current : { ...current, pending: null }));
+}
+
 // テストの前に、書きかけを空に戻す
 export function resetRequestDraft() {
   draft = initialDraft;

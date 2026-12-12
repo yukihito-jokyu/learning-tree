@@ -3,6 +3,8 @@ import { flushSync } from "react-dom";
 import { showToast } from "@learning-tree/ui/components/toast";
 import { errorMessage } from "../../error-messages";
 import { useUnpairDeviceMutation } from "../../queries/device";
+import { clearRequestPending } from "../request/request-draft";
+import { clearVideoFixPending } from "../video/video-fix-draft";
 
 export type UnpairBanner = { kind: "warning" | "destructive"; title: string; description: string };
 
@@ -16,7 +18,7 @@ const pcNotUnpaired: UnpairBanner = {
 
 // 設定の「PC」の区画の「このスマホを外す」の判断（ui.md の「スマホアプリ キューと設定」）。確かめの窓の後に外し、
 // 外せたら Toast（デザインの「このスマホを外しました」）を出す。PC で外せなかったときと、外せなかったときは区画の帯で示す。
-// 外すと「外す」のボタンは無くなるので、窓を閉じたら区画の題へフォーカスを移す（作業役の案（人の確認待ち、#261））
+// 外せたら、頼む画面と手直しの画面の送りかけも消す。外すと「外す」のボタンは無くなるので、窓を閉じたら区画の題へフォーカスを移す（作業役の案（人の確認待ち、#261））
 export function useDeviceUnpair() {
   const [confirming, setConfirming] = useState(false);
   const [banner, setBanner] = useState<UnpairBanner>();
@@ -27,6 +29,8 @@ export function useDeviceUnpair() {
     let next: UnpairBanner | undefined;
     try {
       const result = await mutation.mutateAsync();
+      clearRequestPending();
+      clearVideoFixPending();
       showToast({ message: "このスマホを外しました" });
       next = result?.pcUnpaired === true ? undefined : pcNotUnpaired;
     } catch (error) {

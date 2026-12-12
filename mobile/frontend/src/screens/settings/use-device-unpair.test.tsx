@@ -1,6 +1,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerUnpair, appError, queryWrapper, resetFakes, shownToasts, unpairCalls } from "./settings-fakes";
+import { resetRequestDraft, updateRequestDraft, useRequestDraft } from "../request/request-draft";
+import { resetVideoFixDraft, updateVideoFixDraft, useVideoFixDraft } from "../video/video-fix-draft";
 import { useDeviceUnpair } from "./use-device-unpair";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
@@ -10,7 +12,11 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
   showToast: (await import("./settings-fakes")).fakeShowToast,
 }));
 
-beforeEach(resetFakes);
+beforeEach(() => {
+  resetFakes();
+  resetRequestDraft();
+  resetVideoFixDraft();
+});
 afterEach(cleanup);
 
 function renderUnpair() {
@@ -79,6 +85,26 @@ describe("useDeviceUnpair", () => {
     queryClient.setQueryData(["device", "detail"], { paired: true });
     await confirmUnpair(result);
     expect(queryClient.getQueryState(["device", "detail"])?.isInvalidated).toBe(true);
+  });
+
+  it("外したら、頼む画面と手直しの画面の送りかけを消し、入れた文は残す", async () => {
+    updateRequestDraft((current) => ({
+      ...current,
+      values: { ...current.values, title: "前の依頼" },
+      pending: { clientRequestId: "c1", bodies: ["{}"] },
+    }));
+    updateVideoFixDraft("v1", (current) => ({
+      ...current,
+      saving: "c2",
+      requesting: { clientRequestId: "c3", instructions: ["直す"] },
+      instruction: "直す",
+    }));
+    const { result } = renderUnpair();
+    const drafts = renderHook(() => ({ request: useRequestDraft(), fix: useVideoFixDraft("v1") }));
+    await confirmUnpair(result);
+    expect(drafts.result.current.request.pending).toBeNull();
+    expect(drafts.result.current.request.values.title).toBe("前の依頼");
+    expect(drafts.result.current.fix).toMatchObject({ saving: null, requesting: null, instruction: "直す" });
   });
 
   it("やめると送らない", () => {

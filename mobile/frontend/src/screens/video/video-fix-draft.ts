@@ -29,11 +29,22 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function updateVideoFixDraft(videoId: string, change: (current: VideoFixDraft) => VideoFixDraft) {
-  drafts = new Map(drafts).set(videoId, change(drafts.get(videoId) ?? emptyDraft));
+function notify() {
   for (const listener of listeners) {
     listener();
   }
+}
+
+export function updateVideoFixDraft(videoId: string, change: (current: VideoFixDraft) => VideoFixDraft) {
+  drafts = new Map(drafts).set(videoId, change(drafts.get(videoId) ?? emptyDraft));
+  notify();
+}
+
+// このスマホを外したら、全ての動画の送りかけ（保存と指示での手直しの client_request_id）を消す。つなぎ直すと取り次ぎ役が新しい
+// device_id を作るので、PC は前の依頼とまとめない。直した文と直したいことは残す（作業役の案（人の確認待ち、#261））
+export function clearVideoFixPending() {
+  drafts = new Map([...drafts].map(([videoId, draft]) => [videoId, { ...draft, saving: null, requesting: null }]));
+  notify();
 }
 
 export function useVideoFixDraft(videoId: string): VideoFixDraft {
