@@ -193,6 +193,44 @@ func TestDeviceUsecase_Pair_registersPush(t *testing.T) {
 	}
 }
 
+// 登録を送っている間に外しても、外した後に登録の結果で鍵を書き戻さない（PR #292 の見直しの指摘）。
+func TestDeviceUsecase_RegisterPush_unpairWhileSending(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	store := &fakeDeviceStore{device: device.Reconstruct(testDeviceID, testDeviceToken, "")}
+	relay := &fakeRelayClient{pushStarted: started, pushRelease: release}
+	uc := NewDeviceUsecase(store, relay, &fakePCClient{}, testDeviceName)
+
+	registered := make(chan error, 1)
+
+	go func() { registered <- uc.RegisterPush(t.Context(), RegisterPushDeviceInput{PushToken: newFCM}) }()
+
+	<-started
+
+	unpaired := make(chan error, 1)
+
+	go func() {
+		_, err := uc.Unpair(t.Context())
+		unpaired <- err
+	}()
+
+	close(release)
+
+	if err := <-registered; err != nil {
+		t.Fatalf("register push: %v", err)
+	}
+
+	if err := <-unpaired; err != nil {
+		t.Fatalf("unpair: %v", err)
+	}
+
+	if store.device != nil {
+		t.Errorf("device is stored after unpair, want deleted")
+	}
+}
+
 // pushedAll は、作成が終わったときと失敗したときの両方を知らせる登録。
 func pushedAll(token string) RegisterPushParams {
 	return RegisterPushParams{PushToken: token, NotifyDone: true, NotifyFailed: true}

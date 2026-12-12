@@ -43,6 +43,10 @@ type DeviceUsecase struct {
 	// 取り次ぎ役に置けたトークンだけを持つため。設計書の phone_storage）
 	pushMu    sync.Mutex
 	pushToken string
+
+	// storeMu は、つなぎ込みを読んでから書くまでの間（Pair・Unpair・RegisterPush）を1つずつにする。登録を送っている間に
+	// 外すと、外した後に登録の結果で鍵を書き戻してしまうため
+	storeMu sync.Mutex
 }
 
 // NewDeviceUsecase は DeviceUsecase を作る。pc は、このスマホを外すときに PC へ unpair_self を送る。
@@ -67,6 +71,9 @@ func (uc *DeviceUsecase) Get(ctx context.Context) (*DeviceOutput, error) {
 // Pair は、PC に出たコードで取り次ぎ役につなぎ、受けたスマホの鍵を保管に置く。
 // コードが6けたの数字でなければ、取り次ぎ役へ送らない（設計書の C026）。
 func (uc *DeviceUsecase) Pair(ctx context.Context, in PairDeviceInput) (*DeviceOutput, error) {
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
 	code, err := device.ParseCode(in.Code)
 	if err != nil {
 		return nil, err
@@ -103,6 +110,9 @@ func (uc *DeviceUsecase) RegisterPush(ctx context.Context, in RegisterPushDevice
 	uc.pushToken = token
 	uc.pushMu.Unlock()
 
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
 	d, err := uc.store.Load(ctx)
 	if errors.Is(err, device.ErrNotPaired) {
 		return nil
@@ -120,6 +130,9 @@ func (uc *DeviceUsecase) RegisterPush(ctx context.Context, in RegisterPushDevice
 // 鍵を断られた（UNAUTHORIZED）ときは、PC で既に外してあるので true にする（作業役の案（人の確認待ち、#261））。
 // つないでいなければ device.ErrNotPaired を返し、送らない。鍵を消せなければ誤りを返す。
 func (uc *DeviceUsecase) Unpair(ctx context.Context) (*UnpairDeviceOutput, error) {
+	uc.storeMu.Lock()
+	defer uc.storeMu.Unlock()
+
 	d, err := uc.store.Load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load device: %w", err)
