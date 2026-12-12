@@ -73,6 +73,16 @@ export interface ListVideoRequest {
 }
 
 /**
+ * NotifyResponse は、設定の「お知らせ」の区画に示すもの。state は on（受け取る）・preparing（準備中）・off（受けない）、
+ * reason は受けない・準備中の理由（disabled・not_permitted・no_destination・not_paired・waiting_destination・not_sent。受け取るときは空）。
+ */
+export interface NotifyResponse {
+    "enabled": boolean;
+    "state": string;
+    "reason": string;
+}
+
+/**
  * PairDeviceRequest は、コードでスマホをつなぐときの入力。
  */
 export interface PairDeviceRequest {
@@ -98,16 +108,6 @@ export interface ProjectResponse {
     "making": boolean;
     "defaultRootTemplateId": string | null;
     "defaultDeriveTemplateId": string | null;
-}
-
-/**
- * PushStateResponse は、画面に返す、この端末で知らせを受けられるか。reported が false なら Java からまだ受けていない。
- * permitted は Android の知らせの許可があってチャンネル creation が切られていないか、tokenFailed は FCM のトークンを取れなかったか。
- */
-export interface PushStateResponse {
-    "reported": boolean;
-    "permitted": boolean;
-    "tokenFailed": boolean;
 }
 
 /**
@@ -171,6 +171,13 @@ export interface TemplateResponse {
  */
 export interface UnpairDeviceResponse {
     "pcUnpaired": boolean;
+}
+
+/**
+ * UpdateNotifyRequest は、設定の「お知らせ」の区画のスイッチ「できたら知らせる」の、切り替えた後の値。
+ */
+export interface UpdateNotifyRequest {
+    "enabled": boolean;
 }
 
 /**

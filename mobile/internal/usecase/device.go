@@ -43,8 +43,8 @@ type DeviceUsecase struct {
 	// 取り次ぎ役に置けたトークンだけを持つため。設計書の phone_storage）
 	pushMu    sync.Mutex
 	pushToken string
-	// pushState は、最後に Java から受けた、この端末で知らせを受けられるか（ReportPushState）。pushMu で守る
-	pushState DevicePushStateOutput
+	// pushState は、最後に Java から受けた、この端末で知らせを受けられるか（UpdatePushState）。pushMu で守る
+	pushState pushState
 
 	// storeMu は、つなぎ込みを読んでから書くまでの間（Pair・Unpair・RegisterPush）を1つずつにする。登録を送っている間に
 	// 外すと、外した後に登録の結果で鍵を書き戻してしまうため
@@ -86,13 +86,21 @@ func (uc *DeviceUsecase) Pair(ctx context.Context, in PairDeviceInput) (*DeviceO
 		return nil, fmt.Errorf("pair device: %w", err)
 	}
 
-	if err := uc.store.Save(ctx, d); err != nil {
+	err = uc.store.Save(ctx, d)
+	if err != nil {
 		return nil, fmt.Errorf("save device: %w", err)
 	}
 
-	// つないだときに、受けていたトークンを送る（設計書「知らせの受け取りを登録する」の入力と制約）。送れなくてもつなぎ込みは
-	// 残し、次の起動かトークンの変化のときに送り直す（同じ節の切断後の扱い）。鍵を断られたときだけ、鍵を消して誤りを返す
-	if err := uc.sendPushToken(ctx, d, uc.latestPushToken()); errors.Is(err, device.ErrUnauthorized) {
+	// つないだときに、受けていたトークンを、スイッチ「できたら知らせる」の値で送る（設計書「知らせの受け取りを登録する」の
+	// 入力と制約）。送れなくてもつなぎ込みは残し、次の起動かトークンの変化のときに送り直す（同じ節の切断後の扱い）。
+	// 鍵を断られたときだけ、鍵を消して誤りを返す
+	notify, err := uc.store.LoadNotify(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load notify: %w", err)
+	}
+
+	err = uc.sendPushToken(ctx, d, uc.latestPushToken(), notify)
+	if errors.Is(err, device.ErrUnauthorized) {
 		return nil, err
 	}
 
@@ -124,7 +132,12 @@ func (uc *DeviceUsecase) RegisterPush(ctx context.Context, in RegisterPushDevice
 		return fmt.Errorf("load device: %w", err)
 	}
 
-	return uc.sendPushToken(ctx, d, token)
+	notify, err := uc.store.LoadNotify(ctx)
+	if err != nil {
+		return fmt.Errorf("load notify: %w", err)
+	}
+
+	return uc.sendPushToken(ctx, d, token, notify)
 }
 
 // Unpair は、PC へ unpair_self を送ってこのスマホを外し、端末の鍵を消す（設計書「スマホとPCをつなぐ・外す」の4）。
@@ -157,14 +170,16 @@ func (uc *DeviceUsecase) latestPushToken() string {
 }
 
 // sendPushToken は、トークンが空でなく、保管の push_token と違えば取り次ぎ役に置き、置けたら保管の push_token を置き直す。
-// 知らせる種類は、作成が終わったときと失敗したときの両方にする（設計書の relay_devices の notify_done・notify_failed の既定と同じ）。
+// 保管の push_token は、今のスイッチの値で置けたトークンだけを持つ（スイッチを切り替えると UpdateNotify が空にする）。
+// 知らせる種類は、スイッチ「できたら知らせる」の値で、作成が終わったときと失敗したときを同じにする（オフでも宛先は残し、
+// 両方 false で送る。人が決めた（2026-12-12、#293 の質問で答えた））。
 // 鍵を断られたら（UNAUTHORIZED）端末の鍵を消す（phone_storage の削除の単位）。
-func (uc *DeviceUsecase) sendPushToken(ctx context.Context, d *device.Device, token string) error {
+func (uc *DeviceUsecase) sendPushToken(ctx context.Context, d *device.Device, token string, notify bool) error {
 	if token == "" || d.PushToken() == token {
 		return nil
 	}
 
-	p := RegisterPushParams{PushToken: token, NotifyDone: true, NotifyFailed: true}
+	p := RegisterPushParams{PushToken: token, NotifyDone: notify, NotifyFailed: notify}
 	if err := uc.relay.RegisterPush(ctx, d, p); err != nil {
 		if errors.Is(err, device.ErrUnauthorized) {
 			if delErr := uc.store.Delete(ctx); delErr != nil {

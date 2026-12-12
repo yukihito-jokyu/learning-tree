@@ -38,7 +38,12 @@ type DeviceStore interface {
 	Load(ctx context.Context) (*device.Device, error)
 	Save(ctx context.Context, d *device.Device) error
 	// Delete は、つなぎ込みを保管から消す（設計書の phone_storage の削除の単位。鍵を断られたとき）。
+	// スイッチ「できたら知らせる」の値（notify_enabled）は残す。
 	Delete(ctx context.Context) error
+	// LoadNotify は、スイッチ「できたら知らせる」の値（phone_storage の notify_enabled）を読む。置いていなければ既定のオン。
+	LoadNotify(ctx context.Context) (bool, error)
+	// SaveNotify は、スイッチ「できたら知らせる」の値を置く。つなぎ込みは変えない。
+	SaveNotify(ctx context.Context, enabled bool) error
 }
 
 // PCClient は、取り次ぎ役を通して PC の中核に操作を送る（設計書の「スマホの操作を取り次ぐ」の op ごとに1つ）。

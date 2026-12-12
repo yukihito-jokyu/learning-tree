@@ -46,11 +46,11 @@ func TestPushTokenListener_Handle(t *testing.T) {
 	}
 }
 
-type fakePushStateReporter struct {
-	got []usecase.ReportPushStateDeviceInput
+type fakePushStateUpdater struct {
+	got []usecase.UpdatePushStateDeviceInput
 }
 
-func (f *fakePushStateReporter) ReportPushState(_ context.Context, in usecase.ReportPushStateDeviceInput) {
+func (f *fakePushStateUpdater) UpdatePushState(_ context.Context, in usecase.UpdatePushStateDeviceInput) {
 	f.got = append(f.got, in)
 }
 
@@ -61,17 +61,17 @@ func TestPushStateListener_Handle(t *testing.T) {
 	tests := []struct {
 		name string
 		data any
-		want []usecase.ReportPushStateDeviceInput
+		want []usecase.UpdatePushStateDeviceInput
 	}{
 		{
 			name: "許可があってトークンを取れた",
 			data: map[string]any{"permitted": true, "token_failed": false},
-			want: []usecase.ReportPushStateDeviceInput{{Permitted: true}},
+			want: []usecase.UpdatePushStateDeviceInput{{Permitted: true}},
 		},
 		{
 			name: "許可が無くトークンも取れなかった",
 			data: map[string]any{"permitted": false, "token_failed": true},
-			want: []usecase.ReportPushStateDeviceInput{{TokenFailed: true}},
+			want: []usecase.UpdatePushStateDeviceInput{{TokenFailed: true}},
 		},
 		{name: "token_failed が無ければ渡さない", data: map[string]any{"permitted": true}, want: nil},
 		{name: "真偽値でなければ渡さない", data: map[string]any{"permitted": "true", "token_failed": false}, want: nil},
@@ -82,7 +82,7 @@ func TestPushStateListener_Handle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			uc := &fakePushStateReporter{}
+			uc := &fakePushStateUpdater{}
 			NewPushStateListener(uc).Handle(t.Context(), tt.data)
 
 			if !slices.Equal(uc.got, tt.want) {

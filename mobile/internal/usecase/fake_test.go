@@ -15,6 +15,8 @@ type fakeDeviceStore struct {
 	deleted int // Delete を呼んだ回数
 	// deleteErr を設定すると、Delete だけがこのエラーを返す
 	deleteErr error
+	// notifyOff は、スイッチ「できたら知らせる」がオフか（既定のオンを零値にする）
+	notifyOff bool
 }
 
 func (s *fakeDeviceStore) Load(_ context.Context) (*device.Device, error) {
@@ -36,6 +38,24 @@ func (s *fakeDeviceStore) Save(_ context.Context, d *device.Device) error {
 
 	s.device = d
 	s.saved = append(s.saved, d)
+
+	return nil
+}
+
+func (s *fakeDeviceStore) LoadNotify(_ context.Context) (bool, error) {
+	if s.err != nil {
+		return false, s.err
+	}
+
+	return !s.notifyOff, nil
+}
+
+func (s *fakeDeviceStore) SaveNotify(_ context.Context, enabled bool) error {
+	if s.err != nil {
+		return s.err
+	}
+
+	s.notifyOff = !enabled
 
 	return nil
 }

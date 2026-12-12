@@ -22,11 +22,11 @@ export function Get(): $CancellablePromise<$models.DeviceResponse | null> {
 }
 
 /**
- * GetPushState は、この端末で知らせを受けられるか（Android の知らせの許可と、FCM のトークンを取れたか）を返す。
- * 設定の「お知らせ」の区画（#293）が、状態と理由を示すのに使う。
+ * GetNotify は、設定の「お知らせ」の区画のスイッチの値と知らせの状態を返す（ui.md の「スマホアプリ キューと設定」）。
+ * 保管を読めなければ INTERNAL を返す。
  */
-export function GetPushState(): $CancellablePromise<$models.PushStateResponse | null> {
-    return $Call.ByID(1690963623);
+export function GetNotify(): $CancellablePromise<$models.NotifyResponse | null> {
+    return $Call.ByID(259553775);
 }
 
 /**
@@ -43,4 +43,12 @@ export function Pair(req: $models.PairDeviceRequest): $CancellablePromise<$model
  */
 export function Unpair(): $CancellablePromise<$models.UnpairDeviceResponse | null> {
     return $Call.ByID(3050996145);
+}
+
+/**
+ * UpdateNotify は、スイッチ「できたら知らせる」を切り替え、つないであれば取り次ぎ役に送る（設計書「知らせの受け取りを登録する」）。
+ * 送れなかったときは誤りにせず、状態を準備中で返す。保管を読み書きできなければ INTERNAL を返す。
+ */
+export function UpdateNotify(req: $models.UpdateNotifyRequest): $CancellablePromise<$models.NotifyResponse | null> {
+    return $Call.ByID(1257847722, req);
 }

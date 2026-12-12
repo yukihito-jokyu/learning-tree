@@ -52,12 +52,15 @@ func main() {
 
 	app.Event.On(wails.EventPushToken, func(e *application.CustomEvent) {
 		pushTokenListener.Handle(app.Context(), e.Data)
+		// 送れたかで知らせの状態が変わるので、画面に読み直させる
+		app.Event.Emit(wails.EventNotifyChanged)
 	})
 	// Android の Java が、この端末で知らせを受けられるか（許可と FCM のトークン）を渡したら、中核が覚える
 	pushStateListener := wails.NewPushStateListener(deviceUsecase)
 
 	app.Event.On(wails.EventPushState, func(e *application.CustomEvent) {
 		pushStateListener.Handle(app.Context(), e.Data)
+		app.Event.Emit(wails.EventNotifyChanged)
 	})
 
 	app.RegisterService(
