@@ -106,7 +106,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 ### 1.5 知らせ
 
 - 中核から画面への知らせの名前は、設計書の6つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`・`device_paired`。6つ目は人が決めた（2026-12-09、PR #254 の質問で答えた））だけを使う。足すときは、先に設計書を直すかをユーザーに聞く
-- #261 で、7つ目の `device_unpaired`（スマホが自分を外し、PC の devices で外した）を設計書に足した（作業役の案（人の確認待ち、#261）。人の確認をこの PR の質問で待つ）
+- #261 で、7つ目の `device_unpaired`（スマホが自分を外し、PC の devices で外した）を設計書に足した（人が決めた（2026-12-12、#261 の質問で答えた））
 - Go のメソッドの名前は、知らせの名前の PascalCase（`QueueChanged`）。定数は `event` + PascalCase（`eventQueueChanged`）
 - 中身（`data`）の項目の名前は、設計書どおり snake_case（`project_id`）
 
@@ -289,7 +289,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `notice` | `message` | なし（文を右の領域の上に出す。`notices.ts`） |
 | `device_paired`（PC の devices に行を新しく加えた。設計書の6つ目。人が決めた（2026-12-09、PR #254 の質問で答えた）） | `device_id`・`name` | なし（開いている「スマホをつなぐ」の窓を「<name>とつながりました」に変える。`paired-devices.ts`） |
 | `device_paired`（#76 から。人が決めた（2026-12-09、PR #258 の質問で答えた）） | `device_id`・`name` | `["device"]`（設定のつないだスマホの一覧。窓の切り替えは上の行のまま） |
-| `device_unpaired`（スマホが自分を外した。設計書の7つ目。作業役の案（人の確認待ち、#261）） | `device_id` | `["device"]`（設定のつないだスマホの一覧） |
+| `device_unpaired`（スマホが自分を外した。設計書の7つ目。人が決めた（2026-12-12、#261 の質問で答えた）） | `device_id` | `["device"]`（設定のつないだスマホの一覧） |
 
 ### 2.6 エラーのコード
 

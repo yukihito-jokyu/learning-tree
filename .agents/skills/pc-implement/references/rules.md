@@ -571,7 +571,7 @@ func toAppError(ctx context.Context, err error, fallback string) error {
 
 - 中核から画面への知らせは Wails のイベントで送る。usecase の `Notifier` port を、このファイルの `Notifier` が満たす
 - 知らせの名前は設計書の6つ（`queue_changed`・`map_changed`・`connection_changed`・`publication_changed`・`notice`・`device_paired`。6つ目は人が決めた（2026-12-09、PR #254 の質問で答えた））だけにし、定数で書く（naming.md 1.5）
-  - #261 で7つ目の `device_unpaired` を足した（作業役の案（人の確認待ち、#261））
+  - #261 で7つ目の `device_unpaired` を足した（人が決めた（2026-12-12、#261 の質問で答えた））
 - 知らせは、画面の外で起きた変化（処理役・スマホ・取り次ぎ役）にだけ使う。画面が自分で頼んだ変更は、TanStack Query の `onSuccess` で取り直す（10.3）ので知らせない
 - 中身（`data`）は対象の ID だけ（設計書の決まり。1通 64KiB 以下）。名前は設計書どおり snake_case にし、`map[string]string` で送る（`adapter/wails` の JSON は camelCase の決まりなので、struct の json タグにしない）。画面は受けたら取り直す
 - 送る相手（`app.Event`）は `main.go` から受け取る

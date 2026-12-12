@@ -16,7 +16,7 @@ const refetchKeys: Record<string, readonly QueryKey[]> = {
   publication_changed: [["publication"]],
   // PC の記録に新しくスマホを加えたら、設定のつないだスマホの一覧を取り直す（下の devicePairedEvent の窓の切り替えと別に受ける）
   device_paired: [["device"]],
-  // スマホが自分を外し、PC の記録でも外したら、設定のつないだスマホの一覧を取り直す（作業役の案（人の確認待ち、#261））
+  // スマホが自分を外し、PC の記録でも外したら、設定のつないだスマホの一覧を取り直す（人が決めた（2026-12-12、#261 の質問で答えた））
   device_unpaired: [["device"]],
 };
 

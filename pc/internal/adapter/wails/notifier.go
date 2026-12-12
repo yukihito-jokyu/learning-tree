@@ -18,7 +18,7 @@ const (
 	// 「スマホをつなぐ」の窓を変えられないので足した（人が決めた（2026-12-09、PR #254 の質問で答えた））
 	eventDevicePaired = "device_paired"
 	// eventDeviceUnpaired は、スマホが自分を外し、PC の記録でも外したこと。画面は設定のつないだスマホの一覧を取り直す
-	// （作業役の案（人の確認待ち、#261））
+	// （人が決めた（2026-12-12、#261 の質問で答えた））
 	eventDeviceUnpaired = "device_unpaired"
 )
 

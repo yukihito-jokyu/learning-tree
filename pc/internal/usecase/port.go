@@ -1058,7 +1058,7 @@ type DeviceRelayClient interface {
 type DeviceNotifier interface {
 	// DevicePaired は、PC の記録に新しくスマホを加えたことを知らせる（知らせ device_paired。人が決めた（2026-12-09、PR #254 の質問で答えた））。
 	DevicePaired(ctx context.Context, deviceID, name string)
-	// DeviceUnpaired は、スマホが自分を外し、PC の記録でも外したことを知らせる（知らせ device_unpaired。作業役の案（人の確認待ち、#261））。
+	// DeviceUnpaired は、スマホが自分を外し、PC の記録でも外したことを知らせる（知らせ device_unpaired。人が決めた（2026-12-12、#261 の質問で答えた））。
 	DeviceUnpaired(ctx context.Context, deviceID string)
 	// Notice は、学習者に伝える1文を知らせる。cause は知らせのもとになった誤りで、ログにだけ残す。
 	Notice(ctx context.Context, message string, cause error)
