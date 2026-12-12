@@ -8,8 +8,8 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/voice"
 )
 
-// 受ける設定の名前。設計書の名前のうち、今受けるのは明暗・作業フォルダと、作成の AI ごとの既定のモデルだけ。
-// ほかの名前は、名前ごとの検査を作るときに足す。
+// 受ける設定の名前。設計書の名前のうち、今受けるのは明暗・作業フォルダ・作成の AI ごとの既定のモデル・既定の作成の AI・
+// 既定の書き出し・キューを自動で進める・「どこから来たか」の場面だけ。ほかの名前は、名前ごとの検査を作るときに足す。
 const (
 	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
 	KeyTheme Key = "theme"
@@ -19,6 +19,14 @@ const (
 	KeyDefaultModelClaudeCode Key = "default_model_claude_code"
 	// KeyDefaultModelCodex は、Codex の既定のモデルの設定の名前。値は KeyDefaultModelClaudeCode と同じ形。
 	KeyDefaultModelCodex Key = "default_model_codex"
+	// KeyDefaultAgent は、既定の作成の AI の設定の名前。値は claude_code か codex で、作成を頼むときに読む。
+	KeyDefaultAgent Key = "default_agent"
+	// KeyDefaultExport は、既定の書き出しの設定の名前。値は mp4 か mp4,pptx で、画面の書き出しの枠の初めの選択に使う。
+	KeyDefaultExport Key = "default_export"
+	// KeyAutoAdvanceQueue は、キューを自動で進めるの設定の名前。値は 0 か 1 で、処理役が依頼を取り出すときに読む。
+	KeyAutoAdvanceQueue Key = "auto_advance_queue"
+	// KeyAddOriginScene は、派生の最初に「どこから来たか」の場面を入れるかの設定の名前。値は 0 か 1 で、派生の作成を頼むときに読む。
+	KeyAddOriginScene Key = "add_origin_scene"
 )
 
 // modelKeys は、作成の AI（値は default_agent と同じ）ごとの既定のモデルの設定の名前。
@@ -36,23 +44,17 @@ const (
 	KeyVoicevoxURL Key = "voicevox_url"
 )
 
-// KeyDefaultAgent は、既定の作成の AI の設定の名前。値は claude_code か codex で、元の動画の作成を頼むときに読む。
-// 保存はまだ受けない（設定の画面で既定の AI を選べるようにする issue で受ける名前に足す）。
-const KeyDefaultAgent Key = "default_agent"
-
-// KeyAutoAdvanceQueue は、キューを自動で進めるの設定の名前。値は 0 か 1 で、処理役が依頼を取り出すときに読む。
-// 保存はまだ受けない（設定の画面でキューを自動で進めるを選べるようにする issue で受ける名前に足す）。
-const KeyAutoAdvanceQueue Key = "auto_advance_queue"
-
-// KeyAddOriginScene は、派生の最初に「どこから来たか」の場面を入れるかの設定の名前。値は 0 か 1 で、派生の作成を頼むときに読む。
-// 保存はまだ受けない（設定の画面でこの設定を選べるようにする issue で受ける名前に足す）。
-const KeyAddOriginScene Key = "add_origin_scene"
-
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
 	themeSystem = "system"
 	themeLight  = "light"
 	themeDark   = "dark"
+)
+
+// 既定の書き出しの値（設計書の app_settings.default_export の「mp4かmp4,pptx」）。
+const (
+	exportMP4     = "mp4"
+	exportMP4PPTX = "mp4,pptx"
 )
 
 // maxValueLength は、値の文字数の上限（設計書の「設定を保存する」の最大サイズ）。
@@ -138,7 +140,15 @@ func (s *AppSetting) ModelAgent() (string, bool) {
 func (k Key) String() string { return string(k) }
 
 func (k Key) accepted() bool {
-	return k == KeyTheme || k == KeyProjectsRoot || k == KeyDefaultModelClaudeCode || k == KeyDefaultModelCodex
+	switch k {
+	case KeyTheme, KeyProjectsRoot, KeyDefaultModelClaudeCode, KeyDefaultModelCodex,
+		KeyDefaultAgent, KeyDefaultExport, KeyAutoAdvanceQueue, KeyAddOriginScene:
+		return true
+	case KeyDefaultVoice, KeyVoicevoxURL:
+		return false
+	}
+
+	return false
 }
 
 func validateValue(key Key, value string) error {
@@ -160,7 +170,22 @@ func validateValue(key Key, value string) error {
 	case KeyDefaultModelClaudeCode, KeyDefaultModelCodex:
 		// モデルの値の形は作成の AI が決める。空の文字列は「指定しない」で、一覧にあるかは usecase が確かめる
 		return nil
-	case KeyDefaultVoice, KeyVoicevoxURL, KeyDefaultAgent, KeyAutoAdvanceQueue, KeyAddOriginScene:
+	case KeyDefaultAgent:
+		if _, ok := modelKeys[value]; !ok {
+			return ErrInvalidValue
+		}
+
+	case KeyDefaultExport:
+		if value != exportMP4 && value != exportMP4PPTX {
+			return ErrInvalidValue
+		}
+
+	case KeyAutoAdvanceQueue, KeyAddOriginScene:
+		if value != "0" && value != "1" {
+			return ErrInvalidValue
+		}
+
+	case KeyDefaultVoice, KeyVoicevoxURL:
 		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}
 
