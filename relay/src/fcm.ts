@@ -34,8 +34,8 @@ const serviceAccountSchema = z.object({
 
 type ServiceAccount = z.infer<typeof serviceAccountSchema>;
 
-// env からは FCM_SERVICE_ACCOUNT だけを読む。生成した Env の型には無いので（wrangler.jsonc の required に入れていない）、
-// unknown から形で確かめる
+// env からは FCM_SERVICE_ACCOUNT だけを読む。テストが Durable Object の env を差し替えるので、
+// unknown から形で確かめる（空の文字列は「鍵が無い」）
 const fcmEnvSchema = z.object({ FCM_SERVICE_ACCOUNT: z.string().optional() });
 
 const tokenResponseSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() });
