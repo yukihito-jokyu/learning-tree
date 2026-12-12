@@ -17,11 +17,17 @@ type fakeDeviceStore struct {
 	deleteErr error
 	// notifyOff は、スイッチ「できたら知らせる」がオフか（既定のオンを零値にする）
 	notifyOff bool
+	// loadErr・saveErr・loadNotifyErr・saveNotifyErr を設定すると、そのメソッドだけがこのエラーを返す
+	loadErr, saveErr, loadNotifyErr, saveNotifyErr error
 }
 
 func (s *fakeDeviceStore) Load(_ context.Context) (*device.Device, error) {
 	if s.err != nil {
 		return nil, s.err
+	}
+
+	if s.loadErr != nil {
+		return nil, s.loadErr
 	}
 
 	if s.device == nil {
@@ -36,6 +42,10 @@ func (s *fakeDeviceStore) Save(_ context.Context, d *device.Device) error {
 		return s.err
 	}
 
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+
 	s.device = d
 	s.saved = append(s.saved, d)
 
@@ -47,12 +57,20 @@ func (s *fakeDeviceStore) LoadNotify(_ context.Context) (bool, error) {
 		return false, s.err
 	}
 
+	if s.loadNotifyErr != nil {
+		return false, s.loadNotifyErr
+	}
+
 	return !s.notifyOff, nil
 }
 
 func (s *fakeDeviceStore) SaveNotify(_ context.Context, enabled bool) error {
 	if s.err != nil {
 		return s.err
+	}
+
+	if s.saveNotifyErr != nil {
+		return s.saveNotifyErr
 	}
 
 	s.notifyOff = !enabled

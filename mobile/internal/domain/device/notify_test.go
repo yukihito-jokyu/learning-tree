@@ -36,6 +36,24 @@ func TestJudgeNotify(t *testing.T) {
 			wantReason: device.NotifyReasonDisabled,
 		},
 		{
+			name:       "オフの値を取り次ぎ役に置けていなければ準備中",
+			change:     func(f *device.NotifyFacts) { f.Enabled, f.RegisteredToken = false, "" },
+			wantState:  device.NotifyPreparing,
+			wantReason: device.NotifyReasonNotSent,
+		},
+		{
+			name:       "オフで、この起動の宛先をまだ受けていなければ受けない",
+			change:     func(f *device.NotifyFacts) { f.Enabled, f.LatestToken, f.RegisteredToken = false, "", "" },
+			wantState:  device.NotifyOff,
+			wantReason: device.NotifyReasonDisabled,
+		},
+		{
+			name:       "オフで、つないでいなければ受けない",
+			change:     func(f *device.NotifyFacts) { f.Enabled, f.Paired, f.RegisteredToken = false, false, "" },
+			wantState:  device.NotifyOff,
+			wantReason: device.NotifyReasonDisabled,
+		},
+		{
 			name:       "オフは許可が無いより先に当てる",
 			change:     func(f *device.NotifyFacts) { f.Enabled, f.Permitted = false, false },
 			wantState:  device.NotifyOff,

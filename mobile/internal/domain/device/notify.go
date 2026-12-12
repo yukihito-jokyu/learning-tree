@@ -53,9 +53,12 @@ type NotifyFacts struct {
 
 // JudgeNotify は、知らせの状態と理由を決める。上から順に、オフ・許可が無い・宛先を取れない・つないでいない
 // なら受けない、今の宛先と値を取り次ぎ役に置けていなければ準備中、置けたら受け取る（#293 の完了条件。人が決めた
-// （2026-12-12、#293 の質問で答えた））。
+// （2026-12-12、#293 の質問で答えた））。オフでも、つないであり、この起動で受けた宛先をオフの値で取り次ぎ役に
+// 置けていなければ、取り次ぎ役はまだ知らせを送るので準備中にする（送れなかったら準備中、も人が決めた）。
 func JudgeNotify(f NotifyFacts) (NotifyState, NotifyReason) {
 	switch {
+	case !f.Enabled && f.Paired && f.LatestToken != "" && f.RegisteredToken != f.LatestToken:
+		return NotifyPreparing, NotifyReasonNotSent
 	case !f.Enabled:
 		return NotifyOff, NotifyReasonDisabled
 	case f.PermissionKnown && !f.Permitted:

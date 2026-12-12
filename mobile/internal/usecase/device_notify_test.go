@@ -1,8 +1,10 @@
 package usecase
 
 import (
+	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/domain/device"
@@ -136,6 +138,16 @@ func TestDeviceUsecase_UpdateNotify(t *testing.T) {
 			wantPushToken: "",
 		},
 		{
+			name:          "オフを送れなければ、取り次ぎ役はまだ知らせるので準備中にする",
+			env:           notifyEnv{store: paired(newFCM), token: newFCM, state: permitted},
+			pushErr:       ErrRelayUnavailable,
+			enabled:       false,
+			want:          DeviceNotifyOutput{Enabled: false, State: "preparing", Reason: "not_sent"},
+			wantPushed:    []RegisterPushParams{off},
+			wantPushToken: "",
+			wantNotifyOff: true,
+		},
+		{
 			name:          "トークンをまだ受けていなければ送らず、受けたときに送る",
 			env:           notifyEnv{store: paired(""), state: permitted},
 			enabled:       false,
@@ -151,12 +163,13 @@ func TestDeviceUsecase_UpdateNotify(t *testing.T) {
 			wantNotifyOff: true,
 		},
 		{
-			name:       "鍵を断られたら鍵を消し、つないでいない状態を返す",
-			env:        notifyEnv{store: paired(newFCM), token: newFCM, state: permitted},
-			pushErr:    device.ErrUnauthorized,
-			enabled:    true,
-			want:       DeviceNotifyOutput{Enabled: true, State: "off", Reason: "not_paired"},
-			wantPushed: []RegisterPushParams{pushedAll(newFCM)},
+			name:        "鍵を断られたら鍵を消し、つないでいない状態を返す",
+			env:         notifyEnv{store: paired(newFCM), token: newFCM, state: permitted},
+			pushErr:     device.ErrUnauthorized,
+			enabled:     true,
+			want:        DeviceNotifyOutput{Enabled: true, State: "off", Reason: "not_paired"},
+			wantPushed:  []RegisterPushParams{pushedAll(newFCM)},
+			wantDeleted: 1,
 		},
 	}
 
@@ -207,6 +220,87 @@ func TestDeviceUsecase_GetNotify_storeError(t *testing.T) {
 	}
 }
 
+// 保管を読み書きできなければ、どの port の誤りかが分かる形で包んで返す。
+func TestDeviceUsecase_notifyStoreErrors(t *testing.T) {
+	t.Parallel()
+
+	errBroken := errors.New("broken")
+
+	tests := []struct {
+		name    string
+		store   *fakeDeviceStore
+		call    func(ctx context.Context, uc *DeviceUsecase) error
+		wantMsg string
+	}{
+		{
+			name: "UpdateNotify で値を置けない",
+			store: &fakeDeviceStore{
+				device:        device.Reconstruct(testDeviceID, testDeviceToken, newFCM),
+				saveNotifyErr: errBroken,
+			},
+			call:    updateNotifyOff,
+			wantMsg: "save notify: broken",
+		},
+		{
+			name: "UpdateNotify でつなぎ込みを読めない",
+			store: &fakeDeviceStore{
+				device:  device.Reconstruct(testDeviceID, testDeviceToken, newFCM),
+				loadErr: errBroken,
+			},
+			call:    updateNotifyOff,
+			wantMsg: "load device: broken",
+		},
+		{
+			name: "UpdateNotify でつなぎ込みを書けない",
+			store: &fakeDeviceStore{
+				device:  device.Reconstruct(testDeviceID, testDeviceToken, newFCM),
+				saveErr: errBroken,
+			},
+			call:    updateNotifyOff,
+			wantMsg: "save device: broken",
+		},
+		{
+			name:  "Pair で値を読めない",
+			store: &fakeDeviceStore{loadNotifyErr: errBroken},
+			call: func(ctx context.Context, uc *DeviceUsecase) error {
+				_, err := uc.Pair(ctx, PairDeviceInput{Code: "482913"})
+				return err
+			},
+			wantMsg: "load notify: broken",
+		},
+		{
+			name: "RegisterPush で値を読めない",
+			store: &fakeDeviceStore{
+				device:        device.Reconstruct(testDeviceID, testDeviceToken, ""),
+				loadNotifyErr: errBroken,
+			},
+			call: func(ctx context.Context, uc *DeviceUsecase) error {
+				return uc.RegisterPush(ctx, RegisterPushDeviceInput{PushToken: newFCM})
+			},
+			wantMsg: "load notify: broken",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			relay := &fakeRelayClient{device: device.Reconstruct(testDeviceID, testDeviceToken, "")}
+			uc := NewDeviceUsecase(tt.store, relay, &fakePCClient{}, testDeviceName)
+
+			err := tt.call(t.Context(), uc)
+			if !errors.Is(err, errBroken) || !strings.Contains(err.Error(), tt.wantMsg) {
+				t.Errorf("err = %v, want it to wrap %q", err, tt.wantMsg)
+			}
+		})
+	}
+}
+
+func updateNotifyOff(ctx context.Context, uc *DeviceUsecase) error {
+	_, err := uc.UpdateNotify(ctx, UpdateNotifyDeviceInput{Enabled: false})
+	return err
+}
+
 // notifyEnv は、知らせの状態のテストの前提。token はこの起動で FCM から受けたトークン、state は Java から受けた値。
 type notifyEnv struct {
 	store *fakeDeviceStore
@@ -251,6 +345,7 @@ type updateNotifyCase struct {
 	wantPushed    []RegisterPushParams
 	wantPushToken string // 保管に残る push_token。つなぎ込みが無ければ見ない
 	wantNotifyOff bool
+	wantDeleted   int
 }
 
 // checkUpdateNotify は、UpdateNotify の答えと、送った登録と、保管に残った値を確かめる。
@@ -267,6 +362,10 @@ func checkUpdateNotify(t *testing.T, tt updateNotifyCase, got *DeviceNotifyOutpu
 
 	if tt.env.store.notifyOff != tt.wantNotifyOff {
 		t.Errorf("notifyOff = %v, want %v", tt.env.store.notifyOff, tt.wantNotifyOff)
+	}
+
+	if tt.env.store.deleted != tt.wantDeleted {
+		t.Errorf("deleted = %d, want %d", tt.env.store.deleted, tt.wantDeleted)
 	}
 
 	if d := tt.env.store.device; d != nil && d.PushToken() != tt.wantPushToken {
