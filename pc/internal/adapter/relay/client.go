@@ -112,7 +112,8 @@ type hello struct {
 }
 
 // message は、取り次ぎ役からの1通のうち、ここで読む項目。ID は答えの対応付けの UUID、ExpiresAt は issue_code_result の期限
-// （台数の上限のときは無い）。Devices は hello_ok の、取り次ぎ役が知っているスマホの一覧。DeviceID と Name は paired の
+// （台数の上限のときは無い）。Outcome は notify_result の答え（sent・skipped・failed）。Devices は hello_ok の、
+// 取り次ぎ役が知っているスマホの一覧。DeviceID と Name は paired の
 // つないだスマホ（paired_at は取り次ぎ役の時計なので読まず、PC は中核の時計でつないだ時刻を取る。設計書の devices.paired_at）。
 type message struct {
 	Type      string        `json:"type"`
@@ -122,6 +123,7 @@ type message struct {
 	Devices   []knownDevice `json:"devices"`
 	DeviceID  string        `json:"device_id"`
 	Name      string        `json:"name"`
+	Outcome   string        `json:"outcome"`
 }
 
 // knownDevice は、hello_ok の devices の1台（設計書の {device_id, name, state}）。
@@ -338,7 +340,7 @@ func (c *Client) ping(ctx context.Context, conn *websocket.Conn, pongs <-chan st
 	}
 }
 
-// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result と device_revoked は同じ id で
+// read は、接続が終わるまで1通ずつ読み、pong が来たら pongs に知らせ、issue_code_result・device_revoked・notify_result は同じ id で
 // 待つ受け口に渡し、paired はつないだスマホを PC の記録に加え、op（スマホの操作）には別の goroutine で、接続の間だけ動く
 // workCtx で答える。ほかの type は捨てる。
 func (c *Client) read(ctx, workCtx context.Context, s *session, pongs chan<- struct{}) error {
@@ -360,7 +362,7 @@ func (c *Client) read(ctx, workCtx context.Context, s *session, pongs chan<- str
 			default:
 			}
 
-		case typeIssueCodeResult, typeDeviceRevoked:
+		case typeIssueCodeResult, typeDeviceRevoked, typeNotifyResult:
 			s.deliver(m)
 
 		case typePaired:
