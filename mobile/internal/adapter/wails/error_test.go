@@ -64,3 +64,31 @@ func TestToAppError(t *testing.T) {
 		})
 	}
 }
+
+// Android の Wails は error.cause を画面に渡さず、誤りの文だけを渡すので、文にコードと今の状態が入ることを確かめる（#318）。
+func TestAppErrorMessage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input AppError
+		want  string
+	}{
+		{name: "コードだけ", input: AppError{Code: "UNAUTHORIZED"}, want: `{"code":"UNAUTHORIZED"}`},
+		{
+			name:  "今の状態もある",
+			input: AppError{Code: "STATE_CONFLICT", CurrentState: "failed"},
+			want:  `{"code":"STATE_CONFLICT","currentState":"failed"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.input.Error(); got != tt.want {
+				t.Errorf("Error() = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
