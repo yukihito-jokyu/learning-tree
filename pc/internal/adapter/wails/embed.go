@@ -51,16 +51,19 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
 #player{width:100%;height:100%;border:0}
 `
 
+// desktopAncestors は、埋め込みのページを枠に入れてよい PC の画面のオリジン（下の embedCSP の frame-ancestors）。
+const desktopAncestors = "wails://localhost wails://localhost:* http://wails.localhost http://wails.localhost:*"
+
 // embedCSP は、埋め込みのページの Content-Security-Policy。台本は書き込んだ台本（ハッシュ）と YouTube のものだけ、枠は YouTube の
 // 埋め込みだけ、このページを枠に入れてよいのは PC の画面のオリジン（macOS の wails://localhost と Windows の
 // http://wails.localhost。wails3 dev の開発の画面はポートを付けるので、ポート付きも許す）だけにする。sandbox の指示は
-// 入れない（YouTube が allow-same-origin を要るため）。
+// 入れない（YouTube が allow-same-origin を要るため）。server のタグで作ったときだけ、frame-ancestors に serverModeAncestors を足す。
 // 人が決めた（2026-12-09、PR #246 の質問で答えた）。macOS の WKWebView で YouTube が動くかは確かめていない。
 var embedCSP = "default-src 'none'; " +
 	"script-src " + cspHash(youtubeBridge) + " https://www.youtube.com https://s.ytimg.com; " +
 	"style-src " + cspHash(embedStyle) + "; " +
 	"frame-src https://www.youtube.com https://www.youtube-nocookie.com; " +
-	"frame-ancestors wails://localhost wails://localhost:* http://wails.localhost http://wails.localhost:*; " +
+	"frame-ancestors " + desktopAncestors + serverModeAncestors + "; " +
 	"base-uri 'none'; form-action 'none'"
 
 // EmbedHandler は、YouTube の動画を IFrame Player API で出すだけのページを配る（設計書の判断 D014 の、中核がこの PC の中だけで配る

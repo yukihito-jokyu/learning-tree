@@ -83,7 +83,8 @@ func assertEmbedPage(t *testing.T, rec *httptest.ResponseRecorder, wantPage bool
 	for _, want := range []string{
 		"default-src 'none'", "script-src " + cspHash(youtubeBridge) + " https://www.youtube.com",
 		"style-src " + cspHash(embedStyle),
-		"frame-ancestors wails://localhost wails://localhost:* http://wails.localhost http://wails.localhost:*",
+		"frame-ancestors wails://localhost wails://localhost:* http://wails.localhost http://wails.localhost:*" +
+			serverModeAncestors + ";",
 	} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("Content-Security-Policy = %q, want %q を含む", csp, want)
