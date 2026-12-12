@@ -20,6 +20,9 @@ var readOnlyCommands = []string{"grep", "head", "tail", "wc", "cat", "ls"}
 // substFlags は、sed の s の式の後ろに付けてよい印。w（ファイルへ書く）と e（命令を実行する）は含めない。
 const substFlags = "gIi0123456789"
 
+// substDelims は、s の式の区切りに使ってよい文字。\・空白・英数字・[ と、ASCII の外の文字は含めない。
+const substDelims = "/|#:,@!%+_-=~^"
+
 // word は、命令の文を区切った1語。op は、引用符の外の && か |。
 type word struct {
 	text string
@@ -234,9 +237,10 @@ func operatorAt(rs []rune, i int) (string, int) {
 	return "", 0
 }
 
-// safeUnquoted は、引用符の外にあってもシェルが展開も解釈もしない文字かを返す。
+// safeUnquoted は、引用符の外にあってもシェルが展開も解釈もしない文字かを返す。= は含めない
+// （zsh は語の先頭の =名前 を、PATH にある命令の実体のパスに置き換えるため）。
 func safeUnquoted(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_./-+=,:@%", r)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_./-+,:@%", r)
 }
 
 // splitOn は、語の並びを、つなぎの語 op で分ける。op 以外のつなぎの語は残し、呼び手がさらに分ける。
@@ -356,17 +360,21 @@ func substAt(rs []rune, i int) (int, bool) {
 	}
 
 	delim := rs[i+1]
-	if delim == '\\' || unicode.IsSpace(delim) || unicode.IsLetter(delim) || unicode.IsDigit(delim) {
+	if !strings.ContainsRune(substDelims, delim) {
 		return 0, false
 	}
 
-	i += 2
+	// 型（1つ目の部分）に [ があれば外す。sed は [...] の中の区切りの文字で型を閉じないので、読み方がずれると、
+	// 後ろに w や e の印を隠せる
+	start := i + len("s/") // s と区切りの次
 
-	for range 2 {
-		var ok bool
-		if i, ok = skipPart(rs, i, delim); !ok {
-			return 0, false
-		}
+	end, ok := skipPart(rs, start, delim)
+	if !ok || slices.Contains(rs[start:end], '[') {
+		return 0, false
+	}
+
+	if i, ok = skipPart(rs, end, delim); !ok {
+		return 0, false
 	}
 
 	for i < len(rs) && strings.ContainsRune(substFlags, rs[i]) {
