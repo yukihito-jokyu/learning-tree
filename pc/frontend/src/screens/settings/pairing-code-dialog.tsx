@@ -85,8 +85,8 @@ export function PairingCodeDialog({ open, view, onRecreate, onClose, pairedClose
       <div className="flex flex-col gap-4">
         {view.kind !== "paired" && (
           <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-body">
-            <li>スマホで学習ツリーのアプリを開き、「PCとつなぐ」を押します。</li>
-            <li>次のコードを入れます。</li>
+            <li>スマホで学習ツリーのアプリを開き、「設定」を開きます。</li>
+            <li>「PC」に次のコードを入れ、「つなぐ」を押します。</li>
           </ol>
         )}
         {/* コードと、作れなかった・期限が来たことは、変わったら読み上げる。残りの分は毎分変わるので、読み上げる範囲の外に置く。
