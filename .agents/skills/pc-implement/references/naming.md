@@ -151,6 +151,7 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 取り次ぎ役への接続の資格情報（設計書の os_credentials の `relay` と `relay_next`。人が決めた（2026-12-09、PR #241 の質問で答えた）） | なし（OS の資格情報の保管に置く） | `relay_credential` | pc |
 | 取り次ぎ役が作ったつなぎ込みのコード（設計書の「つなぎ込みのコードを作る」の issued。コードと期限は取り次ぎ役の表 relay_pairing_codes が持ち、PC は示すために受けるだけ。人が決めた（2026-12-09、PR #251 の質問で答えた）） | なし（PC は保存しない） | `pairing_code` | pc |
 | つないだスマホ（設計書の devices） | `devices` | `device` | pc |
+| 取り次ぎ役へまだ送れていない知らせ（設計書の pending_notifications） | `pending_notifications` | `pending_notification` | pc |
 | このスマホのつなぎ込み（設計書の phone_storage。`device_id`・`device_token`・`push_token`。mobile rules 2 の `device`） | なし（端末の暗号化した保管 `learning-tree.device`） | `device` | mobile |
 
 ### 2.2 機能
@@ -811,3 +812,15 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 |---|---|---|
 | Android の `PushService.onMessageReceived`・`show`、`PushSetup` の `deliverReceived`・`openedRequestId`・`queueFragment`・`EVENT_PUSH_RECEIVED`（`push_received`）・`EXTRA_KIND`（`kind`）・`EXTRA_REQUEST_ID`（`request_id`）・`EXTRA_TITLE`（`title`）、`MainActivity` の `onNewIntent`・`pageLoaded` | Android の、開いている間に届いた知らせを出して渡す処理と、押した知らせからキューのその依頼を開く処理 | `onMessageReceived`・`onNewIntent` は Android の名前。extras のキーは IF004 の data のキーのまま。`title` は設計書の「知らせを送る」の項目の名前（依頼の題） |
 | mobile の画面の `notifications.ts`（`subscribeNotifications`） | mobile の、`push_received` を受けて作成キューを取り直す処理 | pc の画面の `subscribeNotifications` と同じ名前 |
+
+### 2.30 完了と失敗をスマホに知らせる（pc）
+
+この節の名前は、作業役の案（人の確認待ち、#83）。表の名前と1通の type・項目は設計書のまま。処理役と port は `QueueWorker`・`ImageWorker`（`ImageWaker`）・`PublicationWorker`（`PublicationWaker`）にならった。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `pendingnotification.PendingNotification`・`Record`・`ID`・`NewID`・`New`・`Reconstruct`・`Kind`（`KindDone`・`KindFailed`）・`Outcome`（`OutcomeSent`・`OutcomeSkipped`・`OutcomeFailed`）・`ParseOutcome`・`Outcome.Settles`・`Expired`・`ErrInvalidDeviceID`・`ErrInvalidKind`・`ErrInvalidOutcome`・`ErrNotFound` | pc の domain の、取り次ぎ役へまだ送れていない知らせ（表 pending_notifications の1行）と、notify_result の答え | 集約名は 2.1 の規則。`Kind` と `Outcome` の値は設計書の kind・outcome のまま。表の kind（`notify` 固定）は adapter/sqlite の定数 `notificationKindNotify` にした |
+| `NotificationWorker`（`NewNotificationWorker`・`Run`・`SendPending`）・`notificationResendInterval` | usecase の、残っている知らせを古い順に1件ずつ取り次ぎ役へ送る処理役（起こされたときと5分ごと） | `Wake` は `QueueWaker` と同じ形になり lint（iface）で止まるので、`SendPending` にした |
+| `NotificationWaker`（`SendPending`）・`NotificationRelayClient`（`Notify`）・`PendingNotificationRepository`（`List`・`Delete`）・`RequestNotificationRepository`（`FindNotificationTarget`・`Add`）・`NotificationTarget`（`DeviceID`・`Title`）・`NotificationNotifier`（`NotificationExpired`・`NotificationFailed`） | usecase の port。実装は adapter/sqlite の `PendingNotificationRepository`、adapter/relay の `Client`、adapter/wails の `Notifier`（ログにだけ出す） | rules 3.2 の形 |
+| `QueueWorkerRecords.Notifications`・`QueueWorkerClients.Notifier`・`QueueWorker` の `saveFinished`・`placeNotification`・`sendNotification`・`failedLeft.notified`・`NewRelayConnectionUsecase` の `notifications` | 作成の処理役が、状態を変えるのと同じトランザクションで知らせを置き、確定の後に送る処理役を起こす。取り次ぎ役につながったときにも起こす | `Images`・`Publisher` にならった |
+| adapter/relay の `notify`・`typeNotify`・`typeNotifyResult`・`Client.Notify`・`message.Outcome`、adapter/sqlite の `notifyBody`・`encodeNotifyBody`・`notifyType`、main の `notificationRelayLater` | 1通 notify・notify_result の型と、body_json の本文、後で結ぶ取り次ぎ役との接続 | 1通の名前は設計書のまま。`notificationRelayLater` は `deviceRelayLater` にならった |
