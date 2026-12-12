@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string>({
         disabled={disabled}
         aria-invalid={invalid ? true : undefined}
         className={cn(
-          "inline-flex min-w-0 gap-1 rounded-md bg-muted p-1",
+          "relative inline-flex min-w-0 gap-1 rounded-md bg-muted p-1",
           invalid && "ring-1 ring-destructive",
           className,
         )}
