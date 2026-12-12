@@ -215,6 +215,7 @@ func (e *RejectedError) Error() string { return "pc rejected: " + e.Code }
 - `build/android/` の中身は Wails が作ったもの。触ってよいのは、`app/build.gradle`（`applicationId`・`minSdk`・依存）、`app/src/main/res/mipmap-*/`（アイコン）、知らせの受け取り（7.2）だけ
 - 署名の設定も触ってよい：`app/build.gradle` の `signingConfigs` と release の `signingConfig`（鍵が無いときは開発用の鍵に戻さない）と、`Taskfile.yml` の release の説明の文（人が決めた（2026-12-09、PR #245 の質問で答えた））
 - アイコンは `web/ui/src/icons/app-icon.svg` から書き出す（`mobile/AGENTS.md` の「アイコン」）
+- アプリの表示名も触ってよい：`app/src/main/res/values/strings.xml` の `app_name` は「学習ツリー」（#295）。Wails の雛形は `config.yml` の `productName` から作らず「Wails App」と決め打ちなので、Wails を上げて `build/android/` を作り直したら、`app_name` が「学習ツリー」のままかを確かめる
 
 ### 7.2 知らせの受け取り（FCM）
 
