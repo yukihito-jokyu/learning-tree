@@ -6,7 +6,7 @@ import { errorMessage } from "../../error-messages";
 import { deviceQueryOptions } from "../../queries/device";
 import { DevicePairForm } from "./device-pair-form";
 import { DevicePairedNote } from "./device-paired-note";
-import { DeviceUnpairBanner, DeviceUnpairDialog } from "./device-unpair-parts";
+import { DeviceRejectedBanner, DeviceUnpairBanner, DeviceUnpairDialog } from "./device-unpair-parts";
 import { useDeviceUnpair } from "./use-device-unpair";
 
 const headingId = "settings-pc";
@@ -42,6 +42,7 @@ export function PcSection() {
         PC
       </h2>
       <DeviceUnpairBanner banner={banner} />
+      <DeviceRejectedBanner unpaired={device.data?.paired === false} />
       {body()}
       <DeviceUnpairDialog
         open={confirming}

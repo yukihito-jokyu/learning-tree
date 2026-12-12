@@ -47,13 +47,15 @@ export function notifyQueryOptions() {
   return queryOptions({ queryKey: deviceKeys.notify(), queryFn: () => DeviceService.GetNotify() });
 }
 
-// スイッチ「できたら知らせる」を切り替える。中核は送れなくても誤りにせず、準備中の状態を返すので、答えをそのまま置く
+// スイッチ「できたら知らせる」を切り替える。中核は送れなくても誤りにせず、準備中の状態を返すので、答えをそのまま置く。
+// 鍵を断られたときも、中核は鍵を消して誤りにしないので、つないでいるかを読み直す（#318）
 export function useUpdateNotifyMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: UpdateNotifyRequest) => DeviceService.UpdateNotify(request),
-    onSuccess: (notify: NotifyResponse | null) => {
+    onSuccess: async (notify: NotifyResponse | null) => {
       queryClient.setQueryData(deviceKeys.notify(), notify);
+      await queryClient.invalidateQueries({ queryKey: deviceKeys.detail() });
     },
     // 中核は値を置いた後に誤りを返すことがあるので、断られたら保管の値を読み直す
     onError: () => queryClient.invalidateQueries({ queryKey: deviceKeys.notify() }),

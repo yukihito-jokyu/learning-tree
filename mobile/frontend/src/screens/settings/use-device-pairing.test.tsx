@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerPair, appError, pairRequests, queryWrapper, resetFakes, shownToasts } from "./settings-fakes";
+import { clearDeviceRejected, markDeviceRejected, useDeviceRejected } from "../../device-rejected";
 import { isPairingCode, useDevicePairing } from "./use-device-pairing";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
@@ -10,7 +11,10 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
   showToast: (await import("./settings-fakes")).fakeShowToast,
 }));
 
-beforeEach(resetFakes);
+beforeEach(() => {
+  resetFakes();
+  clearDeviceRejected();
+});
 afterEach(cleanup);
 
 function renderPairing() {
@@ -75,6 +79,39 @@ describe("useDevicePairing の入力の検査", () => {
 });
 
 describe("useDevicePairing の送った結果", () => {
+  it("断られた後につなぎ直したら、断られた理由の帯を消す", async () => {
+    markDeviceRejected();
+    const { wrapper } = queryWrapper();
+    const { result } = renderHook(() => ({ pairing: useDevicePairing(), rejected: useDeviceRejected() }), { wrapper });
+    expect(result.current.rejected).toBe(true);
+    act(() => {
+      result.current.pairing.changeCode("482913");
+    });
+    act(() => {
+      result.current.pairing.submit();
+    });
+    await waitFor(() => {
+      expect(result.current.rejected).toBe(false);
+    });
+  });
+
+  it("つなげなかったら、断られた理由の帯を残す", async () => {
+    markDeviceRejected();
+    answerPair(appError("CODE_INVALID"));
+    const { wrapper } = queryWrapper();
+    const { result } = renderHook(() => ({ pairing: useDevicePairing(), rejected: useDeviceRejected() }), { wrapper });
+    act(() => {
+      result.current.pairing.changeCode("482913");
+    });
+    act(() => {
+      result.current.pairing.submit();
+    });
+    await waitFor(() => {
+      expect(result.current.pairing.codeError).toBe("コードが違うか期限が切れています。");
+    });
+    expect(result.current.rejected).toBe(true);
+  });
+
   it("つなげたら中核に入れた値を送り、欄を空けて知らせる", async () => {
     const { result } = renderPairing();
     act(() => {

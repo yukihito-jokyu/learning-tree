@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerUnpair, appError, queryWrapper, resetFakes, shownToasts, unpairCalls } from "./settings-fakes";
 import { resetRequestDraft, updateRequestDraft, useRequestDraft } from "../request/request-draft";
 import { resetVideoFixDraft, updateVideoFixDraft, useVideoFixDraft } from "../video/video-fix-draft";
+import { clearDeviceRejected, markDeviceRejected, useDeviceRejected } from "../../device-rejected";
 import { useDeviceUnpair } from "./use-device-unpair";
 
 vi.mock("../../../bindings/github.com/yukihito-jokyu/learning-tree/mobile/internal/adapter/wails", async () => ({
@@ -120,6 +121,15 @@ describe("useDeviceUnpair", () => {
     expect(result.current.banner).toBeDefined();
     rerender({ paired: true });
     expect(result.current.banner !== undefined).toBe(shown);
+  });
+
+  it("自分で外せたら、断られた理由の帯の印を消す（外している間に読み直して印が付いても出さない）", async () => {
+    markDeviceRejected();
+    const { result } = renderUnpair();
+    const rejected = renderHook(() => useDeviceRejected());
+    await confirmUnpair(result);
+    expect(rejected.result.current).toBe(false);
+    clearDeviceRejected();
   });
 
   it("やめると送らない", () => {

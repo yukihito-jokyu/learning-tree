@@ -1,5 +1,6 @@
 import { Banner } from "@learning-tree/ui/components/banner";
 import { Dialog } from "@learning-tree/ui/components/dialog";
+import { useDeviceRejected } from "../../device-rejected";
 import type { UnpairBanner } from "./use-device-unpair";
 
 type DeviceUnpairDialogProps = {
@@ -31,4 +32,17 @@ export function DeviceUnpairBanner({ banner }: { banner: UnpairBanner | undefine
   return banner === undefined ? null : (
     <Banner kind={banner.kind} title={banner.title} description={banner.description} />
   );
+}
+
+// 取り次ぎ役に鍵を断られて「PC」の区画がつなぐフォームに替わったときの理由の帯。unpaired は、今つないでいないと読めたか。
+// つなぎ直すかアプリを閉じるまで残す（人が決めた（2026-12-12、#318 の質問で答えた））
+export function DeviceRejectedBanner({ unpaired }: { unpaired: boolean }) {
+  const rejected = useDeviceRejected();
+  return rejected && unpaired ? (
+    <Banner
+      kind="destructive"
+      title="このスマホはPCから外されています。"
+      description="PCに出るコードを入れて、つなぎ直してください。"
+    />
+  ) : null;
 }

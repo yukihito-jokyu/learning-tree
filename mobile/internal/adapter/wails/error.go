@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 
@@ -31,14 +32,24 @@ var errorMappings = []struct {
 	{err: usecase.ErrAppUpdateRequired, code: "APP_UPDATE_REQUIRED"},
 }
 
-// AppError は画面に返すエラー。画面では error.cause.code で種類を見分ける。currentState は、PC が STATE_CONFLICT で断ったときの
-// 今の状態で、無ければ出さない（手直しの画面が、前の声の作り直しの写しが残って断られたことを見分ける。PC の画面の AppError と同じ名前）。
+// AppError は画面に返すエラー。画面では error.cause.code（Android では error.message の末尾の JSON）で種類を見分ける。
+// currentState は、PC が STATE_CONFLICT で断ったときの今の状態で、無ければ出さない（手直しの画面が、前の声の作り直しの
+// 写しが残って断られたことを見分ける。PC の画面の AppError と同じ名前）。
 type AppError struct {
 	Code         string `json:"code"`
 	CurrentState string `json:"currentState,omitempty"`
 }
 
-func (e AppError) Error() string { return e.Code }
+// Error は AppError を JSON の文字列にする。Android の Wails（v3.1.0）は誤りの JSON（error.cause）を画面に渡さず、
+// この文を error.message の末尾に付けて渡すだけなので、画面はここからコードと今の状態を読む（#318）。
+func (e AppError) Error() string {
+	data, err := json.Marshal(e)
+	if err != nil {
+		return e.Code
+	}
+
+	return string(data)
+}
 
 func toAppError(ctx context.Context, err error) error {
 	// PC の境界が断った操作は、PC のコードをそのまま返す（mobile-implement の rules 4）

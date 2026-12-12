@@ -11,13 +11,14 @@ const notifyChangedEvent = "notify_changed";
 
 // 知らせを受けたら、作成キューの問い合わせを取り直す。同じ知らせが2回届いても、取り直すだけで結果は同じになる。
 // 購読はアプリと同じ寿命なので、React の外（main.tsx）で1回だけ呼ぶ（pc rules 10.3）。返す関数は購読を外す（テストのため）
-// notify_changed を受けたら、設定の「お知らせ」の区画の状態を取り直す
+// notify_changed を受けたら、設定の「お知らせ」の区画の状態と、つないでいるかを取り直す（起動のときの知らせの登録で鍵を
+// 断られると、中核は鍵を消すため。#318）
 export function subscribeNotifications(queryClient: QueryClient): () => void {
   const offPushReceived = Events.On(pushReceivedEvent, () => {
     void queryClient.invalidateQueries({ queryKey: requestKeys.all });
   });
   const offNotifyChanged = Events.On(notifyChangedEvent, () => {
-    void queryClient.invalidateQueries({ queryKey: deviceKeys.notify() });
+    void queryClient.invalidateQueries({ queryKey: deviceKeys.all });
   });
   return () => {
     offPushReceived();
