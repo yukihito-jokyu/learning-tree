@@ -62,6 +62,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Receives FCM token changes (PushService, PushSetup) -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".WailsForegroundService"
             android:exported="false"
