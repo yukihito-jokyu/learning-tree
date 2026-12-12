@@ -24,12 +24,14 @@ import java.util.Map;
  */
 public class PushService extends FirebaseMessagingService {
     // Keys of the intent FCM delivers a message with. "gcm.n.e" = "1" marks a notification message (the SDK's
-    // NotificationParams.isNotification, firebase-messaging 26.0.2; the older key is "gcm.notification.e"). Without the
-    // mark the SDK hands the message to onMessageReceived, with the notification's title and body left in these keys.
-    private static final String KEY_NOTIFICATION = "gcm.n.e";
-    private static final String KEY_NOTIFICATION_OLD = "gcm.notification.e";
-    private static final String KEY_TITLE = "gcm.notification.title";
-    private static final String KEY_BODY = "gcm.notification.body";
+    // NotificationParams.isNotification, firebase-messaging 26.0.2). The SDK reads every "gcm.n." key and falls back to
+    // the older prefix "gcm.notification." (NotificationParams.normalizePrefix), so both are read here. Without the mark
+    // the SDK hands the message to onMessageReceived, with the notification's title and body left in these keys.
+    private static final String KEY_NOTIFICATION = "gcm.n.";
+    private static final String KEY_NOTIFICATION_OLD = "gcm.notification.";
+    private static final String KEY_MARK = "e";
+    private static final String KEY_TITLE = "title";
+    private static final String KEY_BODY = "body";
     // Data keys the title and body are moved to, so RemoteMessage.getData carries them (keys starting with "gcm." are left
     // out of it). The relay's data has only kind and request_id (ops interfaces.md IF004).
     private static final String DATA_TITLE = "notification_title";
@@ -48,13 +50,18 @@ public class PushService extends FirebaseMessagingService {
     // The SDK still checks the message id for a duplicate and tells Google Play services the message was handled.
     @Override
     public void handleIntent(@NonNull Intent intent) {
-        if ("1".equals(intent.getStringExtra(KEY_NOTIFICATION)) || "1".equals(intent.getStringExtra(KEY_NOTIFICATION_OLD))) {
-            intent.removeExtra(KEY_NOTIFICATION);
-            intent.removeExtra(KEY_NOTIFICATION_OLD);
-            intent.putExtra(DATA_TITLE, intent.getStringExtra(KEY_TITLE));
-            intent.putExtra(DATA_BODY, intent.getStringExtra(KEY_BODY));
+        if ("1".equals(notificationKey(intent, KEY_MARK))) {
+            intent.removeExtra(KEY_NOTIFICATION + KEY_MARK);
+            intent.removeExtra(KEY_NOTIFICATION_OLD + KEY_MARK);
+            intent.putExtra(DATA_TITLE, notificationKey(intent, KEY_TITLE));
+            intent.putExtra(DATA_BODY, notificationKey(intent, KEY_BODY));
         }
         super.handleIntent(intent);
+    }
+
+    private static String notificationKey(Intent intent, String name) {
+        String value = intent.getStringExtra(KEY_NOTIFICATION + name);
+        return value != null ? value : intent.getStringExtra(KEY_NOTIFICATION_OLD + name);
     }
 
     @Override
