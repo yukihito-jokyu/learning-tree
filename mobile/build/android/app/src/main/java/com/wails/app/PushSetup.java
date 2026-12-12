@@ -91,6 +91,11 @@ public final class PushSetup {
         bridge = activityBridge;
         createChannel(activity);
         requestPermission(activity);
+        // From Android 10 the SDK lets Google Play services show notifications on the app's behalf unless the app turns
+        // it off (ProxyNotificationInitializer: on when the manifest says nothing). Those would skip
+        // PushService.handleIntent and be bundled by Android again (#317). The setting is kept by the device, so it is
+        // set on every launch, which also covers devices that had it on.
+        FirebaseMessaging.getInstance().setNotificationDelegationEnabled(false);
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (!task.isSuccessful()) {
                 Log.w(TAG, "fetching the FCM token failed", task.getException());
