@@ -142,11 +142,13 @@ func TestNew(t *testing.T) {
 			value:   "true",
 			wantErr: appsetting.ErrInvalidValue,
 		},
+		{name: "add_origin_scene に 0 を渡すと作れる", key: "add_origin_scene", value: "0"},
+		{name: "add_origin_scene に 1 を渡すと作れる", key: "add_origin_scene", value: "1"},
 		{
-			name:    "add_origin_scene はまだ受けないので ErrInvalidKey",
+			name:    "add_origin_scene が空だと ErrInvalidValue",
 			key:     "add_origin_scene",
-			value:   "1",
-			wantErr: appsetting.ErrInvalidKey,
+			value:   "",
+			wantErr: appsetting.ErrInvalidValue,
 		},
 		{
 			// flow:#13/E17

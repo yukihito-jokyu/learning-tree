@@ -228,6 +228,21 @@ func TestAppSettingUsecase_Update(t *testing.T) {
 			wantCode:  "APP_SETTING_INVALID_VALUE",
 		},
 		{
+			name:      "add_origin_scene に 0 を渡すと保存し、保存した値を返す",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "add_origin_scene", Value: "0"},
+			want:      AppSettingOutput{Key: "add_origin_scene", Value: "0"},
+			wantSaved: map[string]string{"add_origin_scene": "0"},
+		},
+		{
+			name:      "add_origin_scene に yes を渡すと INVALID_INPUT（value）になり、保存しない",
+			saved:     map[string]string{},
+			input:     UpdateAppSettingInput{Key: "add_origin_scene", Value: "yes"},
+			wantSaved: map[string]string{},
+			wantErr:   appsetting.ErrInvalidValue,
+			wantCode:  "APP_SETTING_INVALID_VALUE",
+		},
+		{
 			// flow:#13/E18
 			name:       "記録への書き込みが失敗すると、SAVE_FAILED になる",
 			saved:      map[string]string{},

@@ -9,7 +9,7 @@ import (
 )
 
 // 受ける設定の名前。設計書の名前のうち、今受けるのは明暗・作業フォルダ・作成の AI ごとの既定のモデル・既定の作成の AI・
-// 既定の書き出し・キューを自動で進めるだけ。ほかの名前は、名前ごとの検査を作るときに足す。
+// 既定の書き出し・キューを自動で進める・「どこから来たか」の場面だけ。ほかの名前は、名前ごとの検査を作るときに足す。
 const (
 	// KeyTheme は、明暗の設定の名前。値は system・light・dark のどれか。
 	KeyTheme Key = "theme"
@@ -25,6 +25,8 @@ const (
 	KeyDefaultExport Key = "default_export"
 	// KeyAutoAdvanceQueue は、キューを自動で進めるの設定の名前。値は 0 か 1 で、処理役が依頼を取り出すときに読む。
 	KeyAutoAdvanceQueue Key = "auto_advance_queue"
+	// KeyAddOriginScene は、派生の最初に「どこから来たか」の場面を入れるかの設定の名前。値は 0 か 1 で、派生の作成を頼むときに読む。
+	KeyAddOriginScene Key = "add_origin_scene"
 )
 
 // modelKeys は、作成の AI（値は default_agent と同じ）ごとの既定のモデルの設定の名前。
@@ -41,10 +43,6 @@ const (
 	// KeyVoicevoxURL は、VOICEVOX ENGINE の場所の設定の名前。値は自分の PC の中の http の URL。
 	KeyVoicevoxURL Key = "voicevox_url"
 )
-
-// KeyAddOriginScene は、派生の最初に「どこから来たか」の場面を入れるかの設定の名前。値は 0 か 1 で、派生の作成を頼むときに読む。
-// 保存はまだ受けない（設定の画面でこの設定を選べるようにする issue で受ける名前に足す）。
-const KeyAddOriginScene Key = "add_origin_scene"
 
 // 明暗の設定の値。system は端末の明暗に合わせる。
 const (
@@ -144,9 +142,9 @@ func (k Key) String() string { return string(k) }
 func (k Key) accepted() bool {
 	switch k {
 	case KeyTheme, KeyProjectsRoot, KeyDefaultModelClaudeCode, KeyDefaultModelCodex,
-		KeyDefaultAgent, KeyDefaultExport, KeyAutoAdvanceQueue:
+		KeyDefaultAgent, KeyDefaultExport, KeyAutoAdvanceQueue, KeyAddOriginScene:
 		return true
-	case KeyDefaultVoice, KeyVoicevoxURL, KeyAddOriginScene:
+	case KeyDefaultVoice, KeyVoicevoxURL:
 		return false
 	}
 
@@ -182,12 +180,12 @@ func validateValue(key Key, value string) error {
 			return ErrInvalidValue
 		}
 
-	case KeyAutoAdvanceQueue:
+	case KeyAutoAdvanceQueue, KeyAddOriginScene:
 		if value != "0" && value != "1" {
 			return ErrInvalidValue
 		}
 
-	case KeyDefaultVoice, KeyVoicevoxURL, KeyAddOriginScene:
+	case KeyDefaultVoice, KeyVoicevoxURL:
 		// New では受けない名前なので、ここには来ない（accepted で断る）
 	}
 
