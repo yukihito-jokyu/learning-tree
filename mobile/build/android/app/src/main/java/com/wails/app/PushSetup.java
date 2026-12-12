@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 
 /**
  * Sets up receiving notifications through FCM (docs/detailed/app/features.md, "スマホアプリを作って入れ、公開ページを配る" step 4):
- * creates the notification channel "creation", asks for the notification permission on Android 13+, and hands the FCM
+ * creates the notification channel "creation_high", asks for the notification permission on Android 13+, and hands the FCM
  * token to Go as the "push_token" event ({"token": "…"}). Go registers it with the relay ("知らせの受け取りを登録する").
  *
  * The token is fetched on every launch, so a token that Go could not send (no network, relay not answering) is sent
@@ -37,8 +37,17 @@ public final class PushSetup {
     private static final String TAG = "PushSetup";
     /** Event name Go listens to (mobile/internal/adapter/wails/push.go). */
     static final String EVENT_PUSH_TOKEN = "push_token";
-    /** Channel the relay sends to (features.md "完了と失敗をスマホに知らせる" step 2). */
-    static final String CHANNEL_CREATION = "creation";
+    /**
+     * Channel the notifications are shown on (features.md "完了と失敗をスマホに知らせる" step 2), with IMPORTANCE_HIGH so a
+     * notification pops up on top of the screen (heads-up). The relay sends no channel_id: the manifest's
+     * default_notification_channel_id names this channel for the notifications Android shows itself.
+     */
+    static final String CHANNEL_CREATION = "creation_high";
+    /**
+     * The channel of the versions before #297, with IMPORTANCE_DEFAULT (no heads-up). Android lets an app lower a
+     * channel's importance but never raise it, so the channel got a new id and the old one is deleted.
+     */
+    private static final String CHANNEL_CREATION_OLD = "creation";
     /** Event name for a notification that arrived or was tapped ({"kind", "title", "request_id"}). The screen refetches the queue. */
     static final String EVENT_PUSH_RECEIVED = "push_received";
     /** Keys of the notification's data (ops interfaces.md IF004), also used as the intent extras when it is tapped. */
@@ -97,7 +106,7 @@ public final class PushSetup {
 
     /**
      * Hands Go (and the screen) whether this device can receive notifications: the notification permission is granted
-     * and the channel "creation" is not turned off, and whether fetching the FCM token failed. Called from
+     * and the channel "creation_high" is not turned off, and whether fetching the FCM token failed. Called from
      * MainActivity.onResume and when fetching the token finished. Without an open activity nothing is sent.
      */
     static synchronized void deliverState(Context context) {
@@ -115,7 +124,7 @@ public final class PushSetup {
     }
 
     /**
-     * Whether a notification on the channel "creation" would be shown. areNotificationsEnabled covers the runtime
+     * Whether a notification on the channel "creation_high" would be shown. areNotificationsEnabled covers the runtime
      * permission (Android 13+) and turning off all notifications of the app in Android's settings (all versions).
      */
     static boolean notificationsPermitted(Context context) {
@@ -192,14 +201,31 @@ public final class PushSetup {
         return "#/queue?requestId=" + requestId;
     }
 
+    /**
+     * Creates the channel "creation_high" and deletes the old channel "creation" (#297). A user who turned the old channel
+     * off gets the new one turned off too. Creating a channel that exists changes nothing, so this runs on every launch
+     * and in PushService.onCreate, which also covers a notification arriving before the app is opened after an update.
+     */
     static void createChannel(Context context) {
         // Channels exist from Android 8.0 (API 26). minSdk is 24, where notifications need no channel.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
         }
-        NotificationChannel channel = new NotificationChannel(
-            CHANNEL_CREATION, context.getString(R.string.push_channel_creation), NotificationManager.IMPORTANCE_DEFAULT);
-        context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        NotificationChannel old = manager.getNotificationChannel(CHANNEL_CREATION_OLD);
+        boolean oldOff = old != null && old.getImportance() == NotificationManager.IMPORTANCE_NONE;
+        if (old != null) {
+            manager.deleteNotificationChannel(CHANNEL_CREATION_OLD);
+        }
+        String name = context.getString(R.string.push_channel_creation);
+        manager.createNotificationChannel(
+            new NotificationChannel(CHANNEL_CREATION, name, NotificationManager.IMPORTANCE_HIGH));
+        // Turn it off by lowering the channel just created. A channel created off would remember "off" as its original
+        // importance, and turning it back on in Android's settings would give it IMPORTANCE_LOW (no heads-up)
+        if (oldOff) {
+            manager.createNotificationChannel(
+                new NotificationChannel(CHANNEL_CREATION, name, NotificationManager.IMPORTANCE_NONE));
+        }
     }
 
     private static void requestPermission(Activity activity) {

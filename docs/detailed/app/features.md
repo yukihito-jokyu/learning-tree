@@ -1463,7 +1463,7 @@ PCに送ったことを示し、PCの作成キューに依頼が加わる。キ�
 ### 処理の流れ
 
 1. 依頼がdoneかfailedになった後、PCは「知らせを送る（PCから取り次ぎ役へ）」で頼んだスマホのIDと種類と題を取り次ぎ役へ送る。
-2. 取り次ぎ役は、そのスマホがpairedで、その種類の知らせが有効で、FCMの届け先（トークン）があるときだけ、FCMのHTTP v1で送る。知らせの題は「作成が終わりました」か「作成に失敗しました」、本文は依頼の題とし、Androidのチャンネルcreationに出す。
+2. 取り次ぎ役は、そのスマホがpairedで、その種類の知らせが有効で、FCMの届け先（トークン）があるときだけ、FCMのHTTP v1で送る。知らせの題は「作成が終わりました」か「作成に失敗しました」、本文は依頼の題とし、Androidのチャンネルcreation_highに出す。チャンネルの重要度は高（IMPORTANCE_HIGH）にし、知らせを画面の上に出す。アプリを開いている間の知らせを画面の上に出すのは #297 のやりたいことで、裏にいる間と止めている間も同じチャンネルで画面の上に出し、取り次ぎ役は知らせの優先度（notification_priority）を送らない。このためチャンネルの無いAndroid 7.xでは、開いている間だけ画面の上に出る（人が決めた（2026-12-12、https://github.com/yukihito-jokyu/learning-tree/issues/297#issuecomment-7651162054 ））。
 3. PCが取り次ぎ役につながっていないときと、取り次ぎ役がfailed（FCMに送れなかった）と答えたときは、知らせをpending_notificationsの表に残し、つながったときと、つながっている間は5分ごとに古い順に送り直す。sentかskippedを受けたら行を消し、24時間たっても送れない行は消してログに残す（追加の提案）。取り次ぎ役は、送ったかskippedにした知らせのIDをrelay_sent_notificationsに7日残し、同じIDは送らずに前の答えを返す。
 4. アプリが裏にあるときと、処理が止められていたときも、Androidが知らせを出す（実機で確かめた。根拠「detailed-design-ops/research.md の49行目」）。
 5. iPhone版のアプリは知らせの登録（「知らせの受け取りを登録する」）をせず、開いたときにキューの結果を一覧で示す（学習者が決めた。無料のアカウントではFCMに要るAppleの知らせを使えない見込みのため。有料にしたときに登録を足せる形にする）。
@@ -1956,7 +1956,7 @@ flowchart TD
 1. 画面はTypeScriptとReactで書き、共通の部品（晴天の色の変数、再生の枠、マップ）をスマホアプリと公開ページで共有する。スマホアプリの画面はWailsのアプリに埋め込み、公開ページはViteで取り次ぎ役のassets/にまとめる（public/_headersも写る）。
 2. スマホアプリはWails v3でAndroidのAPK（パッケージ名は学習者が決める。基盤ではtokyo.yukihi.learningtree、Android 7.0以上）とiPhoneのアプリに作る。AndroidはMacからAPKを直接入れ、iPhoneは無料のアカウントで入れる（ストアに出さない）。
 3. スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（基盤ではgo build -ldflags "-X main.relayBase=https://公開の住所"）。住所を変えたらAPKを作り直して入れ、つなぎ直す。
-4. スマホアプリは学習者のFirebaseのプロジェクトの設定（google-services.json）を持つ。起動するとAndroidの知らせのチャンネルcreationを作り、Android 13以上では知らせの許可を求め、FCMのトークンを取ってアプリの中のGoに渡す。Goは、つないであれば「知らせの受け取りを登録する」でトークンを取り次ぎ役に置く。
+4. スマホアプリは学習者のFirebaseのプロジェクトの設定（google-services.json）を持つ。起動するとAndroidの知らせのチャンネルcreation_highを作り（前の版のチャンネルcreationは重要度が既定で、Androidはアプリから重要度を上げさせないので消す。creationを切っていた人はcreation_highも切った状態で作る。#297）、Android 13以上では知らせの許可を求め、FCMのトークンを取ってアプリの中のGoに渡す。Goは、つないであれば「知らせの受け取りを登録する」でトークンを取り次ぎ役に置く。
 5. 公開ページの静的ファイルはWorkerを通さずに配り、見出しは_headersで付ける。Workerは窓口だけを住所と経路で振り分ける（「住所と経路で静的ファイルと窓口に振り分ける」）。
 6. 新しい版は回復「新しい版の取り次ぎ役と公開ページを配備した」に従って切り替える。
 7. Androidの端末の戻る操作は、アプリの中で1つ前の画面に戻り、最初の画面ではアプリを閉じる（追加の提案）。
@@ -1975,7 +1975,7 @@ flowchart TD
   n1["画面はTypeScriptとReactで書き、共通の部品（晴天の色の変数、再生の枠、マップ）をスマホアプリと公開ページで共有する。スマホアプリの画面はWailsのアプリに埋め込み、公開ページは…"]
   n2["スマホアプリはWails v3でAndroidのAPK（パッケージ名は学習者が決める。基盤ではtokyo.yukihi.learningtree、Android 7.0以上）とiPhoneのア…"]
   n3["スマホアプリが話しかける住所（公開の住所）は、APKを作るときに埋め込む（基盤ではgo build -ldflags &quot;-X main.relayBase=https://公開の住所&quot;）。住所…"]
-  n4["スマホアプリは学習者のFirebaseのプロジェクトの設定（google-services.json）を持つ。起動するとAndroidの知らせのチャンネルcreationを作り、Android…"]
+  n4["スマホアプリは学習者のFirebaseのプロジェクトの設定（google-services.json）を持つ。起動するとAndroidの知らせのチャンネルcreation_highを作り（前の版のチャンネルcreationは…"]
   n5["公開ページの静的ファイルはWorkerを通さずに配り、見出しは_headersで付ける。Workerは窓口だけを住所と経路で振り分ける（「住所と経路で静的ファイルと窓口に振り分ける」）。"]
   n6["新しい版は回復「新しい版の取り次ぎ役と公開ページを配備した」に従って切り替える。"]
   n7["Androidの端末の戻る操作は、アプリの中で1つ前の画面に戻り、最初の画面ではアプリを閉じる（追加の提案）。"]

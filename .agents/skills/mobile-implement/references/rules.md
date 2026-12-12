@@ -234,8 +234,8 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 
 #83 で作ったこと（作業役の案（人の確認待ち、#83））：
 
-- 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、アプリが裏・閉じているときは Android が出す。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation` にして、取り次ぎ役が `channel_id` を送らなくてもチャンネル `creation` に出す
-- 開いている間は `PushService.onMessageReceived` が呼ばれる。同じ題・本文の知らせをチャンネル `creation` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
+- 届いた知らせ（設計書 ops の IF004：`notification.title`・`body`、`data.kind`・`data.request_id`）は、アプリが裏・閉じているときは Android が出す。`AndroidManifest.xml` の `com.google.firebase.messaging.default_notification_channel_id` を `creation_high`（#297 で `creation` から替えた）にして、取り次ぎ役が `channel_id` を送らなくてもチャンネル `creation_high` に出す
+- 開いている間は `PushService.onMessageReceived` が呼ばれる。同じ題・本文の知らせをチャンネル `creation_high` に出し（依頼ごとに1つ。ID は `request_id` から作る）、`PushSetup.deliverReceived` で `push_received`（`{"kind", "title", "request_id"}`。`title` は依頼の題＝知らせの本文）を渡す。1回の `emitEvent` で Go と画面の両方に届く。Go は受けない（することが無い）
 - 知らせを押すと、`data` のキー（`request_id`・`kind`）が `MainActivity` の intent の extras で来る。`PushSetup.openedRequestId` が UUID の形だけを受け（`MainActivity` は exported なので、ほかのアプリも extras を付けて開ける）、1回読んだら消す。保存した状態からの作り直しと、最近のアプリからの起動では読まない
 - 開くのは画面の住所で、`PushSetup.queueFragment` が `kind` で決める。失敗は `/queue?requestId=<id>`（hash の履歴なので `#/queue?requestId=<id>`）、完了は `/queue`。冷えた起動は `loadApplication` が最初からその住所を読む。開いている間は `onNewIntent` が `location.hash` を変え、`push_received` も渡す（裏のときに Android が出した知らせは `onMessageReceived` を通らないので、キューを取り直させる）。処理が止められた後に押したときは、作り直した画面を読み込んでいる間に `onNewIntent` が来るので、その住所で読み直す（`pageLoaded`）
 - 押した後の行き先：失敗の知らせはキューでその依頼の枠を開き、完了の知らせはキューの画面を開く（完了した依頼はキューに出さないので、枠は開かない）。人が決めた（2026-12-12、#83 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369 ）
@@ -245,12 +245,19 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 
 #293 で作ったこと（スイッチの値の置き場所・オフの送り方・状態の決め方・設定を開くボタンは人が決めた（2026-12-12、#293 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/293#issuecomment-7649841986 ）。ほかは作業役の案（人の確認待ち、#293））：
 
-- `PushSetup.deliverState` が `push_state`（`{"permitted": 真偽値, "token_failed": 真偽値}`）を渡す。`permitted` は `NotificationManagerCompat.areNotificationsEnabled`（Android 13 以上の実行時の許可と、アプリの知らせを全部切ったときの両方）が真で、チャンネル `creation` の重要度が `IMPORTANCE_NONE` でないこと。`token_failed` は、この起動で `getToken` が失敗したか（Google Play の開発者サービスが無いなど）
+- `PushSetup.deliverState` が `push_state`（`{"permitted": 真偽値, "token_failed": 真偽値}`）を渡す。`permitted` は `NotificationManagerCompat.areNotificationsEnabled`（Android 13 以上の実行時の許可と、アプリの知らせを全部切ったときの両方）が真で、チャンネル `creation_high` の重要度が `IMPORTANCE_NONE` でないこと。`token_failed` は、この起動で `getToken` が失敗したか（Google Play の開発者サービスが無いなど）
 - 渡すのは `MainActivity.onResume`（許可の問いを閉じたときも、Android の設定から戻ったときも通る）と、`getToken` が終わったとき。Go は adapter/wails の `PushStateListener` で受け、`DeviceUsecase.UpdatePushState` がメモリに最後の値を持つ（端末には置かない）
 - スイッチ「できたら知らせる」の値は phone_storage の `notify_enabled`（保管の JSON の同じ名前。無ければオン）。keystore の `Delete` は、オフのときだけ `notify_enabled` を残す。保管の `push_token` は「今のスイッチの値で置けたトークン」で、`DeviceUsecase.UpdateNotify` は切り替えたら空にしてから送る。送れなければ空のままなので、次の起動で `RegisterPush` が送り直す
 - 知らせの状態は domain の `device.JudgeNotify` が決め、`DeviceService.GetNotify`・`UpdateNotify` が `{enabled, state, reason}` で画面に返す
 - 中核は `push_state` と `push_token` を受け終えたら、画面へ `notify_changed`（中身なし）を送り、画面は `notifications.ts` で区画を取り直す。Java の `push_state` は画面にも届くが、中核が受け終える前に取り直すと古い値を読むので、画面は `push_state` を受けない
 - 画面から Android の知らせの設定を開くのは、`MainActivity` が page に置く `window.learningTreePush.openNotificationSettings()`（`PushSettingsBridge`）。Go から Java は呼べないので、画面から直に呼ぶ。Android の外では無いので、画面はボタンを出さない
+
+#297 で作ったこと（開いている間も止めている間も同じチャンネルで画面の上に出すこと、取り次ぎ役に `notification_priority` を足さないことは人が決めた（2026-12-12、https://github.com/yukihito-jokyu/learning-tree/issues/297#issuecomment-7651162054 ）。チャンネルの移し方は作業役の案（人の確認待ち、#297））：
+
+- 知らせのチャンネルは `creation_high`（`IMPORTANCE_HIGH`。画面の上に出る）。Android はアプリからチャンネルの重要度を上げさせず、消した ID を作り直すと前の設定のまま戻るので、前の `creation`（`IMPORTANCE_DEFAULT`）は ID を替えて消した。チャンネルの重要度を変えるときも、同じように新しい ID にする
+- `PushSetup.createChannel` は、`creation` があれば消し、`creation_high` を `IMPORTANCE_HIGH` で作る。`creation` を切っていたら、続けて同じ ID を `IMPORTANCE_NONE` で作って下げる。初めから `IMPORTANCE_NONE` で作ると、Android はそれを元の重要度として覚え、設定で入れ直したときに `IMPORTANCE_LOW` になる
+- `PushService.onCreate` でもチャンネルを作る。上書きで入れた後、アプリを開く前に届いた知らせも `creation_high` に出る（無いと Android の「その他」のチャンネルに出る）
+- Android 7.x（チャンネルが無い）向けに、`PushService.show` は `setPriority(PRIORITY_HIGH)` と `setDefaults(DEFAULT_ALL)` を付ける。裏・止めている間の知らせは Android が出すので、7.x では画面の上に出ない
 
 Go の側は、`main.go` で `app.Event.On("push_token", …)` を受けて adapter/wails の `PushTokenListener.Handle` に渡し、`DeviceUsecase.RegisterPush` を呼ぶ（adapter/wails は Wails の `application` を import しない。Linux のテストが gtk4 を求めて組めないため）。トークンが保管の `push_token` と同じなら送らない。名前は naming.md の 2.28。
 
