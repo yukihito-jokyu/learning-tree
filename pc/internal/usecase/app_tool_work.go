@@ -39,3 +39,59 @@ func (w *AppToolWork) Close() {
 
 	w.wg.Wait()
 }
+
+// AppToolVoice は、1つの依頼のセッションで、声を作れないまま（local-tts を使えない TTS_NOT_READY のまま）かを持つ。
+// 声の道具が TTS_NOT_READY を返すと立ち、deck_voice で声を作れると下りる。deck_voice で声を作れた後は、deck_voice の
+// TTS_NOT_READY だけで立ち直す（ほかの声の道具が使えなくても、作った声は動画に残るので）。作成の処理役は、作成の AI が
+// 作り終えたときに立っていれば、声の無い動画を完了にせず、依頼を失敗にする（人が決めた（2026-12-12、#311））。
+// nil なら何もしない。
+type AppToolVoice struct {
+	mu      sync.Mutex
+	unready bool
+	voiced  bool
+}
+
+// Unready は、声を作れないまま（TTS_NOT_READY のまま）かを返す。
+func (v *AppToolVoice) Unready() bool {
+	if v == nil {
+		return false
+	}
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	return v.unready
+}
+
+// markUnready は、声の道具が TTS_NOT_READY を返したことを残す。deck_voice で声を作れた後なら残さない。
+func (v *AppToolVoice) markUnready() {
+	if v == nil {
+		return
+	}
+
+	v.mu.Lock()
+	v.unready = v.unready || !v.voiced
+	v.mu.Unlock()
+}
+
+// markDeckUnready は、deck_voice が TTS_NOT_READY で声を作れなかったことを残す（前に作れていても立ち直す）。
+func (v *AppToolVoice) markDeckUnready() {
+	if v == nil {
+		return
+	}
+
+	v.mu.Lock()
+	v.unready, v.voiced = true, false
+	v.mu.Unlock()
+}
+
+// markVoiced は、deck_voice で声を作れたことを残す。
+func (v *AppToolVoice) markVoiced() {
+	if v == nil {
+		return
+	}
+
+	v.mu.Lock()
+	v.unready, v.voiced = false, true
+	v.mu.Unlock()
+}

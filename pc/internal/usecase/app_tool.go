@@ -221,6 +221,10 @@ func (uc *AppToolUsecase) Call(ctx context.Context, in CallAppToolInput) (*AppTo
 	uc.log(ctx, sess.RequestID, in.Tool, commandOutput(in.Tool, out), err)
 
 	if err != nil {
+		if errors.Is(err, ErrAppToolTTSNotReady) {
+			sess.Voice.markUnready()
+		}
+
 		return nil, err
 	}
 
@@ -683,7 +687,20 @@ func (uc *AppToolUsecase) deckVoice(
 
 	key := jobKey{RequestID: sess.RequestID, Tool: agentconnection.AppToolDeckVoice, Path: deck}
 	job := uc.startJob(ctx, sess, key, "", func(ctx context.Context) (*AppToolOutput, error) {
-		return uc.narrate(ctx, sess.RequestID, sel, deck)
+		out, err := uc.narrate(ctx, sess.RequestID, sel, deck)
+		// 「作成中」を返した後に、作成の AI が作り終える前に作業が終われば、呼び直されなくても声の結果が残るように、
+		// 作業の終わりで残す
+		if err != nil {
+			if errors.Is(err, ErrAppToolTTSNotReady) {
+				sess.Voice.markDeckUnready()
+			}
+
+			return nil, err
+		}
+
+		sess.Voice.markVoiced()
+
+		return out, nil
 	})
 
 	return uc.await(ctx, key, job, "同じ deck で deck_voice")

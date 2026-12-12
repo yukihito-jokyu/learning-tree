@@ -625,6 +625,8 @@ type AppToolSession struct {
 	Done <-chan struct{}
 	// Work は、このセッションで中核が続けている作業を数える。nil なら数えない。
 	Work *AppToolWork
+	// Voice は、このセッションで声を作れないまま（TTS_NOT_READY のまま）かを持つ。nil なら持たない。
+	Voice *AppToolVoice
 }
 
 // AppToolSessionReader は、作成の処理役が今のセッションに渡した鍵と出力先を読む。

@@ -50,10 +50,13 @@ const (
 	summaryModelUnavailable = "選んだモデルが使えません"
 	summaryNoKind           = "この種類の依頼はまだ作れない"
 	summaryCanceled         = "取り消したため止めた"
-	noticeMissingTools      = "作成に要る道具が足りないため、作成を止めています。"
-	noticeToolCheck         = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
-	noticeWorkerFailed      = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
-	noticeBackupFailed      = "声の作り直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
+	// summaryTTSNotReady は、声の道具が local-tts を使えないと答え、声を作れないまま作成の AI が終えたときの失敗の要約
+	// （人が決めた（2026-12-12、#311）。文は作業役の案）
+	summaryTTSNotReady = "声の仕組み（local-tts）を使えず、声を作れなかった。ログで理由を確かめ、直してからもう一度試す"
+	noticeMissingTools = "作成に要る道具が足りないため、作成を止めています。"
+	noticeToolCheck    = "作成に要る道具を確かめられないため、作成を止めています。ターミナルを開き、シェルの設定に誤りが無いか確かめてください。"
+	noticeWorkerFailed = "作成キューの記録を読み書きできませんでした。PCアプリを開き直してください。"
+	noticeBackupFailed = "声の作り直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
 	// noticeInstructBackupFailed は、指示での手直しが完了せずに終わり、写しで戻せなかったときの知らせ
 	noticeInstructBackupFailed = "手直しの前の動画に戻せませんでした。PCアプリを開き直してください。"
 )
@@ -139,6 +142,8 @@ type runProgress struct {
 	folder  string
 	// work は、このセッションでアプリの道具が中核で続けている作業。実行の終わりに締め切って、止まりきるまで待つ。
 	work *AppToolWork
+	// voice は、このセッションで声を作れないまま（TTS_NOT_READY のまま）か。作り終えたときに立っていれば失敗にする。
+	voice *AppToolVoice
 }
 
 // outcome は、1本の実行の結果。deckTitle は、作り終えたデッキの script.json の title（無ければ空）。
@@ -283,7 +288,7 @@ func (w *QueueWorker) AppToolSession() AppToolSession {
 
 	return AppToolSession{
 		RequestID: w.running.requestID, Key: w.running.toolKey, Folder: w.running.folder, Done: w.running.done,
-		Work: w.running.work,
+		Work: w.running.work, Voice: w.running.voice,
 	}
 }
 
@@ -434,6 +439,7 @@ func (w *QueueWorker) runOnce(ctx context.Context) (bool, error) {
 	w.mu.Lock()
 	w.running = &runProgress{
 		requestID: picked.ID(), stage: picked.FirstStage(), cancel: cancel, done: runCtx.Done(), work: &AppToolWork{},
+		voice: &AppToolVoice{},
 	}
 	w.mu.Unlock()
 
@@ -780,7 +786,20 @@ func (w *QueueWorker) promptAgent(
 		return failed("作成のAIが作り終えずに止まった: " + res.StopReason)
 	}
 
+	// 声の道具が local-tts を使えないと答え、その後に声を作れないまま作り終えたら、声の無い動画を完了にしない
+	if w.voiceUnready(r.ID()) {
+		return failed(summaryTTSNotReady)
+	}
+
 	return outcome{kind: outcomeDone}
+}
+
+// voiceUnready は、依頼 id の実行中のセッションで、声を作れないまま（TTS_NOT_READY のまま）かを返す。
+func (w *QueueWorker) voiceUnready(id request.ID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return w.running != nil && w.running.requestID == id && w.running.voice.Unready()
 }
 
 // sessionFailed は、セッションが答えを返せなかったときの結果を決める。上限なら待ちに戻す（作りかけの片付けは呼び手が行う）。

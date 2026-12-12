@@ -33,6 +33,8 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 		// sceneVoices は、直した後のデッキのシーンごとの声の記録。wantVoice は記録に残る動画の声（空なら前の voicevox:3 のまま）
 		sceneVoices []string
 		wantVoice   string
+		// voiceUnready は、作成の AI に送っている間に、声の道具が TTS_NOT_READY を返したか
+		voiceUnready bool
 	}{
 		{
 			name: "直し終えて長さが同じなら内容の版を1増やして完了にし、写しを消す", durationMs: 183000,
@@ -64,6 +66,12 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 			result: &AgentResult{StopReason: "max_tokens"}, videoState: video.StateReady,
 			wantState: request.StateFailed, wantContent: 3, wantRestored: true, wantPrompted: true,
 			wantSummary: "作成のAIが作り終えずに止まった: max_tokens",
+		},
+		{
+			name: "声の道具が TTS_NOT_READY を返し、声を作れないまま直し終えたら失敗にし、写しで戻す", durationMs: 183000,
+			videoState: video.StateReady, voiceUnready: true,
+			wantState: request.StateFailed, wantContent: 3, wantRestored: true, wantPrompted: true,
+			wantSummary: summaryTTSNotReady,
 		},
 		{
 			name: "直した動画の検査が通らなければ失敗にし、写しで戻す", durationMs: 183000,
@@ -114,6 +122,10 @@ func TestQueueWorker_drain_instructFix(t *testing.T) {
 
 			if tt.result != nil {
 				run.agents.result = tt.result
+			}
+
+			if tt.voiceUnready {
+				run.agents.onPrompt = func() { run.w.AppToolSession().Voice.markUnready() }
 			}
 
 			folder := filepath.Join(run.project.FolderPath(), "videos", "v1")
