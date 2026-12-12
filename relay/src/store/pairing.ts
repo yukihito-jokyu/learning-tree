@@ -13,6 +13,8 @@ import {
 // paired のスマホは5台まで、コードは5回間違えると無効にする（設計書「スマホとPCをつなぐ・外す」）
 const maxPairedDevices = 5;
 const maxFailedAttempts = 5;
+// つなぎ込みのコードの期限（作った時刻 + 10分）（設計書の表 relay_pairing_codes）
+const pairingCodeLifetimeMs = 600_000;
 // つなぎ込みのコードの期限の後に行を残す長さ（1日）（設計書の表 relay_pairing_codes）
 const pairingCodeRetentionMs = 86_400_000;
 // コードは 000000〜999999 の6けた
@@ -109,9 +111,18 @@ function randomPairingCode(): string {
   }
 }
 
-// 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを active で作る。トランザクションの中で呼ぶ。
-// hub.ts を oxlint の max-lines に収めるために #67 で hub.ts から移した
-export function issueCodeInTransaction(sql: SqlStorage, pcId: string, expiresAt: number, now: number): string {
+// 期限から1日過ぎた行を消し、前の有効なコードを無効にして、どの行とも重ならない新しいコードを active で作り、コードと期限を返す。
+// paired のスマホが5台なら何も書かずに undefined を返す（DEVICE_LIMIT）。トランザクションの中で呼ぶ。
+// hub.ts を oxlint の max-lines に収めるために #67 で hub.ts から移し、#261 で台数の検査と期限も移した
+export function issueCodeInTransaction(
+  sql: SqlStorage,
+  pcId: string,
+  now: number,
+): { code: string; expiresAt: number } | undefined {
+  if (!hasDeviceRoom(sql, pcId)) {
+    return undefined;
+  }
+  const expiresAt = now + pairingCodeLifetimeMs;
   deletePairingCode(sql, now - pairingCodeRetentionMs);
   updatePairingCode(sql, pcId);
   // 主キーは (code, pc_id) で、使用済みと無効の行も1日残るので、残っている全ての行と重ならない数字にする
@@ -120,5 +131,5 @@ export function issueCodeInTransaction(sql: SqlStorage, pcId: string, expiresAt:
     candidate = randomPairingCode();
   }
   insertPairingCode(sql, { code: candidate, pc_id: pcId, state: "active", expires_at: expiresAt, failed_attempts: 0 });
-  return candidate;
+  return { code: candidate, expiresAt };
 }
