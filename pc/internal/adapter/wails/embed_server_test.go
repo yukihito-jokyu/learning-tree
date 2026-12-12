@@ -16,9 +16,10 @@ func TestEmbedHandler_ServeHTTP_serverModeAncestors(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	NewEmbedHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/embed/abc", nil))
+	NewEmbedHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/embed/abc", http.NoBody))
 
 	csp := rec.Header().Get("Content-Security-Policy")
+
 	want := "frame-ancestors wails://localhost wails://localhost:* http://wails.localhost http://wails.localhost:* " +
 		"http://localhost:* http://127.0.0.1:*;"
 	if !strings.Contains(csp, want) {
