@@ -212,16 +212,20 @@ public final class PushSetup {
             return;
         }
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        int importance = NotificationManager.IMPORTANCE_HIGH;
         NotificationChannel old = manager.getNotificationChannel(CHANNEL_CREATION_OLD);
+        boolean oldOff = old != null && old.getImportance() == NotificationManager.IMPORTANCE_NONE;
         if (old != null) {
-            if (old.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                importance = NotificationManager.IMPORTANCE_NONE;
-            }
             manager.deleteNotificationChannel(CHANNEL_CREATION_OLD);
         }
-        manager.createNotificationChannel(new NotificationChannel(
-            CHANNEL_CREATION, context.getString(R.string.push_channel_creation), importance));
+        String name = context.getString(R.string.push_channel_creation);
+        manager.createNotificationChannel(
+            new NotificationChannel(CHANNEL_CREATION, name, NotificationManager.IMPORTANCE_HIGH));
+        // Turn it off by lowering the channel just created. A channel created off would remember "off" as its original
+        // importance, and turning it back on in Android's settings would give it IMPORTANCE_LOW (no heads-up)
+        if (oldOff) {
+            manager.createNotificationChannel(
+                new NotificationChannel(CHANNEL_CREATION, name, NotificationManager.IMPORTANCE_NONE));
+        }
     }
 
     private static void requestPermission(Activity activity) {
