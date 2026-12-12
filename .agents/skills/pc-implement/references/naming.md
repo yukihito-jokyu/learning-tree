@@ -799,5 +799,5 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | 名前 | 何か | 根拠 |
 |---|---|---|
 | mobile の `device.ParsePushToken`・`Device.RegisterPush`・`ErrInvalidPushToken`、`DeviceUsecase.RegisterPush`・`RegisterPushDeviceInput`、`RelayClient.RegisterPush`・`RegisterPushParams` | mobile の、FCM のトークンを覚えて取り次ぎ役に置く処理 | 1.3 の動詞。トークンは集約 `device` の `push_token`（設計書の phone_storage）なので、`device` の usecase に置いた |
-| mobile の adapter/wails の `PushTokenListener`・`NewPushTokenListener`・`Handler`・`EventPushToken`（`push_token`） | mobile の、Java から受けたトークンを中核に渡す処理 | 知らせの名前は mobile rules 7.2 のまま。画面から呼ぶものではないのでサービスにせず、`Listener` とした |
+| mobile の adapter/wails の `PushTokenListener`・`NewPushTokenListener`・`Handle`・`EventPushToken`（`push_token`） | mobile の、Java から受けたトークンを中核に渡す処理 | 知らせの名前は mobile rules 7.2 のまま。画面から呼ぶものではないのでサービスにせず、`Listener` とした |
 | Android の `PushSetup`（`start`・`stop`・`deliverToken`・`EVENT_PUSH_TOKEN`・`CHANNEL_CREATION`）・`PushService`・文字列 `push_channel_creation`（「作成の知らせ」） | Android の、知らせのチャンネルと許可とトークンの受け渡し | チャンネルの ID `creation` は設計書のまま。チャンネルの名前の文は設計書に無いので作業役が決めた |

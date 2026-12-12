@@ -5,8 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/usecase"
 )
 
@@ -39,7 +37,7 @@ func TestPushTokenListener_Handle(t *testing.T) {
 			t.Parallel()
 
 			uc := &fakePushRegisterer{}
-			NewPushTokenListener(uc).Handler(t.Context())(&application.CustomEvent{Name: EventPushToken, Data: tt.data})
+			NewPushTokenListener(uc).Handle(t.Context(), tt.data)
 
 			if !slices.Equal(uc.got, tt.want) {
 				t.Errorf("registered = %q, want %q", uc.got, tt.want)

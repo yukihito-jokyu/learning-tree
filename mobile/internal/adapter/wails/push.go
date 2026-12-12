@@ -4,8 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"github.com/yukihito-jokyu/learning-tree/mobile/internal/usecase"
 )
 
@@ -28,16 +26,15 @@ func NewPushTokenListener(uc pushRegisterer) *PushTokenListener {
 	return &PushTokenListener{uc: uc}
 }
 
-// Handler は push_token の知らせを受け、トークンを登録する関数を返す。ctx はアプリの context（app.Context()）。
-// 送れなかったときはログに残すだけにし、次の起動かトークンが変わったときに送り直す（設計書「知らせの受け取りを登録する」の
-// 切断後の扱い）。トークンはログに出さない。
-func (l *PushTokenListener) Handler(ctx context.Context) func(e *application.CustomEvent) {
-	return func(e *application.CustomEvent) {
-		data, _ := e.Data.(map[string]any)
-		token, _ := data["token"].(string)
+// Handle は push_token の知らせの中身（Wails が JSON を map[string]any にしたもの）からトークンを読み、登録する。
+// ctx はアプリの context（app.Context()）。送れなかったときはログに残すだけにし、次の起動かトークンが変わったときに
+// 送り直す（設計書「知らせの受け取りを登録する」の切断後の扱い）。トークンはログに出さない。
+// Wails の application を import すると Linux のテストが gtk4 を求めて組めないので、知らせの受け取りは main.go が行う。
+func (l *PushTokenListener) Handle(ctx context.Context, data any) {
+	fields, _ := data.(map[string]any)
+	token, _ := fields["token"].(string)
 
-		if err := l.uc.RegisterPush(ctx, usecase.RegisterPushDeviceInput{PushToken: token}); err != nil {
-			slog.WarnContext(ctx, "register push failed", "error", err)
-		}
+	if err := l.uc.RegisterPush(ctx, usecase.RegisterPushDeviceInput{PushToken: token}); err != nil {
+		slog.WarnContext(ctx, "register push failed", "error", err)
 	}
 }

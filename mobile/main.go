@@ -48,7 +48,11 @@ func main() {
 	deviceUsecase := usecase.NewDeviceUsecase(deviceStore, relayClient, pcClient, deviceName)
 	app.RegisterService(application.NewService(wails.NewDeviceService(deviceUsecase)))
 	// Android の Java が FCM のトークンを渡したら、取り次ぎ役に知らせの受け取りを登録する
-	app.Event.On(wails.EventPushToken, wails.NewPushTokenListener(deviceUsecase).Handler(app.Context()))
+	pushTokenListener := wails.NewPushTokenListener(deviceUsecase)
+
+	app.Event.On(wails.EventPushToken, func(e *application.CustomEvent) {
+		pushTokenListener.Handle(app.Context(), e.Data)
+	})
 
 	app.RegisterService(
 		application.NewService(wails.NewProjectService(usecase.NewProjectUsecase(deviceStore, pcClient))),
