@@ -10,6 +10,7 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
 - [references/rules.md](references/rules.md)：守るルールの全文と、コードのひな形。番号（「rules 4」など）で参照する
 - [references/patterns.md](references/patterns.md)：パターンごとの手順と、その場面のコード例
 - [references/naming.md](references/naming.md)：名前の決め方と対応表。pc・mobile・relay・web/ui・web/public の5つのスキルが共通で使う
+- [references/server-mode.md](references/server-mode.md)：PC アプリを server モードで起動し、headless の Chrome から CDP で操作して撮る手順。台本は [scripts/](scripts/)
 
 値（表の列・文字数の上限・状態と遷移・画面の項目）は、設計書 `docs/detailed/app/`（公開とYouTube は `docs/detailed/publish/`、声は `docs/detailed/voice/`）が正である。画面の見た目（配置・部品・モーダルか画面か・文の書き方）はデザインが正で、晴天の値（ボタンの高さ・文字の大きさなど）は web/ui の晴天 3.5 のままにする（rules 10.8）。すでにあるコードは書き方を合わせる参考にするが、rules.md と食い違ったら rules.md に従う。
 
@@ -19,7 +20,7 @@ description: PC アプリ（pc/。Wails v3 の Go の中核と React の画面�
 - **境界で守る**：検証は domain の `New`・操作のメソッドと、`adapter/wails` の dto で行う。usecase の内側は domain の型を信じる
 - **型で守る**：domain のフィールドを非公開にし、`New`・`Reconstruct` を通らない値を作れなくする
 - **中身ではなく振る舞いをテストする**：usecase は手書きの fake で、呼び手から見える結果とエラーを表で確かめる
-- **動くことを実物で示す**：画面を触ったら `wails3 dev` で開き、操作して確かめる
+- **動くことを実物で示す**：画面を触ったら `wails3 dev` で開き、操作して確かめる。人が窓を操作せずに確かめるときは、server モードで起動して headless の Chrome から操作する（[server-mode.md](references/server-mode.md)）
 
 ## 1. 依頼をパターンに振り分ける
 
