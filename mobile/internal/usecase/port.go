@@ -247,4 +247,13 @@ type SaveFixResult struct {
 // RelayClient は、取り次ぎ役のスマホの窓口と話す。
 type RelayClient interface {
 	Pair(ctx context.Context, code device.Code, deviceName string) (*device.Device, error)
+	// RegisterPush は、知らせの届け先（FCM のトークン）と、知らせる種類を取り次ぎ役に置く（設計書「知らせの受け取りを登録する」）。
+	RegisterPush(ctx context.Context, d *device.Device, p RegisterPushParams) error
+}
+
+// RegisterPushParams は「知らせの受け取りを登録する」の入力。NotifyDone・NotifyFailed は、作成が終わったとき・失敗したときに知らせるか。
+type RegisterPushParams struct {
+	PushToken    string
+	NotifyDone   bool
+	NotifyFailed bool
 }

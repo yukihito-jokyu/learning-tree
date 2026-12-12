@@ -45,8 +45,10 @@ func main() {
 	// PC への操作（このスマホを外す unpair_self を含む）は、取り次ぎ役が PC の答えを待つ長さより長く待つので、つなぐときとは
 	// 別の http.Client で送る
 	pcClient := relay.New(&http.Client{Timeout: opTimeout}, relayBase)
-	deviceService := wails.NewDeviceService(usecase.NewDeviceUsecase(deviceStore, relayClient, pcClient, deviceName))
-	app.RegisterService(application.NewService(deviceService))
+	deviceUsecase := usecase.NewDeviceUsecase(deviceStore, relayClient, pcClient, deviceName)
+	app.RegisterService(application.NewService(wails.NewDeviceService(deviceUsecase)))
+	// Android の Java が FCM のトークンを渡したら、取り次ぎ役に知らせの受け取りを登録する
+	app.Event.On(wails.EventPushToken, wails.NewPushTokenListener(deviceUsecase).Handler(app.Context()))
 
 	app.RegisterService(
 		application.NewService(wails.NewProjectService(usecase.NewProjectUsecase(deviceStore, pcClient))),
