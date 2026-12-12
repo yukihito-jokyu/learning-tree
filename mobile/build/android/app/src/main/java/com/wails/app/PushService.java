@@ -16,18 +16,45 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
 
 /**
- * Receives FCM events. A notification message (the relay sends one, features.md "完了と失敗をスマホに知らせる") is shown by
- * Android itself while the app is in the background or closed, on the channel "creation_high" (the manifest's
- * default_notification_channel_id). While the app is open, Android calls onMessageReceived instead, and this service
- * shows the same notification and hands it to Go and the screen as push_received.
+ * Receives FCM events. The relay sends a notification message (features.md "完了と失敗をスマホに知らせる"). While the app
+ * is in the background or closed, the FCM SDK would show it itself, without a group, and Android bundles 2 or more of
+ * them into a bundle whose tap does not open the queue (#317). handleIntent hands every notification message to
+ * onMessageReceived instead, which shows it on the channel "creation_high" in the group PushSetup.GROUP_CREATION with a
+ * summary that opens the queue, and hands it to Go and the screen as push_received.
  */
 public class PushService extends FirebaseMessagingService {
-    // Android shows a background notification from inside this service. Creating the channel here puts the first
-    // notification after an update on "creation_high" even when the app has not been opened since (PushSetup.createChannel).
+    // Keys of the intent FCM delivers a message with. "gcm.n.e" = "1" marks a notification message (the SDK's
+    // NotificationParams.isNotification, firebase-messaging 26.0.2; the older key is "gcm.notification.e"). Without the
+    // mark the SDK hands the message to onMessageReceived, with the notification's title and body left in these keys.
+    private static final String KEY_NOTIFICATION = "gcm.n.e";
+    private static final String KEY_NOTIFICATION_OLD = "gcm.notification.e";
+    private static final String KEY_TITLE = "gcm.notification.title";
+    private static final String KEY_BODY = "gcm.notification.body";
+    // Data keys the title and body are moved to, so RemoteMessage.getData carries them (keys starting with "gcm." are left
+    // out of it). The relay's data has only kind and request_id (ops interfaces.md IF004).
+    private static final String DATA_TITLE = "notification_title";
+    private static final String DATA_BODY = "notification_body";
+    // Tag of the bundle's summary. A child's id is any int (request_id's hash), so the summary has its own tag.
+    private static final String TAG_SUMMARY = "creation_summary";
+
+    // Android shows a notification from inside this service. Creating the channel here puts the first notification after
+    // an update on "creation_high" even when the app has not been opened since (PushSetup.createChannel).
     @Override
     public void onCreate() {
         super.onCreate();
         PushSetup.createChannel(this);
+    }
+
+    // The SDK still checks the message id for a duplicate and tells Google Play services the message was handled.
+    @Override
+    public void handleIntent(@NonNull Intent intent) {
+        if ("1".equals(intent.getStringExtra(KEY_NOTIFICATION)) || "1".equals(intent.getStringExtra(KEY_NOTIFICATION_OLD))) {
+            intent.removeExtra(KEY_NOTIFICATION);
+            intent.removeExtra(KEY_NOTIFICATION_OLD);
+            intent.putExtra(DATA_TITLE, intent.getStringExtra(KEY_TITLE));
+            intent.putExtra(DATA_BODY, intent.getStringExtra(KEY_BODY));
+        }
+        super.handleIntent(intent);
     }
 
     @Override
@@ -40,16 +67,15 @@ public class PushService extends FirebaseMessagingService {
         Map<String, String> data = message.getData();
         String kind = data.get(PushSetup.EXTRA_KIND);
         String requestId = data.get(PushSetup.EXTRA_REQUEST_ID);
-        RemoteMessage.Notification notification = message.getNotification();
-        String title = notification == null ? null : notification.getTitle();
+        String title = data.get(DATA_TITLE);
         // The body is the request's title (features.md "完了と失敗をスマホに知らせる" step 2)
-        String body = notification == null ? null : notification.getBody();
+        String body = data.get(DATA_BODY);
         show(title, body, kind, requestId);
         PushSetup.deliverReceived(kind, body, requestId);
     }
 
-    // Shows the notification like Android does for the app in the background: tapping it opens MainActivity with the
-    // same extras (request_id, kind), plus the request's title.
+    // Shows the notification: tapping it opens MainActivity with the extras (request_id, kind) and the request's title.
+    // It joins the bundle, whose summary is posted again with it.
     private void show(String title, String body, String kind, String requestId) {
         // POST_NOTIFICATIONS is a runtime permission from Android 13 (API 33). Without it nothing is shown.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -71,11 +97,35 @@ public class PushService extends FirebaseMessagingService {
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
+            .setGroup(PushSetup.GROUP_CREATION)
             // Android 7.x has no channels: a high priority with sound or vibration makes the notification pop up on top
             // of the screen. From Android 8.0 the channel's importance decides it and these are ignored.
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(open);
-        NotificationManagerCompat.from(this).notify(id, builder.build());
+        NotificationManagerCompat manager = NotificationManagerCompat.from(this);
+        manager.notify(id, builder.build());
+        manager.notify(TAG_SUMMARY, 0, summary());
+    }
+
+    // The bundle's summary. Android shows it as the bundle's row once the group has 2 or more notifications, and removes
+    // it with the last one. Tapping it opens the queue's list (PushSetup.openedFragment) and removes the bundle.
+    private android.app.Notification summary() {
+        // Its own action, so the PendingIntent is not the same as a child's (extras do not tell PendingIntents apart)
+        Intent intent = new Intent(this, MainActivity.class)
+            .setAction(PushSetup.ACTION_OPEN_QUEUE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent open = PendingIntent.getActivity(
+            this, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new NotificationCompat.Builder(this, PushSetup.CHANNEL_CREATION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.push_summary_title))
+            .setGroup(PushSetup.GROUP_CREATION)
+            .setGroupSummary(true)
+            // Only the new notification sounds and pops up, not the summary posted with it
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build();
     }
 }
