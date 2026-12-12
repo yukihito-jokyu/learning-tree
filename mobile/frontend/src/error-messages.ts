@@ -139,31 +139,49 @@ const messages: Record<string, ErrorText> = {
 
 const fallback: ErrorText = { title: "うまくいきませんでした。", description: "もう一度お試しください。" };
 
-// 中核が返した AppError の今の状態（error.cause.currentState。PC が STATE_CONFLICT で断ったとき）を返す。無ければ undefined
-export function errorCurrentState(error: unknown): string | undefined {
-  if (
-    error instanceof Error &&
-    typeof error.cause === "object" &&
-    error.cause !== null &&
-    "currentState" in error.cause
-  ) {
-    const { currentState } = error.cause;
-    if (typeof currentState === "string") {
-      return currentState;
-    }
+type AppErrorFields = { code: unknown; currentState: unknown };
+
+// value が中核の AppError の形（code と currentState を持つオブジェクト）なら、その2つを返す
+function fieldsOf(value: unknown): AppErrorFields | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
   }
-  return undefined;
+  return {
+    code: "code" in value ? value.code : undefined,
+    currentState: "currentState" in value ? value.currentState : undefined,
+  };
+}
+
+// 中核の AppError の中身。PC の Wails は error.cause に JSON を渡すが、Android の Wails（v3.1.0）は error.cause を渡さず、
+// 中核の誤りの文（AppError の JSON）を error.message の末尾に付けるだけなので、そこから読む（#318）
+function appErrorFields(error: unknown): AppErrorFields | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  if (typeof error.cause === "object" && error.cause !== null) {
+    return fieldsOf(error.cause);
+  }
+  const json = /\{[^{}]*\}$/u.exec(error.message)?.[0];
+  if (json === undefined) {
+    return undefined;
+  }
+  try {
+    return fieldsOf(JSON.parse(json));
+  } catch {
+    return undefined;
+  }
+}
+
+// 中核が返した AppError の今の状態（currentState。PC が STATE_CONFLICT で断ったとき）を返す。無ければ undefined
+export function errorCurrentState(error: unknown): string | undefined {
+  const currentState = appErrorFields(error)?.currentState;
+  return typeof currentState === "string" ? currentState : undefined;
 }
 
 // 中核の AppError のコードを返す。コードが無ければ undefined
 export function errorCode(error: unknown): string | undefined {
-  if (error instanceof Error && typeof error.cause === "object" && error.cause !== null && "code" in error.cause) {
-    const { code } = error.cause;
-    if (typeof code === "string") {
-      return code;
-    }
-  }
-  return undefined;
+  const code = appErrorFields(error)?.code;
+  return typeof code === "string" ? code : undefined;
 }
 
 export function errorMessage(error: unknown): ErrorText {

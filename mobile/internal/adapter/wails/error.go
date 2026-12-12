@@ -2,6 +2,7 @@ package wails
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 
@@ -38,7 +39,16 @@ type AppError struct {
 	CurrentState string `json:"currentState,omitempty"`
 }
 
-func (e AppError) Error() string { return e.Code }
+// Error は AppError を JSON の文字列にする。Android の Wails（v3.1.0）は誤りの JSON（error.cause）を画面に渡さず、
+// この文を error.message の末尾に付けて渡すだけなので、画面はここからコードと今の状態を読む（#318）。
+func (e AppError) Error() string {
+	data, err := json.Marshal(e)
+	if err != nil {
+		return e.Code
+	}
+
+	return string(data)
+}
 
 func toAppError(ctx context.Context, err error) error {
 	// PC の境界が断った操作は、PC のコードをそのまま返す（mobile-implement の rules 4）
