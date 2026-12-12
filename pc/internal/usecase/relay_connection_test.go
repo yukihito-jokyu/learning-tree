@@ -177,7 +177,11 @@ func TestRelayConnectionUsecase_Run(t *testing.T) {
 			}
 			client := &fakeRelayClient{steps: tt.steps, stop: cancel}
 			notifier := &fakeRelayNotifier{}
-			uc := NewRelayConnectionUsecase(creds, client, notifier)
+			waker := &fakeNotificationWaker{}
+			uc := NewRelayConnectionUsecase(creds, client, notifier, waker)
+
+			// つながるたびに（hello_ok の後）、残っている知らせを送るよう1回頼む
+			wantWakes := connectedSteps(tt.steps)
 
 			var delays []time.Duration
 
@@ -198,6 +202,10 @@ func TestRelayConnectionUsecase_Run(t *testing.T) {
 			checkSlice(t, "delays", delays, tt.wantDelays, false)
 			checkSlice(t, "promoted", creds.promoted, tt.wantPromoted, false)
 			checkSlice(t, "states", notifier.states, tt.wantStates, tt.wantStates == nil)
+
+			if got := waker.count(); got != wantWakes {
+				t.Errorf("知らせを送るよう頼んだ回数 = %d, want %d", got, wantWakes)
+			}
 
 			checkRelayConnection(t, uc, RelayConnectionOutput{State: "disconnected", Reason: tt.wantFinalReason})
 		})
@@ -236,6 +244,7 @@ func TestRelayConnectionUsecase_Get(t *testing.T) {
 				creds,
 				&fakeRelayClient{steps: tt.steps, stop: cancel},
 				&fakeRelayNotifier{},
+				&fakeNotificationWaker{},
 			)
 
 			uc.after = func(time.Duration) <-chan time.Time {
@@ -291,4 +300,17 @@ func checkSlice[T comparable](t *testing.T, name string, got, want []T, skip boo
 	if !skip && !slices.Equal(got, want) {
 		t.Errorf("%s = %v, want %v", name, got, want)
 	}
+}
+
+// connectedSteps は、steps のうち、つながった回の数を返す。
+func connectedSteps(steps []fakeRelayStep) int {
+	n := 0
+
+	for _, s := range steps {
+		if s.reason == relayconnection.ReasonNone {
+			n++
+		}
+	}
+
+	return n
 }

@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/agentconnection"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/appsetting"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pendingnotification"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/queuecontrol"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -75,6 +77,8 @@ type QueueWorkerRecords struct {
 	Reuploads RunRequestCreator
 	// Publications は、YouTube の説明文に入れる公開ページの住所（slug）を読むのに使う
 	Publications PublicationRepository
+	// Notifications は、スマホから頼んだ依頼が完了か失敗になったときに、取り次ぎ役へ送る知らせを同じトランザクションで置くのに使う
+	Notifications RequestNotificationRepository
 }
 
 // QueueWorkerClients は、QueueWorker が呼ぶ外とのつなぎ。
@@ -98,6 +102,8 @@ type QueueWorkerClients struct {
 	// 公開の処理役に頼むのに使う
 	Relay     PublicMapCredentials
 	Publisher PublicationWaker
+	// Notifier は、知らせを置いた後に、知らせを送る処理役に送るよう頼むのに使う
+	Notifier NotificationWaker
 }
 
 // QueueWorker は、作成キューの待ちの依頼を1本ずつ取り出して作る処理役（設計書の「作成の処理役が依頼を1本ずつ処理する」）。
@@ -325,13 +331,16 @@ func (w *QueueWorker) failLeftRunning(ctx context.Context) error {
 		removeLeftFolder(ctx, w.clients.Folders, c.folder)
 	}
 
+	w.sendNotification(slices.ContainsFunc(failed, func(f failedLeft) bool { return f.notified }))
+
 	return nil
 }
 
-// failedLeft は、起動の回復処理で失敗にした依頼と、その依頼のプロジェクト。
+// failedLeft は、起動の回復処理で失敗にした依頼と、その依頼のプロジェクト。notified は、スマホへの知らせを置いたか。
 type failedLeft struct {
 	requestID string
 	projectID string
+	notified  bool
 }
 
 // canceledLeft は、起動の回復処理で取り消し済みにした依頼と、確定の後に消す作りかけのフォルダ。
@@ -516,7 +525,8 @@ func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]fai
 			return nil, err
 		}
 
-		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
+		notified, err := w.saveFinished(ctx, r, now)
+		if err != nil {
 			return nil, fmt.Errorf("fail interrupted request: %w", err)
 		}
 
@@ -524,7 +534,7 @@ func (w *QueueWorker) failInterrupted(ctx context.Context, now time.Time) ([]fai
 			return nil, err
 		}
 
-		out = append(out, failedLeft{requestID: r.ID().String(), projectID: r.ProjectID().String()})
+		out = append(out, failedLeft{requestID: r.ID().String(), projectID: r.ProjectID().String(), notified: notified})
 	}
 
 	return out, nil
@@ -859,6 +869,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		projectID     string
 		folder        string
 		restoreFailed bool
+		notified      bool
 	)
 
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
@@ -877,7 +888,7 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 		// 写しを作る依頼が完了しなかったら、状態を確定する前に写しで戻す。確定した後だと、戻すまでの間に画面の保存が通るため
 		restoreFailed = w.restoreUnsettledBackup(ctx, r, o.kind)
 
-		if err = w.records.Requests.UpdateState(ctx, r); err != nil {
+		if notified, err = w.saveFinished(ctx, r, now); err != nil {
 			return fmt.Errorf("save request state: %w", err)
 		}
 
@@ -905,6 +916,8 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	w.notifier.QueueChanged(ctx, claimed.ID().String())
 	w.removeSettledBackup(ctx, claimed, o.kind)
 
+	w.sendNotification(notified)
+
 	if restoreFailed {
 		// 写しが残る間は画面の保存を断るので、抜ける道（開き直すと起動の回復が戻す）を知らせる
 		w.notifier.Notice(ctx, backupFailedNotice(claimed), nil)
@@ -928,6 +941,53 @@ func (w *QueueWorker) finish(ctx context.Context, claimed *request.Request, o ou
 	}
 
 	return nil
+}
+
+// saveFinished は、依頼の状態を保存し、スマホから頼んだ依頼が完了か失敗になったら、同じトランザクションで知らせを置く。
+// 結果（動画の題など）を書いた後に呼ぶので、派生で作成の AI が付けた題が知らせに入る。知らせを置いたかを返す。
+func (w *QueueWorker) saveFinished(ctx context.Context, r *request.Request, now time.Time) (bool, error) {
+	if err := w.records.Requests.UpdateState(ctx, r); err != nil {
+		return false, err
+	}
+
+	return w.placeNotification(ctx, r, now)
+}
+
+// sendNotification は、知らせを置いたら（notified）、確定の後に、知らせを送る処理役に送るよう頼む。
+func (w *QueueWorker) sendNotification(notified bool) {
+	if notified {
+		w.clients.Notifier.SendPending()
+	}
+}
+
+// placeNotification は、スマホから頼んだ依頼が完了か失敗になったら、取り次ぎ役へ送る知らせを置き、置いたかを返す（設計書の
+// 「完了と失敗をスマホに知らせる」）。状態を変えるのと同じトランザクションで呼ぶ。PC から頼んだ依頼と、完了でも失敗でもない
+// 依頼（取り消し・利用の上限で待ちに戻した）では置かない。記録を読み書きできなければ誤りを返す。
+func (w *QueueWorker) placeNotification(ctx context.Context, r *request.Request, now time.Time) (bool, error) {
+	if r.State() != request.StateDone && r.State() != request.StateFailed {
+		return false, nil
+	}
+
+	target, err := w.records.Notifications.FindNotificationTarget(ctx, r.ID())
+	if err != nil {
+		return false, fmt.Errorf("find notification target: %w", err)
+	}
+
+	if target.DeviceID == "" {
+		return false, nil
+	}
+
+	// 状態とスマホの ID は上で確かめたので作れる。題は長ければ切るので、題で断ることもない
+	n, err := pendingnotification.New(r.ID(), target.DeviceID, r.State(), target.Title, now)
+	if err != nil {
+		return false, err
+	}
+
+	if err := w.records.Notifications.Add(ctx, n); err != nil {
+		return false, fmt.Errorf("add pending notification: %w", err)
+	}
+
+	return true, nil
 }
 
 // wantImages は、動画の中身を作り終えたら（書き出しと YouTube の2種類のほか）、すぐに始まりと切り出し点の画面を撮るよう画面の画像の処理役に頼む

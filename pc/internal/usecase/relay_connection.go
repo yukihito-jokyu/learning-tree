@@ -31,7 +31,10 @@ type RelayConnectionUsecase struct {
 	credentials RelayConnectionCredentials
 	relay       RelayClient
 	notifier    RelayConnectionNotifier
-	after       func(d time.Duration) <-chan time.Time
+	// notifications は、つながったとき（hello_ok の後）に、残っている知らせを古い順に送るよう頼む（回復「PCアプリと取り次ぎ役の
+	// 接続が切れた」）
+	notifications NotificationWaker
+	after         func(d time.Duration) <-chan time.Time
 
 	mu   sync.Mutex
 	conn *relayconnection.RelayConnection
@@ -43,18 +46,21 @@ type relayCandidate struct {
 	next bool
 }
 
-// NewRelayConnectionUsecase は RelayConnectionUsecase を作る。つながっていない状態で始まる。
+// NewRelayConnectionUsecase は RelayConnectionUsecase を作る。つながっていない状態で始まる。notifications は、つながるたびに
+// 残っている知らせを送るよう頼む相手。
 func NewRelayConnectionUsecase(
 	credentials RelayConnectionCredentials,
 	relay RelayClient,
 	notifier RelayConnectionNotifier,
+	notifications NotificationWaker,
 ) *RelayConnectionUsecase {
 	return &RelayConnectionUsecase{
-		credentials: credentials,
-		relay:       relay,
-		notifier:    notifier,
-		after:       time.After,
-		conn:        relayconnection.New(),
+		credentials:   credentials,
+		relay:         relay,
+		notifier:      notifier,
+		notifications: notifications,
+		after:         time.After,
+		conn:          relayconnection.New(),
 	}
 }
 
@@ -139,6 +145,7 @@ func (uc *RelayConnectionUsecase) connectOnce(ctx context.Context) (relayconnect
 			}
 
 			uc.change(ctx, (*relayconnection.RelayConnection).Succeed)
+			uc.notifications.SendPending()
 
 			return <-ended, true
 		}
