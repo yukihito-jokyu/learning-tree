@@ -111,13 +111,15 @@ tasks:
   test:go:
     desc: Go のテスト（画面をビルドしてから）
     # -race は Linux では cgo と C のコンパイラが要る（flake.nix の ci の環境で用意する）
-    # 直下の main は外す。cgo を有効にすると Linux では Wails が gtk4 と webkitgtk を求めて組めない。main にテストは無く、lint:go が CGO_ENABLED=0 で調べる
-    # main にテストを足しても、ここでは回らない。足すときはこの行を見直す
+    # 直下の main は -race の行から外す。cgo を有効にすると Linux では Wails が gtk4 と webkitgtk を求めて組めない
+    # pc の main のテスト（deploy_test.go）は、別の行で CGO_ENABLED=0 と -tags purego で回す。Wails はこのタグで C の部品を実行時に読むので、
+    # 部品の無い CI の Ubuntu でも組めて動く。-race は cgo が要るので付けない。mobile の main にテストは無い。足すときは pc と同じ行を足す
     # go list に -e を付ける。付けないと1つの包みの誤りで一覧が空になり、go test が main だけを見て成功してしまう
     # main が frontend/dist を、adapter/wrangler が dist を embed するので、無いと go list も通らない。画面と同梱するもののビルドを待つ
     deps: [build:deploy]
     cmds:
       - cd pc && go test -race $(go list -e ./... | grep -v '/pc$')
+      - cd pc && CGO_ENABLED=0 go test -tags purego .
       - cd mobile && go test -race $(go list -e ./... | grep -v '/mobile$')
 
   check:
