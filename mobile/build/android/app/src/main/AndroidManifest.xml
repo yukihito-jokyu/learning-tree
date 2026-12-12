@@ -67,6 +67,11 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="creation" />
+        <!-- The small icon of those notifications. Without it Android uses the app icon, which shows as a white square
+             because a notification's small icon draws only its alpha (res/drawable/ic_notification.xml, #296) -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
 
         <!-- Receives FCM token changes and, while the app is open, notifications (PushService, PushSetup) -->
         <service
