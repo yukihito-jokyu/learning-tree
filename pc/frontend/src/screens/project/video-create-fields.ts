@@ -4,7 +4,7 @@ import type {
   TemplateResponse,
 } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { toConnectionState } from "../../agent-connection";
-import { agents, isAgent } from "../../agents";
+import { agents, defaultAgentKey, toDefaultAgent } from "../../agents";
 import type { Agent } from "../../agents";
 import { errorCode, errorMessage } from "../../error-messages";
 import type { TemplateKind } from "../templates/template-fields";
@@ -16,8 +16,7 @@ export type { Agent } from "../../agents";
 
 // 作成の AI の初めの選択は設定の既定にする。保存していなければ Claude Code（data.md の app_settings.default_agent）
 export function initialAgent(settings: readonly AppSettingResponse[]): Agent {
-  const value = settings.find((s) => s.key === "default_agent")?.value;
-  return isAgent(value) ? value : "claude_code";
+  return toDefaultAgent(settings.find((s) => s.key === defaultAgentKey)?.value);
 }
 
 // つながっていない AI に添える文（ui.md の「つながっていないAIには「つながっていません（待ちに入ります）」と示す」）

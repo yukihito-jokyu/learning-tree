@@ -11,3 +11,11 @@ export const agents: ReadonlyArray<{ value: Agent; label: string }> = [
 export function isAgent(value: string | null | undefined): value is Agent {
   return agents.some((agent) => agent.value === value);
 }
+
+// 既定の作成の AI の設定の名前（app_settings の key）。保存していなければ Claude Code（data.md の app_settings.default_agent）
+export const defaultAgentKey = "default_agent";
+
+// 保存した値から既定の作成の AI を決める。保存していないか読めない値なら Claude Code にする
+export function toDefaultAgent(value: string | undefined): Agent {
+  return isAgent(value) ? value : "claude_code";
+}

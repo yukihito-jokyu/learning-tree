@@ -1,17 +1,24 @@
+import type { AppSettingResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@learning-tree/ui/components/button";
 import { MicIcon } from "@learning-tree/ui/icons/mic";
+import { DefaultExportField } from "./default-export-field";
 import { SettingsPanel } from "./settings-panel";
 
-// 設定の既定の値の区画。今は「声を作る・選ぶ」で設定 › 声の画面を開くだけを出す（デザインの Settings.dc.html の「動画」の区画）。
-// 既定の書き出しなどのほかの欄は、それぞれの issue で足す
-export function DefaultsField() {
+type DefaultsFieldProps = {
+  settings: readonly AppSettingResponse[];
+};
+
+// 設定の既定の値の区画（デザインの Settings.dc.html の「動画」の区画）。「声を作る・選ぶ」で設定 › 声の画面を開き、
+// その下に既定の書き出しを置く。「どこから来たか」の場面の欄は、それの issue で足す
+export function DefaultsField({ settings }: DefaultsFieldProps) {
   return (
     <SettingsPanel headingId="defaults-heading" title="既定の値">
       <Link to="/settings/voice" className={`${buttonVariants({ variant: "outline" })} self-start`}>
         <MicIcon className="size-5" />
         声を作る・選ぶ
       </Link>
+      <DefaultExportField settings={settings} />
     </SettingsPanel>
   );
 }

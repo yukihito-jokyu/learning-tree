@@ -8,11 +8,11 @@ import { SettingsPanel } from "./settings-panel";
 import { AgentConnectionRow } from "./agent-connection-row";
 
 type AgentConnectionsFieldProps = {
-  // 接続の下に置く欄（作業フォルダ）。デザインの Settings.dc.html どおり、この区画の中に置く
+  // 接続の下に置く欄（既定の AI・作業フォルダ・キューを自動で進める）。デザインの Settings.dc.html どおり、この区画の中に置く
   children?: ReactNode;
 };
 
-// 設定の作成の AI の区画。Claude Code と Codex の接続を、それぞれ「接続し直す」と既定のモデルと一緒に出し、その下に作業フォルダを置く
+// 設定の作成の AI の区画。Claude Code と Codex の接続を、それぞれ「接続し直す」と既定のモデルと一緒に出し、その下に既定の AI・作業フォルダ・キューを自動で進めるを置く
 // 状態は、中核の connection_changed の知らせで読み直す
 export function AgentConnectionsField({ children }: AgentConnectionsFieldProps) {
   const { data, error } = useQuery(agentConnectionListQueryOptions());

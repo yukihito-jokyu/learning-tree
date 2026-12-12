@@ -4,9 +4,9 @@ import { projectsRootKey } from "../../projects-root";
 import { appSettingListQueryOptions } from "../../queries/app-setting";
 import { themeKey, toTheme } from "../../theme";
 import { AgentConnectionsField } from "./agent-connections-field";
+import { AgentSettingFields } from "./agent-setting-fields";
 import { DefaultsField } from "./defaults-field";
 import { SettingsLoadError } from "./settings-load-error";
-import { ProjectsRootField } from "./projects-root-field";
 import { ThemeField } from "./theme-field";
 
 type AppSettingFieldsProps = {
@@ -16,7 +16,7 @@ type AppSettingFieldsProps = {
 };
 
 // 設定の画面の区画を、デザインの Settings.dc.html の並び（作成の AI・スマホから頼む・既定の値・表示）で出す。
-// 作業フォルダはデザインどおり作成の AI の区画の中に置く。アプリの設定（表 app_settings）が読めないあいだと
+// 作業フォルダとキューを自動で進めるはデザインどおり作成の AI の区画の中に置き、既定の AI もそこに置く。アプリの設定（表 app_settings）が読めないあいだと
 // 読めなかったときも、作成の AI と取り次ぎ役の接続は別に読むので区画を残し、読めなかったことはその下に1つだけ出す
 export function AppSettingFields({ afterAgents }: AppSettingFieldsProps) {
   const { data, error, isPending, refetch } = useQuery(appSettingListQueryOptions());
@@ -52,10 +52,10 @@ export function AppSettingFields({ afterAgents }: AppSettingFieldsProps) {
   return (
     <>
       <AgentConnectionsField>
-        <ProjectsRootField projectsRoot={projectsRoot} />
+        <AgentSettingFields settings={data} projectsRoot={projectsRoot} />
       </AgentConnectionsField>
       {afterAgents}
-      <DefaultsField />
+      <DefaultsField settings={data} />
       <ThemeField theme={theme} />
     </>
   );
