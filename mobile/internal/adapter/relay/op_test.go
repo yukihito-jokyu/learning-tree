@@ -184,7 +184,7 @@ func TestClient_ListVideos(t *testing.T) {
 			Depth:         1,
 			Failed:        true,
 		},
-		// 公開中に手直しして、次の反映を待っている。r1 と c1 のように項目が無ければ false
+		// 公開中のプロジェクトで最後の反映の後にできた。r1 と c1 のように項目が無ければ空
 		{ID: "r2", Title: "第2回", State: "ready", DurationMs: 300000, Reflect: "new"},
 	}
 	if !slices.Equal(got.Items, want) || got.NextCursor != "" {

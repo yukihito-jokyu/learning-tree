@@ -347,7 +347,8 @@ func newProjectItem(ctx context.Context, ops Ops, p usecase.ProjectOutput) (proj
 // videoItem は、list_videos の1件（設計書の「記録を読み取る」の op=map の項目のうち、スマホの動画の一覧と動画の画面に要るもの。
 // youtube_video_id は、今の内容の版が YouTube に限定公開で上がっていれば、その動画の ID。人が決めた（2026-12-09、PR #260 の質問で答えた））。
 // reflect は、公開中か反映中のプロジェクトで、今の内容の版を埋め込めず次の反映で載る動画の理由で、手直しした動画は fixed、
-// 最後の反映の後にできた動画は new、それ以外は null（人が決めた（2026-12-12、#306 の質問で答えた））。
+// 最後の反映の後にできた動画は new、それ以外は null（この2つの動画に反映の文を出すことは人が決めた（2026-12-12、#306 の質問で答えた）。
+// 項目と値の名前は作業役の案（人の確認待ち、#306））。
 type videoItem struct {
 	ID             string  `json:"id"`
 	Title          string  `json:"title"`
