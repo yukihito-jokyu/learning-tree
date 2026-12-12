@@ -81,10 +81,14 @@ private waitForResult(id: string): Promise<HubResult<OpResult>> {
 
 ## 6 知らせを送る（FCM）
 
-1. 設計書の「知らせを送る（PCから取り次ぎ役へ）」を読む
-2. `env.FCM_SERVICE_ACCOUNT` が空の文字列なら、送らずに設計書の `failed` を返す（rules 10）
-3. FCM の HTTP v1 の送り方（サービスアカウントの鍵からアクセストークンを作る手順と、使う URL）は、**初めて書くときに Firebase の公式の資料で確かめ、根拠の URL を示してユーザーの承認を得てから書く**。外の部品は足さず、`crypto.subtle` と `fetch` で書く
-4. 送った記録は設計書の `relay_sent_notifications` に従う
+1. 設計書の「知らせを送る（PCから取り次ぎ役へ）」と、運用の設計書 IF004「GoogleのOAuthとFCMへの送信（取り次ぎ役から）」を読む
+2. 1通 `notify` の形は `schemas/pc.ts` の `notifySchema`（strictObject。題はコードポイントで100文字に切る）。形が違えば revoke_device と同じく記録して無視し、答えない
+3. 検査と記録は `store/notify.ts` の `planNotifyInTransaction`：7日以内の同じ id の記録があれば前の答え（記録した JSON）をそのまま返す → paired か（relay_devices に無い device_id も `revoked`）→ 種類が有効か（done は notify_done、failed は notify_failed）→ 届け先（push_subscription_json の fcm_token）があるか。skipped は記録してから返す。記録は加えるたびに7日より古い行を消す
+4. 送るのは `notify.ts` の `Notifier`。FCM の答えを待つ間に同じ id がもう1通来たら、メモリの「送っている id」の集合で見て記録だけして答えない。この集合への追加は、最初の `await` より前に行う。sent は PC へ返す前に記録する。failed は記録しない
+5. `fcm.ts`：`env.FCM_SERVICE_ACCOUNT` が無い・空の文字列・形が違えば送らずに status 0 を返す（rules 10）。client_email・private_key・project_id・token_uri から RS256 の JWT を `crypto.subtle` で作り、token_uri へ `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` で換える。アクセストークンは期限の5分前まで使い回す。送る本文は IF004 の6項目だけで、`channel_id` は入れない（スマホの manifest の既定のチャンネル creation に出す）。OAuth の失敗と送信の例外は status 0
+6. FCM の 404 と、400 で details の `google.firebase.fcm.v1.FcmError` の errorCode が UNREGISTERED のときだけ、届け先を消す。消すのは送った時の届け先のままの行だけ（送っている間に登録し直したトークンは残す）。ほかの 400 は消さない
+7. 外の部品は足さず、`crypto.subtle` と `fetch` で書く。根拠の資料（#83 で確かめた）：サービスアカウントの JWT とトークンの交換は https://developers.google.com/identity/protocols/oauth2/service-account 、送り方は https://firebase.google.com/docs/cloud-messaging/send/v1-api と https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages 、エラーは https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode と https://firebase.google.com/docs/cloud-messaging/manage-tokens 。送り方を変えるときは、もう一度公式の資料で確かめて URL を示し、ユーザーの承認を得てから書く。#83 の送り方は、設計書の IF004 に従って書き、人が承認した（2026-12-12、#83 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/83#issuecomment-7649355369 ）
+8. テスト（`test/pc-notify.test.ts`・`test/pc-notify-fcm.test.ts`）は `vi.spyOn(globalThis, "fetch")` で Google の OAuth と FCM を差し替える。差し替えの答えは呼ばれた中で作る（ほかの Durable Object の I/O は使えない）。RSA の鍵はテストの中で `crypto.subtle.generateKey` で作り、PEM をコミットしない。アクセストークンの使い回しがテストの間で漏れないよう、テストごとに client_email を変える
 
 ---
 

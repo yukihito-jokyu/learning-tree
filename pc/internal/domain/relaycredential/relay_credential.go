@@ -26,6 +26,9 @@ const (
 	NamePCID = "PC_ID"
 	// NamePCKeySHA256 は、取り次ぎ役の Worker の秘密の値の PC の鍵のハッシュの名前（表 relay_secrets）。
 	NamePCKeySHA256 = "PC_KEY_SHA256"
+	// NameFCMServiceAccount は、取り次ぎ役の Worker の秘密の値の FCM のサービスアカウントの鍵の名前（表 relay_secrets）。
+	// 学習者が入れる値で、配備の命令は Worker に無いときだけ空の文字列を送る（表 relay_wrangler_config の secrets）。
+	NameFCMServiceAccount = "FCM_SERVICE_ACCOUNT"
 
 	urlScheme = "https://"
 

@@ -52,6 +52,13 @@ export const migrations: readonly string[] = [
     updated_at   INTEGER NOT NULL,
     PRIMARY KEY (slug, client_key)
   ) STRICT`,
+  // 送った知らせの記録（設計書 data.md の relay_sent_notifications。版6）。outcome は PC へ返した notify_result の JSON
+  // （sent か skipped）。failed は記録しない。加えるたびに7日より古い行を消す
+  `CREATE TABLE relay_sent_notifications (
+    id      TEXT    NOT NULL PRIMARY KEY,
+    outcome TEXT    NOT NULL,
+    at      INTEGER NOT NULL
+  ) STRICT`,
 ];
 
 // 表を作る（設計書 data.md の移行手順）。版は表 meta の k='schema' に持ち、足りない版だけを順に1つのトランザクションで当てる。

@@ -21,16 +21,38 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 
 	// 新しい pc_id は、配備の前に relay_next と「まだ外していない」印を書く
 	allSteps := []string{
-		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "save_unpair_mark", "deploy",
+		"check_login",
+		"has_zone",
+		"has_secret",
+		"find_relay",
+		"find_relay_next",
+		"save_relay_next",
+		"save_unpair_mark",
+		"deploy",
 	}
 	// pc_id を新しく作らないときは、印を読んで今回外すかを決める
 	rekeySteps := []string{
-		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "find_unpair_mark", "deploy",
+		"check_login",
+		"has_zone",
+		"has_secret",
+		"find_relay",
+		"find_relay_next",
+		"save_relay_next",
+		"find_unpair_mark",
+		"deploy",
 	}
 	// 秘密の値を送らないときは relay_next を書かない
-	keepSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "find_unpair_mark", "deploy"}
+	keepSteps := []string{
+		"check_login",
+		"has_zone",
+		"has_secret",
+		"find_relay",
+		"find_relay_next",
+		"find_unpair_mark",
+		"deploy",
+	}
 	// dry-run は資格情報の保管に書かず、印も読まない
-	dryRunSteps := []string{"check_login", "has_zone", "find_relay", "find_relay_next", "deploy"}
+	dryRunSteps := []string{"check_login", "has_zone", "has_secret", "find_relay", "find_relay_next", "deploy"}
 
 	tests := []struct {
 		name        string
@@ -107,17 +129,25 @@ func TestRelayCredentialUsecase_Deploy(t *testing.T) {
 			wantErr:   errNetwork,
 		},
 		{
+			// 無いと決めて空の文字列を送ると、Worker にある FCM の鍵を上書きするので、配備しない
+			name:      "Worker の秘密の値の名前を確かめられなければ、その誤りを包んで止まり、保管に書かない",
+			wrangler:  fakeWranglerClient{secretErr: errNetwork},
+			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			wantCalls: []string{"check_login", "has_zone", "has_secret"},
+			wantErr:   errNetwork,
+		},
+		{
 			name:      "資格情報の保管を読めなければ KEYRING_FAILED で、配備しない",
 			readErr:   errStore,
 			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
-			wantCalls: []string{"check_login", "has_zone", "find_relay"},
+			wantCalls: []string{"check_login", "has_zone", "has_secret", "find_relay"},
 			wantErr:   ErrKeyringFailed,
 		},
 		{
 			name:      "relay_next を書けなければ KEYRING_FAILED で、配備しない",
 			saveErr:   errStore,
 			input:     DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
-			wantCalls: allSteps[:5],
+			wantCalls: allSteps[:6],
 			wantErr:   ErrKeyringFailed,
 		},
 		{
@@ -253,9 +283,22 @@ func TestRelayCredentialUsecase_Deploy_StaleNext(t *testing.T) {
 	}
 
 	wantCalls := []string{
-		"check_login", "has_zone", "find_relay", "find_relay_next", "save_relay_next", "find_unpair_mark", "deploy",
+		"check_login",
+		"has_zone",
+		"has_secret",
+		"find_relay",
+		"find_relay_next",
+		"save_relay_next",
+		"find_unpair_mark",
+		"deploy",
 		"delete_relay_next",
-		"check_login", "has_zone", "find_relay", "find_relay_next", "find_unpair_mark", "deploy",
+		"check_login",
+		"has_zone",
+		"has_secret",
+		"find_relay",
+		"find_relay_next",
+		"find_unpair_mark",
+		"deploy",
 	}
 	if !slices.Equal(calls, wantCalls) {
 		t.Errorf("calls = %v, want %v", calls, wantCalls)

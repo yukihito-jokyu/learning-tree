@@ -46,6 +46,9 @@ auth)
   printf '%b' "$FAKE_TOKEN"
   [ "${FAKE_TOKEN_EXIT:-0}" = 0 ] || printf '\n\360\237\252\265  Logs were written to "/tmp/wrangler.log"\n'
   exit "${FAKE_TOKEN_EXIT:-0}" ;;
+secret)
+  printf '%b' "$FAKE_SECRET_OUT"
+  exit "${FAKE_SECRET_EXIT:-0}" ;;
 deploy)
   prev=""
   for a in "$@"; do

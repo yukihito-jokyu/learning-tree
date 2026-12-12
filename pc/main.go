@@ -33,6 +33,7 @@ import (
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wrangler"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/youtube"
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/pendingnotification"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/bundle"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/config"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/infra/database"
@@ -359,6 +360,7 @@ func prepare(
 	projectRepo := sqlite.NewProjectRepository(db)
 	videoRepo := sqlite.NewVideoRepository(db)
 	requestRepo := sqlite.NewRequestRepository(db)
+	pendingNotificationRepo := sqlite.NewPendingNotificationRepository(db)
 	youtubeUploadRepo := sqlite.NewYouTubeUploadRepository(db)
 	requestLogRepo := sqlite.NewRequestLogRepository(db)
 	watchedRangeRepo := sqlite.NewWatchedRangeRepository(db)
@@ -444,6 +446,10 @@ func prepare(
 	// 公開の処理役。run の依頼が全て完了したら、画像と公開の情報を取り次ぎ役に置き、公開中にする。反映では、外れた動画と
 	// 前のアップロードを非公開にする依頼を入れて作成の処理役を起こす（作成の処理役は公開の処理役を使うので、後で結ぶ）
 	queueLater := &queueWakerLater{}
+	// スマホから頼んだ依頼が終わったときの知らせを、取り次ぎ役へ古い順に送る処理役。作成の処理役が知らせを置いたときと、
+	// 取り次ぎ役につながったときに起こされる。取り次ぎ役との接続はスマホの操作に答える usecase を作った後に作るので、後で結ぶ
+	notificationRelay := &notificationRelayLater{}
+	notifications := usecase.NewNotificationWorker(pendingNotificationRepo, notificationRelay, notifier)
 	publisher := usecase.NewPublicationWorker(
 		usecase.PublicationWorkerRecords{
 			Publications: publicationRepo,
@@ -480,6 +486,8 @@ func prepare(
 			Reuploads: requestRepo,
 			// 説明文に入れる公開ページの住所を読む
 			Publications: publicationRepo,
+			// スマホから頼んだ依頼が完了か失敗になったら、取り次ぎ役へ送る知らせを置く
+			Notifications: pendingNotificationRepo,
 		},
 		usecase.QueueWorkerClients{
 			Agents:   agents,
@@ -498,6 +506,7 @@ func prepare(
 			YouTubeUpdate: youtubeClient,
 			Relay:         credentials,
 			Publisher:     publisher,
+			Notifier:      notifications,
 		},
 		sqlite.NewTxManager(db),
 		notifier,
@@ -632,11 +641,14 @@ func prepare(
 		},
 	)
 	deviceRelay.client.Store(relayClient)
+	notificationRelay.client.Store(relayClient)
 
+	// つながるたびに（hello_ok の後）、残っている知らせを古い順に送るよう頼む
 	relayConnection := usecase.NewRelayConnectionUsecase(
 		keyring.NewCredentialStore(credentialService),
 		relayClient,
 		notifier,
+		notifications,
 	)
 
 	// 起動時の回復として、画面の受付より前に、画面での手直しの保存の途中で止まった動画の置き換えを終える（設計書の回復の
@@ -761,7 +773,13 @@ func prepare(
 	// 作成の AI（Claude Code・Codex）につなぎ、つながりを保つ。部品は終了の手順8で止める
 	res.stopAgents = runUntilStopped(ctx, connections.Run)
 	// 取り次ぎ役につなぎ、つながりを保つ。接続は終了の手順8で閉じる
-	res.stopRelay = runUntilStopped(ctx, relayConnection.Run)
+	stopRelay := runUntilStopped(ctx, relayConnection.Run)
+	// スマホへの知らせを送る処理役を始める。起こされたときと5分ごとに、残っている知らせを古い順に送る。接続を閉じる前に止める
+	stopNotifications := runUntilStopped(ctx, notifications.Run)
+	res.stopRelay = func() {
+		stopNotifications()
+		stopRelay()
+	}
 	// PC の性能を調べてエンジンを勧め、まだ無ければ既定の声を保存する。画面の受付を待たせないよう別の流れで行う
 	res.stopInspect = runUntilStopped(ctx, voices.Inspect)
 	// 作成の処理役を始める。初めに起動の回復として、前に止まったときの作成中の依頼を失敗にし、取り消し中の依頼を取り消し済みにする。止めると、作成中の依頼を止めて失敗にし、音声のサーバーを止めてから戻る（終了の手順8）
@@ -837,7 +855,8 @@ type resources struct {
 	log          io.Closer
 	toolListener io.Closer
 	stopAgents   func()
-	// stopRelay は、取り次ぎ役との接続を閉じて待つ。処理役を止めた後、記録を閉じる前に呼ぶ
+	// stopRelay は、スマホへの知らせを送る処理役を止めて待ってから、取り次ぎ役との接続を閉じて待つ。処理役を止めた後、
+	// 記録を閉じる前に呼ぶ
 	stopRelay  func()
 	stopWorker func()
 	// stopImages は、画面の画像の処理役を止めて待つ。記録を閉じる前に呼ぶ
@@ -936,6 +955,25 @@ func (q *queueWakerLater) Wake() {
 	if w := q.worker.Load(); w != nil {
 		w.Wake()
 	}
+}
+
+// notificationRelayLater は、知らせを送る処理役が取り次ぎ役へ notify を送るのに使う。知らせを送る処理役は作成の処理役より先に
+// 作り、取り次ぎ役との接続はその後に作るので、作った後で client に入れる。入れる前は、つながっていないものとして
+// usecase.ErrRelayOffline を返す。
+type notificationRelayLater struct {
+	client atomic.Pointer[relay.Client]
+}
+
+// Notify は、入れた取り次ぎ役との接続で notify を送る。
+func (n *notificationRelayLater) Notify(
+	ctx context.Context,
+	p *pendingnotification.PendingNotification,
+) (pendingnotification.Outcome, error) {
+	if c := n.client.Load(); c != nil {
+		return c.Notify(ctx, p)
+	}
+
+	return "", usecase.ErrRelayOffline
 }
 
 // deviceRelayLater は、スマホの記録が外したことを取り次ぎ役へ送るのに使う。取り次ぎ役との接続はスマホの記録を受け取って

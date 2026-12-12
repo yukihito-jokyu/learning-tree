@@ -69,6 +69,8 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private Uri devServer;
     private WailsBridge bridge;
+    // Whether the page finished loading once (onNewIntent, PushSetup)
+    private boolean pageLoaded = false;
     // Battery: system-event receivers are registered only while the activity is
     // in the foreground (onStart) and torn down in onStop, so background battery/
     // network/screen broadcasts don't wake the app.
@@ -128,11 +130,31 @@ public class MainActivity extends AppCompatActivity {
         // Set up WebView
         setupWebView();
 
-        // Load the application
-        loadApplication();
+        // Load the application. A tap on a notification opens the queue (PushSetup.queueFragment)
+        loadApplication(PushSetup.openedRequestId(getIntent(), savedInstanceState),
+                getIntent().getStringExtra(PushSetup.EXTRA_KIND));
 
         // Receive notifications through FCM and hand the token to Go (PushSetup)
         PushSetup.start(this, bridge);
+    }
+
+    // launchMode is singleTask, so a tap on a notification while the activity exists comes here (PushSetup). After
+    // Android stopped the process, the activity is created again from saved state and the tap also comes here, while
+    // the page is still loading: then the page is loaded again with the queue's address.
+    // The queue is read again (push_received), because Android showed the notification without telling the app.
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String requestId = PushSetup.openedRequestId(intent, null);
+        if (requestId == null || webView == null) return;
+        String kind = intent.getStringExtra(PushSetup.EXTRA_KIND);
+        Log.i(TAG, "opening the queue from a notification (page loaded: " + pageLoaded + ")");
+        if (!pageLoaded) {
+            loadApplication(requestId, kind);
+            return;
+        }
+        PushSetup.deliverReceived(kind, intent.getStringExtra(PushSetup.EXTRA_TITLE), requestId);
+        webView.evaluateJavascript("location.hash = '" + PushSetup.queueFragment(requestId, kind) + "';", null);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -249,6 +271,7 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageFinished(view, url);
                 if (DEBUG) Log.d(TAG, "Page loaded: " + url);
                 bridge.onPageFinished(url);
+                pageLoaded = true;
                 // Now that JS listeners are mounted, push a snapshot of the
                 // current battery / network / theme so the UI starts populated.
                 emitSystemSnapshot();
@@ -358,8 +381,9 @@ public class MainActivity extends AppCompatActivity {
                 .show(WindowInsetsCompat.Type.systemBars());
     }
 
-    private void loadApplication() {
+    private void loadApplication(String openRequestId, String kind) {
         String url = devServer != null ? devServer.toString() + "/" : WAILS_SCHEME + "://" + WAILS_HOST + "/";
+        if (openRequestId != null) url += PushSetup.queueFragment(openRequestId, kind);
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
     }

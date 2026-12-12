@@ -47,7 +47,7 @@ jobs:
             echo "::error::リポジトリの変数 LT_PUBLIC_HOST（公開の住所）が無い。配備せずに止める"
             exit 1
           fi
-      # 秘密の値は送らない。Worker にある PC_ID と PC_KEY_SHA256 を引き継ぎ、無ければ wrangler が secrets.required で止める
+      # 秘密の値は送らない。Worker にある PC_ID・PC_KEY_SHA256・FCM_SERVICE_ACCOUNT を引き継ぎ、無ければ wrangler が secrets.required で止める
       - name: Deploy relay
         working-directory: relay
         env:

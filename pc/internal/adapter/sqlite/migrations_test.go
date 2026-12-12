@@ -20,8 +20,8 @@ func TestMigrations(t *testing.T) {
 	db := openDB(t, 0)
 	migrateApp(t, db)
 
-	if got := userVersion(t, db); got != 20 {
-		t.Errorf("user_version = %d, want 20", got)
+	if got := userVersion(t, db); got != 21 {
+		t.Errorf("user_version = %d, want 21", got)
 	}
 
 	want := []string{
@@ -29,6 +29,7 @@ func TestMigrations(t *testing.T) {
 		"collapsed_branches",
 		"devices",
 		"folder_deletions",
+		"idx_pending_created",
 		"idx_projects_default_derive_template",
 		"idx_projects_default_root_template",
 		"idx_projects_opened",
@@ -43,6 +44,7 @@ func TestMigrations(t *testing.T) {
 		"idx_videos_parent",
 		"idx_videos_project_state",
 		"idx_youtube_video",
+		"pending_notifications",
 		"projects",
 		"publication_roots",
 		"publications",
@@ -54,6 +56,7 @@ func TestMigrations(t *testing.T) {
 		"sqlite_autoindex_collapsed_branches_1",
 		"sqlite_autoindex_devices_1",
 		"sqlite_autoindex_folder_deletions_1",
+		"sqlite_autoindex_pending_notifications_1",
 		"sqlite_autoindex_projects_1",
 		"sqlite_autoindex_projects_2",
 		"sqlite_autoindex_publication_roots_1",

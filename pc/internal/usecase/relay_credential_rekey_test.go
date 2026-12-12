@@ -105,8 +105,8 @@ func TestRelayCredentialUsecase_Deploy_RekeyRetry(t *testing.T) {
 	}
 }
 
-// TestRelayCredentialUsecase_Deploy_KeepsFCMSecret は、配備の命令が --secrets-file で送る名前に FCM_SERVICE_ACCOUNT を
-// 入れないことを確かめる。送らなければ、Worker にある FCM の鍵は --rekey の後も残る（本体の表 relay_secrets の
+// TestRelayCredentialUsecase_Deploy_KeepsFCMSecret は、Worker に FCM_SERVICE_ACCOUNT があるとき、配備の命令が
+// --secrets-file で送る名前に FCM_SERVICE_ACCOUNT を入れないことを確かめる。送らなければ、Worker にある FCM の鍵は --rekey の後も残る（本体の表 relay_secrets の
 // 「入れない値は変わらない」、運用の設計書の「秘密の値を作り直す」の1と2）。
 func TestRelayCredentialUsecase_Deploy_KeepsFCMSecret(t *testing.T) {
 	t.Parallel()
@@ -181,6 +181,74 @@ func TestRelayCredentialUsecase_Deploy_KeepsFCMSecret(t *testing.T) {
 
 			if got := slices.Sorted(maps.Keys(sent)); !slices.Equal(got, tt.want) {
 				t.Errorf("secrets = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestRelayCredentialUsecase_Deploy_FCMSecretMissing は、Worker に FCM_SERVICE_ACCOUNT が無いときだけ、配備の命令が
+// 空の文字列を送ることを確かめる。秘密の値を送らない回（2回目からの配備）でも送る。送らないと、required にある値が
+// Worker に無いので、wrangler が引き継げずに配備が止まる（本体の表 relay_wrangler_config の secrets）。
+func TestRelayCredentialUsecase_Deploy_FCMSecretMissing(t *testing.T) {
+	t.Parallel()
+
+	same := relaycredential.Reconstruct("https://study.yukihi.tokyo", "id-current", "key-current")
+	fcmOnly := []string{relaycredential.NameFCMServiceAccount}
+	all := []string{relaycredential.NameFCMServiceAccount, relaycredential.NamePCID, relaycredential.NamePCKeySHA256}
+
+	tests := []struct {
+		name  string
+		relay *relaycredential.Credential
+		input DeployRelayCredentialInput
+		want  []string // --secrets-file で送る名前
+	}{
+		{
+			name:  "初めての配備は PC の2つと空の FCM を送る",
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  all,
+		},
+		{
+			name:  "rekey は PC の2つと空の FCM を送る",
+			relay: same,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", Rekey: true},
+			want:  all,
+		},
+		{
+			name:  "2回目からの配備も空の FCM だけを送る",
+			relay: same,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo"},
+			want:  fcmOnly,
+		},
+		{
+			name:  "dry-run も空の FCM を送る",
+			relay: same,
+			input: DeployRelayCredentialInput{PublicHost: "study.yukihi.tokyo", DryRun: true},
+			want:  fcmOnly,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			calls := []string{}
+			store := &fakeRelayCredentialStore{calls: &calls, relay: tt.relay}
+			wrangler := &fakeWranglerClient{calls: &calls, versionID: "version-1", noFCM: true}
+			uc := NewRelayCredentialUsecase(store, wrangler)
+
+			out, err := uc.Deploy(t.Context(), tt.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			sent := wrangler.deployed[0].Secrets
+
+			got := slices.Sorted(maps.Keys(sent))
+			if !slices.Equal(got, tt.want) || !slices.Equal(out.Secrets, tt.want) {
+				t.Errorf("secrets = %v, output = %v, want %v", got, out.Secrets, tt.want)
+			}
+
+			if v := sent[relaycredential.NameFCMServiceAccount]; v != "" {
+				t.Errorf("%s = %q, want empty", relaycredential.NameFCMServiceAccount, v)
 			}
 		})
 	}

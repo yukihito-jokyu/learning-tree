@@ -52,6 +52,9 @@ type workerRun struct {
 	publications *fakePublicationRepository
 	relay        *fakeRelayCredentials
 	publisher    *fakePublicationWaker
+	// notifications はスマホへの知らせを置いた記録、notificationWaker は知らせを送る処理役を起こした回数を見る
+	notifications     *fakeRequestNotificationRepository
+	notificationWaker *fakeNotificationWaker
 }
 
 // waitingRequest は、待ちの依頼と、その依頼で作る作成中の動画。
@@ -623,9 +626,11 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 		voicevox: &fakeVoicevoxClient{speakers: []VoicevoxSpeaker{
 			{ID: 8, Name: "春日部つむぎ", Style: "ノーマル"}, {ID: 3, Name: "ずんだもん", Style: "ノーマル"},
 		}},
-		update:    &fakeYouTubeUpdateClient{},
-		hides:     &fakeRequestRepository{},
-		reuploads: &fakeReuploads{maxPosition: 6},
+		update:            &fakeYouTubeUpdateClient{},
+		hides:             &fakeRequestRepository{},
+		reuploads:         &fakeReuploads{maxPosition: 6},
+		notifications:     &fakeRequestNotificationRepository{},
+		notificationWaker: &fakeNotificationWaker{},
 	}
 
 	var waiting []waitingRequest
@@ -661,12 +666,13 @@ func newWorkerRun(t *testing.T, agents ...request.Agent) (*workerRun, []waitingR
 
 			YouTubeUpdateRequests: run.hides,
 			Reuploads:             run.reuploads,
+			Notifications:         run.notifications,
 		},
 		QueueWorkerClients{
 			Agents: run.agents, Commands: run.commands, Folders: run.folders, Images: run.images,
 			Decks: run.decks, TTS: run.tts, Files: run.files,
 			YouTube: run.youtube, Credentials: run.credentials, Voicevox: run.voicevox, YouTubeUpdate: run.update,
-			Relay: run.relay, Publisher: run.publisher,
+			Relay: run.relay, Publisher: run.publisher, Notifier: run.notificationWaker,
 		},
 		recordingTxManager{},
 		run.notifier,

@@ -830,7 +830,7 @@ erDiagram
 | durable_objects | JSON | false | なし | {bindings: [{name: 'RELAY', class_name: 'PcRelay'}]}。 | 参照先なし。 | 非該当 | — |
 | migrations | JSON | false | なし | [{tag: 'v1', new_sqlite_classes: ['PcRelay']}]。表を変えるときは新しいtagを足し、消したり書き換えたりしない。 | 参照先なし。 | 非該当 | — |
 | observability | JSON | false | {enabled: true} | Workersのログを残す（追加の提案）。 | 参照先なし。 | 非該当 | — |
-| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256']}。Workerが使う秘密の値（表relay_secrets）の名前。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTはrequiredに入れない（requiredにある値を入れない配備をwranglerが止めるため）。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（人が決めた（2026-12-09、PR #244 の質問で答えた））。FCM_SERVICE_ACCOUNTは、知らせを送るissueで配備の命令が空の文字列を送るようにしてから足す（人が決めた（2026-12-09、PR #244 の質問で答えた））。ただし、空の文字列を送るのは、WorkerにFCM_SERVICE_ACCOUNTが無いときだけにする。Workerにあるときは送らず、Workerにあるものを引き継ぐ。どの配備でも送ると、--rekeyを含むすべての配備がWorkerにあるFCMの鍵を空の文字列で上書きし、知らせが届かなくなる（PR #256 の見直しの指摘で分かり、#81 で直した）。Workerに無いときは、秘密の値を送らない回（--secrets-fileを付けない回）でも送る。そうしないと、もうあるWorkerには値が無く、inheritで引き継げずに配備が止まる（PR #244 の2回目の見直しの指摘で直した）。Workerにあるかの確かめ方と、requiredに足すことは、「完了と失敗をスマホに知らせる」の issue（#83）の範囲である。今の配備の命令はFCM_SERVICE_ACCOUNTを送らない（テストで確かめている）。 | 参照先なし。 | 非該当 | — |
+| secrets | JSON | false | なし | {required: ['PC_ID', 'PC_KEY_SHA256', 'FCM_SERVICE_ACCOUNT']}（FCM_SERVICE_ACCOUNTは#83で足した）。Workerが使う秘密の値（表relay_secrets）の名前。初めての配備は--secrets-fileで入れ、2回目からはWorkerにあるものを引き継ぐ。FCM_SERVICE_ACCOUNTは初めrequiredに入れなかった（requiredにある値を入れない配備をwranglerが止めるため）。relay/wrangler.jsonc と同じかを、ほかの項目と一緒にテストで突き合わせる（人が決めた（2026-12-09、PR #244 の質問で答えた））。FCM_SERVICE_ACCOUNTは、知らせを送るissueで配備の命令が空の文字列を送るようにしてから足す（人が決めた（2026-12-09、PR #244 の質問で答えた））。ただし、空の文字列を送るのは、WorkerにFCM_SERVICE_ACCOUNTが無いときだけにする。Workerにあるときは送らず、Workerにあるものを引き継ぐ。どの配備でも送ると、--rekeyを含むすべての配備がWorkerにあるFCMの鍵を空の文字列で上書きし、知らせが届かなくなる（PR #256 の見直しの指摘で分かり、#81 で直した）。Workerに無いときは、秘密の値を送らない回（--secrets-fileを付けない回）でも送る。そうしないと、もうあるWorkerには値が無く、inheritで引き継げずに配備が止まる（PR #244 の2回目の見直しの指摘で直した）。#83 で、配備の命令はWorkerにあるかを`wrangler secret list`の名前だけで確かめ（値は読まない。Workerがまだ無ければ無いとし、ほかの失敗では配備を止める）、無いときだけ空の文字列を送るようにして、requiredに足した（作業役の案（人の確認待ち、#83））。 | 参照先なし。 | 非該当 | — |
 
 #### relay_wrangler_config
 
@@ -1061,7 +1061,7 @@ erDiagram
 | 索引の採用理由 | 主キーで引くだけのため、索引を足さない。 |
 | 更新の単位 | sentかskippedを返すときに1行を加える。 |
 | 削除の単位と順序 | 加えるたびに、7日より古い行を消す。 |
-| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4にした。版5に何を入れるかは決まっていないので、この表を足すissueで、そのときの並びの次の番号に直す（#74・#75 の引き継ぎ）。 |
+| 移行手順 | 取り次ぎ役の表の版（表metaのk=schemaの値）の6番目で作る（表relay_devicesの移行の規則）。 版の番号はrelayのmigrations.tsの並びに足した順で決まり、#86 でrelay_public_mapsとrelay_public_imagesを版2・3に、#75 でrelay_devicesを版4に、公開ページの合言葉の間違いの記録（publish/data.mdのrelay_passphrase_attempts）を版5にしたので、#83 でこの表を版6で作った。 |
 
 #### 物理列
 

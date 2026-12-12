@@ -11,6 +11,8 @@ node_modules/
 __pycache__/
 dist/
 .wrangler/
+# 取り次ぎ役を手元で動かすときの秘密の値（relay-implement の rules 10）
+.dev.vars
 .gradle/
 # スマホアプリの署名の鍵をリポジトリに入れない（#85）
 *.jks
