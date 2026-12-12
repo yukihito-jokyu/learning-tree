@@ -187,53 +187,6 @@ func TestYouTubeUpload_Embeddable(t *testing.T) {
 	}
 }
 
-func TestYouTubeUpload_Outdated(t *testing.T) {
-	t.Parallel()
-
-	v := video.Reconstruct(video.Record{ID: video.NewID(), State: video.StateReady, ContentRevision: 2})
-	other := video.Reconstruct(video.Record{ID: video.NewID(), State: video.StateReady, ContentRevision: 2})
-
-	tests := []struct {
-		name     string
-		privacy  youtubeupload.Privacy
-		current  bool
-		revision int64
-		v        *video.Video
-		want     bool
-	}{
-		{
-			name:     "今の行で限定公開で、上げた後に中身を直した（版が古い）なら true",
-			privacy:  youtubeupload.PrivacyUnlisted,
-			current:  true,
-			revision: 1,
-			v:        v,
-			want:     true,
-		},
-		{name: "版が等しい（埋め込める）なら false", privacy: youtubeupload.PrivacyUnlisted, current: true, revision: 2, v: v},
-		{name: "非公開なら false", privacy: youtubeupload.PrivacyPrivate, current: true, revision: 1, v: v},
-		{name: "前の行なら false", privacy: youtubeupload.PrivacyUnlisted, current: false, revision: 1, v: v},
-		{name: "別の動画の行なら false", privacy: youtubeupload.PrivacyUnlisted, current: true, revision: 1, v: other},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			u := youtubeupload.Reconstruct(youtubeupload.Record{
-				ID:              "dQw4w9WgXcQ",
-				VideoID:         v.ID(),
-				ContentRevision: tt.revision,
-				Privacy:         tt.privacy,
-				Current:         tt.current,
-			})
-
-			if got := u.Outdated(tt.v); got != tt.want {
-				t.Fatalf("Outdated() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestYouTubeUpload_ChangePrivacy(t *testing.T) {
 	t.Parallel()
 

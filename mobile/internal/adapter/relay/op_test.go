@@ -161,7 +161,7 @@ func TestClient_ListVideos(t *testing.T) {
 		`"term":"io.Reader",`+
 		`"duration_ms":0,"depth":1,"failed":true,"youtube_video_id":null},`+
 		`{"id":"r2","title":"第2回","state":"ready","parent_video_id":null,"cut_time_ms":null,"term":null,`+
-		`"duration_ms":300000,"depth":0,"failed":false,"youtube_video_id":null,"youtube_outdated":true}],`+
+		`"duration_ms":300000,"depth":0,"failed":false,"youtube_video_id":null,"reflect":"new"}],`+
 		`"next_cursor":null}}`)
 
 	got, err := New(server.Client(), server.URL).
@@ -184,8 +184,8 @@ func TestClient_ListVideos(t *testing.T) {
 			Depth:         1,
 			Failed:        true,
 		},
-		// 公開中に手直しして、前の内容の版だけが YouTube に上がっている。r1 と c1 のように項目が無ければ false
-		{ID: "r2", Title: "第2回", State: "ready", DurationMs: 300000, YouTubeOutdated: true},
+		// 公開中に手直しして、次の反映を待っている。r1 と c1 のように項目が無ければ false
+		{ID: "r2", Title: "第2回", State: "ready", DurationMs: 300000, Reflect: "new"},
 	}
 	if !slices.Equal(got.Items, want) || got.NextCursor != "" {
 		t.Errorf("result = %+v, want %+v", got, want)

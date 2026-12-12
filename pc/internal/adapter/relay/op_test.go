@@ -86,8 +86,8 @@ var testVideos = []usecase.VideoOutput{
 		Title:         "io.Readerとは",
 		State:         "ready",
 		DurationMs:    220000,
-		// 公開中に手直しして、前の内容の版だけが YouTube に上がっている
-		YouTubeOutdated: true,
+		// 公開中に手直しして、次の反映を待っている
+		Reflect: usecase.ReflectFixed,
 	},
 	{ID: "r2", Title: "第2回", State: "making", Failed: true},
 	{
@@ -119,21 +119,21 @@ func TestClient_Op(t *testing.T) {
 			want:    success(twoProjects),
 		},
 		{
-			name:    "list_videos は親の下に派生を並べ、深さと切り出し元と、前の版だけが YouTube に上がっているかを返す",
+			name:    "list_videos は親の下に派生を並べ、深さと切り出し元と、次の反映で載るかを返す",
 			op:      "list_videos",
 			payload: `{"project_id":"pj"}`,
 			want: `{"type":"op_result","id":"` + testOpID + `","outcome":"success","result":{"items":[` +
 				`{"id":"r1","title":"第1回","state":"ready","parent_video_id":null,"cut_time_ms":null,"term":null,` +
 				`"duration_ms":420000,"depth":0,"failed":false,"youtube_video_id":"dQw4w9WgXcQ",` +
-				`"youtube_outdated":false},` +
+				`"reflect":null},` +
 				`{"id":"c1","title":"io.Readerとは","state":"ready","parent_video_id":"r1","cut_time_ms":134000,` +
 				`"term":"io.Reader",` +
-				`"duration_ms":220000,"depth":1,"failed":false,"youtube_video_id":null,"youtube_outdated":true},` +
+				`"duration_ms":220000,"depth":1,"failed":false,"youtube_video_id":null,"reflect":"fixed"},` +
 				`{"id":"g1","title":"bufio","state":"ready","parent_video_id":"c1","cut_time_ms":130000,` +
 				`"term":"バッファ",` +
-				`"duration_ms":150000,"depth":2,"failed":false,"youtube_video_id":null,"youtube_outdated":false},` +
+				`"duration_ms":150000,"depth":2,"failed":false,"youtube_video_id":null,"reflect":null},` +
 				`{"id":"r2","title":"第2回","state":"making","parent_video_id":null,"cut_time_ms":null,"term":null,` +
-				`"duration_ms":0,"depth":0,"failed":true,"youtube_video_id":null,"youtube_outdated":false}` +
+				`"duration_ms":0,"depth":0,"failed":true,"youtube_video_id":null,"reflect":null}` +
 				`],"next_cursor":null}}`,
 		},
 		{

@@ -192,13 +192,6 @@ func (u *YouTubeUpload) Embeddable(v *video.Video) bool {
 		u.contentRevision == v.ContentRevision()
 }
 
-// Outdated は、動画 v の前の内容の版だけが YouTube に上がっているかを返す。今の行で、限定公開で、上げた内容の版が動画の
-// 今の内容の版より古いとき（公開中に手直しして、次の反映を待っているとき）に true にする。スマホはこのとき反映を促す（#306）。
-func (u *YouTubeUpload) Outdated(v *video.Video) bool {
-	return u.videoID == v.ID() && u.current && u.privacy == PrivacyUnlisted &&
-		u.contentRevision < v.ContentRevision()
-}
-
 func (id ID) String() string { return string(id) }
 
 func isIDChar(c rune) bool {

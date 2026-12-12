@@ -97,20 +97,20 @@ type ListVideosResult struct {
 }
 
 // VideoSummary は動画の一覧の1件。元の動画では ParentVideoID・Term が空で CutTimeMs が0、YouTube に上がっていなければ
-// YouTubeVideoID が空。YouTubeOutdated は前の内容の版だけが YouTube に上がっているか（公開中に手直しして、次の反映を待つ）。
+// YouTubeVideoID が空。Reflect は次の反映で載る動画の理由（fixed は公開中に手直しした、new は最後の反映の後にできた）で、ほかは空。
 // Depth は元の動画を0とした深さ。
 type VideoSummary struct {
-	ID              string
-	Title           string
-	State           string
-	ParentVideoID   string
-	CutTimeMs       int64
-	Term            string
-	DurationMs      int64
-	Depth           int64
-	YouTubeVideoID  string
-	YouTubeOutdated bool
-	Failed          bool
+	ID             string
+	Title          string
+	State          string
+	ParentVideoID  string
+	CutTimeMs      int64
+	Term           string
+	DurationMs     int64
+	Depth          int64
+	YouTubeVideoID string
+	Reflect        string
+	Failed         bool
 }
 
 // ListTemplatesParams は list_templates の入力。Kind は root か derive で、空なら絞らない。

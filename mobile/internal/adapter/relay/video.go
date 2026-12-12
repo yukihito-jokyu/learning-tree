@@ -15,7 +15,7 @@ type listVideosRequest struct {
 
 // listVideosResponse は list_videos の result（人が決めた（2026-12-09、PR #260 の質問で答えた））。
 // 元の動画では parent_video_id・cut_time_ms・term が null、YouTube に上がっていなければ youtube_video_id が null。
-// youtube_outdated は前の内容の版だけが YouTube に上がっているか（作業役の案（人の確認待ち、#306））。項目の無い前の版の PC からは false で読む。
+// reflect は次の反映で載る動画の理由（fixed か new。ほかは null。人が決めた（2026-12-12、#306 の質問で答えた））。項目の無い前の版の PC からは空で読む。
 type listVideosResponse struct {
 	Items      []videoItem `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
@@ -23,17 +23,17 @@ type listVideosResponse struct {
 
 // videoItem は list_videos の1件。
 type videoItem struct {
-	ID              string  `json:"id"`
-	Title           string  `json:"title"`
-	State           string  `json:"state"`
-	ParentVideoID   *string `json:"parent_video_id"`
-	CutTimeMs       *int64  `json:"cut_time_ms"`
-	Term            *string `json:"term"`
-	DurationMs      int64   `json:"duration_ms"`
-	Depth           int64   `json:"depth"`
-	YouTubeVideoID  *string `json:"youtube_video_id"`
-	YouTubeOutdated bool    `json:"youtube_outdated"`
-	Failed          bool    `json:"failed"`
+	ID             string  `json:"id"`
+	Title          string  `json:"title"`
+	State          string  `json:"state"`
+	ParentVideoID  *string `json:"parent_video_id"`
+	CutTimeMs      *int64  `json:"cut_time_ms"`
+	Term           *string `json:"term"`
+	DurationMs     int64   `json:"duration_ms"`
+	Depth          int64   `json:"depth"`
+	YouTubeVideoID *string `json:"youtube_video_id"`
+	Reflect        *string `json:"reflect"`
+	Failed         bool    `json:"failed"`
 }
 
 // ListVideos は、プロジェクトの動画の一覧の1回分を頼む。
@@ -55,17 +55,17 @@ func (c *Client) ListVideos(
 	}
 	for _, item := range res.Items {
 		out.Items = append(out.Items, usecase.VideoSummary{
-			ID:              item.ID,
-			Title:           item.Title,
-			State:           item.State,
-			ParentVideoID:   stringOf(item.ParentVideoID),
-			CutTimeMs:       int64Of(item.CutTimeMs),
-			Term:            stringOf(item.Term),
-			DurationMs:      item.DurationMs,
-			Depth:           item.Depth,
-			YouTubeVideoID:  stringOf(item.YouTubeVideoID),
-			YouTubeOutdated: item.YouTubeOutdated,
-			Failed:          item.Failed,
+			ID:             item.ID,
+			Title:          item.Title,
+			State:          item.State,
+			ParentVideoID:  stringOf(item.ParentVideoID),
+			CutTimeMs:      int64Of(item.CutTimeMs),
+			Term:           stringOf(item.Term),
+			DurationMs:     item.DurationMs,
+			Depth:          item.Depth,
+			YouTubeVideoID: stringOf(item.YouTubeVideoID),
+			Reflect:        stringOf(item.Reflect),
+			Failed:         item.Failed,
 		})
 	}
 
