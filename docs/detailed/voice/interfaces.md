@@ -402,7 +402,7 @@ sequenceDiagram
 | 呼出し元 | PCの中核：声の部品 |
 | 呼出し先 | local-tts（同梱） |
 | 通信経路 | 子のプロセスの起動。uv run --quiet --project 展開先/tools local-tts [--config 一時の設定] 命令 引数 で呼ぶ（判断「local-ttsは、アプリの実行ファイルに同梱する（tools…」）。作業のフォルダは一時のフォルダで、環境変数NO_PROXYに127.0.0.1とlocalhostを足す。 |
-| 入力と制約 | 命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevoxでは渡さない）を、voice addは名前・録音・--text-file・--no-preview・--engineを渡す。voicevoxのときは--configで話者の設定を渡す（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。doctorには空の設定を--configで渡し、学習者の共有の設定（local-ttsのデータのフォルダのconfig.toml。ほかのlocal-ttsと共有し、同梱の版の知らないengineを持つことがある）を読ませない（人が決めた（2026-12-13、#333の質問で答えた））。 |
+| 入力と制約 | 命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevoxでは渡さない。モデルの声のときはdefaultを渡し、学習者の共有の設定のvoiceを使わせない。人が決めた（2026-12-13、#333の質問で答えた））を、voice addは名前・録音・--text-file・--no-preview・--engineを渡す。voicevoxのときは--configで話者の設定を渡す（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。doctorには空の設定を--configで渡し、学習者の共有の設定（local-ttsのデータのフォルダのconfig.toml。ほかのlocal-ttsと共有し、同梱の版の知らないengineを持つことがある）を読ませない（人が決めた（2026-12-13、#333の質問で答えた））。 |
 | 出力 | 終了値と標準出力を返す。doctorとplanは標準出力がJSONである。speakは--outputのWAVと、同じ名前の.jsonにaudio_seconds（長さ）・sample_rate・印（marks。SSMLのmarkのnameと、WAVの先頭からのサンプル数frame）を書く。voice addは作業のフォルダのoutputs/voice-名前.wavに確認の文を書く。 |
 | エラーと終了値 | 終了値0を成功、0以外を失敗とし、標準エラーと標準出力の末尾1500文字を理由にする。起動できないときも失敗とする。 |
 | 最大サイズ | 読む標準出力は1MiBまでとする。 |
