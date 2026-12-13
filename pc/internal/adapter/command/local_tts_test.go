@@ -77,6 +77,30 @@ JSON
 			wantErr: usecase.ErrUVMissing,
 		},
 		{
+			// 学習者の共有の設定（~/.local/share/local-tts/config.toml）は、同梱の版の知らない engine を持つことがある（#333）。
+			// 台本の uv は、--config で空の設定を渡されたときだけ答え、渡されなければ共有の設定を読んで落ちる
+			name: "共有の設定の engine を同梱の版が知らなくても、doctor は共有の設定を読まずに答える",
+			uv: `cfg=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --config) cfg="$2"; shift 2 ;;
+    doctor) break ;;
+    *) shift ;;
+  esac
+done
+[ "$1" = doctor ] || exit 3
+if [ -z "$cfg" ] || [ ! -f "$cfg" ] || [ -s "$cfg" ]; then
+  echo 'ERROR: Unknown engine: qwen3-tts (choose from omnivoice, voxcpm2, s2, voicevox)' >&2
+  exit 2
+fi
+echo '{"home": {"path": "'"$HOME"'/none"}, "engines": [{"engine": "voxcpm2", "label": "VoxCPM2", "installed": true}]}'
+`,
+			want: &usecase.LocalTTSStatus{
+				Engines: []usecase.TTSEngine{{Engine: "voxcpm2", Label: "VoxCPM2", Installed: true}},
+				Voices:  []usecase.TTSVoice{},
+			},
+		},
+		{
 			name: "doctor が失敗すれば、出力の最後の行を付けて失敗にする",
 			uv:   "echo 'ERROR: Voices are still in the old folder' >&2\nexit 2\n", wantErrText: "old folder",
 		},
