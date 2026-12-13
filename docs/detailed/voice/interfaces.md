@@ -402,7 +402,7 @@ sequenceDiagram
 | 呼出し元 | PCの中核：声の部品 |
 | 呼出し先 | local-tts（同梱） |
 | 通信経路 | 子のプロセスの起動。uv run --quiet --project 展開先/tools local-tts [--config 一時の設定] 命令 引数 で呼ぶ（判断「local-ttsは、アプリの実行ファイルに同梱する（tools…」）。作業のフォルダは一時のフォルダで、環境変数NO_PROXYに127.0.0.1とlocalhostを足す。 |
-| 入力と制約 | 命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevoxでは渡さない）を、voice addは名前・録音・--text-file・--no-preview・--engineを渡す。voicevoxのときは--configで話者の設定を渡す（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。 |
+| 入力と制約 | 命令はdoctor・plan・speak・voice addの4つである。speakは入力のSSMLの場所・--output・--force・--engine・--voice（voicevoxでは渡さない）を、voice addは名前・録音・--text-file・--no-preview・--engineを渡す。voicevoxのときは--configで話者の設定を渡す（判断「VOICEVOXは、学習者がこのPCで起動したVOICEVOX …」）。doctorには空の設定を--configで渡し、学習者の共有の設定（local-ttsのデータのフォルダのconfig.toml。ほかのlocal-ttsと共有し、同梱の版の知らないengineを持つことがある）を読ませない（人が決めた（2026-12-13、#333の質問で答えた））。 |
 | 出力 | 終了値と標準出力を返す。doctorとplanは標準出力がJSONである。speakは--outputのWAVと、同じ名前の.jsonにaudio_seconds（長さ）・sample_rate・印（marks。SSMLのmarkのnameと、WAVの先頭からのサンプル数frame）を書く。voice addは作業のフォルダのoutputs/voice-名前.wavに確認の文を書く。 |
 | エラーと終了値 | 終了値0を成功、0以外を失敗とし、標準エラーと標準出力の末尾1500文字を理由にする。起動できないときも失敗とする。 |
 | 最大サイズ | 読む標準出力は1MiBまでとする。 |
@@ -411,7 +411,7 @@ sequenceDiagram
 | 切断後の扱い | 非該当。子のプロセスは呼ぶ側の打ち切りで止める。 |
 | 共通の状態 | なし |
 | 担当する責務 | [PCの中核：声の部品](common.md#M002) — PCの性能を調べてエンジンを勧め、声の設定を保存し、録音をFFmpegでWAVにして長さを確かめ、local-ttsの命令とVOICEVOX ENGINEを呼ぶ。声の登録の記録（voice_registrations）を持つ。<br>[local-tts（同梱）](common.md#M004) — アプリの実行ファイルに同梱し、起動のときにアプリのデータのフォルダへ版ごとに展開したlocal-ttsの命令である。uv run --project 展開先/tools local-ttsで呼ぶ。声とモデルは学習者のlocal-ttsのデータのフォルダにある。 |
-| 要求の項目 | 項目パス: command<br>型: string<br>必須: true<br>NULL可否: false<br>制約: doctor・plan・speak・voice addのどれか。<br>項目パス: args<br>型: array<br>必須: true<br>NULL可否: false<br>制約: 命令ごとの引数。<br>項目パス: config<br>型: string<br>必須: false<br>NULL可否: true<br>制約: voicevoxのときだけ。一時の設定の場所。 |
+| 要求の項目 | 項目パス: command<br>型: string<br>必須: true<br>NULL可否: false<br>制約: doctor・plan・speak・voice addのどれか。<br>項目パス: args<br>型: array<br>必須: true<br>NULL可否: false<br>制約: 命令ごとの引数。<br>項目パス: config<br>型: string<br>必須: false<br>NULL可否: true<br>制約: doctorと、voicevoxのspeakのときだけ。一時の設定の場所（doctorでは空の設定）。 |
 | 要求の欠落と未知項目 | 中核が組み立てる。 |
 | 応答の種類と項目 | 名前: succeeded<br>意味と条件: 終了値0で終わった。<br>項目: 項目パス: stdout<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 標準出力。<br>名前: exited_nonzero<br>意味と条件: 0以外で終わったか起動できなかった。<br>項目: 項目パス: exit_code<br>型: integer<br>必須: true<br>NULL可否: true<br>制約: 終了値。起動できないときはnull。<br>項目パス: tail<br>型: string<br>必須: true<br>NULL可否: false<br>制約: 出力の末尾。 |
 | 応答と状態の対応 | なし |
