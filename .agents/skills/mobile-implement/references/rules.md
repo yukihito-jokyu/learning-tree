@@ -257,10 +257,10 @@ FCM は Wails にないので、Java で受ける。Wails v3.1.0 のコードで
 - 知らせのチャンネルは `creation_high`（`IMPORTANCE_HIGH`。画面の上に出る）。Android はアプリからチャンネルの重要度を上げさせず、消した ID を作り直すと前の設定のまま戻るので、前の `creation`（`IMPORTANCE_DEFAULT`）は ID を替えて消した。チャンネルの重要度を変えるときも、同じように新しい ID にする
 - `PushSetup.createChannel` は、`creation` があれば消し、`creation_high` を `IMPORTANCE_HIGH` で作る。`creation` を切っていたら、続けて同じ ID を `IMPORTANCE_NONE` で作って下げる。初めから `IMPORTANCE_NONE` で作ると、Android はそれを元の重要度として覚え、設定で入れ直したときに `IMPORTANCE_LOW` になる
 - `PushService.onCreate` でもチャンネルを作る。上書きで入れた後、アプリを開く前に届いた知らせも `creation_high` に出る（無いと Android の「その他」のチャンネルに出る）
-- Android 7.x（チャンネルが無い）向けに、`PushService.show` は `setPriority(PRIORITY_HIGH)` と `setDefaults(DEFAULT_ALL)` を付ける。裏・止めている間の知らせは Android が出すので、7.x では画面の上に出ない（#317 からはアプリが出すので、7.x でも出る見込み。7.x の端末では確かめていない）
+- Android 7.x（チャンネルが無い）向けに、`PushService.show` は `setPriority(PRIORITY_HIGH)` と `setDefaults(DEFAULT_ALL)` を付ける。裏・止めている間の知らせは Android が出すので、7.x では画面の上に出ない（#317 からはアプリが出すので、7.x でも出る見込み。受け入れることは人が決めた（2026-12-13、#317 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/317#issuecomment-7664725444 ）。7.x の端末では確かめていない）
 
 
-#317 で作ったこと（束を押したらキューの一覧を開くことは issue のやりたいこと。ほかは作業役の案（人の確認待ち、#317））：
+#317 で作ったこと（束を押したらキューの一覧を開くことは issue のやりたいこと。束を押したら中の知らせを全部消すことは人が決めた（2026-12-13、#317 の質問で答えた。記録：https://github.com/yukihito-jokyu/learning-tree/issues/317#issuecomment-7664725444 ）。ほかは作業役の案（人の確認待ち、#317））：
 
 - 知らせが2件以上たまると、Android はグループの無い知らせを自分で束（`ranker_group`）にまとめ、その束を押すとアプリを行き先なしで起動する（extras の無い `MAIN`・`LAUNCHER`）。アプリが出す知らせはすべて `PushSetup.GROUP_CREATION`（`creation`）のグループに入れ、`PushService.summary` の要約（タグ `creation_summary`、ID 0）を一緒に出し直す。Android は、グループが1件のときは要約を見せず、最後の1件が消えると要約も消す
 - FCM の部品は、アプリが裏・閉じているときの知らせ（notification message）を自分で出し、グループを付けられない（FCM の `AndroidNotification` にもグループの項目は無い）。`PushService.handleIntent` が、知らせの印（`gcm.n.e`。古い接頭辞は `gcm.notification.`）を外して data の1通として `onMessageReceived` に渡し、アプリが出す。題と本文（`gcm.n.title`・`gcm.n.body`、無ければ古い接頭辞）は data のキー `notification_title`・`notification_body` に移す（`gcm.` で始まるキーは `RemoteMessage.getData` に入らない）。重なりの検査と Google Play 開発者サービスへの受け取りの返事は部品の `handleIntent` が行う。印のキーは firebase-messaging 26.0.2 の `NotificationParams.isNotification` で確かめたもので、公開の API ではない。Firebase を上げたら、裏・止めている間に2件ためて束を押し、キューが開くことを確かめる
