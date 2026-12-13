@@ -130,9 +130,8 @@ public class MainActivity extends AppCompatActivity {
         // Set up WebView
         setupWebView();
 
-        // Load the application. A tap on a notification opens the queue (PushSetup.queueFragment)
-        loadApplication(PushSetup.openedRequestId(getIntent(), savedInstanceState),
-                getIntent().getStringExtra(PushSetup.EXTRA_KIND));
+        // Load the application. A tap on a notification or their bundle opens the queue (PushSetup.openedFragment)
+        loadApplication(PushSetup.openedFragment(getIntent(), savedInstanceState));
 
         // Receive notifications through FCM and hand the token to Go (PushSetup)
         PushSetup.start(this, bridge);
@@ -141,20 +140,23 @@ public class MainActivity extends AppCompatActivity {
     // launchMode is singleTask, so a tap on a notification while the activity exists comes here (PushSetup). After
     // Android stopped the process, the activity is created again from saved state and the tap also comes here, while
     // the page is still loading: then the page is loaded again with the queue's address.
-    // The queue is read again (push_received), because Android showed the notification without telling the app.
+    // The queue is read again (push_received): a notification that arrived while the app had no activity was not handed
+    // to the screen.
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        String requestId = PushSetup.openedRequestId(intent, null);
-        if (requestId == null || webView == null) return;
-        String kind = intent.getStringExtra(PushSetup.EXTRA_KIND);
+        // Read before openedFragment removes it. null for the bundle of notifications
+        String requestId = intent.getStringExtra(PushSetup.EXTRA_REQUEST_ID);
+        String fragment = PushSetup.openedFragment(intent, null);
+        if (fragment == null || webView == null) return;
         Log.i(TAG, "opening the queue from a notification (page loaded: " + pageLoaded + ")");
         if (!pageLoaded) {
-            loadApplication(requestId, kind);
+            loadApplication(fragment);
             return;
         }
-        PushSetup.deliverReceived(kind, intent.getStringExtra(PushSetup.EXTRA_TITLE), requestId);
-        webView.evaluateJavascript("location.hash = '" + PushSetup.queueFragment(requestId, kind) + "';", null);
+        PushSetup.deliverReceived(intent.getStringExtra(PushSetup.EXTRA_KIND),
+                intent.getStringExtra(PushSetup.EXTRA_TITLE), requestId);
+        webView.evaluateJavascript("location.hash = '" + fragment + "';", null);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -383,9 +385,9 @@ public class MainActivity extends AppCompatActivity {
                 .show(WindowInsetsCompat.Type.systemBars());
     }
 
-    private void loadApplication(String openRequestId, String kind) {
+    private void loadApplication(String fragment) {
         String url = devServer != null ? devServer.toString() + "/" : WAILS_SCHEME + "://" + WAILS_HOST + "/";
-        if (openRequestId != null) url += PushSetup.queueFragment(openRequestId, kind);
+        if (fragment != null) url += fragment;
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
     }
