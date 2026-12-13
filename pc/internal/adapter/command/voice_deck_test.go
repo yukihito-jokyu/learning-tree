@@ -327,13 +327,13 @@ func TestLocalTTSClient_SpeakSSML(t *testing.T) {
 		{
 			name: "use の誤りはそのまま返す", uv: "printf 'RIFF' > output.wav\nprintf '{}' > output.json\n",
 			speech: usecase.TTSSpeech{Engine: "voxcpm2"}, useErr: errFakeUse, wantErr: errFakeUse,
-			wantArgs: "output.wav --force --engine voxcpm2", wantMarks: []string{},
+			wantArgs: "output.wav --force --engine voxcpm2 --voice default", wantMarks: []string{},
 		},
 		{
 			name:     "speak が失敗したら、出力の末尾を持つ StepError にする",
 			uv:       "echo 'ERROR: engine down' >&2\nexit 1\n",
 			speech:   usecase.TTSSpeech{Engine: "voxcpm2"},
-			wantArgs: "output.wav --force --engine voxcpm2",
+			wantArgs: "output.wav --force --engine voxcpm2 --voice default",
 			wantStep: "local-tts speak: exit status 1: ERROR: engine down",
 		},
 	}

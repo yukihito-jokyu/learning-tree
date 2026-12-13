@@ -47,11 +47,22 @@ func TestLocalTTSClient_Speak(t *testing.T) {
 			wantSSML: "<speak>a &lt; b &amp; c</speak>\n",
 		},
 		{
-			name:     "モデルの声（名前が空）なら --voice を渡さない",
-			uv:       "printf 'RIFF' > output.wav\n",
-			speech:   usecase.TTSSpeech{Text: "こんにちは。", Engine: "voxcpm2"},
-			want:     "RIFF",
-			wantArgs: []string{"speak", "input.ssml", "--output", "output.wav", "--force", "--engine", "voxcpm2"},
+			// 共有の設定（<home>/config.toml）の voice を使わせない（#333）。local-tts は default を「録音の声を使わない」と読む
+			name:   "モデルの声（名前が空）なら --voice default を渡す",
+			uv:     "printf 'RIFF' > output.wav\n",
+			speech: usecase.TTSSpeech{Text: "こんにちは。", Engine: "voxcpm2"},
+			want:   "RIFF",
+			wantArgs: []string{
+				"speak",
+				"input.ssml",
+				"--output",
+				"output.wav",
+				"--force",
+				"--engine",
+				"voxcpm2",
+				"--voice",
+				"default",
+			},
 			wantSSML: "<speak>こんにちは。</speak>\n",
 		},
 		{
