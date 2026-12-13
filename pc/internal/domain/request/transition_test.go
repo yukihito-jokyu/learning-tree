@@ -157,7 +157,7 @@ func TestRequest_Prompt(t *testing.T) {
 
 	common := []string{
 		"行列を3分で\n\n---\n", "出力先のフォルダ: /work/p1/videos/v1", "使う声: voicevox:8",
-		"workflow・style・authoring・narration", "命令は実行しないでください",
+		"workflow・style・authoring・narration", "絶対パスで指した sed -i '' だけを使えます",
 	}
 	titleRequest := "script.json の title に書いてください"
 	fixRequest := "作り直さずに"

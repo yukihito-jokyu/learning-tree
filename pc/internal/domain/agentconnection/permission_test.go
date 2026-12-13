@@ -133,6 +133,45 @@ func TestRespondPermission(t *testing.T) {
 			want: agentconnection.PermissionResponse{Reason: "命令の実行は許さない"},
 		},
 		{
+			name: "出力先のフォルダの中だけを書き換える sed -i '' の命令は許す",
+			input: agentconnection.PermissionRequest{
+				Kind:    agentconnection.ToolKindExecute,
+				Command: "sed -i '' 's/a/b/g' " + folder + "/index.html",
+				Paths:   []string{folder + "/index.html"},
+				Folder:  folder,
+			},
+			want: agentconnection.PermissionResponse{Allowed: true},
+		},
+		{
+			name: "sed -i '' の命令でも、書き換える先（リンクを解いた実体）が外なら断る",
+			input: agentconnection.PermissionRequest{
+				Kind:    agentconnection.ToolKindExecute,
+				Command: "sed -i '' 's/a/b/g' " + folder + "/link/index.html",
+				Paths:   []string{"/work/outside/index.html"},
+				Folder:  folder,
+			},
+			want: agentconnection.PermissionResponse{Reason: "出力先のフォルダの外: /work/outside/index.html"},
+		},
+		{
+			name: "sed -i '' の命令でも、書き換える先が渡されなければ断る",
+			input: agentconnection.PermissionRequest{
+				Kind:    agentconnection.ToolKindExecute,
+				Command: "sed -i '' 's/a/b/g' " + folder + "/index.html",
+				Folder:  folder,
+			},
+			want: agentconnection.PermissionResponse{Reason: "対象のパスが無い"},
+		},
+		{
+			name: "python3 の命令は、出力先のフォルダの中でも断る",
+			input: agentconnection.PermissionRequest{
+				Kind:    agentconnection.ToolKindExecute,
+				Command: "python3 -I - <<'EOF'\nopen('index.html','w')\nEOF",
+				Paths:   []string{folder},
+				Folder:  folder,
+			},
+			want: agentconnection.PermissionResponse{Reason: "命令の実行は許さない"},
+		},
+		{
 			name: "命令の文の無い実行も断る",
 			input: agentconnection.PermissionRequest{
 				Kind: agentconnection.ToolKindExecute, Paths: []string{folder}, Folder: folder,
