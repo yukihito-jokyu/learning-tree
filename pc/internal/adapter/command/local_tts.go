@@ -31,6 +31,9 @@ const (
 	doctorTimeout = 2 * time.Minute
 	// ttsWaitDelay は、命令を止めた後に、標準入出力が閉じるのを待つ上限。
 	ttsWaitDelay = 3 * time.Second
+	// doctorConfig は、doctor に --config で渡す空の設定の名前。学習者の共有の設定（<home>/config.toml）は、ほかの local-tts と
+	// 共有していて、同梱の版の知らない engine を持つことがある（#333）。doctor は --engine を受けないので、空の設定で読ませない。
+	doctorConfig = "config.toml"
 	// createdLayout は、local-tts が声の .json の created に書く時刻の形（PC の時刻で、時差を書かない）。
 	createdLayout = "2006-01-02T15:04:05"
 )
@@ -96,7 +99,8 @@ func localTTSArgs(project string, args ...string) []string {
 }
 
 // Status は、local-tts の doctor でエンジンの一覧とデータのフォルダを読み、そのフォルダの voices から登録した声を読む
-// （設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。
+// （設計書の判断「local-ttsは、アプリの実行ファイルに同梱する…」）。doctor は tmp/tts の中の一時のフォルダで、空の設定を
+// --config で渡して動かし、学習者の共有の設定を読ませない（doctorConfig）。一時のフォルダは返す前に消す。
 func (c *LocalTTSClient) Status(ctx context.Context) (*usecase.LocalTTSStatus, error) {
 	project := filepath.Join(c.localTTS, "tools")
 	if _, err := os.Stat(project); errors.Is(err, fs.ErrNotExist) {
@@ -108,12 +112,27 @@ func (c *LocalTTSClient) Status(ctx context.Context) (*usecase.LocalTTSStatus, e
 		return nil, err
 	}
 
+	if err = os.MkdirAll(c.workDir, ttsDirPerm); err != nil {
+		return nil, fmt.Errorf("make tts work dir: %w", err)
+	}
+
+	dir, err := os.MkdirTemp(c.workDir, "doctor-")
+	if err != nil {
+		return nil, fmt.Errorf("make doctor dir: %w", err)
+	}
+
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	if err = os.WriteFile(filepath.Join(dir, doctorConfig), nil, ttsFilePerm); err != nil {
+		return nil, fmt.Errorf("write doctor config: %w", err)
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 
-	args := localTTSArgs(project, "doctor")
+	args := localTTSArgs(project, "--config", doctorConfig, "doctor")
 	cmd := exec.CommandContext(ctx, uv, args...)
-	cmd.Dir = os.TempDir()
+	cmd.Dir = dir
 	cmd.Env = ttsEnv(c.environ, path)
 	cmd.WaitDelay = ttsWaitDelay
 	stopWithChildren(cmd)

@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,8 @@ const (
 	speakInput  = "input.ssml"
 	speakOutput = "output.wav"
 	speakConfig = "config.toml"
+	// modelVoice は、local-tts の --voice で「録音から作った声を使わない（モデルの声）」を表す名前
+	modelVoice = "default"
 	// speakResult は、speak が WAV と同じ名前で書く、長さ（audio_seconds）と印の JSON。
 	speakResult = "output.json"
 	// maxSpeakResult は、speakResult を読む上限。印の多い文でも収まる。
@@ -206,9 +209,10 @@ func writeSpeakFiles(dir, project string, speech usecase.TTSSpeech, ssml string)
 
 	args = append(args, "speak", speakInput, "--output", speakOutput, "--force", "--engine", speech.Engine)
 
-	// 名前が空ならモデルの声なので、--voice を渡さない
-	if speech.Engine != "voicevox" && speech.Voice != "" {
-		args = append(args, "--voice", speech.Voice)
+	// 名前が空ならモデルの声なので、--voice default を渡す。渡さないと、local-tts は学習者の共有の設定
+	// （<home>/config.toml）の voice を使う（#333）
+	if speech.Engine != "voicevox" {
+		args = append(args, "--voice", cmp.Or(speech.Voice, modelVoice))
 	}
 
 	return args, nil
