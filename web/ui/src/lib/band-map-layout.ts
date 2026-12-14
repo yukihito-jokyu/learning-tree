@@ -8,12 +8,11 @@ export type BandLayoutVideo = { id: string; parentId: string | null; cutTimeMs: 
 // 帯の上の切り出し点。atMs は親の帯の長さで止めた切り出し点
 export type BandLayoutCut<T extends BandLayoutVideo> = { video: T; atMs: number };
 
-// 帯のマップの1段。video の帯を、マップの左端から offsetMs の所に lengthMs の長さで描く。depth は階層（0 が元の動画）。
+// 帯のマップの1段。video の帯を lengthMs の長さの動画として描く（帯の左端は BandMap が親の切り出し点から決める）。depth は階層（0 が元の動画）。
 // cuts はこの帯から切り出した派生と帯の中の切り出し点で、切り出し点の早い順
 export type BandLayoutRow<T extends BandLayoutVideo> = {
   video: T;
   depth: number;
-  offsetMs: number;
   lengthMs: number;
   cuts: Array<BandLayoutCut<T>>;
 };
@@ -34,7 +33,7 @@ export function layoutBandRows<T extends BandLayoutVideo>(videos: readonly T[]):
   const ids = new Set(videos.map((video) => video.id));
   const rows: Array<BandLayoutRow<T>> = [];
   const placed = new Set<string>();
-  const place = (video: T, depth: number, offsetMs: number) => {
+  const place = (video: T, depth: number) => {
     if (placed.has(video.id)) {
       return;
     }
@@ -45,14 +44,14 @@ export function layoutBandRows<T extends BandLayoutVideo>(videos: readonly T[]):
       video: child,
       atMs: Math.min(child.cutTimeMs ?? 0, lengthMs),
     }));
-    rows.push({ video, depth, offsetMs, lengthMs, cuts });
+    rows.push({ video, depth, lengthMs, cuts });
     for (const cut of cuts.toReversed()) {
-      place(cut.video, depth + 1, offsetMs + cut.atMs);
+      place(cut.video, depth + 1);
     }
   };
   for (const video of videos) {
     if (video.parentId === null || !ids.has(video.parentId)) {
-      place(video, 0, 0);
+      place(video, 0);
     }
   }
   return rows;

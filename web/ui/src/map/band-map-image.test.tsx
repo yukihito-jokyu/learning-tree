@@ -12,8 +12,8 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   return {
     parentId: null,
     depth: 0,
-    offsetMs: 0,
-    lengthMs: 60_000,
+    // 帯の長さの下限（640px）でちょうど 1秒 2px になる長さ。時刻の x は秒数の2倍になる
+    lengthMs: 320_000,
     making: false,
     playing: false,
     watched: [],
@@ -72,7 +72,7 @@ describe("BandMap の画面の画像", () => {
         },
       ],
     });
-    const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: cutAtMs, lengthMs: 20_000 });
+    const child = lane({ id: "child", parentId: "root", depth: 1, lengthMs: 20_000 });
     const { container } = renderMap([root, child]);
 
     // 元の動画の始まりは帯の左端（0px）、段の上端（9px）から 32px 下に 192×108。切り出し点は 60px を中心に 128×72 で、

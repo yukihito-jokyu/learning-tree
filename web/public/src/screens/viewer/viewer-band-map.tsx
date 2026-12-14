@@ -28,7 +28,6 @@ export function ViewerBandMap({ slug, items, playingId, onPlay }: ViewerBandMapP
       id: video.id,
       parentId: row.depth === 0 ? null : video.parent_video_id,
       depth: row.depth,
-      offsetMs: row.offsetMs,
       lengthMs: row.lengthMs,
       making: false,
       playing: video.id === playingId,

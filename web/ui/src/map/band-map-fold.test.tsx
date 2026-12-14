@@ -16,8 +16,8 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   return {
     parentId: null,
     depth: 0,
-    offsetMs: 0,
-    lengthMs: 60_000,
+    // 帯の長さの下限（640px）でちょうど 1秒 2px になる長さ。時刻の x は秒数の2倍になる
+    lengthMs: 320_000,
     making: false,
     playing: false,
     watched: [],
@@ -31,7 +31,7 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   };
 }
 
-const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
+const child = lane({ id: "child", parentId: "root", depth: 1, lengthMs: 20_000 });
 
 // 帯の上の行の題の右に置く「…」
 function menu(id: string) {
@@ -169,7 +169,7 @@ describe("BandMap の枝の開き閉じ", () => {
   it("切り出し点が近くて開き閉じのボタンが重なるときは、後のボタンを右に寄せ、前の時刻の文は入らないので出さない", () => {
     const root = lane({
       id: "root",
-      lengthMs: 120_000,
+      lengthMs: 320_000,
       cuts: [
         closedCut("EOF", cutAtMs, "0:30"),
         closedCut("ErrUnexpectedEOF", nearAtMs, "0:38"),
@@ -215,25 +215,21 @@ describe("BandMap の枝の開き閉じ", () => {
     const openCut = (term: string, atMs: number) => ({ ...closedCut(term, atMs, "0:31"), fold: { ...openFold(term) } });
     const root = lane({
       id: "root",
-      lengthMs: 120_000,
+      lengthMs: 320_000,
       cuts: [closedCut("a", cutAtMs, "0:30"), openCut("b", secondAtMs), openCut("c", thirdAtMs)],
     });
-    const branch = (id: string, offsetMs: number) =>
-      lane({ id, parentId: "root", depth: 1, offsetMs, lengthMs: 20_000 });
+    const branch = (id: string) => lane({ id, parentId: "root", depth: 1, lengthMs: 20_000 });
     const { container } = render(
-      <BandMap
-        lanes={[root, branch("b", secondAtMs), branch("c", thirdAtMs)]}
-        onPlay={vi.fn<(laneId: string, atMs: number) => void>()}
-      />,
+      <BandMap lanes={[root, branch("b"), branch("c")]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
 
     // 切り出し点は 60・62・64px、ボタンの中心は 60・92・124px。寄せた2つに、輪の中心（帯の中心 95px）からボタンの上端（切り出し点の画像の下端 131px の 4px 下の 135px）へ線を引く
     const leaders = [...container.querySelectorAll("line")].map((line) => lineEnds(line));
     expect(leaders).toEqual(["62,95,92,135", "64,95,124,135"]);
-    // 枝の線はボタンの下端（163px）から出す。b はボタンの真下に帯（62〜102px）があるので始まりの画像の上端（197px）へ下ろし、
-    // c は帯（64〜104px）の右の外なので帯の中心（9 + 312 + 86 = 407px）まで下ろしてから右端へつなぐ
+    // 枝の線はボタンの下端（163px）から出す。どちらもボタンの真下に帯（下限の 640px で 62〜702px・64〜704px）があるので、
+    // 始まりの画像の上端（b は 9 + 156 + 32 = 197px、c は 9 + 312 + 32 = 353px）へ下ろす
     const paths = [...container.querySelectorAll("path.stroke-muted-foreground")].map((path) => path.getAttribute("d"));
-    expect(paths).toEqual(["M92 163V197", "M124 163V407H104"]);
+    expect(paths).toEqual(["M92 163V197", "M124 163V353"]);
   });
 
   it("開き閉じのボタンで Shift+F10 を押すと、その段の「…」の Menu を開く", async () => {
