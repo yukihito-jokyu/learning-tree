@@ -7,8 +7,9 @@ import type { VideoReparentOptions } from "./use-video-reparent";
 import { useVideoReparent } from "./use-video-reparent";
 
 // 切り出し元を付け替えるモーダル（デザインの BandMapD.dc.html の「付け替え」）。今の切り出し元、付け替え先の動画、時刻、
-// 右寄せの「やめる」と「付け替える」。説明は ui.md の文にし、ドラッグの文を出さない。Esc・「やめる」で閉じ、開く前の「…」へ
-// フォーカスが戻る。判断は use-video-reparent.ts
+// 右寄せの「やめる」と「付け替える」。説明は ui.md の文にし、ドラッグの文を出さない。付け替えても動画の冒頭の「どこから来たか」の
+// 場面は変わらないので、ボタンの上でそう示す（文は人が決めた、#299）。Esc・「やめる」で閉じ、開く前の「…」へフォーカスが戻る。
+// 判断は use-video-reparent.ts
 export function VideoReparentDialog(options: VideoReparentOptions) {
   const {
     choices,
@@ -82,6 +83,9 @@ export function VideoReparentDialog(options: VideoReparentOptions) {
             }}
           />
         </div>
+        <p className="text-label text-muted-foreground">
+          冒頭の場面は変わりません。直すときは「手直しする」を使ってください。
+        </p>
         <div className="flex justify-end gap-3">
           <Button variant="outline" disabled={pending} onClick={onClose}>
             やめる
