@@ -206,19 +206,26 @@ func TestRequestRepository_LastCreatedAtByDevice(t *testing.T) {
 		t.Fatalf("依頼が無いときの LastCreatedAtByDevice() = %v, %v, want 空", empty, err)
 	}
 
+	// スマホ1は2つ、スマホ2は1つ頼み、スマホ3は頼んでいない
+	const otherDeviceID, idleDeviceID = "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"
+
 	devices := NewDeviceRepository(db)
-	addDevice(t, devices, phoneDeviceID, now)
-	addDevice(t, devices, "44444444-4444-4444-8444-444444444444", now)
+	for _, id := range []string{phoneDeviceID, otherDeviceID, idleDeviceID} {
+		addDevice(t, devices, id, now)
+	}
 
 	base := createRootRequest(t, db, "PC から", 1, now)
 	first := createPhoneRootRequest(t, db, base, phoneClientRequestID)
 	second := createPhoneRootRequest(t, db, base, "33333333-3333-4333-8333-333333333333")
+	other := createPhoneRootRequest(t, db, base, "66666666-6666-4666-8666-666666666666")
+	execOrFatal(t, db, `UPDATE requests SET device_id = ? WHERE id = ?`, otherDeviceID, other.request.ID().String())
 
-	// 2つめの依頼を後に頼んだことにし、PC の依頼はそれより後にする
-	latest := now.Add(time.Hour)
+	// スマホ1は2つめを後に頼んだことにする。スマホ2はスマホ1の最後より前、PC の依頼はどれより後にする
+	latest, otherAt := now.Add(time.Hour), now.Add(30*time.Minute)
 	setCreatedAt := `UPDATE requests SET created_at = ? WHERE id = ?`
 	execOrFatal(t, db, setCreatedAt, now.Add(time.Minute).UnixMilli(), first.request.ID().String())
 	execOrFatal(t, db, setCreatedAt, latest.UnixMilli(), second.request.ID().String())
+	execOrFatal(t, db, setCreatedAt, otherAt.UnixMilli(), other.request.ID().String())
 	execOrFatal(t, db, setCreatedAt, latest.Add(time.Hour).UnixMilli(), base.request.ID().String())
 
 	got, err := repo.LastCreatedAtByDevice(t.Context())
@@ -226,13 +233,14 @@ func TestRequestRepository_LastCreatedAtByDevice(t *testing.T) {
 		t.Fatalf("LastCreatedAtByDevice() error = %v", err)
 	}
 
-	if len(got) != 1 {
-		t.Fatalf("LastCreatedAtByDevice() = %v, want スマホ1台だけ", got)
+	want := map[string]time.Time{phoneDeviceID: latest, otherDeviceID: otherAt}
+	if len(got) != len(want) {
+		t.Fatalf("LastCreatedAtByDevice() = %v, want %v（頼んでいないスマホ3を含めない）", got, want)
 	}
 
 	for id, at := range got {
-		if id.String() != phoneDeviceID || !at.Equal(latest) {
-			t.Errorf("LastCreatedAtByDevice() = %s %v, want %s %v", id, at, phoneDeviceID, latest)
+		if w, ok := want[id.String()]; !ok || !at.Equal(w) {
+			t.Errorf("LastCreatedAtByDevice() の %s = %v, want %v", id, at, w)
 		}
 	}
 }
