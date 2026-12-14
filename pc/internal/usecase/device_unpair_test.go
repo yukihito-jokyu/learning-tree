@@ -13,33 +13,53 @@ import (
 func TestDeviceUsecase_List(t *testing.T) {
 	t.Parallel()
 
-	seen := devicePairedAt.Add(2 * time.Hour)
+	// iPhone は 20:12 に頼み、20:18 にキューを読み直しただけ（#341）。一覧には読んだ時刻ではなく頼んだ時刻を出す
+	requested := devicePairedAt.Add(time.Hour)
+	seen := requested.Add(6 * time.Minute)
 	withSeen := device.Reconstruct(device.Record{
 		ID: testDeviceID2, Name: "iPhone", State: device.StatePaired, RelaySynced: true,
 		PairedAt: devicePairedAt.Add(-time.Hour), LastSeenAt: seen,
 	})
+	existing := []*device.Device{
+		reconstructDevice(testDeviceID1, "Pixel 8", device.StatePaired),
+		withSeen,
+		reconstructDevice(testDeviceID3, "iPad", device.StateRevoked),
+	}
 
 	tests := []struct {
-		name     string
-		existing []*device.Device
-		listErr  error
-		want     []DeviceOutput
-		wantErr  error
+		name          string
+		existing      []*device.Device
+		lastRequested map[string]time.Time
+		listErr       error
+		requestErr    error
+		want          []DeviceOutput
+		wantErr       error
 	}{
 		{
-			name: "つないでいるスマホだけを、つないだ順に返す",
-			existing: []*device.Device{
-				reconstructDevice(testDeviceID1, "Pixel 8", device.StatePaired),
-				withSeen,
-				reconstructDevice(testDeviceID3, "iPad", device.StateRevoked),
-			},
+			name:     "つないでいるスマホだけを、つないだ順に、作った最後の依頼の時刻と返す",
+			existing: existing,
+			// 外したスマホの依頼の時刻は、一覧に出さないので使わない
+			lastRequested: map[string]time.Time{testDeviceID2: requested, testDeviceID3: seen},
 			want: []DeviceOutput{
-				{ID: testDeviceID2, Name: "iPhone", PairedAt: devicePairedAt.Add(-time.Hour), LastSeenAt: seen},
+				{
+					ID:              testDeviceID2,
+					Name:            "iPhone",
+					PairedAt:        devicePairedAt.Add(-time.Hour),
+					LastRequestedAt: requested,
+				},
 				{ID: testDeviceID1, Name: "Pixel 8", PairedAt: devicePairedAt},
 			},
 		},
+		{
+			name:     "依頼が1つも無ければ、操作を受けていても最後の依頼はゼロの値",
+			existing: existing[1:2],
+			want: []DeviceOutput{
+				{ID: testDeviceID2, Name: "iPhone", PairedAt: devicePairedAt.Add(-time.Hour)},
+			},
+		},
 		{name: "無ければ空", want: []DeviceOutput{}},
-		{name: "読めなければ誤りを包んで返す", listErr: errFake, wantErr: errFake},
+		{name: "スマホを読めなければ誤りを包んで返す", listErr: errFake, wantErr: errFake},
+		{name: "依頼の時刻を読めなければ誤りを包んで返す", existing: existing, requestErr: errFake, wantErr: errFake},
 	}
 
 	for _, tt := range tests {
@@ -48,7 +68,9 @@ func TestDeviceUsecase_List(t *testing.T) {
 
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.listErr = tt.listErr
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil, nil)
+			requests := newFakeDeviceRequestReader(t, tt.lastRequested)
+			requests.err = tt.requestErr
+			uc := NewDeviceUsecase(repo, requests, fakeTxManager{}, nil, nil)
 
 			got, err := uc.List(t.Context())
 			if !errors.Is(err, tt.wantErr) {
@@ -152,7 +174,7 @@ func TestDeviceUsecase_Unpair(t *testing.T) {
 			repo.findErr = tt.findErr
 			repo.updateErr = tt.updateErr
 			relay := &fakeDeviceRelay{err: tt.relayErr}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil, relay)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, nil, relay)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.Unpair(t.Context(), tt.input)
@@ -228,7 +250,7 @@ func TestDeviceUsecase_Rename(t *testing.T) {
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.updateErr = tt.updateErr
 			relay := &fakeDeviceRelay{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil, relay)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, nil, relay)
 
 			got, err := uc.Rename(t.Context(), tt.input)
 			if !errors.Is(err, tt.wantErr) {
@@ -326,7 +348,7 @@ func TestDeviceUsecase_Resend(t *testing.T) {
 			repo.listErr = tt.listErr
 			relay := &fakeDeviceRelay{err: tt.relayErr}
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, relay)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, notifier, relay)
 
 			uc.Resend(resendContext(t, tt.canceled), tt.input)
 

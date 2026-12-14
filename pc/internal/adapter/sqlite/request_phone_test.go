@@ -190,6 +190,53 @@ func TestMigrations_AddPhoneColumnsToRequests(t *testing.T) {
 	}
 }
 
+// スマホごとに、そのスマホが作った依頼の created_at の最大を返す。PC の依頼と、依頼の無いスマホは含めない
+// （端末の一覧の「最後の依頼」。人が決めた（2026-12-14、#341 の質問で答えた））。
+func TestRequestRepository_LastCreatedAtByDevice(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	db := openDBWithForeignKeys(t)
+	migrateApp(t, db)
+
+	repo := NewRequestRepository(db)
+
+	empty, err := repo.LastCreatedAtByDevice(t.Context())
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("依頼が無いときの LastCreatedAtByDevice() = %v, %v, want 空", empty, err)
+	}
+
+	devices := NewDeviceRepository(db)
+	addDevice(t, devices, phoneDeviceID, now)
+	addDevice(t, devices, "44444444-4444-4444-8444-444444444444", now)
+
+	base := createRootRequest(t, db, "PC から", 1, now)
+	first := createPhoneRootRequest(t, db, base, phoneClientRequestID)
+	second := createPhoneRootRequest(t, db, base, "33333333-3333-4333-8333-333333333333")
+
+	// 2つめの依頼を後に頼んだことにし、PC の依頼はそれより後にする
+	latest := now.Add(time.Hour)
+	setCreatedAt := `UPDATE requests SET created_at = ? WHERE id = ?`
+	execOrFatal(t, db, setCreatedAt, now.Add(time.Minute).UnixMilli(), first.request.ID().String())
+	execOrFatal(t, db, setCreatedAt, latest.UnixMilli(), second.request.ID().String())
+	execOrFatal(t, db, setCreatedAt, latest.Add(time.Hour).UnixMilli(), base.request.ID().String())
+
+	got, err := repo.LastCreatedAtByDevice(t.Context())
+	if err != nil {
+		t.Fatalf("LastCreatedAtByDevice() error = %v", err)
+	}
+
+	if len(got) != 1 {
+		t.Fatalf("LastCreatedAtByDevice() = %v, want スマホ1台だけ", got)
+	}
+
+	for id, at := range got {
+		if id.String() != phoneDeviceID || !at.Equal(latest) {
+			t.Errorf("LastCreatedAtByDevice() = %s %v, want %s %v", id, at, phoneDeviceID, latest)
+		}
+	}
+}
+
 // createPhoneRootRequest は、base のプロジェクトとテンプレートで、phoneDeviceID のスマホから頼んだ元の動画の依頼を足す。
 func createPhoneRootRequest(
 	t *testing.T,

@@ -69,7 +69,7 @@ func TestDeviceUsecase_UnpairSelf(t *testing.T) {
 			repo.updateErr = tt.updateErr
 			relay := &fakeDeviceRelay{}
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, relay)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, notifier, relay)
 			uc.now = func() time.Time { return now }
 
 			err := uc.UnpairSelf(t.Context(), tt.input)

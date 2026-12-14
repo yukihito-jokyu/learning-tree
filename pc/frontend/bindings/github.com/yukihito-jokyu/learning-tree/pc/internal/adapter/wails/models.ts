@@ -264,13 +264,14 @@ export interface DeviceListResponse {
 }
 
 /**
- * DeviceResponse は画面に返す、つないでいるスマホの1台。lastSeenAt は、まだ操作を受けていなければ null。
+ * DeviceResponse は画面に返す、つないでいるスマホの1台。lastRequestedAt は、そのスマホが作った最後の依頼の時刻（一覧の
+ * 「最後の依頼」。人が決めた（2026-12-14、#341 の質問で答えた））で、依頼が無ければ null。
  */
 export interface DeviceResponse {
     "id": string;
     "name": string;
     "pairedAt": number;
-    "lastSeenAt": number | null;
+    "lastRequestedAt": number | null;
 }
 
 /**

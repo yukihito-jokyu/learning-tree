@@ -1049,6 +1049,13 @@ type DeviceRepository interface {
 	UpdateLastSeen(ctx context.Context, d *device.Device) error
 }
 
+// DeviceRequestReader は、スマホが作った作成の依頼の時刻を読む（端末の一覧の「最後の依頼」。人が決めた（2026-12-14、#341 の質問で答えた））。
+type DeviceRequestReader interface {
+	// LastCreatedAtByDevice は、スマホごとに、そのスマホが作った依頼（requests の device_id が合う行）の created_at の最大を返す。
+	// 依頼が1つも無いスマホは含めない。
+	LastCreatedAtByDevice(ctx context.Context) (map[device.ID]time.Time, error)
+}
+
 // DeviceRelayClient は、外したスマホを取り次ぎ役でも外させる（常時の接続の revoke_device と device_revoked。
 // 設計書の「スマホを外す・名前を変える（PCから）」）。
 type DeviceRelayClient interface {

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
+	"time"
 
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 )
@@ -195,4 +197,37 @@ func (n *fakeDeviceNotifier) Notice(_ context.Context, message string, _ error) 
 	defer n.mu.Unlock()
 
 	n.notices = append(n.notices, message)
+}
+
+// fakeDeviceRequestReader は、スマホごとの最後の依頼の時刻を持つ。err を設定すると、LastCreatedAtByDevice がそれを返す。
+type fakeDeviceRequestReader struct {
+	last map[device.ID]time.Time
+	err  error
+}
+
+var _ DeviceRequestReader = (*fakeDeviceRequestReader)(nil)
+
+// newFakeDeviceRequestReader は、スマホの id の文字列ごとの時刻 last から fakeDeviceRequestReader を作る。
+func newFakeDeviceRequestReader(t *testing.T, last map[string]time.Time) *fakeDeviceRequestReader {
+	t.Helper()
+
+	r := &fakeDeviceRequestReader{last: map[device.ID]time.Time{}}
+	for raw, at := range last {
+		id, err := device.ParseID(raw)
+		if err != nil {
+			t.Fatalf("device.ParseID(%q) error = %v", raw, err)
+		}
+
+		r.last[id] = at
+	}
+
+	return r
+}
+
+func (r *fakeDeviceRequestReader) LastCreatedAtByDevice(context.Context) (map[device.ID]time.Time, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	return r.last, nil
 }

@@ -15,7 +15,7 @@ vi.mock("@learning-tree/ui/components/toast", async () => ({
 beforeEach(resetDeviceFakes);
 afterEach(cleanup);
 
-const phone: DeviceResponse = { id: "d1", name: "iPhone", pairedAt: 1, lastSeenAt: null };
+const phone: DeviceResponse = { id: "d1", name: "iPhone", pairedAt: 1, lastRequestedAt: null };
 
 type Rename = ReturnType<typeof useDeviceRename>;
 

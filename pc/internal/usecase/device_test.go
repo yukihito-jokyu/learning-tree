@@ -72,7 +72,7 @@ func TestDeviceUsecase_Pair(t *testing.T) {
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.addErr = tt.addErr
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, nil)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, notifier, nil)
 			uc.now = func() time.Time { return now }
 
 			uc.Pair(t.Context(), tt.input)
@@ -147,7 +147,7 @@ func TestDeviceUsecase_Sync(t *testing.T) {
 
 			repo := newFakeDeviceRepository(tt.existing...)
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, notifier, nil)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, notifier, nil)
 
 			uc.Sync(t.Context(), tt.input)
 
@@ -217,7 +217,7 @@ func TestDeviceUsecase_UnpairAll(t *testing.T) {
 			repo := newFakeDeviceRepository(tt.existing...)
 			repo.listErr = tt.listErr
 			repo.updateErr = tt.updateErr
-			uc := NewDeviceUsecase(repo, fakeTxManager{}, nil, nil)
+			uc := NewDeviceUsecase(repo, nil, fakeTxManager{}, nil, nil)
 			uc.now = func() time.Time { return now }
 
 			got, err := uc.UnpairAll(t.Context())
