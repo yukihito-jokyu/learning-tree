@@ -17,7 +17,7 @@ afterEach(cleanup);
 
 // 2026年11月14日 10:12。表示は手元の時刻で整えるので、時差を付けない文字で手元の時刻として作る（CI は UTC で動く）
 const at = new Date("2026-11-14T10:12:00").getTime();
-const phone: DeviceResponse = { id: "d1", name: "iPhone", pairedAt: at, lastSeenAt: null };
+const phone: DeviceResponse = { id: "d1", name: "iPhone", pairedAt: at, lastRequestedAt: null };
 
 type DeviceList = ReturnType<typeof useDeviceList>;
 
@@ -117,10 +117,10 @@ describe("useDeviceList の外す", () => {
 
 describe("deviceMeta", () => {
   const cases: Array<{ name: string; device: DeviceResponse; want: string }> = [
-    { name: "まだ操作を受けていなければ、つないだ日", device: phone, want: "11月14日(土)につなぎました" },
+    { name: "まだ依頼を作っていなければ、つないだ日", device: phone, want: "11月14日(土)につなぎました" },
     {
-      name: "操作を受けていれば、最後の依頼の日時",
-      device: { ...phone, lastSeenAt: at },
+      name: "依頼を作っていれば、最後の依頼の日時",
+      device: { ...phone, lastRequestedAt: at },
       want: "最後の依頼 11月14日(土) 10:12",
     },
   ];

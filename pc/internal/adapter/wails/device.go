@@ -33,10 +33,10 @@ func (s *DeviceService) List(ctx context.Context) (*DeviceListResponse, error) {
 	items := make([]DeviceResponse, 0, len(out.Items))
 	for _, d := range out.Items {
 		items = append(items, DeviceResponse{
-			ID:         d.ID,
-			Name:       d.Name,
-			PairedAt:   d.PairedAt.UnixMilli(),
-			LastSeenAt: millisOrNil(d.LastSeenAt),
+			ID:              d.ID,
+			Name:            d.Name,
+			PairedAt:        d.PairedAt.UnixMilli(),
+			LastRequestedAt: millisOrNil(d.LastRequestedAt),
 		})
 	}
 

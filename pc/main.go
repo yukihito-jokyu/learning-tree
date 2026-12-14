@@ -180,9 +180,9 @@ func unpairDevices(ctx context.Context, dbPath string) (int, error) {
 		return 0, err
 	}
 
-	// 配備の命令は画面も取り次ぎ役との接続も無いので、知らせを送る相手（notifier）と取り次ぎ役（relay）を渡さない。
-	// UnpairAll はどちらも使わない
-	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), nil, nil)
+	// 配備の命令は一覧も画面も取り次ぎ役との接続も無いので、最後の依頼を読む記録（requests）と、知らせを送る相手（notifier）と
+	// 取り次ぎ役（relay）を渡さない。UnpairAll はどれも使わない
+	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), nil, sqlite.NewTxManager(db), nil, nil)
 
 	out, err := devices.UnpairAll(ctx)
 	if err != nil {
@@ -626,7 +626,9 @@ func prepare(
 	// usecase で答えるので、プロジェクト・動画・テンプレート・依頼の usecase を作った後に作る
 	// 外したスマホを取り次ぎ役でも外させるのに、作った後の relayClient を使う
 	deviceRelay := &deviceRelayLater{}
-	devices := usecase.NewDeviceUsecase(sqlite.NewDeviceRepository(db), sqlite.NewTxManager(db), notifier, deviceRelay)
+	devices := usecase.NewDeviceUsecase(
+		sqlite.NewDeviceRepository(db), requestRepo, sqlite.NewTxManager(db), notifier, deviceRelay,
+	)
 	relayClient := relay.NewClient(
 		&http.Client{},
 		devices,

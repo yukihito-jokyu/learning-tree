@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/device"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/project"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/publication"
 	"github.com/yukihito-jokyu/learning-tree/pc/internal/domain/request"
@@ -22,6 +23,7 @@ var (
 	_ usecase.RequestRepository         = (*RequestRepository)(nil)
 	_ usecase.RequestDeletionRepository = (*RequestRepository)(nil)
 	_ usecase.PublishRequestRepository  = (*RequestRepository)(nil)
+	_ usecase.DeviceRequestReader       = (*RequestRepository)(nil)
 )
 
 // RequestRepository は作成の依頼の記録の SQLite での実装。
@@ -273,6 +275,58 @@ func (r *RequestRepository) FindBySource(ctx context.Context, source request.Sou
 	row := conn(ctx, r.db).QueryRowContext(ctx, q, source.DeviceID().String(), source.ClientRequestID())
 
 	return findRequest(row)
+}
+
+// LastCreatedAtByDevice は、スマホごとに、そのスマホが作った依頼の created_at の最大を返す（端末の一覧の「最後の依頼」。
+// 人が決めた（2026-12-14、#341 の質問で答えた））。依頼が1つも無いスマホは含めない。
+func (r *RequestRepository) LastCreatedAtByDevice(ctx context.Context) (map[device.ID]time.Time, error) {
+	const q = `
+		SELECT
+			device_id,
+			MAX(created_at)
+		FROM requests
+		WHERE device_id IS NOT NULL
+		GROUP BY device_id
+	`
+
+	rows, err := conn(ctx, r.db).QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("select last created at by device: %w", err)
+	}
+
+	last, err := scanLastCreatedAt(rows)
+	if err = errors.Join(err, closeRows(rows)); err != nil {
+		return nil, err
+	}
+
+	return last, nil
+}
+
+func scanLastCreatedAt(rows *sql.Rows) (map[device.ID]time.Time, error) {
+	last := map[device.ID]time.Time{}
+
+	for rows.Next() {
+		var (
+			rawID     string
+			createdAt int64
+		)
+		if err := rows.Scan(&rawID, &createdAt); err != nil {
+			return nil, fmt.Errorf("scan last created at: %w", err)
+		}
+
+		id, err := device.ParseID(rawID)
+		if err != nil {
+			return nil, fmt.Errorf("parse device id: %w", err)
+		}
+
+		last[id] = time.UnixMilli(createdAt).UTC()
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read last created at: %w", err)
+	}
+
+	return last, nil
 }
 
 // FindAdjacentWaiting は、待ちの並びが position の待ちの依頼の、direction の向きのすぐ隣の待ちの依頼を取る。

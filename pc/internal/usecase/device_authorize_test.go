@@ -79,7 +79,7 @@ func TestDeviceUsecase_Authorize(t *testing.T) {
 			repo.findErr = tt.findErr
 			repo.lastSeenErr = tt.lastSeenErr
 			notifier := &fakeDeviceNotifier{}
-			uc := NewDeviceUsecase(repo, &fakeTxManager{}, notifier, nil)
+			uc := NewDeviceUsecase(repo, nil, &fakeTxManager{}, notifier, nil)
 			uc.now = func() time.Time { return now }
 
 			err := uc.Authorize(t.Context(), tt.input)
@@ -105,7 +105,7 @@ func TestDeviceUsecase_AuthorizeCanceled(t *testing.T) {
 	repo := newFakeDeviceRepository(pairedDevice(t, testDeviceID1))
 	repo.lastSeenErr = context.Canceled
 	notifier := &fakeDeviceNotifier{}
-	uc := NewDeviceUsecase(repo, &fakeTxManager{}, notifier, nil)
+	uc := NewDeviceUsecase(repo, nil, &fakeTxManager{}, notifier, nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -1043,12 +1043,13 @@ type DisconnectYouTubeAccountResponse struct {
 	Revoked bool `json:"revoked"`
 }
 
-// DeviceResponse は画面に返す、つないでいるスマホの1台。lastSeenAt は、まだ操作を受けていなければ null。
+// DeviceResponse は画面に返す、つないでいるスマホの1台。lastRequestedAt は、そのスマホが作った最後の依頼の時刻（一覧の
+// 「最後の依頼」。人が決めた（2026-12-14、#341 の質問で答えた））で、依頼が無ければ null。
 type DeviceResponse struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	PairedAt   int64  `json:"pairedAt"`
-	LastSeenAt *int64 `json:"lastSeenAt"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	PairedAt        int64  `json:"pairedAt"`
+	LastRequestedAt *int64 `json:"lastRequestedAt"`
 }
 
 // DeviceListResponse は画面に返す、つないでいるスマホの一覧。

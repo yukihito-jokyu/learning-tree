@@ -7,11 +7,11 @@ import { errorMessage } from "../../error-messages";
 import type { ErrorText } from "../../error-messages";
 import { useUnpairDeviceMutation } from "../../queries/device";
 
-// 一覧の行の2行目。最後に操作を受けた日時（デザインの「最後の依頼」）、まだ無ければつないだ日にする
-// （人が決めた（2026-12-09、PR #258 の質問で答えた））
+// 一覧の行の2行目。そのスマホが作った最後の依頼の日時（人が決めた（2026-12-14、#341 の質問で答えた））、まだ無ければつないだ日にする
+// （人が決めた（2026-12-09、PR #258 の質問で答えた））。一覧やキューを読んだだけの時刻は出さない
 export function deviceMeta(device: DeviceResponse): string {
-  if (device.lastSeenAt !== null) {
-    return `最後の依頼 ${formatDate(device.lastSeenAt)} ${formatTime(device.lastSeenAt)}`;
+  if (device.lastRequestedAt !== null) {
+    return `最後の依頼 ${formatDate(device.lastRequestedAt)} ${formatTime(device.lastRequestedAt)}`;
   }
   return `${formatDate(device.pairedAt)}につなぎました`;
 }

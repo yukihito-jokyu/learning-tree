@@ -828,3 +828,11 @@ PC の画面とスマホに返すコードは、設計書の判断「PCアプリ
 | `QueueWorkerRecords.Notifications`・`QueueWorkerClients.Notifier`・`QueueWorker` の `saveFinished`・`placeNotification`・`sendNotification`・`failedLeft.notified`・`NewRelayConnectionUsecase` の `notifications` | 作成の処理役が、状態を変えるのと同じトランザクションで知らせを置き、確定の後に送る処理役を起こす。取り次ぎ役につながったときにも起こす | `Images`・`Publisher` にならった |
 | adapter/relay の `notify`・`typeNotify`・`typeNotifyResult`・`Client.Notify`・`message.Outcome`、adapter/sqlite の `notifyBody`・`encodeNotifyBody`・`notifyType`、main の `notificationRelayLater` | 1通 notify・notify_result の型と、body_json の本文、後で結ぶ取り次ぎ役との接続 | 1通の名前は設計書のまま。`notificationRelayLater` は `deviceRelayLater` にならった |
 | `relaycredential.NameFCMServiceAccount`・`WranglerClient.HasSecret`・adapter/wrangler の `Client.HasSecret`・`parseSecretList`・`workerSecret`・`workerNotFound`・`errSecretList`、usecase の `secretsToSend` | 配備の命令が、Worker に FCM_SERVICE_ACCOUNT があるかを `wrangler secret list` の名前だけで確かめ、無いときだけ空の文字列を送る | `NamePCID`・`HasZone` にならった |
+
+### 2.31 端末の一覧の「最後の依頼」（pc）
+
+人が決めた（2026-12-14、#341 の質問で答えた）のは、一覧に何の時刻を出すかだけ。名前は作業役の案（人の確認待ち）。
+
+| 名前 | 何か | 根拠 |
+|---|---|---|
+| `DeviceRequestReader`（`LastCreatedAtByDevice`）・`NewDeviceUsecase` の `requests`・`DeviceOutput.LastRequestedAt`・`DeviceResponse.LastRequestedAt`（`lastRequestedAt`）・adapter/sqlite の `scanLastCreatedAt` | usecase の port と、つないだスマホの一覧の、そのスマホが作った最後の依頼の時刻（requests の device_id ごとの created_at の最大）。実装は adapter/sqlite の `RequestRepository` | port は `OpenRequestReader`・`RequestSourceReader` にならった（`RequestRepository` は interfacebloat の上限）。`LastSeenAt` と並べて、見出し「最後の依頼」に合わせた |

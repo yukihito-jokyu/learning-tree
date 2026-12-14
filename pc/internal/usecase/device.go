@@ -58,12 +58,13 @@ type RenameDeviceInput struct {
 	Name     string
 }
 
-// DeviceOutput は、つないでいるスマホの1台。LastSeenAt は、まだ操作を受けていなければゼロの値。
+// DeviceOutput は、つないでいるスマホの1台。LastRequestedAt は、そのスマホが作った最後の依頼の時刻（端末の一覧の「最後の依頼」。
+// 人が決めた（2026-12-14、#341 の質問で答えた））。依頼が無いときと、Rename の答えではゼロの値。
 type DeviceOutput struct {
-	ID         string
-	Name       string
-	PairedAt   time.Time
-	LastSeenAt time.Time
+	ID              string
+	Name            string
+	PairedAt        time.Time
+	LastRequestedAt time.Time
 }
 
 // DeviceListOutput は、つないでいるスマホの一覧。
@@ -74,31 +75,47 @@ type DeviceListOutput struct {
 // DeviceUsecase は、PC につないだスマホの記録の操作（設計書の「スマホとPCをつなぐ・外す」）。
 type DeviceUsecase struct {
 	devices  DeviceRepository
+	requests DeviceRequestReader
 	tx       TxManager
 	notifier DeviceNotifier
 	relay    DeviceRelayClient
 	now      func() time.Time
 }
 
-// NewDeviceUsecase は DeviceUsecase を作る。relay は、外したスマホを取り次ぎ役でも外させる。配備の命令は UnpairAll だけを
-// 使い、画面も取り次ぎ役との接続も無いので notifier と relay に nil を渡す。
+// NewDeviceUsecase は DeviceUsecase を作る。requests は、一覧の「最後の依頼」の時刻を読む。relay は、外したスマホを
+// 取り次ぎ役でも外させる。配備の命令は UnpairAll だけを使い、一覧も画面も取り次ぎ役との接続も無いので requests・notifier・relay に
+// nil を渡す。
 func NewDeviceUsecase(
 	devices DeviceRepository,
+	requests DeviceRequestReader,
 	tx TxManager,
 	notifier DeviceNotifier,
 	relay DeviceRelayClient,
 ) *DeviceUsecase {
-	return &DeviceUsecase{devices: devices, tx: tx, notifier: notifier, relay: relay, now: time.Now}
+	return &DeviceUsecase{devices: devices, requests: requests, tx: tx, notifier: notifier, relay: relay, now: time.Now}
 }
 
-// List は、つないでいるスマホを、つないだ順に返す（設計書の「記録を読み取る」の op=devices。外した行は出さない）。
+// List は、つないでいるスマホを、つないだ順に、そのスマホが作った最後の依頼の時刻と一緒に返す（設計書の「記録を読み取る」の
+// op=devices。外した行は出さない）。
 func (uc *DeviceUsecase) List(ctx context.Context) (*DeviceListOutput, error) {
 	paired, err := uc.devices.ListPaired(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list paired devices: %w", err)
 	}
 
-	return newDeviceListOutput(paired), nil
+	lastRequested, err := uc.requests.LastCreatedAtByDevice(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read last requested at: %w", err)
+	}
+
+	out := &DeviceListOutput{Items: make([]DeviceOutput, 0, len(paired))}
+	for _, d := range paired {
+		item := newDeviceOutput(d)
+		item.LastRequestedAt = lastRequested[d.ID()]
+		out.Items = append(out.Items, item)
+	}
+
+	return out, nil
 }
 
 // Rename は、PC での名前だけを変える（取り次ぎ役へは送らない）。ID が UUID の版4でなければ device.ErrInvalidDeviceID、
@@ -339,15 +356,6 @@ func (uc *DeviceUsecase) revokeOnRelay(ctx context.Context, id device.ID) bool {
 	return err == nil
 }
 
-func newDeviceListOutput(devices []*device.Device) *DeviceListOutput {
-	out := &DeviceListOutput{Items: make([]DeviceOutput, 0, len(devices))}
-	for _, d := range devices {
-		out.Items = append(out.Items, newDeviceOutput(d))
-	}
-
-	return out
-}
-
 func newDeviceOutput(d *device.Device) DeviceOutput {
-	return DeviceOutput{ID: d.ID().String(), Name: d.Name(), PairedAt: d.PairedAt(), LastSeenAt: d.LastSeenAt()}
+	return DeviceOutput{ID: d.ID().String(), Name: d.Name(), PairedAt: d.PairedAt()}
 }
