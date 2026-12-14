@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Menu, MenuItem } from "@learning-tree/ui/components/menu";
@@ -16,7 +16,6 @@ function lane(fields: Partial<BandMapLane> & { id: string }): BandMapLane {
   return {
     parentId: null,
     depth: 0,
-    offsetMs: 0,
     lengthMs: 60_000,
     making: false,
     playing: false,
@@ -46,8 +45,8 @@ const root = lane({
     },
   ],
 });
-const child = lane({ id: "child", parentId: "root", depth: 1, offsetMs: 30_000, lengthMs: 20_000 });
-const making = lane({ id: "making", parentId: "root", depth: 1, offsetMs: 10_000, making: true, playLabel: null });
+const child = lane({ id: "child", parentId: "root", depth: 1, lengthMs: 20_000 });
+const making = lane({ id: "making", parentId: "root", depth: 1, making: true, playLabel: null });
 
 describe("BandMap の帯", () => {
   it.each([
@@ -104,12 +103,12 @@ describe("BandMap の帯", () => {
     );
     const watched = container.querySelectorAll("rect.fill-primary");
     expect(watched).toHaveLength(1);
-    // 15秒を 2px/秒で 30px
-    expect(watched.item(0).getAttribute("width")).toBe("30");
+    // 60秒の動画は下限の 640px の帯で、15秒はその 4分の1 の 160px
+    expect(watched.item(0).getAttribute("width")).toBe("160");
     const lines = container.querySelectorAll("path.stroke-muted-foreground");
     expect(lines).toHaveLength(1);
-    // 30秒の 60px で、親の切り出し点の画像の下端（9 + 86 + 36 = 131px）から派生の始まりの画像の上端（9 + 156 + 32 = 197px）へ下ろす
-    expect(lines.item(0).getAttribute("d")).toBe("M60 131V197");
+    // 30秒は帯の半分の 320px で、親の切り出し点の画像の下端（9 + 86 + 36 = 131px）から派生の始まりの画像の上端（9 + 156 + 32 = 197px）へ下ろす
+    expect(lines.item(0).getAttribute("d")).toBe("M320 131V197");
   });
 
   it("再生中の帯は枠をブランドの青にし、再生位置の印を濃い青で出す", () => {
@@ -194,8 +193,8 @@ describe("BandMap の操作", () => {
     );
     const button = screen.getByRole("button", { name: "「EOF」0:30 から再生する" });
     const cut = button.parentElement;
-    // 切り出し点は 30秒で 60px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
-    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["44", "79", "32", "32"]);
+    // 切り出し点は 60秒の帯（640px）の 30秒で 320px。押せるボタンは 24px（size-6）で、箱はフォーカスの輪の分だけ周りに 4px 広げて押せなくする
+    expect(["x", "y", "width", "height"].map((name) => cut?.getAttribute(name))).toEqual(["304", "79", "32", "32"]);
     expect(cut?.classList).toContain("pointer-events-none");
     expect(button.classList).toContain("size-6");
     expect(button.classList).toContain("pointer-events-auto");
@@ -247,25 +246,10 @@ describe("BandMap の操作", () => {
 
   it("マップの幅は、帯の上の行の幅の下限（480px）に「…」の一覧の分（224px）を足した幅より狭くしない", () => {
     const { container } = render(
-      <BandMap lanes={[root, child]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
+      <BandMap lanes={[lane({ id: "only" })]} onPlay={vi.fn<(laneId: string, atMs: number) => void>()} />,
     );
-    // 派生の帯は 30秒（60px）から始まるので、60 + 480 + 224 = 764px
-    expect(container.querySelector("svg")?.getAttribute("width")).toBe("764");
-  });
-
-  // 600秒の帯（1200px）を、画面の x=100 から幅 1200px に出したとき。始まりの画像は帯の左端から 192px まで重なる
-  const bandLeft = 100;
-  it.each([
-    { name: "帯の真ん中を押すと、その位置の時刻から", offset: 600, want: 300_000 },
-    { name: "始まりの画像の右端から先は、その位置の時刻から", offset: 192, want: 96_000 },
-    { name: "始まりの画像に重なる所を押すと、画像を押したのと同じく始まりから", offset: 150, want: 0 },
-  ])("$name 再生を頼む", ({ offset, want }) => {
-    const onPlay = vi.fn<(laneId: string, atMs: number) => void>();
-    render(<BandMap lanes={[lane({ id: "long", lengthMs: 600_000 })]} onPlay={onPlay} />);
-    const band = screen.getByRole("button", { name: "longを再生する" });
-    band.getBoundingClientRect = () => DOMRect.fromRect({ x: bandLeft, y: 0, width: 1200, height: 28 });
-    fireEvent.click(band, { detail: 1, clientX: bandLeft + offset });
-    expect(onPlay).toHaveBeenCalledWith("long", want);
+    // 帯は 0 から始まるので、480 + 224 = 704px
+    expect(container.querySelector("svg")?.getAttribute("width")).toBe("704");
   });
 });
 

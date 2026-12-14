@@ -88,7 +88,6 @@ export function ProjectBandMap({
       id: video.id,
       parentId: row.depth === 0 ? null : video.parentVideoId,
       depth: row.depth,
-      offsetMs: row.offsetMs,
       lengthMs: row.lengthMs,
       making: video.state !== "ready",
       playing,

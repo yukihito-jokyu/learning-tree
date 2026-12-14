@@ -12,17 +12,17 @@ const videos: BandLayoutVideo[] = [
 ];
 
 function placement(rows: Array<BandLayoutRow<BandLayoutVideo>>) {
-  return rows.map((row) => ({ id: row.video.id, depth: row.depth, offsetMs: row.offsetMs, lengthMs: row.lengthMs }));
+  return rows.map((row) => ({ id: row.video.id, depth: row.depth, lengthMs: row.lengthMs }));
 }
 
 describe("帯のマップの並べ方", () => {
-  it("元の動画を上に置き、派生を切り出し点の遅い順に深さ優先で下へ並べ、切り出し点の真下から始める", () => {
+  it("元の動画を上に置き、派生を切り出し点の遅い順に深さ優先で下へ並べる", () => {
     expect(placement(layoutBandRows(videos))).toStrictEqual([
-      { id: "r", depth: 0, offsetMs: 0, lengthMs: 504_000 },
-      { id: "c3", depth: 1, offsetMs: 420_000, lengthMs: 120_000 },
-      { id: "c2", depth: 1, offsetMs: 240_000, lengthMs: 245_000 },
-      { id: "c1", depth: 1, offsetMs: 134_000, lengthMs: 220_000 },
-      { id: "g1", depth: 2, offsetMs: 264_000, lengthMs: 150_000 },
+      { id: "r", depth: 0, lengthMs: 504_000 },
+      { id: "c3", depth: 1, lengthMs: 120_000 },
+      { id: "c2", depth: 1, lengthMs: 245_000 },
+      { id: "c1", depth: 1, lengthMs: 220_000 },
+      { id: "g1", depth: 2, lengthMs: 150_000 },
     ]);
   });
 
@@ -40,7 +40,7 @@ describe("帯のマップの並べ方", () => {
 
   it("親が一覧に無い派生は元の動画と同じく上の段から置く", () => {
     const rows = layoutBandRows([{ id: "x", parentId: "missing", cutTimeMs: 5000, durationMs: 10_000 }]);
-    expect(placement(rows)).toStrictEqual([{ id: "x", depth: 0, offsetMs: 0, lengthMs: 10_000 }]);
+    expect(placement(rows)).toStrictEqual([{ id: "x", depth: 0, lengthMs: 10_000 }]);
   });
 
   it("動画が無ければ段も無い", () => {

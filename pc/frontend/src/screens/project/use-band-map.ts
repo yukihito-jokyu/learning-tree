@@ -1,12 +1,11 @@
 import { useMemo } from "react";
 import type { VideoResponse } from "../../../bindings/github.com/yukihito-jokyu/learning-tree/pc/internal/adapter/wails";
 
-// 帯のマップの1段。video の帯を、マップの左端から offsetMs の所に lengthMs の長さで描く。depth は階層（0 が元の動画）。
+// 帯のマップの1段。video の帯を lengthMs の長さの動画として描く（帯の左端は BandMap が親の切り出し点から決める）。depth は階層（0 が元の動画）。
 // cuts はこの帯から切り出した派生と、帯の中の切り出し点（atMs）で、切り出し点の早い順
 export type BandRow = {
   video: VideoResponse;
   depth: number;
-  offsetMs: number;
   lengthMs: number;
   cuts: BandCut[];
 };
@@ -47,7 +46,7 @@ export function layoutBands(videos: readonly VideoResponse[]): BandRow[] {
   };
   const rows: BandRow[] = [];
   const placed = new Set<string>();
-  const place = (video: VideoResponse, depth: number, offsetMs: number) => {
+  const place = (video: VideoResponse, depth: number) => {
     if (placed.has(video.id)) {
       return;
     }
@@ -59,16 +58,16 @@ export function layoutBands(videos: readonly VideoResponse[]): BandRow[] {
       atMs: Math.min(child.cutTimeMs ?? 0, lengthMs),
       branchCount: sizeOf(child),
     }));
-    rows.push({ video, depth, offsetMs, lengthMs, cuts: cuts.toSorted((a, b) => a.atMs - b.atMs) });
+    rows.push({ video, depth, lengthMs, cuts: cuts.toSorted((a, b) => a.atMs - b.atMs) });
     for (const cut of cuts.toSorted((a, b) => b.atMs - a.atMs)) {
       if (!cut.video.collapsed) {
-        place(cut.video, depth + 1, offsetMs + cut.atMs);
+        place(cut.video, depth + 1);
       }
     }
   };
   for (const video of videos) {
     if (video.parentVideoId === null || !ids.has(video.parentVideoId)) {
-      place(video, 0, 0);
+      place(video, 0);
     }
   }
   return rows;
