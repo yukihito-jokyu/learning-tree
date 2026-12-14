@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -32,7 +33,17 @@ var assets embed.FS
 // （docs/detailed/ops/features.md「スマホアプリを作って入れる」）。空のままなら、つなぐ前に RELAY_UNAVAILABLE を返す。
 var relayBase string
 
+// started は、このプロセスで main を一度走らせたか。Android は Activity を作り直すたびに WailsBridge.nativeInit から main を
+// 呼ぶが、Wails の App はプロセスに1つで、戻るで Activity を閉じても止まらない（nativeShutdown の Quit は Android では何もしない）。
+// 2回目の app.Run は「application is running」を返して os.Exit(1) に至り、アイコンを1回押しても開かなかった（#337）。
+// 2回目の呼び出しは、nativeInit が新しい橋渡しを覚えた後なので、何もせずに戻ればよい。
+var started atomic.Bool
+
 func main() {
+	if !started.CompareAndSwap(false, true) {
+		return
+	}
+
 	app := application.New(application.Options{
 		Name: "学習ツリー",
 		Assets: application.AssetOptions{
